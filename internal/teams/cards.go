@@ -3,9 +3,14 @@ package teams
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
+	"github.com/some-du6e/clack/internal/emoji"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -46,7 +51,7 @@ func cards(m rawMessage) []slack.Attachment {
 		case strings.Contains(c.ContentType, "adaptive"), body["type"] == "AdaptiveCard":
 			w.adaptive(body)
 		default: // hero, thumbnail and the like
-			w.a.Title = str(body, "title")
+			w.title(str(body, "title"))
 			w.say(str(body, "subtitle"))
 			w.say(str(body, "text"))
 			for _, x := range items(body["buttons"]) {
@@ -82,11 +87,76 @@ type cardWriter struct {
 	a     slack.Attachment
 	lines []string
 	links []string
+
+	// the same as blocks, which is what shows: the texts above are for
+	// notifications and search
+	blocks  []any
+	buttons []any
+	asks    []string // buttons that only the app behind the card can answer
+}
+
+func mrkdwnObj(s string) obj { return obj{"type": "mrkdwn", "text": s} }
+
+// block adds a paragraph. Those in a row are one block, close together.
+func (w *cardWriter) block(kind, s string) {
+	for _, part := range split(s, 2900) { // Slack's limit for a text is 3000
+		if n := len(w.blocks); n > 0 {
+			last, _ := w.blocks[n-1].(obj)
+			if t, ok := last["text"].(obj); ok && kind == "section" && last["type"] == "section" && len(t["text"].(string))+len(part) < 2900 {
+				t["text"] = t["text"].(string) + "\n" + part
+				continue
+			}
+		}
+		if kind == "context" {
+			w.blocks = append(w.blocks, obj{"type": "context", "elements": []any{mrkdwnObj(part)}})
+			continue
+		}
+		w.blocks = append(w.blocks, obj{"type": "section", "text": mrkdwnObj(part)})
+	}
+}
+
+// split cuts s in pieces of at most n bytes, at line ends where it can.
+func split(s string, n int) (out []string) {
+	for len(s) > n {
+		cut := strings.LastIndexByte(s[:n], '\n')
+		if cut <= 0 {
+			for cut = n; cut > 0 && !utf8.RuneStart(s[cut]); cut-- {
+			}
+		}
+		out, s = append(out, s[:cut]), strings.TrimPrefix(s[cut:], "\n")
+	}
+	if s != "" {
+		out = append(out, s)
+	}
+	return out
+}
+
+// title is the card's first line.
+func (w *cardWriter) title(s string) {
+	if w.a.Title = cardText(s); w.a.Title != "" {
+		w.block("section", boldLine(w.a.Title))
+	}
+}
+
+// boldLine is s in bold, unless something in it already is.
+func boldLine(s string) string {
+	if s == "" || strings.ContainsAny(s, "*\n") {
+		return s
+	}
+	return "*" + s + "*"
+}
+
+// submit is a button only the app that posted the card can answer.
+func (w *cardWriter) submit(name string) {
+	if name = strings.TrimSpace(name); name != "" {
+		w.asks = append(w.asks, name)
+	}
 }
 
 func (w *cardWriter) say(s string) {
 	if s = cardText(s); s != "" {
 		w.lines = append(w.lines, s)
+		w.block("section", s)
 	}
 }
 
@@ -98,6 +168,9 @@ func (w *cardWriter) link(name, u string) {
 		name = u
 	}
 	w.links = append(w.links, "<"+u+"|"+escape(name)+">")
+	if len(w.buttons) < 20 {
+		w.buttons = append(w.buttons, obj{"type": "button", "action_id": "tack_url" + strconv.Itoa(len(w.buttons)), "url": u, "text": obj{"type": "plain_text", "text": named(clip(name, 60)), "emoji": true}})
+	}
 }
 
 func (w *cardWriter) fact(k, v string) {
@@ -106,6 +179,15 @@ func (w *cardWriter) fact(k, v string) {
 		return
 	}
 	w.a.Fields = append(w.a.Fields, slack.AttachmentField{Title: k, Value: v, Short: len(v) <= 40})
+	f := mrkdwnObj(clip(strings.TrimSpace(boldLine(k)+"\n"+v), 1990))
+	if n := len(w.blocks); n > 0 {
+		last, _ := w.blocks[n-1].(obj)
+		if fs, ok := last["fields"].([]any); ok && len(fs) < 10 { // Slack's limit
+			last["fields"] = append(fs, f)
+			return
+		}
+	}
+	w.blocks = append(w.blocks, obj{"type": "section", "fields": []any{f}})
 }
 
 func (w *cardWriter) done() (slack.Attachment, bool) {
@@ -114,6 +196,19 @@ func (w *cardWriter) done() (slack.Attachment, bool) {
 		w.lines = append(w.lines, strings.Join(w.links, "  •  "))
 	}
 	a.Text = strings.Join(w.lines, "\n")
+	if len(w.asks) > 0 {
+		w.block("context", "No Teams: "+escape(strings.Join(w.asks, "  ·  ")))
+		w.buttons = append(w.buttons, obj{"type": "button", "action_id": openCard, "value": openCard, "text": obj{"type": "plain_text", "text": "Responder no Teams", "emoji": true}})
+	}
+	if len(w.buttons) > 0 {
+		w.blocks = append(w.blocks, obj{"type": "actions", "elements": w.buttons})
+	}
+	if len(w.blocks) > 0 {
+		for i, b := range w.blocks {
+			b.(obj)["block_id"] = "tack" + strconv.Itoa(i)
+		}
+		a.Blocks, _ = json.Marshal(w.blocks)
+	}
 	a.Fallback = a.Title
 	if a.Fallback == "" {
 		a.Fallback, _, _ = strings.Cut(a.Text, "\n")
@@ -123,7 +218,7 @@ func (w *cardWriter) done() (slack.Attachment, bool) {
 
 func (w *cardWriter) connector(c map[string]any) {
 	w.a.Color = strings.TrimPrefix(str(c, "themeColor"), "#")
-	w.a.Title = cardText(str(c, "title"))
+	w.title(str(c, "title"))
 	if t := str(c, "text"); t != "" {
 		w.say(t)
 	} else if w.a.Title == "" {
@@ -131,10 +226,12 @@ func (w *cardWriter) connector(c map[string]any) {
 	}
 	action := func(l any) {
 		for _, x := range items(l) {
-			for _, t := range items(x["targets"]) {
-				w.link(str(x, "name"), str(t, "uri"))
-				break
+			ts := items(x["targets"])
+			if len(ts) == 0 {
+				w.submit(str(x, "name"))
+				continue
 			}
+			w.link(str(x, "name"), str(ts[0], "uri"))
 		}
 	}
 	for _, s := range items(c["sections"]) {
@@ -155,6 +252,12 @@ func (w *cardWriter) adaptive(o map[string]any) {
 	if c := cardColors[strings.ToLower(str(o, "style"))]; c != "" && w.a.Color == "" {
 		w.a.Color = c
 	}
+	if v, ok := o["isVisible"].(bool); ok && !v {
+		return
+	}
+	if o["separator"] == true && len(w.blocks) > 0 {
+		w.blocks = append(w.blocks, obj{"type": "divider"})
+	}
 	switch str(o, "type") {
 	case "TextBlock":
 		t := str(o, "text")
@@ -165,9 +268,14 @@ func (w *cardWriter) adaptive(o map[string]any) {
 		big := strings.Contains(strings.ToLower(str(o, "size")), "large") || strings.EqualFold(str(o, "size"), "medium")
 		switch {
 		case w.a.Title == "" && len(w.lines) == 0 && (bold || big):
-			w.a.Title = cardText(t)
+			w.title(t)
 		case bold && t != "" && !strings.ContainsAny(t, "*\n"):
-			w.lines = append(w.lines, "*"+cardText(t)+"*")
+			s := boldLine(cardText(t))
+			w.lines = append(w.lines, s)
+			w.block("section", s)
+		case o["isSubtle"] == true && cardText(t) != "":
+			w.lines = append(w.lines, cardText(t))
+			w.block("context", cardText(t))
 		default:
 			w.say(t)
 		}
@@ -198,7 +306,7 @@ func (w *cardWriter) adaptive(o map[string]any) {
 				}
 				cells = append(cells, strings.Join(in.lines, " "))
 			}
-			w.lines = append(w.lines, strings.Join(cells, "  |  "))
+			w.say(strings.Join(cells, "  |  "))
 		}
 	}
 	for _, k := range []string{"body", "items", "columns"} {
@@ -207,8 +315,11 @@ func (w *cardWriter) adaptive(o map[string]any) {
 		}
 	}
 	for _, x := range append(items(o["actions"]), items([]any{o["selectAction"]})...) {
-		if str(x, "type") == "Action.OpenUrl" {
+		switch str(x, "type") {
+		case "Action.OpenUrl":
 			w.link(str(x, "title"), str(x, "url"))
+		case "Action.Submit", "Action.Execute", "Action.ShowCard":
+			w.submit(str(x, "title"))
 		}
 	}
 }
@@ -219,13 +330,93 @@ var (
 	tag    = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
 )
 
+// openCard is the button that shows a card in Teams, where its app answers.
+const openCard = "tack_card"
+
+var (
+	mdHead   = regexp.MustCompile(`(?m)^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
+	mdItem   = regexp.MustCompile(`(?m)^([ \t]*)[-*+][ \t]+`)
+	mdItalic = regexp.MustCompile(`(^|[^*\w])\*([^*\s][^*\n]*?)\*([^*\w]|$)`)
+	mdStrike = regexp.MustCompile(`~~([^~\n]+)~~`)
+	mdEscape = regexp.MustCompile("\\\\([\\\\`*_{}\\[\\]()#+.!|<>~-])")
+	mdBlank  = regexp.MustCompile(`\n[ \t]*\n[ \t\n]*`)
+	cardTime = regexp.MustCompile(`\{\{(DATE|TIME)\(([^,)\s]+)\s*(?:,\s*(\w+)\s*)?\)\}\}`)
+)
+
+// kept is where an escaped character waits while the marks are read: a
+// private rune, one for each ASCII character.
+const kept = 0xE100
+
 // cardText is a card's text, Markdown or HTML, as Slack's mrkdwn.
 func cardText(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	s = cardTime.ReplaceAllStringFunc(s, func(m string) string {
+		p := cardTime.FindStringSubmatch(m)
+		at, err := time.Parse(time.RFC3339, p[2])
+		switch {
+		case err != nil:
+			return m
+		case p[1] == "TIME":
+			return at.Local().Format("15:04")
+		}
+		return at.Local().Format("02/01/2006")
+	})
+	s = mdEscape.ReplaceAllStringFunc(s, func(m string) string { return string(rune(kept + int(m[1]))) })
 	if tag.MatchString(s) {
-		t, _ := toSlack(mdLink.ReplaceAllString(s, `<a href="$2">$1</a>`), func(int, string) string { return "" })
-		return strings.TrimSpace(mdBold.ReplaceAllString(t, "*$1$2*"))
+		s, _ = toSlack(mdLink.ReplaceAllString(s, `<a href="$2">$1</a>`), func(int, string) string { return "" })
+	} else {
+		s = mdLink.ReplaceAllString(escape(s), "<$2|$1>")
 	}
-	s = escape(strings.ReplaceAll(s, "\r", ""))
-	s = mdLink.ReplaceAllString(s, "<$2|$1>")
-	return strings.TrimSpace(mdBold.ReplaceAllString(s, "*$1$2*"))
+	s = mdItem.ReplaceAllString(s, "$1• ")
+	s = mdItalic.ReplaceAllString(s, "${1}_${2}_$3")
+	s = mdBold.ReplaceAllString(s, "*$1$2*")
+	s = mdStrike.ReplaceAllString(s, "~$1~")
+	s = mdHead.ReplaceAllStringFunc(s, func(m string) string {
+		return boldLine(mdHead.FindStringSubmatch(m)[1])
+	})
+	s = mdBlank.ReplaceAllString(s, "\n")
+	s = strings.Map(func(r rune) rune {
+		if r >= kept && r < kept+0x80 {
+			return r - kept
+		}
+		return r
+	}, s)
+	return strings.TrimSpace(s)
+}
+
+// named is s with its emoji by name, as a button's text has them.
+func named(s string) string {
+	var out strings.Builder
+	rs := []rune(s)
+	for i := 0; i < len(rs); {
+		if name, end, ok := emoji.MatchUnicode(rs, i); ok && end > i {
+			out.WriteString(":" + name + ":")
+			i = end
+			continue
+		}
+		out.WriteRune(rs[i])
+		i++
+	}
+	return out.String()
+}
+
+func clip(s string, n int) string {
+	if rs := []rune(s); len(rs) > n {
+		return string(rs[:n-1]) + "…"
+	}
+	return s
+}
+
+// openInTeams shows a card's message in Teams, signed in as here.
+func (b *Bridge) openInTeams(ch, ts string) {
+	conv, ok := b.convOf(ch)
+	if !ok || b.OpenCall == nil {
+		return
+	}
+	id := teamsID(ts)
+	link := "https://teams.microsoft.com/l/message/" + url.PathEscape(conv) + "/" + id
+	if m, ok := b.sess.World.Message(ch, ts); ok && m.ThreadTS != "" && m.ThreadTS != ts {
+		link += "?parentMessageId=" + teamsID(m.ThreadTS)
+	}
+	b.OpenCall(link)
 }

@@ -20,6 +20,7 @@ import (
 	tackicon "github.com/some-du6e/clack/assets/tackicon"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/desktop"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/report"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/slack/tlsfp"
@@ -331,6 +332,19 @@ func (t *tackRun) session(cacheDir string) session {
 		return out
 	}
 	return session{c: c, svc: svc, st: st, creds: t.creds, dir: dir}
+}
+
+// pictures loads the pictures session s shows. All of Teams' come through the
+// bridge, the standard emoji too: their address is a public one, which would
+// send them to the network, where Tack asks for nothing.
+func pictures(s session) imgcache.Fetcher {
+	if tack.is(s.creds) {
+		return tack.fetch
+	}
+	return imgcache.SessionFetch(s.c.CredentialsOK, func(ctx context.Context, raw string) ([]byte, error) {
+		b, _, err := s.svc.Fetch(ctx, raw)
+		return b, err
+	})
 }
 
 func (t *tackRun) fetch(ctx context.Context, raw string) ([]byte, error) {

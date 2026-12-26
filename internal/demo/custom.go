@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -466,7 +467,7 @@ func (w *World) Sync(ch string, m slack.Message) {
 		return
 	}
 	pinned := (old.PinnedInfo != nil) != (m.PinnedInfo != nil)
-	if old.Text != m.Text || !bytes.Equal(old.Blocks, m.Blocks) || len(old.Attachments) != len(m.Attachments) || pinned {
+	if old.Text != m.Text || !bytes.Equal(old.Blocks, m.Blocks) || !reflect.DeepEqual(old.Attachments, m.Attachments) || pinned {
 		w.change(ch, m.TS, func(o *slack.Message) {
 			w.notePin(ch, &m)
 			o.Text, o.Blocks, o.Edited, o.Attachments, o.PinnedInfo, o.PinnedTo = m.Text, m.Blocks, m.Edited, m.Attachments, m.PinnedInfo, m.PinnedTo

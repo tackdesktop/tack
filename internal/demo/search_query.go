@@ -186,7 +186,11 @@ func (o searchQuery) match(h searchHit) bool {
 		}
 	}
 	if len(o.terms)+len(o.not) > 0 {
-		text := foldText(h.m.Text)
+		text := h.m.Text
+		for _, a := range h.m.Attachments { // an app's message may be only a card
+			text += "\n" + a.Title + "\n" + a.Text
+		}
+		text = foldText(text)
 		for _, t := range o.terms {
 			if !h.remote && !strings.Contains(text, t) {
 				return false

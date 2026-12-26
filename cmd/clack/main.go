@@ -599,13 +599,7 @@ func runClient(run clientRun) {
 	// before Attach starts the backend so SetRealtime never overrides them.
 	attach := func(s session) {
 		images.SetDir(filepath.Join(s.dir, "img"))
-		images.SetFetcher(imgcache.SessionFetch(s.c.CredentialsOK, func(ctx context.Context, raw string) ([]byte, error) {
-			if tack.is(s.creds) {
-				return tack.fetch(ctx, raw)
-			}
-			b, _, err := s.svc.Fetch(ctx, raw)
-			return b, err
-		}))
+		images.SetFetcher(pictures(s))
 		bgw.noteForeground(s)
 		a.Attach(s.svc, cacheDir)
 		startBackground(s)

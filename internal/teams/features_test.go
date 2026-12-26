@@ -182,6 +182,38 @@ func TestCards(t *testing.T) {
 	}
 }
 
+// A card as an alarm's app writes it: Markdown in one text, and buttons that
+// only the app can answer.
+func TestCardMarkdown(t *testing.T) {
+	card, _ := json.Marshal(map[string]any{"type": "AdaptiveCard", "body": []any{
+		map[string]any{"type": "TextBlock", "text": "#### 🚨 Alerta AL-12 criado:\n           \n**\\[TESTE\\] pode ignorar**, *hoje*:\n     \nUm texto \\*assim\\*.\n- um\n- dois\n\n🔴 **Estado**: Aberto \n\n"},
+		map[string]any{"type": "TextBlock", "text": "SEV1", "isSubtle": true}, map[string]any{"type": "TextBlock", "text": "escondido", "isVisible": false}},
+		"actions": []any{map[string]any{"type": "Action.Submit", "title": "👀 Assumir"}, map[string]any{"type": "Action.OpenUrl", "title": "🔗 Ver", "url": "https://contoso.example/a"}}})
+	list, _ := json.Marshal([]any{map[string]any{"contentType": "application/vnd.microsoft.card.adaptive", "content": string(card)}})
+	prop, _ := json.Marshal(string(list))
+	as := cards(rawMessage{Properties: map[string]json.RawMessage{"cards": prop}})
+	if len(as) != 1 {
+		t.Fatalf("%d cards", len(as))
+	}
+	var blocks []map[string]any
+	if err := json.Unmarshal(as[0].Blocks, &blocks); err != nil || len(blocks) != 4 {
+		t.Fatalf("%v: %s", err, as[0].Blocks)
+	}
+	text := blocks[0]["text"].(map[string]any)["text"]
+	if want := "*🚨 Alerta AL-12 criado:*\n*[TESTE] pode ignorar*, _hoje_:\nUm texto *assim*.\n• um\n• dois\n🔴 *Estado*: Aberto"; text != want {
+		t.Errorf("text\n%s\nwant\n%s", text, want)
+	}
+	all := string(as[0].Blocks)
+	for _, want := range []string{"Responder no Teams", "👀 Assumir", ":link: Ver", `"url":"https://contoso.example/a"`, `"type":"context"`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %s in %s", want, all)
+		}
+	}
+	if strings.Contains(all, "escondido") {
+		t.Error("a hidden part shows")
+	}
+}
+
 func TestEmotionTable(t *testing.T) {
 	b := New(Tenant{Self: "8:orgid:me"}, nil)
 	for key, want := range map[string]string{"like": "+1", "1f601_beamingfacewithsmilingeyes": "grin", "rofl": "rolling_on_the_floor_laughing", "yes-tone2": "+1::skin-tone-3"} {

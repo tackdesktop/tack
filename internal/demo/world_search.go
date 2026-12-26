@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -122,6 +123,11 @@ func (w *World) searchMessages(f url.Values, dms bool) any {
 	}
 	for _, h := range hits[start:end] {
 		text := h.m.Text
+		for _, a := range h.m.Attachments {
+			if text == "" {
+				text = strings.TrimSpace(a.Title + "\n" + a.Text)
+			}
+		}
 		if f.Get("highlight") == "1" {
 			text = hlTerms(text, o.terms)
 		}
@@ -208,6 +214,27 @@ func (w *World) searchInline(f url.Values) any {
 	return okMap("query", f.Get("query"), "items", items, "pagination", map[string]any{"total_count": n, "page": 1, "per_page": cnt, "page_count": 1})
 }
 
+// namedLike: a channel's name has the words of q, however they are joined
+// ("platform team" finds platform-team). In a custom workspace the purpose
+// starts with the name as the service writes it, and is searched too.
+func (w *World) namedLike(c *slack.Conversation, q string) bool {
+	if q == "" || strings.Contains(c.Name, q) {
+		return true
+	}
+	name := c.Name
+	if w.custom != nil && c.Purpose != nil {
+		name += " " + c.Purpose.Value
+	}
+	name = foldText(name)
+	words := strings.FieldsFunc(foldText(q), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for _, word := range words {
+		if !strings.Contains(name, word) {
+			return false
+		}
+	}
+	return len(words) > 0
+}
+
 func (w *World) searchChannels(f url.Values) any {
 	q := strings.ToLower(strings.TrimSpace(f.Get("query")))
 	items := []any{}
@@ -216,7 +243,7 @@ func (w *World) searchChannels(f url.Values) any {
 		if c.IsIM || c.IsMPIM || !c.IsChannel && !c.IsGroup && !c.IsPrivate {
 			continue
 		}
-		if q != "" && !strings.Contains(c.Name, q) {
+		if !w.namedLike(&c, q) {
 			continue
 		}
 		purpose := ""

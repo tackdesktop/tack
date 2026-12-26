@@ -123,7 +123,7 @@ func (w *World) edge(method string, body map[string]json.RawMessage) (any, bool)
 		res := []map[string]any{}
 		w.mu.Lock()
 		for _, c := range w.convs {
-			if c.IsIM || c.IsMPIM || (q != "" && !strings.Contains(c.Name, q)) {
+			if c.IsIM || c.IsMPIM || !w.namedLike(&c, q) {
 				continue
 			}
 			res = append(res, map[string]any{"id": c.ID, "name": c.Name, "is_channel": c.IsChannel, "is_private": c.IsPrivate,

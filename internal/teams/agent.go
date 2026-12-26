@@ -418,6 +418,10 @@ func draftBlocks(where, text string) []any {
 
 // clicked is a button of a proposal.
 func (b *Bridge) clicked(ch, ts, action, value string) {
+	if action == openCard {
+		b.openInTeams(ch, ts)
+		return
+	}
 	a := &b.agent
 	a.mu.Lock()
 	d, ok := a.drafts[value]

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.5
+
+- Emoji show again. Since Slack accounts could be added beside Teams, their pictures were asked of the network, which Tack keeps closed.
+- App cards read as in Slack: titles, lists, facts and buttons in place of raw Markdown, and nothing cut. Buttons only the app can answer open the card in Teams.
+- A card that changes, as an alarm does when somebody takes it, changes here too.
+- Channels are found by their name in Teams, with spaces and accents, and by their team's.
+
 ## 0.7.4
 
 - Search shows what is on your Mac at once, and what only Teams has right after. Before, nothing showed until Teams answered.

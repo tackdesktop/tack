@@ -81,3 +81,21 @@ func TestSearchWords(t *testing.T) {
 		t.Errorf("highlight: %q", got)
 	}
 }
+
+// A channel is found by its name as Teams writes it, with spaces, or by its
+// team's; here names have dashes.
+func TestFindChannelByName(t *testing.T) {
+	b, _, call := serveRemote(t)
+	b.applyTeams([]Team{{ID: teamID, Name: "Loja Central", Channels: []Channel{{ID: teamID, Name: "General"}, {ID: "19:al@thread.tacv2", Name: "Operação da Loja - Alertas", Hidden: true}}}})
+	id, _ := b.idOf("19:al@thread.tacv2")
+	for q, want := range map[string]bool{"operação da loja": true, "operacao alertas": true, "Loja - Alertas": true, "operacao-da-loja": true, "central alertas": true, "operação vendas": false} {
+		items, _ := call("search.modules.channels", "query", q)["items"].([]any)
+		found := false
+		for _, it := range items {
+			found = found || it.(map[string]any)["id"] == id
+		}
+		if found != want {
+			t.Errorf("%q: found %v, want %v", q, found, want)
+		}
+	}
+}
