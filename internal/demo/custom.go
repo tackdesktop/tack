@@ -28,6 +28,8 @@ type Custom struct {
 	Build                func(base string) (*Workspace, error)
 	Images               func(path string) ([]byte, string, bool)
 
+	// OnActivityRead gets the items of the service's feed the viewer read.
+	OnActivityRead func(refs []string)
 	// Unsearched is a conversation the app itself writes: finding a message
 	// doesn't look there.
 	Unsearched string
@@ -844,20 +846,6 @@ func (w *World) share(f url.Values) any {
 	return okMap()
 }
 
-// AddActivity adds something from before the start to the Activity view.
-func (w *World) AddActivity(typ, ch, ts, thread, actor, reaction string, unread bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for _, e := range w.activity {
-		if m, ok := e.Item["message"].(map[string]any); ok && e.Type == typ && m["ts"] == ts && m["channel"] == ch {
-			return
-		}
-	}
-	w.addActivityLocked(typ, ch, ts, thread, actor, reaction)
-	w.activity[0].Unread, w.activity[0].FeedTS = unread, ts
-	sort.SliceStable(w.activity, func(i, j int) bool { return tsBefore(w.activity[j].FeedTS, w.activity[i].FeedTS) })
-}
-
 // notePin keeps ch's pins as its messages say they are. w.mu is held.
 func (w *World) notePin(ch string, m *slack.Message) {
 	i := slices.IndexFunc(w.pins[ch], func(p livePin) bool { return p.TS == m.TS })
@@ -926,8 +914,9 @@ type state struct {
 	Prefs map[string]any `json:"prefs"`
 	Saved []savedState   `json:"saved"`
 	// Drafts are the ones not sent; the scheduled are the service's.
-	Drafts  []fakeslack.Draft    `json:"drafts,omitempty"`
-	Threads map[string]threadSub `json:"threads,omitempty"`
+	Drafts   []fakeslack.Draft    `json:"drafts,omitempty"`
+	Threads  map[string]threadSub `json:"threads,omitempty"`
+	Activity map[string]int64     `json:"activity,omitempty"`
 }
 
 type savedState struct {
@@ -955,7 +944,7 @@ func (w *World) State() ([]byte, error) {
 			st.Saved = append(st.Saved, savedState{it.ch, it.ts, it.todo, it.created, it.due, it.completed, it.archived, it.remote})
 		}
 	}
-	st.Threads = w.keptSubsLocked()
+	st.Threads, st.Activity = w.keptSubsLocked(), w.keptActivityLocked()
 	w.mu.Unlock()
 	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
 	return json.Marshal(st)
@@ -973,8 +962,16 @@ func (w *World) Restore(raw []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for id, at := range st.Activity {
+		w.actDone[id] = at
+	}
 	for k, s := range st.Threads {
 		w.subs[k] = s
+	}
+	for _, e := range w.activity { // the start's own list came before
+		if e.Unread && w.activityReadLocked(e.id, e.Type, e.ch, e.ts, e.thread) {
+			e.Unread = false
+		}
 	}
 	for _, x := range st.Saved {
 		if _, ok := w.convLocked(x.Channel); ok {

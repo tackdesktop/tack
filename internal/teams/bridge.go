@@ -123,6 +123,9 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	if b.remote != nil {
 		c.ReadOnly, c.Load, c.LoadThread, c.Members = !b.remote.write, b.load, b.loadThread, b.loadMembers
 		c.Early, c.Unsearched = b.early, calConv
+		if b.remote.write {
+			c.OnActivityRead = b.activityRead
+		}
 		c.Remote, c.Search = b, b.Search
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start

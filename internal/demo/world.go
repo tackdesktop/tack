@@ -63,6 +63,7 @@ type World struct {
 	seedMent  map[string]int
 	startTS   string               // messages after this are live
 	threadRd  map[string]string    // "ch/thread" -> ts the viewer read the thread to
+	actDone   map[string]int64     // Activity items read, and when (custom_activity.go)
 	subs      map[string]threadSub // the same in a custom workspace (custom_threads.go)
 	activity  []*actEntry          // newest first
 	actSeq    int
@@ -100,7 +101,7 @@ func newWorldWith(fs *fakeslack.Server, ws *Workspace, opts Options, custom *Cus
 	w := &World{custom: custom, fs: fs, ws: ws, opts: opts, t0: time.Now(), rnd: rand.New(rand.NewSource(opts.Seed)),
 		users: map[string]*slack.User{}, hist: map[string][]slack.Message{}, replies: map[string]map[string][]slack.Message{},
 		pins: map[string][]livePin{}, lastRead: map[string]string{}, seedRead: map[string]string{}, seedMent: map[string]int{},
-		threadRd: map[string]string{}, subs: map[string]threadSub{}, polls: map[string]*pollState{}, saved: map[string]*savedItem{},
+		threadRd: map[string]string{}, subs: map[string]threadSub{}, actDone: map[string]int64{}, polls: map[string]*pollState{}, saved: map[string]*savedItem{},
 		bookmarks: map[string][]map[string]any{}}
 	s, err := loadScripts()
 	if err != nil {

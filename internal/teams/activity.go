@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"log"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -38,10 +39,14 @@ func (s *flexStr) UnmarshalJSON(b []byte) error {
 // Catchup fills the Activity view with what Teams' own feed has: mentions,
 // replies and reactions from before the start.
 func (b *Bridge) Catchup(ctx context.Context) {
-	p, err := b.remote.messages(ctx, b.remote.messagesURL("48:notifications", "", 60))
+	p, err := b.remote.messages(ctx, b.remote.messagesURL(feedConv, "", 60))
 	if err != nil {
 		log.Printf("teams: atividade: %v", err)
 		return
+	}
+	allRead, err := b.remote.feedBookmark(ctx)
+	if err != nil { // what is read shows as new, no more
+		log.Printf("teams: atividade: %v", err)
 	}
 	left := 30 // requests this may make
 	for _, raw := range p.messages {
@@ -105,7 +110,48 @@ func (b *Bridge) Catchup(ctx context.Context) {
 			}
 		}
 		b.meet(mriOf(a.Who), a.WhoIs)
-		w.AddActivity(kind, ch, ts, thread, b.userID(mriOf(a.Who)), reaction, !strings.EqualFold(string(read), "true"))
+		w.AddActivity(kind, ch, ts, thread, b.userID(mriOf(a.Who)), reaction, raw.ID, !strings.EqualFold(string(read), "true") && !raw.by(allRead))
+	}
+}
+
+const feedConv = "48:notifications"
+
+// by reports whether m was there as it is now at ms.
+func (m rawMessage) by(ms int64) bool {
+	at := int64(m.Version)
+	if at == 0 {
+		at, _ = strconv.ParseInt(m.ID, 10, 64)
+	}
+	return at > 0 && at <= ms
+}
+
+// feedBookmark is when the viewer last marked all of Teams' feed read.
+func (r *Remote) feedBookmark(ctx context.Context) (int64, error) {
+	var c struct {
+		Properties struct {
+			Bookmark string `json:"consumptionHorizonBookmark"`
+		} `json:"properties"`
+	}
+	if err := r.do(ctx, "atividade lida", http.MethodGet, audIC3, r.conversation(feedConv, "")+"?view=msnp24Equivalent", nil, &c); err != nil {
+		return 0, err
+	}
+	parts := strings.Split(c.Properties.Bookmark, ";")
+	if len(parts) < 2 {
+		return 0, nil
+	}
+	return strconv.ParseInt(parts[1], 10, 64)
+}
+
+// activityRead tells Teams which items of its feed were read here.
+func (b *Bridge) activityRead(ids []string) {
+	for _, id := range ids {
+		ctx, cancel := b.writing()
+		err := b.remote.do(ctx, "atividade lida", http.MethodPut, audIC3, b.remote.conversation(feedConv, "")+"/messages/"+url.PathEscape(id)+"/properties?name=isread", obj{"isread": "true"}, nil)
+		cancel()
+		if err != nil { // it stays read here
+			log.Printf("teams: %v", err)
+			return
+		}
 	}
 }
 

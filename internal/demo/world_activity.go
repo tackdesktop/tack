@@ -24,6 +24,9 @@ type actEntry struct {
 	// "ch"): a newer message replaces the item instead of adding one.
 	bundle string
 	Item   map[string]any
+
+	id, ch, ts, thread string
+	refs               []string // its names at the service (custom_activity.go)
 }
 
 func (e *actEntry) json() map[string]any {
@@ -36,7 +39,11 @@ func (e *actEntry) json() map[string]any {
 // "activity" event to push.
 func (w *World) addActivityLocked(typ, ch, ts, thread, actor, reaction string) []any {
 	w.actSeq++
-	e := &actEntry{Type: typ, FeedTS: ts, Unread: true, Key: fmt.Sprintf("demo-%s-%d", typ, w.actSeq)}
+	e := &actEntry{Type: typ, FeedTS: ts, Unread: true, Key: fmt.Sprintf("demo-%s-%d", typ, w.actSeq),
+		id: activityID(typ, ch, ts, reaction), ch: ch, ts: ts}
+	if thread != ts {
+		e.thread = thread
+	}
 	if typ == "message_reaction" {
 		e.FeedTS = w.nextTSLocked()
 	}
@@ -80,6 +87,7 @@ func (w *World) addActivityLocked(typ, ch, ts, thread, actor, reaction string) [
 		for _, old := range w.activity {
 			if old.bundle == e.bundle {
 				e.Key = old.Key // the same row, updated
+				e.refs = append(e.refs, old.refs...)
 				continue
 			}
 			keep = append(keep, old)
@@ -273,6 +281,8 @@ func (w *World) activityFeed(f url.Values) any {
 // unarchive / markAllRead.
 func (w *World) activityWrite(method string, f url.Values) any {
 	w.mu.Lock()
+	var refs []string
+	defer func() { w.tellRead(refs) }()
 	defer w.mu.Unlock()
 	keys := map[string]bool{}
 	if k := f.Get("key"); k != "" {
@@ -291,21 +301,22 @@ func (w *World) activityWrite(method string, f url.Values) any {
 	for _, t := range strings.Split(f.Get("types"), ",") {
 		types[t] = true
 	}
+	switch method {
+	case "activity.markAllRead":
+		refs = w.readActivityLocked(func(e *actEntry) bool { return types[e.Type] || f.Get("types") == "" })
+		return okMap()
+	case "activity.markRead":
+		refs = w.readActivityLocked(func(e *actEntry) bool { return keys[e.Key] })
+		return okMap()
+	}
 	for _, e := range w.activity {
-		if method == "activity.markAllRead" {
-			if types[e.Type] || f.Get("types") == "" {
-				e.Unread = false
-			}
-			continue
-		}
 		if !keys[e.Key] {
 			continue
 		}
 		switch method {
-		case "activity.markRead":
-			e.Unread = false
 		case "activity.markUnread":
 			e.Unread = true
+			delete(w.actDone, e.id)
 		case "activity.archive":
 			e.Archived = true
 		case "activity.unarchive":

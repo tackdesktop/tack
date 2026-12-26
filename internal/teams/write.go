@@ -22,6 +22,8 @@ import (
 
 var writePath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)(/messages|/messages/[0-9]+|/messages/[0-9]+/properties|/properties)$`)
 
+var feedRead = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/48:notifications/messages/[0-9]+/properties$`)
+
 // allowedWrite is the rule for writes: a message, its edit, its deletion, a
 // reaction and the read mark, in a chat or a channel.
 func (r *Remote) allowedWrite(method, raw string) bool {
@@ -38,6 +40,9 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {
 		conv, err := url.PathUnescape(p[1])
 		return err == nil && (method == "POST" || method == "DELETE") && u.RawQuery == "" && strings.HasPrefix(conv, "19:") && (r.only == "" || conv == r.only)
+	}
+	if r.only == "" && feedRead.MatchString(u.Path) {
+		return method == "PUT" && u.RawQuery == "name=isread"
 	}
 	m := writePath.FindStringSubmatch(u.EscapedPath())
 	if m == nil {

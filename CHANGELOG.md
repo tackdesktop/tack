@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.14
+
+- Activity: what you read stays read the next time Tack opens, in Teams too, and Teams' own "mark all as read" counts here. Reading a thread or a channel reads its mentions.
+
 ## 0.7.13
 
 - Threads: what you see there is read, and its count goes at once and stays gone the next time Tack opens. It never went.

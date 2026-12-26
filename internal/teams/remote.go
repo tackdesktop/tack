@@ -501,6 +501,7 @@ type rawMessage struct {
 	Content          string                     `json:"content"`
 	IMDisplayName    string                     `json:"imdisplayname"`
 	DeleteTime       flexInt                    `json:"deletetime"`
+	Version          flexInt                    `json:"version,omitempty"`
 	RootMessageID    string                     `json:"rootMessageId"`
 	ParentMessageID  string                     `json:"parentMessageId"`
 	Properties       map[string]json.RawMessage `json:"properties"`

@@ -80,16 +80,11 @@ func (w *World) threadMarkCustom(f url.Values) any {
 	s := w.subs[key]
 	s.Read, s.At = ts, time.Now().UnixMicro()
 	w.subs[key] = s
-	for _, e := range w.activity {
-		if m, ok := e.Item["message"].(map[string]any); ok && m["channel"] == ch && m["thread_ts"] == root {
-			if at, _ := m["ts"].(string); at != "" && !tsBefore(ts, at) {
-				e.Unread = false
-			}
-		}
-	}
+	refs := w.readUpToLocked(ch, root, ts)
 	state := w.threadStateLocked()
 	w.mu.Unlock()
 	w.pushAll([]any{threadEvent("thread_marked", ch, root, ts), state})
+	w.tellRead(refs)
 	return okMap()
 }
 

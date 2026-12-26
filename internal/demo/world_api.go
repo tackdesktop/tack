@@ -559,8 +559,13 @@ func (w *World) mark(ch, ts string) any {
 		typ = "group_marked"
 	}
 	w.lastRead[ch] = ts
+	var refs []string
+	if w.custom != nil {
+		refs = w.readUpToLocked(ch, "", ts)
+	}
 	unread, ment := w.unreadLocked(c)
 	w.mu.Unlock()
+	w.tellRead(refs)
 	w.fs.Push(map[string]any{"type": typ, "channel": ch, "ts": ts, "unread_count": unread, "unread_count_display": unread,
 		"mention_count": ment, "mention_count_display": ment, "event_ts": ts})
 	return okMap()
