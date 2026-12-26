@@ -188,7 +188,7 @@ func (b *Bridge) ring(in incoming) {
 		l := b.newLine(ch)
 		l.in = &in
 		err := l.attach(b.ctx)
-		if _, bad := plainSDP(l.offer.sdp, ""); err == nil && bad == nil {
+		if _, bad := plainSDP(l.offer.sdp, shapeOf(l.offer.sdp, false), false); err == nil && bad == nil {
 			r.mu.Lock()
 			here := r.id == in.ID && r.ch != ""
 			if here {

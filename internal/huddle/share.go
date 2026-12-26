@@ -346,7 +346,7 @@ type sharePipe struct {
 // picker's "Share system audio").
 func (s *Session) StartShare(src ShareSource, audio bool) {
 	p := &s.share
-	if s.line != nil {
+	if s.line != nil && !s.lineVideo.Load() {
 		p.mu.Lock()
 		p.status = ShareStatus{State: ShareFailed, Err: errLineVideo.Error()}
 		p.mu.Unlock()
@@ -451,7 +451,12 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 	if err != nil {
 		return err
 	}
-	cc := newContentConn(s, audio)
+	var cc *contentConn
+	if s.line == nil {
+		cc = newContentConn(s, audio)
+	} else {
+		audio = false // the call has one sound
+	}
 	p.mu.Lock()
 	stale := gen != p.gen
 	if !stale {
@@ -481,6 +486,14 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 	if err := capt.Start(func(f *CameraFrame) { s.onShareFrame(cc, f) }, onAudio, ended); err != nil {
 		return err
 	}
+	if s.line != nil {
+		if _, err := s.lineShareOn(); err != nil {
+			return err
+		}
+		s.setShareStatus(gen, ShareStatus{State: ShareOn, Source: src})
+		s.logf("huddle: sharing %s", src.Kind())
+		return nil
+	}
 	if err := cc.start(); err != nil {
 		return fmt.Errorf("content attendee: %w", err)
 	}
@@ -509,6 +522,7 @@ func (s *Session) shareOff() {
 		cc.stop()
 		s.logf("huddle: screen share stopped")
 	}
+	s.lineShareOff()
 	p.preview.clear()
 	s.changed()
 }
@@ -533,7 +547,11 @@ func (s *Session) onShareFrame(cc *contentConn, f *CameraFrame) {
 		return
 	}
 	s.share.preview.offer(f, s.changed)
-	cc.sendFrame(f)
+	if cc != nil {
+		cc.sendFrame(f)
+	} else if l := s.lineShare.Load(); l != nil && l.up.Load() {
+		l.send(f, l.track, l.up.Load, s.logf)
+	}
 }
 
 // ---- the test screen ----

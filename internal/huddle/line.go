@@ -27,8 +27,8 @@ type Line interface {
 // LineScheme starts the signaling URL of a room carried by a Line.
 const LineScheme = "line:"
 
-// errLineVideo: a Line carries sound only.
-var errLineVideo = errors.New("câmera e tela ainda não funcionam nas ligações dentro do app: use o Teams web")
+// errLineVideo: this call's connection carries sound only.
+var errLineVideo = errors.New("câmera e tela só funcionam aqui em ligação direta com uma pessoa: em grupo e reunião, use a janela do Teams web")
 
 // CallError is an end of a Line's call to tell the viewer about, in words.
 type CallError struct{ Title, Text string }
@@ -56,6 +56,9 @@ type legPeer struct {
 	track *webrtc.TrackLocalStaticSample
 	done  chan struct{}
 	relay chan struct{} // closed when a relay answered
+
+	api            *webrtc.API
+	camera, screen *webrtc.RTPTransceiver // nil without video
 }
 
 func (p *legPeer) close() {
@@ -74,7 +77,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &legPeer{pc: pc, done: make(chan struct{}), relay: make(chan struct{})}
+	p := &legPeer{api: api, pc: pc, done: make(chan struct{}), relay: make(chan struct{})}
 	var once sync.Once
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c != nil && c.Typ == webrtc.ICECandidateTypeRelay {
@@ -89,10 +92,12 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 		_ = pc.Close()
 		return nil, err
 	}
-	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+	pc.OnTrack(func(t *webrtc.TrackRemote, r *webrtc.RTPReceiver) {
 		l.s.logf("huddle: remote %s track, codec %s", t.Kind(), t.Codec().MimeType)
 		if t.Kind() == webrtc.RTPCodecTypeAudio {
 			go l.s.recvAudio(t, p.done)
+		} else {
+			go l.recvVideo(t, r, p)
 		}
 	})
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
@@ -139,11 +144,18 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 }
 
 // Offer makes a new connection and returns its offer. The one before keeps
-// playing until Answer. direct offers our own addresses too.
+// playing until Answer. direct is a call straight to someone: it offers our
+// own addresses, and video lines.
 func (l *Leg) Offer(ctx context.Context, servers []ICEServer, direct bool) (string, error) {
 	p, err := l.peer(servers)
 	if err != nil {
 		return "", err
+	}
+	if direct {
+		if err := p.addVideo(); err != nil {
+			_ = p.pc.Close()
+			return "", err
+		}
 	}
 	l.next.close()
 	l.next = p
@@ -163,13 +175,16 @@ func (l *Leg) Answer(sdp string) error {
 }
 
 // Accept answers the other side's offer: on the connection there is when it
-// continues that one, else on a new one.
-func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, direct bool) (string, error) {
+// continues that one, else on a new one. m are the offer's lines.
+func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m Mids, direct bool) (string, error) {
 	remote := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}
 	if l.cur != nil {
 		if rd := l.cur.pc.RemoteDescription(); rd != nil && ufrag(rd.SDP) == ufrag(offer) {
 			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
 				return "", fmt.Errorf("huddle: offer: %w", err)
+			}
+			if l.cur.find(m); l.cur.camera != nil && !l.s.lineVideo.Load() {
+				l.attachVideo() // the other side brought the video lines now
 			}
 			return l.local(ctx, l.cur, direct, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
 		}
@@ -183,6 +198,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, dir
 	if err := p.pc.SetRemoteDescription(remote); err != nil {
 		return "", fmt.Errorf("huddle: offer: %w", err)
 	}
+	p.find(m)
 	sdp, err := l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
 	if err != nil {
 		return "", err
@@ -204,6 +220,7 @@ func (l *Leg) swap() {
 	s.wmu.Lock()
 	s.pc, s.audio = l.cur.pc, l.cur.track
 	s.wmu.Unlock()
+	l.attachVideo()
 	old.close()
 }
 

@@ -97,10 +97,16 @@ type line struct {
 	room     time.Time
 	people   map[string]huddle.LinePerson
 	replayed bool
+	waiting  chan error // who changed what the viewer sends, until it is answered
 	offer    struct {
 		sdp   string
 		mixer bool
 	}
+	// the connection there is; only Run's goroutine touches these
+	direct bool      // straight to the other person: with video lines
+	shape  callShape // its lines
+	theirs string    // the other side's last description
+
 	picked chan struct{} // closed once the viewer answers or declines
 }
 
@@ -278,12 +284,17 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					}
 					continue
 				}
-				sdp, err := plainSDP(a.A.Media.Blob, "0")
+				sdp, err := plainSDP(a.A.Media.Blob, l.shape, true)
 				if err != nil {
 					return err
 				}
 				if err := leg.Answer(sdp); err != nil {
 					return err
+				}
+				l.theirs = a.A.Media.Blob
+				if a.A.Media.Mixer && l.direct {
+					l.direct = false
+					leg.StopVideo()
 				}
 				accepted = true
 				l.keep(a.A.Links)
@@ -309,16 +320,44 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					continue
 				}
 				if l.reoffered() {
-					if sdp, err := plainSDP(a.A.Media.Blob, "0"); err == nil {
+					if sdp, err := plainSDP(a.A.Media.Blob, l.shape, true); err == nil {
 						if err := leg.Answer(sdp); err != nil {
 							l.logf("%v", err)
 						}
+						l.theirs = a.A.Media.Blob
 					}
+				} else if done := l.answered(); done != nil {
+					sdp, err := plainSDP(a.A.Media.Blob, l.shape, true)
+					if err == nil {
+						err = leg.Reanswered(sdp)
+					}
+					if err == nil {
+						l.theirs = a.A.Media.Blob
+					} else {
+						leg.Withdraw()
+					}
+					done <- err
 				}
 				if u := linkOf(a.A.Links["mediaAcknowledgement"]); u != "" {
 					_ = l.post(ctx, "confirmação de áudio", "POST", u, nil, nil)
 				}
+			case "own/video":
+				if err := l.changeVideo(ctx, leg); err != nil {
+					leg.Withdraw()
+					if done := l.answered(); done != nil {
+						done <- err
+					}
+				}
+			case "call/rejection":
+				if done := l.answered(); done != nil {
+					leg.Withdraw()
+					done <- errVideoRefused
+				}
 			case "call/mediaRenegotiation", "call/newMediaOffer":
+				if done := l.answered(); done != nil { // both at once: theirs goes first
+					leg.Withdraw()
+					done <- errVideoCrossed
+				}
 				if err := l.renegotiate(ctx, leg, servers, e.body); err != nil {
 					l.logf("renegociação: %v", err)
 				}
@@ -421,7 +460,8 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	if err != nil {
 		return err
 	}
-	sdp, err := teamsSDP(offer, direct, "")
+	l.direct, l.shape = direct, offered(leg.Mids())
+	sdp, err := teamsSDP(offer, direct, l.shape, "", false)
 	if err != nil {
 		return err
 	}
@@ -547,15 +587,17 @@ func (l *line) decline(ctx context.Context) {
 }
 
 func (l *line) accept(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
-	offer, err := plainSDP(l.offer.sdp, "")
+	l.direct, l.theirs = !l.offer.mixer, l.offer.sdp
+	l.shape = shapeOf(l.theirs, l.direct)
+	offer, err := plainSDP(l.theirs, l.shape, false)
 	if err != nil {
 		return err
 	}
-	local, err := leg.Accept(ctx, servers, offer, !l.offer.mixer)
+	local, err := leg.Accept(ctx, servers, offer, l.shape.mids(), l.direct)
 	if err != nil {
 		return err
 	}
-	sdp, err := teamsSDP(local, !l.offer.mixer, l.offer.sdp)
+	sdp, err := teamsSDP(local, l.direct, l.shape, l.theirs, true)
 	if err != nil {
 		return err
 	}
@@ -565,7 +607,7 @@ func (l *line) accept(ctx context.Context, leg *huddle.Leg, servers []huddle.ICE
 		} `json:"callAcceptanceAcknowledgement"`
 	}
 	if err := l.post(ctx, "aceitar", "POST", l.link("acceptance"), obj{"callAcceptance": obj{
-		"acceptedBy": l.from, "acceptedCallModalities": []string{"Audio"}, "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826,
+		"acceptedBy": l.from, "acceptedCallModalities": kinds(false, false, l.theirs), "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826,
 		"links": l.acceptanceLinks(), "clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp),
 		"pstnContent": obj{"emergencyCallCountry": "", "platformName": callPlatform, "publicApiCall": false}, "callKeepAliveInterval": nil}}, &ok); err != nil {
 		return err
@@ -591,20 +633,30 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 		if json.Unmarshal(v, &o) != nil || o.Media.Blob == "" {
 			continue
 		}
-		offer, err := plainSDP(o.Media.Blob, "")
+		direct := !o.Media.Mixer
+		shape := shapeOf(o.Media.Blob, direct)
+		offer, err := plainSDP(o.Media.Blob, shape, false, l.shape...)
 		if err != nil {
 			return err
 		}
-		local, err := leg.Accept(ctx, servers, offer, !o.Media.Mixer)
+		if shape.screenOn(o.Media.Blob) {
+			leg.ScreenTaken()
+		}
+		if !direct {
+			leg.StopVideo()
+		}
+		local, err := leg.Accept(ctx, servers, offer, shape.mids(), direct)
 		if err != nil {
 			return err
 		}
-		sdp, err := teamsSDP(local, !o.Media.Mixer, o.Media.Blob)
+		sdp, err := teamsSDP(local, direct, shape, o.Media.Blob, true)
 		if err != nil {
 			return err
 		}
+		l.direct, l.shape, l.theirs = direct, shape, o.Media.Blob
+		camera, screen := leg.Sends()
 		return l.post(ctx, "resposta de áudio", "POST", linkOf(o.Links["mediaAnswer"]), obj{"mediaAnswer": obj{
-			"callModalities": []string{"Audio"}, "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},
+			"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},
 			"clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp)}}, nil)
 	}
 	return errNoAudio
@@ -612,11 +664,13 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 
 // reoffer moves the call to the mixer.
 func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
+	leg.StopVideo()
 	offer, err := leg.Offer(ctx, servers, false)
 	if err != nil {
 		return err
 	}
-	sdp, err := teamsSDP(offer, false, "")
+	l.direct, l.shape, l.theirs = false, offered(leg.Mids()), ""
+	sdp, err := teamsSDP(offer, false, l.shape, "", false)
 	if err != nil {
 		return err
 	}
@@ -627,6 +681,67 @@ func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.IC
 	l.mu.Unlock()
 	return l.post(ctx, "áudio do grupo", "POST", l.link("mediaRenegotiation"), obj{"mediaNegotiation": obj{
 		"callModalities": []string{"Audio"}, "sender": l.from, "links": l.callbacks("call", "mediaAnswer", "rejection"), "mediaContent": media}}, nil)
+}
+
+var (
+	errVideoRefused = errors.New("o Teams não aceitou o vídeo nesta ligação")
+	errVideoCrossed = errors.New("a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo")
+)
+
+// Renegotiate implements huddle.VideoLine.
+func (l *line) Renegotiate() error {
+	done := make(chan error, 1)
+	l.mu.Lock()
+	busy := l.waiting != nil
+	if !busy {
+		l.waiting = done
+	}
+	l.mu.Unlock()
+	if busy {
+		return errVideoCrossed
+	}
+	select {
+	case l.events <- callEvent{scope: "own", name: "video"}:
+	default:
+		l.answered()
+		return errVideoRefused
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(25 * time.Second):
+		l.answered()
+		return errVideoRefused
+	}
+}
+
+// answered takes whoever waits for the other side's answer.
+func (l *line) answered() chan error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	done := l.waiting
+	l.waiting = nil
+	return done
+}
+
+// changeVideo offers what the viewer sends now, on the connection there is.
+func (l *line) changeVideo(ctx context.Context, leg *huddle.Leg) error {
+	if !l.direct {
+		return errVideoRefused
+	}
+	offer, err := leg.Reoffer(ctx)
+	if err != nil {
+		return err
+	}
+	sdp, err := teamsSDP(offer, true, l.shape, l.theirs, false)
+	if err != nil {
+		return err
+	}
+	camera, screen := leg.Sends()
+	media := l.content(sdp)
+	media["requiredFeatures"], media["newOffer"] = "nonByPass", false
+	return l.post(ctx, "vídeo", "POST", l.link("mediaRenegotiation"), obj{"mediaNegotiation": obj{
+		"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": l.callbacks("call", "mediaAnswer", "rejection"), "mediaContent": media}}, nil)
 }
 
 // addEcho brings Teams' echo service into a test call, through the viewer's

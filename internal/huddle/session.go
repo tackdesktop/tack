@@ -202,12 +202,17 @@ type Experiments struct {
 
 // Session is a joined huddle. Its methods are safe for concurrent use.
 type Session struct {
-	o      Options
-	join   *joinInfo
-	line   Line   // nil for Chime
-	dev    Device // speakers (and the microphone for Options.Device)
-	micDev Device // the default microphone, once the OS allowed it
-	play   playBuffer
+	o    Options
+	join *joinInfo
+	line Line // nil for Chime
+
+	lineVideo  atomic.Bool // the Line's connection has video lines
+	lineNeg    sync.Mutex  // one change of what is sent at a time
+	lineScreen atomic.Pointer[lineSlot]
+	lineShare  atomic.Pointer[lineShare]
+	dev        Device // speakers (and the microphone for Options.Device)
+	micDev     Device // the default microphone, once the OS allowed it
+	play       playBuffer
 	// outReq numbers the speakers' opens (the join's, each Speaker pick:
 	// SwitchSpeakers), outGen is the one playing the huddle: each output
 	// pulls the playback buffer only while outGen is its own, so the old

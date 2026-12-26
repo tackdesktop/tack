@@ -1,0 +1,263 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/some-du6e/clack/internal/huddle"
+)
+
+// pairLine is a call between two sessions here that only see each other
+// through Teams' dialect, in the order line.go goes about it.
+type pairLine struct {
+	other   string // who is at the other end
+	calls   bool
+	out, in chan [2]string // offer or answer, description
+	own     chan chan error
+	mu      sync.Mutex
+	seen    []string // the other side's descriptions
+}
+
+func (l *pairLine) SetMuted(bool) {}
+
+func (l *pairLine) Renegotiate() error {
+	done := make(chan error, 1)
+	l.own <- done
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(15 * time.Second):
+		return errors.New("no answer")
+	}
+}
+
+func (l *pairLine) Run(ctx context.Context, leg *huddle.Leg) error {
+	var shape callShape
+	var waiting chan error
+	theirs, up := "", false
+	if l.calls {
+		o, err := leg.Offer(ctx, nil, true)
+		if err != nil {
+			return err
+		}
+		shape = offered(leg.Mids())
+		o, err = teamsSDP(o, true, shape, "", false)
+		if err != nil {
+			return err
+		}
+		l.out <- [2]string{"offer", o}
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case waiting = <-l.own:
+			o, err := leg.Reoffer(ctx)
+			if err == nil {
+				o, err = teamsSDP(o, true, shape, theirs, false)
+			}
+			if err != nil {
+				return err
+			}
+			l.out <- [2]string{"offer", o}
+		case m := <-l.in:
+			theirs = m[1]
+			l.mu.Lock()
+			l.seen = append(l.seen, theirs)
+			l.mu.Unlock()
+			if m[0] == "offer" {
+				before := shape
+				shape = shapeOf(theirs, true)
+				o, err := plainSDP(theirs, shape, false, before...)
+				if err != nil {
+					return err
+				}
+				if shape.screenOn(theirs) {
+					leg.ScreenTaken()
+				}
+				if o, err = leg.Accept(ctx, nil, o, shape.mids(), true); err != nil {
+					return err
+				}
+				if o, err = teamsSDP(o, true, shape, theirs, true); err != nil {
+					return err
+				}
+				l.out <- [2]string{"answer", o}
+			} else {
+				a, err := plainSDP(theirs, shape, true)
+				if err != nil {
+					return err
+				}
+				if up {
+					err = leg.Reanswered(a)
+				} else {
+					err = leg.Answer(a)
+				}
+				if waiting != nil {
+					waiting <- err
+					waiting = nil
+				} else if err != nil {
+					return err
+				}
+			}
+			if !up {
+				up = true
+				leg.Connected()
+				leg.People([]huddle.LinePerson{{User: l.other}})
+			}
+		}
+	}
+}
+
+type roomCaller struct{}
+
+func (roomCaller) Call(_ context.Context, method string, _ url.Values, out any) error {
+	if method != "rooms.join" {
+		return errors.New(method)
+	}
+	raw, _ := json.Marshal(obj{"call": obj{"call_id": "R1", "free_willy": obj{
+		"meeting":  obj{"MeetingId": "m", "MediaPlacement": obj{"SignalingUrl": huddle.LineScheme + "x"}},
+		"attendee": obj{"AttendeeId": "me", "JoinToken": "line"}}}})
+	return json.Unmarshal(raw, out)
+}
+
+// The camera and the screen go both ways in a call, on and off, over
+// descriptions as Teams writes them.
+func TestCallVideo(t *testing.T) {
+	ab, ba := make(chan [2]string, 8), make(chan [2]string, 8)
+	join := func(self, other string, calls bool, out, in chan [2]string) (*huddle.Session, *pairLine) {
+		l := &pairLine{other: other, calls: calls, out: out, in: in, own: make(chan chan error, 2)}
+		s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: self, Device: huddle.NewToneDevice(440),
+			Line:       func(string) huddle.Line { return l },
+			OpenCamera: func(func(string, ...any)) (huddle.Camera, error) { return huddle.NewTestCamera(320, 180, 15), nil },
+			OpenShare: func(huddle.ShareSource, bool, func(string, ...any)) (huddle.ScreenCapture, error) {
+				return huddle.NewTestScreen(640, 360, 10, false), nil
+			},
+			Logf: func(f string, a ...any) { log.Printf(self+": "+f, a...) }}, "D1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Leave)
+		return s, l
+	}
+	a, la := join("UA", "UB", true, ab, ba)
+	b, lb := join("UB", "UA", false, ba, ab)
+	wait := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s\na: %+v\nb: %+v", what, a.State(), b.State())
+			}
+		}
+	}
+	// watches reports whether s shows user's camera or screen, moving.
+	watches := func(s *huddle.Session, user string, screen bool) func() bool {
+		first := uint64(0)
+		return func() bool {
+			for _, v := range s.State().Videos {
+				if v.UserID != user || v.Content != screen {
+					continue
+				}
+				f := s.Frame(v.Key)
+				if first == 0 {
+					first = f.Seq
+				}
+				return f.Img != nil && f.Seq > first
+			}
+			return false
+		}
+	}
+	gone := func(s *huddle.Session, user string, screen bool) func() bool {
+		return func() bool {
+			for _, v := range s.State().Videos {
+				if v.UserID == user && v.Content == screen {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	wait("never connected", func() bool { return a.State().Phase == huddle.Connected && b.State().Phase == huddle.Connected })
+	lb.mu.Lock()
+	first := lb.seen[0]
+	lb.mu.Unlock()
+	if strings.Count(first, "a=inactive") != 2 || !strings.Contains(first, "a=label:applicationsharing-video") || strings.Contains(first, "VP8") || strings.Count(first, "RTP/SAVP 106\r\n") != 2 {
+		t.Errorf("the first offer shows video already, or not as Teams has it:\n%s", first)
+	}
+
+	a.SetCamera(true)
+	wait("b doesn't see a's camera", watches(b, "UA", false))
+	b.SetCamera(true)
+	wait("a doesn't see b's camera", watches(a, "UB", false))
+	a.StartShare(huddle.ShareSource{ID: "screen:1:0", Name: "Tela"}, false)
+	wait("b doesn't see a's screen", watches(b, "UA", true))
+	wait("the camera stopped with the screen", watches(b, "UA", false))
+	lb.mu.Lock()
+	last := lb.seen[len(lb.seen)-1]
+	lb.mu.Unlock()
+	if k := kinds(false, false, last); strings.Join(k, " ") != "Audio Video ScreenViewer" {
+		t.Errorf("b takes the call for %v", k)
+	}
+	a.StopShare()
+	wait("a's screen stayed", gone(b, "UA", true))
+	a.SetCamera(false)
+	wait("a's camera stayed", gone(b, "UA", false))
+	wait("b's camera went with it", watches(a, "UB", false))
+	b.StartShare(huddle.ShareSource{ID: "screen:1:0", Name: "Tela"}, false)
+	wait("a doesn't see b's screen", watches(a, "UB", true))
+	a.StartShare(huddle.ShareSource{ID: "screen:1:0", Name: "Tela"}, false) // takes the turn
+	wait("b doesn't see a's screen", watches(b, "UA", true))
+	wait("both show their screens", func() bool { return b.State().Share.State == huddle.ShareOff && gone(a, "UB", true)() })
+	a.SetCamera(true)
+	wait("b doesn't see a's camera again", watches(b, "UA", false))
+	la.mu.Lock()
+	n := len(la.seen)
+	la.mu.Unlock()
+	if n < 5 {
+		t.Errorf("only %d descriptions came", n)
+	}
+}
+
+// What a group's mixer or a phone offers besides sound is refused, line by
+// line and in place.
+func TestForeignLines(t *testing.T) {
+	const offer = "v=0\r\no=- 1 2 IN IP4 1.2.3.4\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1 2 3\r\n" +
+		"m=audio 3480 RTP/SAVP 111\r\na=rtpmap:111 OPUS/48000/2\r\na=mid:0\r\na=ice-ufrag:u\r\na=ice-pwd:p\r\na=fingerprint:sha-256 AA\r\na=sendrecv\r\n" +
+		"m=video 3480 RTP/SAVP 107 122\r\na=rtpmap:107 X-H264UC/90000\r\na=rtpmap:122 H264/90000\r\na=fmtp:122 packetization-mode=1;profile-level-id=42C02A\r\na=mid:1\r\na=x-multi-stream:9 1 1 1\r\na=label:main-video\r\n" +
+		"m=video 3480 RTP/SAVP 107\r\na=rtpmap:107 X-H264UC/90000\r\na=mid:2\r\na=label:applicationsharing-video\r\n" +
+		"m=x-data 3480 RTP/SAVP 127\r\na=mid:3\r\na=label:data\r\n"
+	s := shapeOf(offer, true)
+	if m := s.mids(); m != (huddle.Mids{Audio: "0"}) || len(s) != 4 {
+		t.Errorf("took %+v of %+v", m, s)
+	}
+	plain, err := plainSDP(offer, s, false)
+	if err != nil || strings.Count(plain, "m=") != 1 {
+		t.Fatalf("%v\n%s", err, plain)
+	}
+	answer, err := teamsSDP(strings.Replace(plain, "a=rtcp-mux", "a=rtcp-mux\r\na=ssrc:7 cname:x", 1), false, s, offer, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"m=video 0 RTP/SAVP 107\r\n", "m=x-data 0 RTP/SAVP 127\r\n", "a=group:BUNDLE 0\r\n"} {
+		if !strings.Contains(answer, want) {
+			t.Errorf("no %q in\n%s", want, answer)
+		}
+	}
+	if strings.Count(answer, "\r\nm=") != 4 {
+		t.Errorf("lines went missing:\n%s", answer)
+	}
+	// one that is plain enough is taken
+	one := strings.Replace(offer, "a=x-multi-stream:9 1 1 1\r\n", "", 1)
+	if m := shapeOf(one, true).mids(); m.Camera != "1" || m.Screen != "" {
+		t.Errorf("took %+v", m)
+	}
+	if m := shapeOf(one, false).mids(); m.Camera != "" {
+		t.Error("took video from the mixer")
+	}
+}

@@ -105,7 +105,7 @@ func (c *camPipe) init() {
 // run on a goroutine; watch State().Camera.
 func (s *Session) SetCamera(on bool) {
 	c := &s.cam
-	if s.line != nil && on {
+	if s.line != nil && on && !s.lineVideo.Load() {
 		c.mu.Lock()
 		c.status = CameraStatus{State: CameraFailed, Err: errLineVideo.Error()}
 		c.mu.Unlock()
@@ -310,7 +310,7 @@ func (s *Session) publishCamera() error {
 	if err != nil || had {
 		return err
 	}
-	return s.subscribe(false)
+	return s.renegotiate()
 }
 
 // cameraOff stops capture and, if the camera was published, renegotiates
@@ -332,7 +332,7 @@ func (s *Session) cameraOff() {
 			s.logf("huddle: camera: remove track: %v", err)
 		}
 		if s.ctx.Err() == nil {
-			if err := s.subscribe(false); err != nil {
+			if err := s.renegotiate(); err != nil {
 				s.logf("huddle: camera off: resubscribe: %v", err)
 			}
 		}
