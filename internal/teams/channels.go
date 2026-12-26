@@ -322,7 +322,8 @@ func (b *Bridge) Show(ch string, on bool) error {
 				Followed any `json:"isfollowed"`
 			} `json:"properties"`
 		}
-		if err := r.do(ctx, "canal", "GET", audIC3, r.conversation(c.ID, "")+"?view=msnp24Equivalent", nil, &now); err != nil {
+		// 404: never opened, so there is nothing to know yet
+		if err := r.do(ctx, "canal", "GET", audIC3, r.conversation(c.ID, "")+"?view=msnp24Equivalent", nil, &now); err != nil && !isStatus(err, 404) {
 			return logged(err)
 		}
 		if !c.Private && !(c.Shared && truthy(now.Member.Added)) && !truthy(now.Member.Moderator) {

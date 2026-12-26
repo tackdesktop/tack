@@ -37,7 +37,7 @@ func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
 			// a page that is still loading or moving to the sign-in fails
 			// in many ways; a service's refusal is an answer
 			var st statusError
-			if errors.As(err, &st) || br.gone() {
+			if errors.As(err, &st) || br.Gone() {
 				return t, err
 			}
 		}
@@ -88,7 +88,8 @@ func pause(waited time.Duration) time.Duration {
 	return 500 * time.Millisecond
 }
 
-func (b *Browser) gone() bool {
+// Gone reports whether the browser ended.
+func (b *Browser) Gone() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.dead != nil

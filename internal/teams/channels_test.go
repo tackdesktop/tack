@@ -54,7 +54,7 @@ func TestChannels(t *testing.T) {
 	if in, _ := names(call("search.modules.channels", "query", "")); len(in) != 2 {
 		t.Errorf("after joining: %v", in)
 	}
-	if p.count("name=favorite&requirePermanentJoinedState=true") != 1 || p.count("/members/8:orgid:me") != 1 {
+	if p.count("name=favorite&requirePermanentJoinedState=true") != 1 || p.count("/members/8:orgid:me") != 2 {
 		t.Errorf("asked %v", p.asked)
 	}
 	if r := call("conversations.leave", "channel", hidden); r["ok"] != true {

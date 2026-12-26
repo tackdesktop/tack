@@ -92,8 +92,10 @@ A lista completa está em [FEATURES.md](FEATURES.md).
 ## No disco
 
 `~/Library/Application Support/Tack` (só o seu usuário lê): perfil do
-navegador, preferências, itens salvos e um log sem conteúdo de mensagem. O cache
-de mensagens e imagens é apagado ao abrir e ao fechar.
+navegador, preferências, itens salvos, rascunhos não enviados, um log sem
+conteúdo de mensagem e `list.json`, a lista de times, canais, chats e pessoas
+que deixa a janela abrir na hora. Ela só tem nomes, nunca mensagem. O cache de
+mensagens e imagens é apagado ao abrir e ao fechar.
 
 ## Numa conta de trabalho
 

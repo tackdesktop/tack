@@ -5,22 +5,20 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Now
 
 - **Slack and Teams side by side.** Written: add a Slack workspace from the switcher. Needs use with real accounts, and one list of unread messages for both.
-- **Opening faster.** The window should show before Teams answers.
-- **Notifications you can trust.** With the window closed, and following what is muted in Teams.
+- **Notifications you can trust.** Following the channel levels set in Teams, and starting with the computer.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
 
 ## Next
 
-- **Channels:** create, join, leave, rename; a new one shows up by itself.
-- **Permissions:** hide what you may not do, instead of refusing it afterwards.
+- **Channels:** add people to a team, and see who moderates.
 - **Calls:** camera and screen inside the app.
-- **Profile:** manager, phone, organization chart.
+- **Forwarding and scheduling with files.**
 
 ## Later
 
 - Calendar, with the day's meetings.
 - Windows, then Linux.
-- Scheduled messages, custom emoji, app buttons that answer.
+- App buttons that answer.
 - An assistant and MCP tools. Off by default, and last on purpose.
 
 ## Not planned

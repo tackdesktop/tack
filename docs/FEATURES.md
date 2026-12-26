@@ -16,7 +16,8 @@
 | Attach a document | ✅ |
 | Edit a message that has a file or a title | ⬜ refused, because it would lose them |
 | Forward, with a note | 🧪 text only |
-| Schedule | ⬜ |
+| Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text only, not in your own notes |
+| Copy a link others can open in Teams; open theirs here | 🧪 |
 | Search on the server | ✅ |
 | "Is typing" | 🧪 |
 
@@ -27,7 +28,7 @@
 | Threads in channels | ✅ |
 | Replies in chats, as a quote | ✅ |
 | Add and remove reactions, see who reacted | ✅ |
-| An organization's own emoji | ⬜ |
+| An organization's own emoji, in messages and reactions | 🧪 the list and pictures are checked |
 
 ## Reading and notifications
 
@@ -39,9 +40,10 @@
 | Mute a chat, on every device | 🧪 |
 | Mute a channel | 🟡 only in Tack |
 | Notifications | 🟡 through the browser where macOS refuses an unsigned app |
-| Notifications with the window closed | ⬜ |
+| Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |
 | Activity: mentions, replies, reactions | ✅ |
-| Saved items, drafts, reminders | 🟡 only in Tack |
+| Saved messages, on every device | ✅ |
+| Drafts, reminders | 🟡 only in Tack |
 
 ## You and other people
 
@@ -53,7 +55,7 @@
 | Set yourself away | 🧪 |
 | Pause notifications (Do not disturb) | 🧪 |
 | Profile: picture, name, title, e-mail | ✅ |
-| Manager, phone, organization chart | ⬜ |
+| Manager, direct reports, department, phone | ✅ |
 
 ## Channels and groups
 
@@ -64,8 +66,11 @@
 | Start a chat with someone new | 🧪 |
 | Pin a message in a chat | 🧪 |
 | Rename a group, add and remove people, leave | 🧪 |
-| Create, join, leave or rename a channel | ⬜ |
-| A channel created while Tack is open | ⬜ shows up after reopening |
+| Browse the channels you hide in Teams | ✅ |
+| Join and leave a channel (shows and hides it in Teams) | ✅ |
+| Create, rename, describe and delete a channel | 🧪 |
+| Only what the team lets you do is offered | ✅ |
+| A channel created or renamed while Tack is open | 🧪 |
 
 ## Calls and meetings
 
@@ -90,6 +95,7 @@
 | | |
 |---|---|
 | macOS, Apple silicon and Intel | ✅ |
+| Opens in under half a second, before Teams answers | ✅ from the second time on |
 | Signed updates | 🟡 checked from the command line |
 | Real Slack workspaces next to Teams, in the same switcher | 🧪 |
 | Notifications from the workspace that isn't open | 🧪 |

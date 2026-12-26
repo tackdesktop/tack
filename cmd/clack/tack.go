@@ -233,8 +233,19 @@ func (t *tackRun) open() error {
 	}
 	go func() {
 		err := t.browser.Start()
-		if err == nil {
-			err = b.Arrive(t.ctx, t.browser)
+		for try := 1; err == nil; try++ {
+			if err = b.Arrive(t.ctx, t.browser); err == nil || errors.Is(err, teams.ErrOtherAccount) || t.browser.Gone() || try == 4 {
+				break
+			}
+			// Teams answered with an error: it may be a bad moment
+			log.Printf("teams: %v (nova tentativa em %ds)", err, 5*try)
+			select {
+			case <-t.ctx.Done():
+			case <-time.After(time.Duration(5*try) * time.Second):
+			}
+			if err = t.ctx.Err(); err != nil {
+				return
+			}
 		}
 		if err == nil {
 			t.follow(2 * time.Second)

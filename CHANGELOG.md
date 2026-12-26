@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+- The window opens in under half a second: the sidebar comes from a list of names kept from the last time, and Teams is confirmed behind it.
+- Channels: browse the ones you hide in Teams, join, leave, create, rename, describe and delete them. What a team doesn't allow isn't offered.
+- Scheduled messages are Teams' own: they go out with Tack closed. Before, scheduling looked as if it worked and nothing was sent.
+- Saved messages are the same on every device.
+- Full profiles: manager, direct reports, department, phone.
+- The organization's own emoji, in messages and in reactions.
+- A copied link opens in Teams for anybody; a Teams link opens here.
+- Drafts are still there after closing the app.
+- Group chats no longer show up among the channels.
+
 ## 0.4.0
 
 - Real Slack workspaces next to Teams: add one from the workspace switcher. The other one stays connected and notifies.

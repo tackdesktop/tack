@@ -9,7 +9,7 @@ Report a problem [privately](https://github.com/RabahZeineddine/tack/security/ad
 - **The local server.** The interface talks to a server on 127.0.0.1, at an address with a random secret that changes at every start.
 - **Slack links.** Tack takes `slack://` links only while you sign in to a Slack workspace, and then gives them back to the app that had them.
 - **Updates.** Each version is signed with ed25519, and the app refuses one that isn't.
-- **What is on disk.** Messages and pictures are erased when the app opens and closes. Settings and the browser profile stay, readable only by your user.
+- **What is on disk.** Messages and pictures are erased when the app opens and closes. The names of your teams, chats and people stay, so that the window can open at once, and so do drafts you haven't sent. Settings and the browser profile stay, readable only by your user.
 
 ## What it can't protect
 
