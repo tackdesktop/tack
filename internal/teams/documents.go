@@ -45,7 +45,7 @@ func allowedGraph(method, raw string, write bool) bool {
 	p := u.EscapedPath()
 	switch method {
 	case "GET":
-		return graphRead.MatchString(p)
+		return graphRead.MatchString(p) || graphPerson.MatchString(p)
 	case "POST":
 		return write && u.RawQuery == "" && (graphUpload.MatchString(p) || graphInvite.MatchString(p))
 	}

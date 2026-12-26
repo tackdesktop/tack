@@ -1,0 +1,340 @@
+package teams
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"log"
+	"math/big"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/slack"
+)
+
+// Messages to be sent at a time, and saved messages. Teams keeps both: a
+// scheduled message goes out with this app closed, and either shows on the
+// viewer's other devices.
+
+var _ demo.Later = (*Bridge)(nil)
+
+const savedConv = "48:saved"
+
+var (
+	draftsPath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/drafts(?:/[A-Za-z0-9%:._@-]+)?$`)
+	savePath   = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)/rcmetadata/[0-9]+$`)
+)
+
+func allowedLater(method string, u *url.URL) bool {
+	p := u.EscapedPath()
+	if u.RawQuery != "" {
+		return false
+	}
+	if draftsPath.MatchString(p) {
+		if strings.HasSuffix(p, "/drafts") {
+			return method == "POST"
+		}
+		return method == "PUT" || method == "DELETE"
+	}
+	m := savePath.FindStringSubmatch(p)
+	if m == nil {
+		return false
+	}
+	conv, err := url.PathUnescape(m[1])
+	return err == nil && method == "PUT" && (strings.HasPrefix(conv, "19:") || conv == notesID)
+}
+
+// booked is a message Teams will send.
+type booked struct {
+	id, client string // Teams' id for it, and the one it was made with
+	at         time.Time
+}
+
+type rawDraft struct {
+	ID      string  `json:"id"`
+	Client  flexStr `json:"clientmessageid"`
+	Type    string  `json:"draftType"`
+	Thread  string  `json:"innerThreadId"`
+	Content string  `json:"content"`
+	Details struct {
+		SendAt flexInt `json:"sendAt"`
+	} `json:"draftDetails"`
+	Properties struct {
+		Mentions   string          `json:"mentions"`
+		DeleteTime json.RawMessage `json:"deletetime"`
+	} `json:"properties"`
+}
+
+func (d rawDraft) live() bool {
+	gone := string(d.Properties.DeleteTime)
+	return d.Type == "ScheduledDraft" && d.ID != "" && d.Content != "" && d.Details.SendAt > 0 && (gone == "" || gone == "null")
+}
+
+func (r *Remote) scheduled(ctx context.Context) ([]rawDraft, error) {
+	var res struct {
+		Drafts []rawDraft `json:"drafts"`
+	}
+	since := strconv.FormatInt(time.Now().Add(-8*24*time.Hour).UnixMilli(), 10)
+	err := r.do(ctx, "mensagens agendadas", "GET", audIC3, r.chat+"/v1/users/ME/drafts?view=msnp24Equivalent&pageSize=200&startTime="+since, nil, &res)
+	if isStatus(err, 404) {
+		return nil, nil
+	}
+	out := res.Drafts[:0]
+	for _, d := range res.Drafts {
+		if d.live() {
+			out = append(out, d)
+		}
+	}
+	return out, err
+}
+
+func (b *Bridge) Scheduled(draft string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	_, ok := b.booked[draft]
+	return ok
+}
+
+func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Time) error {
+	conv, ok := b.convOf(ch)
+	if !ok || ch == agentConv {
+		return logged(errNotHere)
+	}
+	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
+	content = b.forwarded(content)
+	ctx, cancel := b.writing()
+	defer cancel()
+	conv, err := b.born(ctx, ch, conv)
+	if err != nil {
+		return logged(err)
+	}
+	if thread != "" {
+		if strings.HasPrefix(ch, "C") {
+			conv += ";messageid=" + teamsID(thread)
+		} else {
+			content = b.quoted(ch, thread) + content
+		}
+	}
+	b.mu.Lock()
+	was, again := b.booked[draft]
+	b.mu.Unlock()
+	client := was.client
+	if !again {
+		n, err := rand.Int(rand.Reader, big.NewInt(9e18))
+		if err != nil {
+			return logged(err)
+		}
+		client = n.String()
+	}
+	props := obj{"importance": "", "subject": ""}
+	if len(ms) > 0 {
+		raw, _ := json.Marshal(ms)
+		props["mentions"] = string(raw)
+	}
+	msg := obj{"clientmessageid": client, "content": content, "messagetype": "RichText/Html", "contenttype": "text",
+		"imdisplayname": b.nameOf(b.userID(b.tenant.Self)), "amsreferences": []string{}, "properties": props}
+	body := obj{"draftDetails": obj{"sendAt": strconv.FormatInt(at.UnixMilli(), 10)}, "draftType": "ScheduledDraft", "innerThreadId": conv, "message": msg}
+	base := b.remote.chat + "/v1/users/ME/drafts"
+	if again {
+		msg["id"] = was.id
+		if err := b.remote.do(ctx, "agendar", "PUT", audIC3, base+"/"+url.PathEscape(was.id), body, nil); err != nil {
+			return logged(err)
+		}
+		b.book(draft, booked{was.id, client, at})
+		return nil
+	}
+	for i := 0; ; i++ {
+		err := b.remote.do(ctx, "agendar", "POST", audIC3, base, body, nil)
+		if err == nil {
+			break
+		}
+		// now and then Teams doesn't find the conversation at first
+		if i == 2 || !isStatus(err, 404) || !wait(ctx, time.Duration(i+1)*500*time.Millisecond) {
+			return logged(err)
+		}
+	}
+	// Teams doesn't answer which one it made
+	for i := 0; i < 5; i++ {
+		all, err := b.remote.scheduled(ctx)
+		if err != nil {
+			break
+		}
+		for _, d := range all {
+			if string(d.Client) == client {
+				b.book(draft, booked{d.ID, client, at})
+				return nil
+			}
+		}
+		if !wait(ctx, time.Duration(i+1)*400*time.Millisecond) {
+			break
+		}
+	}
+	// it is there, and will be sent: known by its other id until it is seen
+	b.book(draft, booked{"", client, at})
+	return nil
+}
+
+// book remembers a scheduled message and looks, after its time, whether it
+// went.
+func (b *Bridge) book(draft string, k booked) {
+	b.mu.Lock()
+	b.booked[draft] = k
+	b.mu.Unlock()
+	time.AfterFunc(max(time.Until(k.at), 0)+5*time.Second, func() {
+		b.mu.Lock()
+		now, ok := b.booked[draft]
+		b.mu.Unlock()
+		if ok && now == k && b.ctx.Err() == nil {
+			b.syncScheduled(b.ctx)
+		}
+	})
+}
+
+func (b *Bridge) Unschedule(draft string) error {
+	b.mu.Lock()
+	k, ok := b.booked[draft]
+	b.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	if k.id == "" {
+		all, err := b.remote.scheduled(ctx)
+		if err != nil {
+			return logged(err)
+		}
+		for _, d := range all {
+			if string(d.Client) == k.client {
+				k.id = d.ID
+			}
+		}
+	}
+	if k.id != "" {
+		err := b.remote.do(ctx, "cancelar agendamento", "DELETE", audIC3, b.remote.chat+"/v1/users/ME/drafts/"+url.PathEscape(k.id), nil, nil)
+		if err != nil && !isStatus(err, 404) {
+			return logged(err)
+		}
+	}
+	b.mu.Lock()
+	delete(b.booked, draft)
+	b.mu.Unlock()
+	return nil
+}
+
+// syncScheduled brings what was scheduled elsewhere and ends what went out.
+func (b *Bridge) syncScheduled(ctx context.Context) {
+	b.bookMu.Lock()
+	defer b.bookMu.Unlock()
+	all, err := b.remote.scheduled(ctx)
+	if err != nil {
+		log.Printf("teams: %v", err)
+		return
+	}
+	there := map[string]rawDraft{}
+	for _, d := range all {
+		there[string(d.Client)] = d
+	}
+	b.mu.Lock()
+	mine := map[string]bool{}
+	var gone []string
+	for draft, k := range b.booked {
+		mine[k.client] = true
+		d, still := there[k.client]
+		switch {
+		case !still:
+			gone = append(gone, draft)
+			delete(b.booked, draft)
+		case k.id == "":
+			k.id = d.ID
+			b.booked[draft] = k
+		}
+	}
+	b.mu.Unlock()
+	for _, draft := range gone {
+		b.sess.World.ScheduledSent(draft)
+	}
+	for client, d := range there {
+		conv, root, _ := strings.Cut(d.Thread, ";messageid=")
+		ch, ok := b.idOf(conv)
+		if mine[client] || !ok {
+			continue
+		}
+		m, ok, err := b.message(Message{ID: strconv.FormatInt(time.Now().UnixMilli(), 10), From: b.tenant.Self, MessageType: "RichText/Html", Content: d.Content, Properties: Properties{Mentions: d.Properties.Mentions}})
+		if err != nil || !ok {
+			continue
+		}
+		thread := ""
+		if root != "" {
+			thread, _ = slackTS(root)
+		}
+		at := time.UnixMilli(int64(d.Details.SendAt))
+		b.book(b.sess.World.AddScheduled(ch, thread, m, at), booked{d.ID, client, at})
+	}
+}
+
+// ---- saved ----
+
+// Save marks a message saved in Teams, or not any more.
+func (b *Bridge) Save(ch, ts string, on bool) error {
+	conv, ok := b.convOf(ch)
+	id, err := strconv.ParseInt(teamsID(ts), 10, 64)
+	if !ok || err != nil {
+		return logged(errNotHere)
+	}
+	root := teamsID(ts)
+	if m, ok := b.sess.World.Message(ch, ts); ok && m.ThreadTS != "" && strings.HasPrefix(ch, "C") {
+		root = teamsID(m.ThreadTS)
+	}
+	s := 0
+	if on {
+		s = 1
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.do(ctx, "salvar", "PUT", audIC3, b.remote.conversation(conv, "")+"/rcmetadata/"+root, obj{"s": s, "mid": id}, nil))
+}
+
+// syncSaved brings what the viewer saved on other devices.
+func (b *Bridge) syncSaved(ctx context.Context) {
+	const page = 200
+	p, err := b.remote.messages(ctx, b.remote.messagesURL(savedConv, "", page))
+	if err != nil {
+		log.Printf("teams: salvos: %v", err)
+		return
+	}
+	all := map[[2]string]int64{}
+	for _, raw := range p.messages {
+		var a struct {
+			Type string  `json:"activityType"`
+			Sub  string  `json:"activitySubtype"`
+			Conv string  `json:"sourceThreadId"`
+			ID   flexStr `json:"sourceMessageId"`
+			At   string  `json:"activityTimestamp"`
+		}
+		inner(raw.Properties["activity"], &a)
+		ch, ok := b.idOf(a.Conv)
+		ts, err := slackTS(string(a.ID))
+		if a.Type != "savedMessage" || strings.EqualFold(a.Sub, "unSaved") || !ok || err != nil {
+			continue
+		}
+		at, _ := time.Parse(time.RFC3339, a.At)
+		if at.IsZero() {
+			at = time.Now()
+		}
+		all[[2]string{ch, ts}] = at.Unix()
+	}
+	b.sess.World.SyncSaved(all, len(p.messages) >= page)
+}
+
+// Belongings brings what the window can do without at first: what is saved
+// and scheduled, and the organisation's emoji.
+func (b *Bridge) Belongings(ctx context.Context) {
+	b.syncSaved(ctx)
+	b.syncScheduled(ctx)
+	b.loadEmoji(ctx)
+}

@@ -90,7 +90,10 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		}
 		return w.star(f.Get("channel"), method == "stars.add"), true
 	case "emoji.list":
-		return okMap("emoji", w.ws.Emoji, "cache_ts", strconv.FormatInt(w.t0.Unix(), 10)+".000000"), true
+		w.mu.Lock()
+		em := w.ws.Emoji
+		w.mu.Unlock()
+		return okMap("emoji", em, "cache_ts", strconv.FormatInt(w.t0.Unix(), 10)+".000000"), true
 	case "users.info":
 		w.mu.Lock()
 		u, ok := w.userLocked(f.Get("user"))

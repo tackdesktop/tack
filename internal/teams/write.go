@@ -32,7 +32,7 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if threadsPath.MatchString(u.EscapedPath()) {
 		return method == "POST" && u.RawQuery == "" && r.only == ""
 	}
-	if r.only == "" && (allowedSettings(method, u) || allowedChannels(method, u)) {
+	if r.only == "" && (allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u)) {
 		return true
 	}
 	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {
@@ -155,7 +155,7 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 	if !ok {
 		return "", logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 	content = b.forwarded(content)
 	thread := ""
 	if m.ThreadTS != "" {
@@ -217,7 +217,7 @@ func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	if !ok || whole { // files, a title or pictures would be lost
 		return logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 	ctx, cancel := b.writing()
 	defer cancel()
 	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms))

@@ -22,6 +22,7 @@ type savedItem struct {
 	due       int64
 	completed int64
 	archived  bool
+	remote    bool // the service has it too
 }
 
 func (it *savedItem) json() map[string]any {
@@ -178,7 +179,7 @@ func (w *World) savedWrite(method string, f url.Values) any {
 			w.mu.Unlock()
 			return failMap("already_saved")
 		}
-		it = &savedItem{ch: f.Get("item_id"), ts: f.Get("ts"), todo: orStr(f.Get("todo_state"), "saved"), created: now}
+		it = &savedItem{ch: f.Get("item_id"), ts: f.Get("ts"), todo: orStr(f.Get("todo_state"), "saved"), created: now, remote: w.later() != nil}
 		if d, _ := strconv.ParseInt(f.Get("date_due"), 10, 64); d > 0 {
 			it.due = d
 			if it.todo == "saved" {

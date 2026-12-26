@@ -308,7 +308,7 @@ func (b *Bridge) forwarded(content string) string {
 		if !ok {
 			return "(mensagem que não foi possível encaminhar)"
 		}
-		text, _ := toTeams(m.Blocks, m.Text, b.who, emojiText)
+		text, _ := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 		return `<blockquote><p><strong>` + html.EscapeString(b.nameOf(m.User)) + `</strong></p>` + spans.ReplaceAllString(text, "") + `</blockquote>`
 	})
 }

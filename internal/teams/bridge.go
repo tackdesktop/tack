@@ -56,15 +56,19 @@ type Bridge struct {
 	ctx      context.Context
 	onSignIn func() // Teams asks the viewer to sign in again
 
-	media1 sync.Mutex        // guards pics, photos and whole
+	media1 sync.Mutex        // guards pics, photos, org and whole
 	pics   map[string]string // the pictures messages showed: key -> URL
 	photos map[string]*photoSlot
-	whole  map[string]bool // messages with parts an edit here would lose
+	org    map[string]string // the organisation's emoji: name -> Teams' key
+	whole  map[string]bool   // messages with parts an edit here would lose
 
+	bookMu          sync.Mutex // one syncScheduled at a time
 	mu              sync.Mutex
 	own             own
-	notes           map[string]presence // MRI -> status message
-	muted           map[string]bool     // conversation -> as Teams last said
+	booked          map[string]booked      // drafts Teams will send
+	profiles        map[string]profileSlot // Slack id -> full profile
+	notes           map[string]presence    // MRI -> status message
+	muted           map[string]bool        // conversation -> as Teams last said
 	loads           map[string]*loaded
 	focused, polled bool
 	wake            chan struct{}
@@ -85,7 +89,7 @@ const appID = "U0TEAMSAPP"
 
 // New bridges a tenant held in memory.
 func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
-	b := &Bridge{live: newLive(), lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
+	b := &Bridge{live: newLive(), booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
 		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, whole: map[string]bool{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u
@@ -389,7 +393,7 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		if m.Properties.Subject != "" { // a channel post's title
 			content = "<p><b>" + html.EscapeString(m.Properties.Subject) + "</b></p>" + content
 		}
-		out.Text, out.Blocks = toSlack(content, b.mentions(m.Properties.Mentions))
+		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions), b.orgEmojiNamed)
 		out.Files = append(b.pictures(m.ID, content), m.Files...)
 	case "ThreadActivity/CallStarted":
 		out.User = appID
@@ -538,9 +542,9 @@ func emojiText(name string) string {
 // rewrite sends what the viewer wrote through Teams' format and back, so
 // Clack shows what Teams would hold, not what was typed.
 func (b *Bridge) rewrite(_ string, m slack.Message) slack.Message {
-	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 	raw, _ := json.Marshal(ms)
-	m.Text, m.Blocks = toSlack(content, b.mentions(string(raw)))
+	m.Text, m.Blocks = toSlackWith(content, b.mentions(string(raw)), b.orgEmojiNamed)
 	return m
 }
 
@@ -564,7 +568,7 @@ func teamsID(ts string) string {
 }
 
 func (b *Bridge) onPost(ch string, m slack.Message) {
-	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 	props := map[string]any{}
 	if len(ms) > 0 {
 		raw, _ := json.Marshal(ms)

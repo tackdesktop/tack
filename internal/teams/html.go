@@ -35,7 +35,8 @@ func (s style) obj() obj {
 type blockWriter struct {
 	out     []any
 	cur     []any
-	resolve func(itemid int, name string) string // the mentioned Slack user, "" when unknown
+	resolve func(itemid int, name string) string        // the mentioned Slack user, "" when unknown
+	org     func(key string) (name, at string, ok bool) // the organisation's emoji
 }
 
 func (w *blockWriter) flush() {
@@ -170,7 +171,7 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 		w.list(n, 0)
 	case "blockquote":
 		w.flush()
-		q := &blockWriter{resolve: w.resolve}
+		q := &blockWriter{resolve: w.resolve, org: w.org}
 		if attr(n, "itemtype") == replyType {
 			q.quote(n)
 		} else {
@@ -208,6 +209,12 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 		w.children(n, st, link)
 		w.cur = append(w.cur, textEl("  ", style{}, ""))
 	case "img", "emoji":
+		if key := attr(n, "itemid"); attr(n, "itemtype") == orgEmojiType && w.org != nil {
+			if name, _, ok := w.org(key); ok {
+				w.cur = append(w.cur, obj{"type": "emoji", "name": name})
+				return
+			}
+		}
 		if strings.Contains(attr(n, "itemtype"), "AMS") {
 			return // shown as a file (media.go)
 		}
@@ -268,7 +275,7 @@ func (w *blockWriter) list(n *html.Node, indent int) {
 		if li.Type != html.ElementNode || li.Data != "li" {
 			continue
 		}
-		it := &blockWriter{resolve: w.resolve}
+		it := &blockWriter{resolve: w.resolve, org: w.org}
 		var nested []*html.Node
 		for c := li.FirstChild; c != nil; c = c.NextSibling {
 			if c.Type == html.ElementNode && (c.Data == "ul" || c.Data == "ol") {
@@ -292,11 +299,15 @@ func (w *blockWriter) list(n *html.Node, indent int) {
 // toSlack translates message content to rich_text blocks and the plain
 // mrkdwn text that goes with them (notifications, search, mentions).
 func toSlack(content string, resolve func(itemid int, name string) string) (text string, blocks json.RawMessage) {
+	return toSlackWith(content, resolve, nil)
+}
+
+func toSlackWith(content string, resolve func(itemid int, name string) string, org func(string) (string, string, bool)) (text string, blocks json.RawMessage) {
 	root, err := html.Parse(strings.NewReader(content))
 	if err != nil {
 		return content, nil
 	}
-	w := &blockWriter{resolve: resolve}
+	w := &blockWriter{resolve: resolve, org: org}
 	w.children(root, style{}, "")
 	w.flush()
 	if len(w.out) == 0 {
@@ -326,6 +337,8 @@ func mrkdwn(els []any) string {
 				b.WriteString("<" + o["url"].(string) + "|" + escape(o["text"].(string)) + ">")
 			case "text":
 				b.WriteString(escape(o["text"].(string)))
+			case "emoji":
+				b.WriteString(":" + o["name"].(string) + ":")
 			}
 		}
 		return b.String()
@@ -390,7 +403,7 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 					s = `<a href="` + html.EscapeString(e.URL) + `">` + s + "</a>"
 				}
 			case "emoji":
-				s = html.EscapeString(emoji(e.Name))
+				s = emoji(e.Name)
 			case "user":
 				p, ok := who(e.UserID)
 				if !ok {

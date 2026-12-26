@@ -54,6 +54,10 @@ var reactions = map[string]string{
 }
 
 func (b *Bridge) reactionName(key string) (string, bool) {
+	if strings.Contains(key, ";") {
+		name, _, ok := b.orgEmojiNamed(key)
+		return name, ok
+	}
 	key, tone, toned := strings.Cut(key, "-tone")
 	n, ok := reactions[key]
 	if !ok {
@@ -71,6 +75,9 @@ func (b *Bridge) reactionName(key string) (string, bool) {
 
 // reactionKey is the Teams key for a Slack reaction name.
 func (b *Bridge) reactionKey(name string) (string, bool) {
+	if k, ok := b.orgEmojiKey(name); ok {
+		return k, true
+	}
 	name, _, _ = strings.Cut(name, "::") // Teams refuses tones on most keys
 	for _, k := range []string{"like", "heart", "laugh", "surprised", "sad", "angry"} {
 		if reactions[k] == name {

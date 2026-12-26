@@ -269,6 +269,10 @@ func (b *Bridge) drain(ctx context.Context) {
 // refresh reads what is new in one conversation.
 func (b *Bridge) refresh(ctx context.Context, conv string) error {
 	conv, _, _ = strings.Cut(conv, ";")
+	if conv == savedConv {
+		b.syncSaved(ctx)
+		return nil
+	}
 	ch, ok := b.idOf(conv)
 	if !ok {
 		if ch, ok = b.begin(ctx, conv); !ok {

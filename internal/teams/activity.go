@@ -282,7 +282,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	content := ""
 	var ms []Mention
 	if m.Text != "" || len(m.Blocks) > 0 {
-		content, ms = toTeams(m.Blocks, m.Text, b.who, emojiText)
+		content, ms = toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 	}
 	for _, f := range pics {
 		src, err := b.remote.upload(ctx, conv, f.Name, f.Data)

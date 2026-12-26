@@ -175,6 +175,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil)) {
 		return failMap("restricted_action"), true
 	}
+	if out, ok := w.laterAPI(method, f); ok {
+		return out, true
+	}
 	if out, ok := w.channelAPI(method, f); ok {
 		return out, true
 	}
@@ -265,9 +268,6 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		return okMap("orgs", []any{}, "response_metadata", map[string]any{"next_cursor": ""}), true
 	case "users.priority.getRecommendations":
 		return okMap("users", []any{}), true
-	case "users.profile.getSections":
-		return okMap("result", map[string]any{"data": map[string]any{"user": map[string]any{
-			"id": f.Get("user"), "isSelf": f.Get("user") == SelfID, "profileSections": []any{}, "__typename": "User"}}}), true
 	case "rooms.join":
 		if w.custom.OnCall != nil {
 			if r := w.custom.OnCall(f.Get("channel_id")); r != nil {
@@ -767,6 +767,8 @@ type foundCache struct {
 type state struct {
 	Prefs map[string]any `json:"prefs"`
 	Saved []savedState   `json:"saved"`
+	// Drafts are the ones not sent; the scheduled are the service's.
+	Drafts []fakeslack.Draft `json:"drafts,omitempty"`
 }
 
 type savedState struct {
@@ -777,15 +779,21 @@ type savedState struct {
 	Due       int64  `json:"due,omitempty"`
 	Completed int64  `json:"completed,omitempty"`
 	Archived  bool   `json:"archived,omitempty"`
+	Remote    bool   `json:"remote,omitempty"`
 }
 
 // State is the viewer's own settings, for Restore at the next start.
 func (w *World) State() ([]byte, error) {
 	st := state{Prefs: w.fs.Prefs()}
+	for _, d := range w.fs.KeptDrafts() {
+		if d.DateScheduled == 0 && len(d.FileIDs) == 0 {
+			st.Drafts = append(st.Drafts, d)
+		}
+	}
 	w.mu.Lock()
 	for _, it := range w.saved {
 		if it.ch != "" && it.ts != "" {
-			st.Saved = append(st.Saved, savedState{it.ch, it.ts, it.todo, it.created, it.due, it.completed, it.archived})
+			st.Saved = append(st.Saved, savedState{it.ch, it.ts, it.todo, it.created, it.due, it.completed, it.archived, it.remote})
 		}
 	}
 	w.mu.Unlock()
@@ -800,11 +808,14 @@ func (w *World) Restore(raw []byte) error {
 		return err
 	}
 	w.fs.SetPrefs(st.Prefs)
+	for _, d := range st.Drafts {
+		w.fs.KeepDraft(d)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, x := range st.Saved {
 		if _, ok := w.convLocked(x.Channel); ok {
-			w.saved[x.Channel+"/"+x.TS] = &savedItem{ch: x.Channel, ts: x.TS, todo: x.Todo, created: x.Created, due: x.Due, completed: x.Completed, archived: x.Archived}
+			w.saved[x.Channel+"/"+x.TS] = &savedItem{ch: x.Channel, ts: x.TS, todo: x.Todo, created: x.Created, due: x.Due, completed: x.Completed, archived: x.Archived, remote: x.Remote}
 		}
 	}
 	return nil

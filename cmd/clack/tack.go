@@ -272,6 +272,7 @@ func (t *tackRun) follow(rest time.Duration) {
 		case <-t.ctx.Done():
 		case <-time.After(rest):
 			t.bridge.Catchup(t.ctx)
+			t.bridge.Belongings(t.ctx)
 		}
 	}()
 }
