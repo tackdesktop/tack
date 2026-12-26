@@ -18,7 +18,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 - Calendar: create and move a meeting.
 - Windows, then Linux.
-- App buttons that answer.
+- App cards: parts that open (Action.ShowCard), ratings, and app forms that are web pages.
 - An assistant and MCP tools. Off by default, and last on purpose.
 
 ## Not planned

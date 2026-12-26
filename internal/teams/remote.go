@@ -102,6 +102,7 @@ type request struct {
 	headers     obj
 	body        any
 	binary      bool
+	userToken   bool   // the page writes the viewer's token where the body says userToken
 	keepTokens  bool   // the answer is a relay's user and password, which the sound needs
 	pick        string // a JavaScript function that cuts the answer down in the page
 }
@@ -128,6 +129,9 @@ func (r *Remote) ask(ctx context.Context, q request, out any) error {
 	}
 	for k, v := range q.headers {
 		headers[k] = v
+	}
+	if q.userToken {
+		req["bodyTokens"] = []any{obj{"placeholder": userToken, "resource": audSpaces, "scope": ".default"}}
 	}
 	args, err := json.Marshal(obj{"requests": []any{req}, "resource": q.aud, "scope": ".default", "marginMs": 60000, "concurrency": 1,
 		"maxBytes": 1 << 24, "forceRefresh": false, "nestedApp": nil, "tenant": nil, "expectedUser": nil})
@@ -597,11 +601,11 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		inner(raw, &pin)
 		out.pinned = int64(pin.Time) / 1000
 	}
-	if out.Attachments = cards(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0) {
+	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0) {
 		out.Content += "<p><em>[cartão de aplicativo: abra no Teams]</em></p>"
 	}
 	out.Attachments = append(out.Attachments, previews(m)...)
-	out.whole = len(out.Files) > 0 || m.Properties["cards"] != nil && len(cards(m)) > 0 || p.Subject != "" || strings.Contains(m.Content, "/v1/objects/")
+	out.whole = len(out.Files) > 0 || m.Properties["cards"] != nil && len(cards(m)) > 0 || p.Subject != "" || strings.Contains(m.Content, "/v1/objects/") || outsidePicture(m.Content)
 	return out, false, true
 }
 

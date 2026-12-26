@@ -17,6 +17,23 @@ import (
 // cards are a message's app cards as Slack attachments: the coloured bar,
 // the title, the text and the facts that alarms and pipelines post.
 func cards(m rawMessage) []slack.Attachment {
+	as, _, _ := cardsAndActs(m)
+	return as
+}
+
+// cardsAndActs are the cards, what their buttons do, and where their pictures
+// are, by the key that follows cardPic.
+func cardsAndActs(m rawMessage) ([]slack.Attachment, map[string]cardAct, map[string]string) {
+	from := cardAct{Conv: convIn(m.ConversationLink), Msg: m.ID}
+	if _, root, ok := strings.Cut(m.ConversationLink, ";messageid="); ok {
+		from.Root = root
+	} else if strings.HasSuffix(from.Conv, "@thread.tacv2") {
+		from.Root = m.ID
+	}
+	if g := botGUID.FindStringSubmatch(mriOf(m.From)); g != nil && from.Conv != "" {
+		from.Bot = strings.ToLower(g[1])
+	}
+	acts, pics := map[string]cardAct{}, map[string]string{}
 	var list []json.RawMessage
 	inner(m.Properties["cards"], &list)
 	for _, s := range swift.FindAllStringSubmatch(m.Content, -1) {
@@ -41,10 +58,10 @@ func cards(m rawMessage) []slack.Attachment {
 		if json.Unmarshal(raw, &c) != nil {
 			continue
 		}
-		if inner(c.Content, &body); body == nil {
+		if body = cardBody(c.Content); body == nil {
 			continue
 		}
-		w := cardWriter{}
+		w := cardWriter{from: from, acts: acts, pics: pics}
 		switch {
 		case strings.Contains(c.ContentType, "o365connector"), body["@type"] == "MessageCard", body["sections"] != nil:
 			w.connector(body)
@@ -54,6 +71,9 @@ func cards(m rawMessage) []slack.Attachment {
 			w.title(str(body, "title"))
 			w.say(str(body, "subtitle"))
 			w.say(str(body, "text"))
+			for _, x := range items(body["images"]) {
+				w.picture(str(x, "url"), str(x, "alt"), strings.Contains(c.ContentType, "thumbnail"))
+			}
 			for _, x := range items(body["buttons"]) {
 				if str(x, "type") == "openUrl" {
 					w.link(str(x, "title"), str(x, "value"))
@@ -65,7 +85,7 @@ func cards(m rawMessage) []slack.Attachment {
 			out = append(out, a)
 		}
 	}
-	return out
+	return out, acts, pics
 }
 
 var swift = regexp.MustCompile(`<Swift[^>]*\sb64="([A-Za-z0-9+/=]+)"`)
@@ -92,7 +112,13 @@ type cardWriter struct {
 	// notifications and search
 	blocks  []any
 	buttons []any
-	asks    []string // buttons that only the app behind the card can answer
+	asks    []cardAct // buttons the app behind the card answers; those with no Bot only in Teams
+	styles  []string  // the asks', as the card says
+	inputs  []map[string]any
+	from    cardAct            // whose card it is
+	pics    map[string]string  // where its pictures are; nil drops them
+	beside  obj                // a small picture, for the next section
+	acts    map[string]cardAct // what the buttons do, for all the message's cards
 }
 
 func mrkdwnObj(s string) obj { return obj{"type": "mrkdwn", "text": s} }
@@ -111,8 +137,54 @@ func (w *cardWriter) block(kind, s string) {
 			w.blocks = append(w.blocks, obj{"type": "context", "elements": []any{mrkdwnObj(part)}})
 			continue
 		}
-		w.blocks = append(w.blocks, obj{"type": "section", "text": mrkdwnObj(part)})
+		b := obj{"type": "section", "text": mrkdwnObj(part)}
+		if w.beside != nil {
+			b["accessory"], w.beside = w.beside, nil
+		}
+		w.blocks = append(w.blocks, b)
 	}
+}
+
+// picture shows one of the card's: a small one beside the text that follows,
+// as Slack's apps have them.
+func (w *cardWriter) picture(src, alt string, small bool) {
+	at := pictureAt(src)
+	if at == "" || w.pics == nil {
+		return
+	}
+	k := slackID("", at)
+	w.pics[k] = at
+	if alt = strings.TrimSpace(alt); alt == "" {
+		alt = "imagem"
+	}
+	img := obj{"type": "image", "image_url": cardPic + k, "alt_text": clip(alt, 1900)}
+	if small {
+		w.pictureAlone()
+		w.beside = img
+		return
+	}
+	w.blocks = append(w.blocks, img)
+}
+
+// pictureAlone puts a small picture no text came after.
+func (w *cardWriter) pictureAlone() {
+	if w.beside != nil {
+		w.blocks = append(w.blocks, obj{"type": "context", "elements": []any{w.beside}})
+		w.beside = nil
+	}
+}
+
+// smallPicture tells an icon or a face from a picture to look at.
+func smallPicture(o map[string]any, size string) bool {
+	switch strings.ToLower(size) {
+	case "small", "medium":
+		return true
+	}
+	if strings.EqualFold(str(o, "style"), "person") {
+		return true
+	}
+	px, err := strconv.Atoi(strings.TrimSuffix(or(str(o, "width"), str(o, "height")), "px"))
+	return err == nil && px > 0 && px <= 100
 }
 
 // split cuts s in pieces of at most n bytes, at line ends where it can.
@@ -131,6 +203,17 @@ func split(s string, n int) (out []string) {
 	return out
 }
 
+// canAsk: every input can be shown in a form here.
+func (w *cardWriter) canAsk() bool {
+	for _, in := range w.inputs {
+		n := len(items(in["choices"]))
+		if str(in, "type") == "Input.Rating" || str(in, "type") == "Input.ChoiceSet" && (n == 0 || n > 100) {
+			return false
+		}
+	}
+	return true
+}
+
 // title is the card's first line.
 func (w *cardWriter) title(s string) {
 	if w.a.Title = cardText(s); w.a.Title != "" {
@@ -147,9 +230,15 @@ func boldLine(s string) string {
 }
 
 // submit is a button only the app that posted the card can answer.
-func (w *cardWriter) submit(name string) {
-	if name = strings.TrimSpace(name); name != "" {
-		w.asks = append(w.asks, name)
+func (w *cardWriter) submit(x map[string]any) {
+	a, ok := actOf(x)
+	if ok {
+		a.Conv, a.Msg, a.Root, a.Bot = w.from.Conv, w.from.Msg, w.from.Root, w.from.Bot
+		a.Alone = strings.EqualFold(str(x, "associatedInputs"), "none")
+	}
+	if a.Title != "" {
+		w.asks = append(w.asks, a)
+		w.styles = append(w.styles, str(x, "style"))
 	}
 }
 
@@ -192,12 +281,30 @@ func (w *cardWriter) fact(k, v string) {
 
 func (w *cardWriter) done() (slack.Attachment, bool) {
 	a := w.a
+	w.pictureAlone()
 	if len(w.links) > 0 {
 		w.lines = append(w.lines, strings.Join(w.links, "  •  "))
 	}
 	a.Text = strings.Join(w.lines, "\n")
-	if len(w.asks) > 0 {
-		w.block("context", "No Teams: "+escape(strings.Join(w.asks, "  ·  ")))
+	var there []string
+	for i, act := range w.asks {
+		if act.Bot == "" || w.acts == nil || !w.canAsk() {
+			there = append(there, act.Title)
+			continue
+		}
+		if !act.Alone {
+			act.Form = w.inputs
+		}
+		k := act.key()
+		w.acts[k] = act
+		el := obj{"type": "button", "action_id": doCard + strconv.Itoa(i), "value": k, "text": obj{"type": "plain_text", "text": named(clip(act.Title, 60)), "emoji": true}}
+		if s := map[string]string{"positive": "primary", "destructive": "danger"}[strings.ToLower(w.styles[i])]; s != "" {
+			el["style"] = s
+		}
+		w.buttons = append(w.buttons, el)
+	}
+	if len(there) > 0 {
+		w.block("context", "No Teams: "+escape(strings.Join(there, "  ·  ")))
 		w.buttons = append(w.buttons, obj{"type": "button", "action_id": openCard, "value": openCard, "text": obj{"type": "plain_text", "text": "Responder no Teams", "emoji": true}})
 	}
 	if len(w.buttons) > 0 {
@@ -213,7 +320,7 @@ func (w *cardWriter) done() (slack.Attachment, bool) {
 	if a.Fallback == "" {
 		a.Fallback, _, _ = strings.Cut(a.Text, "\n")
 	}
-	return a, a.Title != "" || a.Text != "" || len(a.Fields) > 0
+	return a, a.Title != "" || a.Text != "" || len(a.Fields) > 0 || len(w.blocks) > 0
 }
 
 func (w *cardWriter) connector(c map[string]any) {
@@ -228,18 +335,22 @@ func (w *cardWriter) connector(c map[string]any) {
 		for _, x := range items(l) {
 			ts := items(x["targets"])
 			if len(ts) == 0 {
-				w.submit(str(x, "name"))
+				w.submit(map[string]any{"title": x["name"], "data": "connector"}) // only Teams can
 				continue
 			}
 			w.link(str(x, "name"), str(ts[0], "uri"))
 		}
 	}
 	for _, s := range items(c["sections"]) {
+		w.picture(str(s, "activityImage"), "", true)
 		for _, k := range []string{"title", "activityTitle", "activitySubtitle", "activityText", "text"} {
 			w.say(str(s, k))
 		}
 		for _, f := range items(s["facts"]) {
 			w.fact(str(f, "name"), str(f, "value"))
+		}
+		for _, x := range items(s["images"]) {
+			w.picture(str(x, "image"), str(x, "title"), false)
 		}
 		action(s["potentialAction"])
 	}
@@ -278,6 +389,16 @@ func (w *cardWriter) adaptive(o map[string]any) {
 			w.block("context", cardText(t))
 		default:
 			w.say(t)
+		}
+	case "Input.Text", "Input.Number", "Input.Date", "Input.Time", "Input.Toggle", "Input.ChoiceSet", "Input.Rating":
+		if str(o, "id") != "" {
+			w.inputs = append(w.inputs, o)
+		}
+	case "Image":
+		w.picture(str(o, "url"), str(o, "altText"), smallPicture(o, str(o, "size")))
+	case "ImageSet":
+		for _, x := range items(o["images"]) {
+			w.picture(str(x, "url"), str(x, "altText"), smallPicture(x, or(str(x, "size"), str(o, "imageSize"), "medium")))
 		}
 	case "RichTextBlock":
 		var b strings.Builder
@@ -318,8 +439,10 @@ func (w *cardWriter) adaptive(o map[string]any) {
 		switch str(x, "type") {
 		case "Action.OpenUrl":
 			w.link(str(x, "title"), str(x, "url"))
-		case "Action.Submit", "Action.Execute", "Action.ShowCard":
-			w.submit(str(x, "title"))
+		case "Action.Submit", "Action.Execute":
+			w.submit(x)
+		case "Action.ShowCard": // a part that opens: only in Teams for now
+			w.submit(map[string]any{"title": x["title"], "data": "card"})
 		}
 	}
 }

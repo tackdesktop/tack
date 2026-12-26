@@ -417,7 +417,11 @@ func draftBlocks(where, text string) []any {
 }
 
 // clicked is a button of a proposal.
-func (b *Bridge) clicked(ch, ts, action, value string) {
+func (b *Bridge) clicked(ch, ts, action, value, token string) {
+	if strings.HasPrefix(action, doCard) {
+		b.press(ch, ts, value, token)
+		return
+	}
 	if action == openCard {
 		b.openInTeams(ch, ts)
 		return

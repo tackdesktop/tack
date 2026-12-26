@@ -3,6 +3,7 @@ package teams
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -31,7 +32,32 @@ func allowedMedia(raw string) bool {
 	if h == "graph.microsoft.com" {
 		return photoPath.MatchString(u.Path)
 	}
-	return mediaHost(h) && mediaPath.MatchString(u.Path)
+	return mediaHost(h) && (mediaPath.MatchString(u.Path) || proxyPath.MatchString(u.Path))
+}
+
+const pictureProxy = "https://de-prod.asyncgw.teams.microsoft.com/urlp/v1/url/content?v=1&url="
+
+// pictureAt is where the page gets a picture: Teams' media service, which
+// also fetches those of other sites, so that these never see the viewer. A
+// small picture may be in its own address. "" is none.
+func pictureAt(src string) string {
+	if allowedMedia(src) {
+		return src
+	}
+	if strings.HasPrefix(src, "data:image/") && len(src) < 1<<20 {
+		return src
+	}
+	u, err := url.Parse(src)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || mediaHost(u.Hostname()) || !strings.Contains(u.Hostname(), ".") {
+		return ""
+	}
+	return pictureProxy + url.QueryEscape(src)
+}
+
+func dataPicture(src string) ([]byte, string, bool) {
+	head, data, ok := strings.Cut(strings.TrimPrefix(src, "data:"), ";base64,")
+	raw, err := base64.StdEncoding.DecodeString(data)
+	return raw, head, ok && err == nil
 }
 
 func mediaHost(h string) bool {
@@ -40,6 +66,7 @@ func mediaHost(h string) bool {
 
 var (
 	photoPath = regexp.MustCompile(`^/v1\.0/users/[0-9a-fA-F-]{36}/photos/240x240/\$value$`)
+	proxyPath = regexp.MustCompile(`^/urlp/v1/url/(content|image/[A-Za-z]+)$`)
 	mediaPath = regexp.MustCompile(`^/v1/objects/[A-Za-z0-9._-]+/views/[A-Za-z0-9_]+$`)
 )
 
@@ -56,7 +83,8 @@ var photoGate = make(chan struct{}, 4)
 func (b *Bridge) photo(id string) []byte {
 	u, ok := b.person(id)
 	oid, work := strings.CutPrefix(u.MRI, "8:orgid:")
-	if b.remote == nil || !ok || !work {
+	bot := strings.HasPrefix(u.MRI, "28:")
+	if b.remote == nil || !ok || !work && !bot {
 		return nil
 	}
 	b.media1.Lock()
@@ -75,7 +103,13 @@ func (b *Bridge) photo(id string) []byte {
 	defer func() { <-photoGate }()
 	ctx, cancel := context.WithTimeout(b.ctx, 15*time.Second)
 	defer cancel()
-	data, _, err := b.remote.photo(ctx, oid)
+	var data []byte
+	var err error
+	if bot {
+		data, err = b.remote.botPicture(ctx, u.MRI)
+	} else {
+		data, _, err = b.remote.photo(ctx, oid)
+	}
 	if err == nil || isStatus(err, 404) || isStatus(err, 403) {
 		s.data, s.done = data, true
 	}
@@ -97,7 +131,7 @@ func scaled(data []byte, px int) ([]byte, error) {
 
 // pictures are the pictures pasted in a message, as Slack files.
 func (b *Bridge) pictures(msg, content string) []slack.File {
-	if !strings.Contains(content, "/v1/objects/") {
+	if !strings.Contains(content, "<img") {
 		return nil
 	}
 	root, err := html.Parse(strings.NewReader(content))
@@ -110,7 +144,7 @@ func (b *Bridge) pictures(msg, content string) []slack.File {
 		if n.Data == "blockquote" { // what is quoted was shown already
 			return
 		}
-		if src := attr(n, "src"); n.Data == "img" && allowedMedia(src) {
+		if src := pictureAt(attr(n, "src")); n.Data == "img" && src != "" && attr(n, "itemtype") != emojiType && attr(n, "itemtype") != orgEmojiType {
 			key := slackID("", src)
 			b.media1.Lock()
 			b.pics[key] = src
@@ -148,8 +182,60 @@ func (b *Bridge) media(key string) ([]byte, string, bool) {
 	if src == "" || b.remote == nil {
 		return nil, "", false
 	}
+	if strings.HasPrefix(src, "data:") {
+		return dataPicture(src)
+	}
 	ctx, cancel := context.WithTimeout(b.ctx, 30*time.Second)
 	defer cancel()
 	data, kind, err := b.remote.object(ctx, src)
 	return data, kind, err == nil
+}
+
+// cardPic stands before a picture's key in a card, until the bridge puts its
+// own address there.
+const cardPic = "tack-pic:"
+
+// cardPictures gives a card's pictures an address the client can ask.
+func (b *Bridge) cardPictures(as []slack.Attachment, pics map[string]string) {
+	if len(pics) == 0 {
+		return
+	}
+	b.media1.Lock()
+	for k, src := range pics {
+		b.pics[k] = src
+	}
+	b.media1.Unlock()
+	for i := range as {
+		as[i].Blocks = bytes.ReplaceAll(as[i].Blocks, []byte(cardPic), []byte(b.base+"img/teams/media/"))
+	}
+}
+
+// botPicture is an app's icon; nil when it has none.
+func (r *Remote) botPicture(ctx context.Context, mri string) ([]byte, error) {
+	var res struct {
+		Value []struct{ MRI, ImageURI string }
+	}
+	q := "?isMailAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true&includeBots=true"
+	if err := r.do(ctx, "aplicativo", "POST", audSpaces, r.mt+"/beta/users/fetchShortProfile"+q, []string{mri}, &res); err != nil {
+		return nil, err
+	}
+	for _, p := range res.Value {
+		if src := pictureAt(p.ImageURI); p.MRI == mri && strings.HasPrefix(src, "https://") {
+			data, _, err := r.object(ctx, src)
+			return data, err
+		}
+	}
+	return nil, nil
+}
+
+var imgTag = regexp.MustCompile(`<img [^>]*>`)
+
+// outsidePicture reports whether a message shows a picture of another site.
+func outsidePicture(content string) bool {
+	for _, t := range imgTag.FindAllString(content, -1) {
+		if strings.Contains(t, `src="https://`) && !strings.Contains(t, `Emoji"`) {
+			return true
+		}
+	}
+	return false
 }

@@ -99,7 +99,10 @@
 |---|---|
 | Cards from apps and alerts | ✅ |
 | Buttons that open a link | ✅ |
-| Buttons that answer the app | ⬜ |
+| Pictures of apps | ✅ |
+| Pictures inside cards, GIFs and pictures of other sites | 🧪 |
+| Buttons that answer the app | ✅ checked with two buttons of a real alarm |
+| Forms: a card with fields, or one the app opens | 🧪 |
 
 ## The app
 

@@ -230,8 +230,9 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 			return // shown as a file (media.go)
 		}
 		if src := attr(n, "src"); n.Data == "img" && attr(n, "itemtype") != emojiType && safeURL(src) {
-			// a GIF or a picture from another site: a link, because loading
-			// it would tell that site
+			if pictureAt(src) != "" && !quoted(n) {
+				return // shown as a file (media.go)
+			}
 			alt := attr(n, "alt")
 			if alt == "" {
 				alt = "imagem"
@@ -248,6 +249,17 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 	default:
 		w.children(n, st, link)
 	}
+}
+
+// quoted reports whether n is in something quoted, whose pictures aren't
+// shown again.
+func quoted(n *html.Node) bool {
+	for ; n != nil; n = n.Parent {
+		if n.Data == "blockquote" {
+			return true
+		}
+	}
+	return false
 }
 
 // quote is Teams' "reply with quote": who, then the preview.

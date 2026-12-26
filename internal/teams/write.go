@@ -32,7 +32,7 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if threadsPath.MatchString(u.EscapedPath()) {
 		return method == "POST" && u.RawQuery == "" && r.only == ""
 	}
-	if r.only == "" && (allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u)) {
+	if r.only == "" && (allowedApps(method, u) || allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u)) {
 		return true
 	}
 	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {

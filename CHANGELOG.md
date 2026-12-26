@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.6
+
+- The buttons of app cards work in Tack: taking or resolving an alarm no longer needs Teams. The app's answer comes in the card's thread, and a refusal shows only to you.
+- A button that needs something filled in opens a form.
+- What happened to a conversation's messages while Tack was closed (a reply in a thread, an edit, a reaction, a card that changed) shows when it opens. Before, only newer messages came.
+- Apps have their own picture beside their messages, in place of initials.
+- Pictures inside cards show, and so do GIFs and pictures from other sites, which were only links. They come through Teams' own service, so those sites never see you.
+- Join Channel says it is working, and says so when it fails.
+
 ## 0.7.5
 
 - Emoji show again. Since Slack accounts could be added beside Teams, their pictures were asked of the network, which Tack keeps closed.

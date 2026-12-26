@@ -62,16 +62,22 @@ type Bridge struct {
 	org    map[string]string // the organisation's emoji: name -> Teams' key
 	whole  map[string]bool   // messages with parts an edit here would lose
 
-	bookMu          sync.Mutex // one syncScheduled at a time
-	mu              sync.Mutex
-	own             own
-	booked          map[string]booked      // drafts Teams will send
-	profiles        map[string]profileSlot // Slack id -> full profile
-	notes           map[string]presence    // MRI -> status message
-	cal             calendar
-	muted           map[string]bool // conversation -> as Teams last said
-	loads           map[string]*loaded
-	archive         *Archive // nil: no messages on disk
+	bookMu   sync.Mutex // one syncScheduled at a time
+	mu       sync.Mutex
+	own      own
+	booked   map[string]booked      // drafts Teams will send
+	profiles map[string]profileSlot // Slack id -> full profile
+	notes    map[string]presence    // MRI -> status message
+	cal      calendar
+	muted    map[string]bool // conversation -> as Teams last said
+	loads    map[string]*loaded
+	archive  *Archive // nil: no messages on disk
+
+	// app cards (card_actions.go), under media1
+	acts            map[string]cardAct // what a button does, by its value
+	botApps         map[string]string  // a bot's app
+	pressed         map[string]bool    // clicks on their way
+	forms           map[string]openedForm
 	focused, polled bool
 	wake            chan struct{}
 	rosters         map[string]time.Time // channel -> when its people were read
@@ -91,7 +97,7 @@ const appID = "U0TEAMSAPP"
 
 // New bridges a tenant held in memory.
 func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
-	b := &Bridge{live: newLive(), booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
+	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
 		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, whole: map[string]bool{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u
@@ -120,6 +126,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start
 		c.Local, c.OnAction = func(ch string) bool { return ch == agentConv }, b.clicked
+		c.OnSubmit = b.submitted
 	} else {
 		c.Rewrite, c.OnPost, c.OnReact = b.rewrite, b.onPost, b.onReact
 	}
@@ -359,12 +366,14 @@ func presenceOf(p string) (presence, status, statusEmoji string) {
 }
 
 func (b *Bridge) setAvatar(u *slack.User) {
+	// 2: apps have pictures now, and the client keeps what an address showed
+	version := slackID("", "2"+u.RealName)
 	img := func(px int) string {
-		return fmt.Sprintf("%simg/teams/avatar/%s/%s-%d.png", b.base, u.ID, slackID("", u.RealName), px)
+		return fmt.Sprintf("%simg/teams/avatar/%s/%s-%d.png", b.base, u.ID, version, px)
 	}
 	p := &u.Profile
 	p.Image24, p.Image32, p.Image48, p.Image72, p.Image192, p.Image512, p.ImageOriginal = img(24), img(32), img(48), img(72), img(192), img(512), img(512)
-	p.IsCustomImage, p.AvatarHash = true, slackID("", u.RealName)
+	p.IsCustomImage, p.AvatarHash = true, version
 }
 
 // message translates one Teams message. ok is false for the kinds that
@@ -396,6 +405,8 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 	if m.pinned > 0 {
 		out.PinnedInfo = &slack.PinnedInfo{PinnedTS: m.pinned}
 	}
+	b.keepActs(m.acts)
+	b.cardPictures(out.Attachments, m.pics)
 	b.asBot(&out, m)
 	switch m.MessageType {
 	case "RichText/Html", "Text", "RichText":

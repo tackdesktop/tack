@@ -235,7 +235,7 @@ func (a *App) layoutJoinPane(gtx layout.Context, c *convo, ci *convInfo, org ima
 		if temp {
 			dj, caretX = a.splitJoinButton(gtx, jp)
 		} else {
-			dj = popups.Button(gtx, th, &jp.join, popups.BtnPrimary, popups.BtnMedium, nsArchives.T("Join Channel"), "", 0)
+			dj = popups.Button(gtx, th, &jp.join, popups.BtnPrimary, popups.BtnMedium, jp.label(), "", 0)
 		}
 		cJoin := mJoin.Stop()
 		w := dd.Size.X + gap + dj.Size.X
@@ -492,6 +492,15 @@ func centerRow(gtx layout.Context, w layout.Widget) layout.Dimensions {
 	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, d.Size.Y)}
 }
 
+// label is the button's text. Teams takes a second or more to answer, so it
+// says that the click was heard.
+func (jp *joinPane) label() string {
+	if jp.joining {
+		return "Joining\u2026"
+	}
+	return nsArchives.T("Join Channel")
+}
+
 // splitJoinButton is UY14's split button: a primary "Join Channel" with
 // the right corners squared and a caret part (min-width 32px) behind a
 // 1px rgba(255,255,255,.4) divider inset 8px top and bottom. caretX is
@@ -500,7 +509,7 @@ func (a *App) splitJoinButton(gtx layout.Context, jp *joinPane) (layout.Dimensio
 	th := a.th
 	h := gtx.Dp(36)
 	pad := gtx.Dp(12)
-	label := nsArchives.T("Join Channel")
+	label := jp.label()
 	tw := th.Measure(gtx, 15, theme.Bold, label)
 	mainW := tw + 2*pad
 	caretW := gtx.Dp(40) // Slack: the "Join channel temporarily" trigger is 40×36
@@ -560,6 +569,7 @@ func (a *App) joinPreview(c *convo, d core.TempJoin) {
 		return
 	}
 	c.jp.joining = true
+	a.Invalidate()
 	svc, ch := a.data.core, c.ch
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -571,6 +581,8 @@ func (a *App) joinPreview(c *convo, d core.TempJoin) {
 				// ChannelPreviewJoinPane's joinAndFocusInput catches the join and
 				// returns: nothing on screen (build 83aff18a boot-shared)
 				log.Printf("ui: conversations.join %s: %v", logtag.ID(ch), err)
+				a.Toast("That didn't work. You are not in the channel yet: try again.") // Slack's says nothing
+				a.Invalidate()
 				return
 			}
 			if ci := a.convOf(ch); ci != nil {

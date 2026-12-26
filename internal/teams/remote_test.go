@@ -65,6 +65,7 @@ type fakePage struct {
 	mu     sync.Mutex
 	answer map[string]string // a part of the URL -> body
 	asked  []string
+	sent   []string // bodies
 }
 
 var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
@@ -75,7 +76,7 @@ func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 		return json.Unmarshal([]byte(`{"OID":"me","Name":"Alex Exemplo","Email":"alex@contoso.example"}`), out)
 	}
 	var a struct {
-		Requests []struct{ URL, Method string }
+		Requests []struct{ URL, Method, Body string }
 	}
 	if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
 		return err
@@ -84,6 +85,7 @@ func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.asked = append(p.asked, a.Requests[0].Method+" "+u)
+	p.sent = append(p.sent, a.Requests[0].Body)
 	best := ""
 	for k := range p.answer { // "METHOD part of the URL", or a part alone for reads
 		method, part, ok := strings.Cut(k, " ")

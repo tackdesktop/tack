@@ -167,7 +167,7 @@ func (a *App) layoutJoinCard(gtx layout.Context, c *convo, ci *convInfo, org ima
 	if temp {
 		ad, caretX = a.splitJoinButton(gtx, jp)
 	} else {
-		ad = popups.Button(gtx, th, &jp.join, popups.BtnPrimary, popups.BtnMedium, nsArchives.T("Join Channel"), "", 0)
+		ad = popups.Button(gtx, th, &jp.join, popups.BtnPrimary, popups.BtnMedium, jp.label(), "", 0)
 	}
 	actCall := am.Stop()
 

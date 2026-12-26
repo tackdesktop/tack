@@ -62,8 +62,12 @@ type Custom struct {
 	Start      func(users []string) (ch string, ok bool)
 	// Local reports a conversation that isn't the service's, where the viewer
 	// may write even with ReadOnly. OnAction gets clicks on message buttons.
-	Local    func(ch string) bool
-	OnAction func(ch, ts, action, value string)
+	Local func(ch string) bool
+	// token is for OpenView, when the answer is a modal.
+	OnAction func(ch, ts, action, value, token string)
+	// OnSubmit gets a modal sent: what is wrong with it, by block, and
+	// whether the modal is known.
+	OnSubmit func(view string, state json.RawMessage) (wrong map[string]string, known bool)
 	// Bookmarks, when set, are the links at the top of a conversation.
 	Bookmarks func(ch string) []Bookmark
 	// Members, when set, is asked for a conversation's people.
@@ -203,8 +207,26 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		_ = json.Unmarshal([]byte(f.Get("actions")), &acts)
 		_ = json.Unmarshal([]byte(f.Get("container")), &at)
 		if w.custom.OnAction != nil && len(acts) > 0 {
-			go w.custom.OnAction(at.Channel, at.TS, acts[0].ID, acts[0].Value)
+			go w.custom.OnAction(at.Channel, at.TS, acts[0].ID, acts[0].Value, f.Get("client_token"))
 		}
+		return okMap(), true
+	case "views.submit":
+		if w.custom.OnSubmit != nil {
+			var s struct {
+				Values json.RawMessage `json:"values"`
+			}
+			_ = json.Unmarshal([]byte(f.Get("state")), &s)
+			state, _ := json.Marshal(map[string]any{"values": s.Values})
+			wrong, known := w.custom.OnSubmit(f.Get("view_id"), state)
+			switch {
+			case !known:
+				return failMap("view_not_found"), true
+			case len(wrong) > 0:
+				return map[string]any{"ok": false, "error": "validation_failed", "errors": wrong}, true
+			}
+			return okMap(), true
+		}
+	case "views.close":
 		return okMap(), true
 	case "conversations.open":
 		if w.custom.Start != nil && f.Get("channel") == "" && f.Get("users") != "" {
@@ -396,12 +418,37 @@ func (w *World) PutUser(u slack.User) {
 	w.fs.Push(map[string]any{"type": "user_change", "user": u})
 }
 
-// Merge adds loaded messages to ch without telling the client, which is
-// asking for them: posts, and replies by their root's ts. What is already
-// there is replaced.
+// Merge adds loaded messages to ch: posts, and replies by their root's ts.
+// What is already there is replaced. The client asks for new messages itself;
+// it is told of those it may be showing that changed: an edit, a reaction, a
+// post's replies.
 func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]slack.Message) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	was := map[string]slack.Message{}
+	note := func(ts string) {
+		if p := w.msgPtrLocked(ch, ts); p != nil {
+			was[ts] = copyMsg(*p)
+		}
+	}
+	for _, m := range posts {
+		note(m.TS)
+	}
+	for root, rs := range replies {
+		note(root)
+		for _, m := range rs {
+			note(m.TS)
+		}
+	}
+	defer func() {
+		var evs []any
+		for ts, old := range was {
+			if p := w.msgPtrLocked(ch, ts); p != nil && !sameMsg(old, *p) {
+				evs = append(evs, changedEvent(ch, copyMsg(*p), &old))
+			}
+		}
+		w.mu.Unlock()
+		w.pushAll(evs)
+	}()
 	put := func(list []slack.Message, m slack.Message) []slack.Message {
 		for i := range list {
 			if list[i].TS == m.TS {
@@ -454,6 +501,13 @@ func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]sla
 		w.lastRead[ch] = orStr(w.latestLocked(ch), w.lastRead[ch])
 		w.seedRead[ch] = w.lastRead[ch]
 	}
+}
+
+// sameMsg reports whether two versions of a message look the same.
+func sameMsg(a, b slack.Message) bool {
+	x, errX := json.Marshal(a)
+	y, errY := json.Marshal(b)
+	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
 // Sync brings ch up to date with m as the server has it now and pushes
@@ -583,6 +637,21 @@ func (w *World) SetMembers(ch string, ids []string) {
 	if c, ok := w.convLocked(ch); ok {
 		c.Members, c.NumMembers = ids, len(ids)
 	}
+}
+
+// Whisper shows the viewer a note nobody else sees, from user.
+func (w *World) Whisper(ch, thread, user, text string) {
+	now := time.Now()
+	m := map[string]any{"type": "message", "channel": ch, "ts": fmt.Sprintf("%d.%06d", now.Unix(), now.Nanosecond()/1000), "user": user, "text": text, "is_ephemeral": true}
+	if thread != "" {
+		m["thread_ts"] = thread
+	}
+	w.fs.Push(m)
+}
+
+// OpenView opens a modal in the client that sent token.
+func (w *World) OpenView(token string, view map[string]any) {
+	w.fs.Push(map[string]any{"type": "view_opened", "view_id": view["id"], "view_type": "modal", "client_token": token, "timeout_range": 30000, "app_id": view["app_id"], "view": view})
 }
 
 // SetUsergroups replaces the user groups and tells the client what changed.

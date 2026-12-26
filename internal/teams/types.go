@@ -28,6 +28,8 @@ type Message struct {
 	Event       string             `json:"-"` // a Slack subtype: someone joined, a new name
 	Attachments []slack.Attachment `json:"-"`
 	Files       []slack.File       `json:"-"`
+	acts        map[string]cardAct // what its cards' buttons do
+	pics        map[string]string  // and where their pictures are
 	pinned      int64              // when, in seconds
 	whole       bool               // it has parts an edit in Slack's shape would lose
 }
