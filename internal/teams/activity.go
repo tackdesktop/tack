@@ -118,7 +118,7 @@ func (b *Bridge) Search(text string) []demo.Found {
 		log.Printf("teams: %v", err)
 		return nil
 	}
-	var out []demo.Found
+	out := []demo.Found{} // nil says it failed
 	for _, h := range hits {
 		ch, ok := b.idOf(h.Conv)
 		ts, err := slackTS(h.ID)

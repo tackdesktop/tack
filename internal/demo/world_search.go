@@ -21,102 +21,20 @@ type searchHit struct {
 	remote bool
 }
 
-type searchQuery struct {
-	terms, not []string
-	in, from   []string
-	thread     bool
-}
-
-func (w *World) parseQuery(q string) searchQuery {
-	var o searchQuery
-	ref := func(v string) string {
-		v = strings.Trim(v, "<>")
-		v = strings.TrimLeft(v, "#@")
-		id, _, _ := strings.Cut(v, "|")
-		return id
-	}
-	for _, t := range strings.Fields(q) {
-		neg := strings.HasPrefix(t, "-") && len(t) > 1
-		if neg {
-			t = t[1:]
-		}
-		if k, v, ok := strings.Cut(t, ":"); ok {
-			switch strings.ToLower(k) {
-			case "in":
-				id := ref(v)
-				w.mu.Lock()
-				for _, c := range w.convs {
-					if c.Name == id {
-						id = c.ID
-					}
-				}
-				w.mu.Unlock()
-				o.in = append(o.in, id)
-				continue
-			case "from":
-				id := ref(v)
-				if strings.EqualFold(id, "me") {
-					id = SelfID
-				}
-				if p, ok := w.person(id); ok {
-					id = p.ID
-				}
-				o.from = append(o.from, id)
-				continue
-			case "is":
-				o.thread = o.thread || strings.EqualFold(v, "thread")
-				continue
-			case "has", "after", "before", "on", "during", "type", "to", "with", "creator":
-				continue
-			}
-		}
-		t = strings.ToLower(strings.Trim(t, `"`))
-		if neg {
-			o.not = append(o.not, t)
-		} else if t != "" {
-			o.terms = append(o.terms, t)
-		}
-	}
-	return o
-}
-
-func (o searchQuery) match(h searchHit) bool {
-	text := strings.ToLower(h.m.Text)
-	for _, t := range o.terms {
-		if !h.remote && !strings.Contains(text, t) {
-			return false
-		}
-	}
-	for _, t := range o.not {
-		if strings.Contains(text, t) {
-			return false
-		}
-	}
-	if len(o.in) > 0 && !hasStr(o.in, h.ch) {
-		return false
-	}
-	if len(o.from) > 0 && !hasStr(o.from, h.m.User) {
-		return false
-	}
-	if o.thread && h.m.ThreadTS == "" {
-		return false
-	}
-	return len(o.terms) > 0 || len(o.in) > 0 || len(o.from) > 0
-}
-
 // corpusFor is the corpus with what the service found for o, which matched
-// there: its text here may be only a part.
-func (w *World) corpusFor(o searchQuery) []searchHit {
-	hits := w.remoteHits(o)
+// there: its text here may be only a part. Unless wait is set it doesn't wait
+// for the service: partial says there may be more.
+func (w *World) corpusFor(o searchQuery, wait bool) (all []searchHit, partial bool) {
+	hits, partial := w.remoteHits(o, wait)
 	if len(hits) == 0 {
-		return w.corpus()
+		return w.corpus(), partial
 	}
 	for i := range hits {
 		hits[i].remote = true
 	}
 	hits = append(hits, w.corpus()...)
 	sort.SliceStable(hits, func(i, j int) bool { return tsBefore(hits[j].m.TS, hits[i].m.TS) })
-	return hits
+	return hits, partial
 }
 
 // corpus is every visible message, newest first.
@@ -138,17 +56,6 @@ func (w *World) corpus() []searchHit {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return tsBefore(out[j].m.TS, out[i].m.TS) })
 	return out
-}
-
-func hlTerms(text string, terms []string) string {
-	low := strings.ToLower(text)
-	for _, t := range terms {
-		if i := strings.Index(low, t); t != "" && i >= 0 {
-			text = text[:i] + "" + text[i:i+len(t)] + "" + text[i+len(t):]
-			low = strings.ToLower(text)
-		}
-	}
-	return text
 }
 
 func demoPermalink(ch, ts string) string {
@@ -186,7 +93,10 @@ func pageInfo(n, page, pages, per, start, end int) map[string]any {
 func (w *World) searchMessages(f url.Values, dms bool) any {
 	o := w.parseQuery(f.Get("query"))
 	var hits []searchHit
-	for _, h := range w.corpusFor(o) {
+	// the first page shows what is here at once; the client asks for the rest
+	p1, _ := strconv.Atoi(f.Get("page"))
+	all, partial := w.corpusFor(o, p1 > 1 || f.Get("tack_rest") != "")
+	for _, h := range all {
 		isDM := strings.HasPrefix(h.ch, "D") || strings.HasPrefix(h.ch, "G")
 		if (dms && !isDM) || !o.match(h) {
 			continue
@@ -255,7 +165,7 @@ func (w *World) searchMessages(f url.Values, dms bool) any {
 	if dms {
 		module = "dms"
 	}
-	return okMap("query", f.Get("query"), "module", module, "filters", map[string]any{}, "items", items,
+	return okMap("query", f.Get("query"), "module", module, "filters", map[string]any{}, "items", items, "tack_partial", partial,
 		"pagination", pageInfo(len(hits), page, pages, per, start, end),
 		"filter_suggestions", map[string]any{"in": sugg(inN, o.in), "from": sugg(fromN, o.from)})
 }
@@ -264,7 +174,8 @@ func (w *World) searchMessages(f url.Values, dms bool) any {
 func (w *World) searchLegacy(f url.Values) any {
 	o := w.parseQuery(f.Get("query"))
 	var matches []any
-	for _, h := range w.corpusFor(o) {
+	all, _ := w.corpusFor(o, true)
+	for _, h := range all {
 		if o.match(h) {
 			m := map[string]any{"type": "message", "ts": h.m.TS, "user": h.m.User, "text": h.m.Text, "channel": w.channelObj(h.ch),
 				"permalink": w.permalink(h.ch, h.m.TS)}
@@ -282,7 +193,7 @@ func (w *World) searchInline(f url.Values) any {
 	cnt, _ := strconv.Atoi(f.Get("count"))
 	items := []any{}
 	n := 0
-	for _, h := range w.corpusFor(o) {
+	for _, h := range w.corpus() { // as the viewer types: only what is here
 		if !o.match(h) {
 			continue
 		}

@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
@@ -785,33 +784,50 @@ func (w *World) notePin(ch string, m *slack.Message) {
 }
 
 // remoteHits asks the service for messages matching a query, once per
-// query, and keeps what this workspace doesn't have.
-func (w *World) remoteHits(q searchQuery) []searchHit {
+// query, and keeps what this workspace doesn't have. partial: it hasn't
+// answered yet, and wait wasn't set.
+func (w *World) remoteHits(q searchQuery, wait bool) (out []searchHit, partial bool) {
 	if w.custom == nil || w.custom.Search == nil || len(q.terms) == 0 {
-		return nil
+		return nil, false
 	}
-	text := strings.Join(q.terms, " ")
+	text := q.text
 	w.mu.Lock()
 	if w.found == nil || w.found.text != text || time.Since(w.found.at) > time.Minute {
-		w.found = &foundCache{text: text, at: time.Now()}
+		c := &foundCache{text: text, at: time.Now(), ready: make(chan struct{})}
+		w.found = c
+		go func() {
+			hits := w.custom.Search(text)
+			w.mu.Lock()
+			if c.hits = hits; hits == nil { // it failed: ask again the next time
+				c.at = time.Time{}
+			}
+			w.mu.Unlock()
+			close(c.ready)
+		}()
 	}
 	c := w.found
 	w.mu.Unlock()
-	c.once.Do(func() { c.hits = w.custom.Search(text) })
-	var out []searchHit
+	if wait {
+		<-c.ready
+	}
+	select {
+	case <-c.ready:
+	default:
+		return nil, true
+	}
 	for _, h := range c.hits {
 		if !w.Has(h.Channel, h.Message.TS) {
 			out = append(out, searchHit{ch: h.Channel, m: h.Message})
 		}
 	}
-	return out
+	return out, false
 }
 
 type foundCache struct {
-	text string
-	at   time.Time
-	once sync.Once
-	hits []Found
+	text  string
+	at    time.Time
+	ready chan struct{} // closed once hits are in
+	hits  []Found
 }
 
 // state is what the viewer set up here and the service doesn't keep: their

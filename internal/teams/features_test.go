@@ -284,7 +284,7 @@ func TestSearchAndActivity(t *testing.T) {
 		{"id":"1","properties":{"isread":"false","activity":{"activityType":"mentionInChat","sourceThreadId":"19:t@thread.tacv2","sourceMessageId":1700000005000,"sourceReplyChainId":1700000004000,"sourceUserId":"8:orgid:ana","sourceUserImDisplayName":"Ana Modelo"}}},
 		{"id":"2","properties":{"isread":"true","activity":{"activityType":"reactionInChat","activitySubtype":"heart","sourceThreadId":"` + chatID + `","sourceMessageId":1700000001000,"sourceUserId":"8:orgid:ana"}}}]}`
 	p.mu.Unlock()
-	r := call("search.modules.messages", "query", "contrato")
+	r := call("search.modules.messages", "query", "contrato", "tack_rest", "1")
 	items := r["items"].([]any)
 	if len(items) != 1 || items[0].(map[string]any)["messages"].([]any)[0].(map[string]any)["text"] != "o contrato &amp; anexos" {
 		t.Errorf("search: %v", items)

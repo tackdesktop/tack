@@ -572,9 +572,13 @@ type SearchOpts struct {
 	// the search box or a filter) whose messages answer merges its
 	// filter_suggestions into the window's (search_suggest.go).
 	FetchSuggestions bool
+	// Rest waits for everything, after an answer that was Partial.
+	Rest bool
 }
 
 type SearchResult struct {
+	// Partial: what was at hand; the same search with Rest set has it all.
+	Partial              bool
 	Messages             []Message
 	Total, Page, Pages   int
 	Convs                map[string]ConvRef

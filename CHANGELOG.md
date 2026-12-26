@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4
+
+- Search shows what is on your Mac at once, and what only Teams has right after. Before, nothing showed until Teams answered.
+- Search finds words with or without accents, and "exact phrases".
+- before:, after:, on:, during: and has: narrow a search. Before, they were ignored without a word.
+
 ## 0.7.3
 
 - Conversations you opened before show at once, even while Teams is still connecting. Their last messages stay on your Mac, encrypted, and are checked against Teams as soon as it answers. Preferences, Advanced turns this off and deletes them.

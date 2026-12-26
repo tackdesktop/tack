@@ -601,24 +601,44 @@ func (v *SearchView) search(page int) {
 			// fetchSuggestions; Activity's In picker lists them)
 			FetchSuggestions: page <= 1 && v.tab == srTabMessages}
 		v.loading = true
-		run(v.h, func(ctx context.Context) (core.SearchResult, error) { return c.SearchMessages(ctx, o) },
-			func(res core.SearchResult, err error) {
-				if seq != v.seq {
-					return
-				}
-				v.loading = false
-				if err != nil {
-					v.err = errText(err)
-					return
-				}
-				v.addMessages(res, page)
-				if v.tab == srTabMessages {
-					v.fromSugg = res.FilterFrom
-					v.unfiltered = res.Unfiltered
-					v.sortState.answered(res)
-				}
-				done(res.Total)
-			})
+		var ask func(shown *core.SearchResult)
+		ask = func(shown *core.SearchResult) {
+			run(v.h, func(ctx context.Context) (core.SearchResult, error) { return c.SearchMessages(ctx, o) },
+				func(res core.SearchResult, err error) {
+					if seq != v.seq {
+						return
+					}
+					if err != nil {
+						if v.loading = false; shown == nil { // else what is on screen stays
+							v.err = errText(err)
+						}
+						return
+					}
+					if res.Partial { // what is on this computer; the rest follows
+						o.Rest = true
+						if len(res.Messages) == 0 {
+							ask(nil) // nothing to show yet: still loading
+							return
+						}
+						defer ask(&res)
+					}
+					v.loading = false
+					if shown != nil {
+						if sameHits(*shown, res) {
+							return
+						}
+						v.msgs, v.cards = nil, nil
+					}
+					v.addMessages(res, page)
+					if v.tab == srTabMessages {
+						v.fromSugg = res.FilterFrom
+						v.unfiltered = res.Unfiltered
+						v.sortState.answered(res)
+					}
+					done(res.Total)
+				})
+		}
+		ask(nil)
 	case srTabFiles, srTabCanvases:
 		if strings.TrimSpace(q) == "" {
 			return
@@ -683,6 +703,11 @@ func (v *SearchView) search(page int) {
 				done(pp.Total)
 			})
 	}
+}
+
+// sameHits: two answers list the same messages.
+func sameHits(x, y core.SearchResult) bool {
+	return x.Total == y.Total && slices.EqualFunc(x.Messages, y.Messages, func(a, b core.Message) bool { return a.TS == b.TS && a.Channel == b.Channel })
 }
 
 // growRows is a new page of results: the controls of results no longer

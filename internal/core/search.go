@@ -352,6 +352,9 @@ func (a *App) SearchMessages(ctx context.Context, o SearchOpts) (SearchResult, e
 		module = ModDMs
 	}
 	p := messageSearchParams(o, a.PrefBool("search_exclude_bots", false), a.PrefBool("search_only_my_channels", false))
+	if o.Rest {
+		p.Set("tack_rest", "1")
+	}
 	if module == ModMessages {
 		// the messages module's loading (search_suggest.go)
 		a.ssugg.loading.Add(1)
@@ -371,6 +374,7 @@ func (a *App) SearchMessages(ctx context.Context, o SearchOpts) (SearchResult, e
 		Unfiltered         int                        `json:"unfiltered_result_count"`
 		UnfilteredFilter   map[string]json.RawMessage `json:"unfiltered_result_filter"`
 		SortForcedToRecent json.RawMessage            `json:"sort_forced_to_recent"`
+		Partial            bool                       `json:"tack_partial"`
 	}
 	// the markers, before they go: compactCardBlocks' first highlighted
 	// block (exp_wave7.go)
@@ -379,7 +383,7 @@ func (a *App) SearchMessages(ctx context.Context, o SearchOpts) (SearchResult, e
 	if err := json.Unmarshal(stripHighlightJSON(raw), &res); err != nil {
 		return SearchResult{}, err
 	}
-	out := SearchResult{Total: res.Pagination.Total, Page: res.Pagination.Page, Pages: res.Pagination.PageCount,
+	out := SearchResult{Partial: res.Partial, Total: res.Pagination.Total, Page: res.Pagination.Page, Pages: res.Pagination.PageCount,
 		FilterIn: a.withoutExcluded(filterSuggestions(res.Filters.In)), FilterFrom: filterSuggestions(res.Filters.From),
 		// !0 === a.sort_forced_to_recent (only a JSON true), for messages only
 		SortForcedToRecent: module == ModMessages && strings.TrimSpace(string(res.SortForcedToRecent)) == "true"}

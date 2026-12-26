@@ -102,21 +102,38 @@ func (v *SearchInChannel) Search(q string) {
 	// O8Qt: disableSortOverride is the handler's (Most relevant picked)
 	// or the window's
 	noOverride := v.sortSt.noOverride
-	run(v.h, func(ctx context.Context) (core.SearchResult, error) {
-		return c.SearchMessages(ctx, core.SearchOpts{Query: q, InChannel: ch, Sort: sort, DisableSortOverride: noOverride})
-	}, func(res core.SearchResult, err error) {
-		if seq != v.seq {
-			return
-		}
-		v.loading = false
-		if err != nil {
-			v.err = errText(err)
-			return
-		}
-		v.msgs, v.total, v.convs = res.Messages, res.Total, res.Convs
-		v.sortSt.answered(res)
-		v.res = v.newResults(res)
-	})
+	o := core.SearchOpts{Query: q, InChannel: ch, Sort: sort, DisableSortOverride: noOverride}
+	var ask func(shown *core.SearchResult)
+	ask = func(shown *core.SearchResult) {
+		run(v.h, func(ctx context.Context) (core.SearchResult, error) { return c.SearchMessages(ctx, o) },
+			func(res core.SearchResult, err error) {
+				if seq != v.seq {
+					return
+				}
+				if err != nil {
+					if v.loading = false; shown == nil {
+						v.err = errText(err)
+					}
+					return
+				}
+				if res.Partial { // what is on this computer; the rest follows
+					o.Rest = true
+					if len(res.Messages) == 0 {
+						ask(nil)
+						return
+					}
+					defer ask(&res)
+				}
+				v.loading = false
+				if shown != nil && sameHits(*shown, res) {
+					return
+				}
+				v.msgs, v.total, v.convs = res.Messages, res.Total, res.Convs
+				v.sortSt.answered(res)
+				v.res = v.newResults(res)
+			})
+	}
+	ask(nil)
 }
 
 // newResults is the cards for answer res: a results-only SearchView with
