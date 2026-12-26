@@ -116,7 +116,7 @@ func (w *World) activityForPostLocked(ch string, m slack.Message, parent *slack.
 		return w.addActivityLocked("at_channel", ch, m.TS, m.ThreadTS, m.User, "")
 	case w.mentionsMyGroup(m.Text):
 		return w.addActivityLocked("at_user_group", ch, m.TS, m.ThreadTS, m.User, "")
-	case parent != nil && w.inThreadLocked(ch, parent):
+	case parent != nil && w.followsLocked(ch, parent):
 		return w.addActivityLocked("thread_v2", ch, m.TS, parent.TS, m.User, "")
 	case c != nil && c.IsIM && parent == nil:
 		if m.BotID != "" {
@@ -199,7 +199,7 @@ func (w *World) seedActivity() {
 		}
 		for parent, rs := range w.replies[ch] {
 			p := w.msgPtrLocked(ch, parent)
-			if p == nil || !w.inThreadLocked(ch, p) {
+			if p == nil || !w.followsLocked(ch, p) {
 				continue
 			}
 			for i := len(rs) - 1; i >= 0; i-- {

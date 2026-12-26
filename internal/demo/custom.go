@@ -439,6 +439,7 @@ func (w *World) PutUser(u slack.User) {
 // post's replies.
 func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]slack.Message) {
 	w.mu.Lock()
+	threads, mentions := w.threadUnreadsLocked()
 	was := map[string]slack.Message{}
 	note := func(ts string) {
 		if p := w.msgPtrLocked(ch, ts); p != nil {
@@ -460,6 +461,9 @@ func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]sla
 			if p := w.msgPtrLocked(ch, ts); p != nil && !sameMsg(old, *p) {
 				evs = append(evs, changedEvent(ch, copyMsg(*p), &old))
 			}
+		}
+		if t, m := w.threadUnreadsLocked(); t != threads || m != mentions {
+			evs = append(evs, w.threadStateLocked())
 		}
 		w.mu.Unlock()
 		w.pushAll(evs)
@@ -922,7 +926,8 @@ type state struct {
 	Prefs map[string]any `json:"prefs"`
 	Saved []savedState   `json:"saved"`
 	// Drafts are the ones not sent; the scheduled are the service's.
-	Drafts []fakeslack.Draft `json:"drafts,omitempty"`
+	Drafts  []fakeslack.Draft    `json:"drafts,omitempty"`
+	Threads map[string]threadSub `json:"threads,omitempty"`
 }
 
 type savedState struct {
@@ -950,6 +955,7 @@ func (w *World) State() ([]byte, error) {
 			st.Saved = append(st.Saved, savedState{it.ch, it.ts, it.todo, it.created, it.due, it.completed, it.archived, it.remote})
 		}
 	}
+	st.Threads = w.keptSubsLocked()
 	w.mu.Unlock()
 	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
 	return json.Marshal(st)
@@ -967,6 +973,9 @@ func (w *World) Restore(raw []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for k, s := range st.Threads {
+		w.subs[k] = s
+	}
 	for _, x := range st.Saved {
 		if _, ok := w.convLocked(x.Channel); ok {
 			w.saved[x.Channel+"/"+x.TS] = &savedItem{ch: x.Channel, ts: x.TS, todo: x.Todo, created: x.Created, due: x.Due, completed: x.Completed, archived: x.Archived, remote: x.Remote}

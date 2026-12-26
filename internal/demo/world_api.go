@@ -211,6 +211,8 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		return w.threadsView(f), true
 	case "subscriptions.thread.mark":
 		return w.threadMark(f), true
+	case "subscriptions.thread.add", "subscriptions.thread.remove":
+		return w.threadFollow(f, method == "subscriptions.thread.add"), true
 	case "saved.list":
 		return w.savedList(f), true
 	case "saved.get":
@@ -455,7 +457,16 @@ func (w *World) history(f url.Values) any {
 	w.mu.Lock()
 	all := w.hist[ch]
 	w.mu.Unlock()
-	return pageMsgs(all, f, true, len(w.pinsOf(ch)))
+	out := pageMsgs(all, f, true, len(w.pinsOf(ch)))
+	if o, ok := out.(map[string]any); ok && w.custom != nil {
+		page, _ := o["messages"].([]slack.Message)
+		w.mu.Lock()
+		for i := range page { // copies
+			w.followedLocked(ch, &page[i])
+		}
+		w.mu.Unlock()
+	}
+	return out
 }
 
 func (w *World) pinsOf(ch string) []livePin {
@@ -521,6 +532,7 @@ func (w *World) repliesPage(f url.Values) any {
 		return failMap("thread_not_found")
 	}
 	parent := copyMsg(*p)
+	w.followedLocked(ch, &parent)
 	rs := append([]slack.Message(nil), w.replies[ch][parent.TS]...)
 	w.mu.Unlock()
 	out := pageMsgs(rs, f, false, 0).(map[string]any)
@@ -632,10 +644,10 @@ func (w *World) threadUnreadsLocked() (threads, mentions int) {
 	for ch, th := range w.replies {
 		for parent, rs := range th {
 			p := w.msgPtrLocked(ch, parent)
-			if p == nil || !w.inThreadLocked(ch, p) {
+			if p == nil || !w.followsLocked(ch, p) {
 				continue
 			}
-			rd := orStr(w.threadRd[ch+"/"+parent], w.seedRead[ch])
+			rd := w.threadReadLocked(ch, parent)
 			unread := false
 			for _, r := range rs {
 				if r.User != SelfID && tsBefore(rd, r.TS) {
@@ -654,6 +666,9 @@ func (w *World) threadUnreadsLocked() (threads, mentions int) {
 }
 
 func (w *World) threadMark(f url.Values) any {
+	if w.custom != nil {
+		return w.threadMarkCustom(f)
+	}
 	ch, th, ts := f.Get("channel"), f.Get("thread_ts"), f.Get("ts")
 	w.mu.Lock()
 	if ts == "" {
@@ -686,7 +701,7 @@ func (w *World) threadsView(f url.Values) any {
 	for ch, ths := range w.replies {
 		for parent, rs := range ths {
 			p := w.msgPtrLocked(ch, parent)
-			if p == nil || len(rs) == 0 || !w.inThreadLocked(ch, p) {
+			if p == nil || len(rs) == 0 || !w.followsLocked(ch, p) {
 				continue
 			}
 			latest := rs[len(rs)-1].TS
@@ -695,7 +710,8 @@ func (w *World) threadsView(f url.Values) any {
 			}
 			root := copyMsg(*p)
 			root.Channel = ch
-			rd := orStr(w.threadRd[ch+"/"+parent], w.seedRead[ch])
+			w.followedLocked(ch, &root)
+			rd := w.threadReadLocked(ch, parent)
 			var last, unread []slack.Message
 			for i := max(0, len(rs)-3); i < len(rs); i++ {
 				r := copyMsg(rs[i])

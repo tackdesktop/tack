@@ -117,6 +117,7 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 		pm.Channel = ""
 		evs = append(evs, map[string]any{"type": "message", "subtype": "message_replied", "channel": ch, "hidden": true,
 			"message": pm, "ts": m.TS, "event_ts": m.TS})
+		evs = append(evs, w.repliedLocked(ch, parent)...)
 	}
 	evs = append(evs, w.activityForPostLocked(ch, m, parent)...)
 	w.mu.Unlock()

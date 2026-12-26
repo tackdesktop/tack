@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.13
+
+- Threads: what you see there is read, and its count goes at once and stays gone the next time Tack opens. It never went.
+- "Mark unread" in a thread, and following or leaving one, work. A thread is followed when you start it, answer in it or are mentioned in it, and answering reads what came before.
+- With a Slack workspace in the window, Teams goes on in the background: its messages notify and count.
+
 ## 0.7.12
 
 - A message with a file, a picture or a title can be edited, and keeps them. It was refused.

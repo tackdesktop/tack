@@ -1026,7 +1026,7 @@ func (p *accountPool) park(s session, fresh bool) error {
 	}
 	h := p.h
 	creds := s.c.SessionCreds()
-	if err := slack.CheckCredsHosts(creds); err != nil {
+	if err := slack.CheckCredsHosts(creds); err != nil && !tack.is(creds) { // Teams is served from this process
 		return err
 	}
 	key, name := workspaces.Key(creds), workspaceName(creds)

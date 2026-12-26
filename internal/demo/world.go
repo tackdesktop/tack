@@ -61,9 +61,10 @@ type World struct {
 	lastRead  map[string]string // conversations.mark (or the seed)
 	seedRead  map[string]string // the seed's last_read: seeded mentions count until it moves
 	seedMent  map[string]int
-	startTS   string            // messages after this are live
-	threadRd  map[string]string // "ch/thread" -> ts the viewer read the thread to
-	activity  []*actEntry       // newest first
+	startTS   string               // messages after this are live
+	threadRd  map[string]string    // "ch/thread" -> ts the viewer read the thread to
+	subs      map[string]threadSub // the same in a custom workspace (custom_threads.go)
+	activity  []*actEntry          // newest first
 	actSeq    int
 	polls     map[string]*pollState // "ch/ts"
 	sections  []*liveSection
@@ -99,7 +100,7 @@ func newWorldWith(fs *fakeslack.Server, ws *Workspace, opts Options, custom *Cus
 	w := &World{custom: custom, fs: fs, ws: ws, opts: opts, t0: time.Now(), rnd: rand.New(rand.NewSource(opts.Seed)),
 		users: map[string]*slack.User{}, hist: map[string][]slack.Message{}, replies: map[string]map[string][]slack.Message{},
 		pins: map[string][]livePin{}, lastRead: map[string]string{}, seedRead: map[string]string{}, seedMent: map[string]int{},
-		threadRd: map[string]string{}, polls: map[string]*pollState{}, saved: map[string]*savedItem{},
+		threadRd: map[string]string{}, subs: map[string]threadSub{}, polls: map[string]*pollState{}, saved: map[string]*savedItem{},
 		bookmarks: map[string][]map[string]any{}}
 	s, err := loadScripts()
 	if err != nil {
