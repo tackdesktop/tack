@@ -1,0 +1,484 @@
+package teams
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/some-du6e/clack/internal/slack"
+)
+
+// loaded is how much of a conversation is here.
+type loaded struct {
+	mu      sync.Mutex
+	done    bool
+	older   string               // the next older page's URL
+	threads map[string]time.Time // threads read in full, and when
+	newest  string               // the last message id seen
+}
+
+const pageSize = 50
+
+func (b *Bridge) state(ch string) *loaded {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	st := b.loads[ch]
+	if st == nil {
+		st = &loaded{threads: map[string]time.Time{}}
+		b.loads[ch] = st
+	}
+	return st
+}
+
+// load brings a conversation's first page, or one page more.
+func (b *Bridge) load(ch string, older bool) (more bool, err error) {
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return false, nil
+	}
+	st := b.state(ch)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	b.mu.Lock()
+	b.open = ch
+	b.mu.Unlock()
+	target := st.older
+	switch {
+	case !st.done:
+		target = b.remote.messagesURL(conv, "", pageSize)
+	case !older || target == "":
+		return st.older != "", nil
+	}
+	p, err := b.remote.messages(b.ctx, target)
+	if err != nil {
+		log.Printf("teams: abrir conversa: %v", err)
+		return st.older != "", err
+	}
+	missing := b.merge(ch, p.messages)
+	st.done, st.older = true, p.older
+	for _, root := range missing { // replies whose post is on an older page
+		if err := b.readThread(ch, conv, root); err != nil {
+			log.Printf("teams: abrir thread: %v", err)
+			break
+		}
+		st.threads[root] = time.Now()
+	}
+	return st.older != "", nil
+}
+
+// loadThread reads a thread in full: a channel's page may hold only a part.
+func (b *Bridge) loadThread(ch, ts string) error {
+	conv, ok := b.convOf(ch)
+	if !ok || !strings.HasPrefix(ch, "C") {
+		return nil
+	}
+	root := teamsID(ts)
+	st := b.state(ch)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if time.Since(st.threads[root]) < 30*time.Second {
+		return nil
+	}
+	if err := b.readThread(ch, conv, root); err != nil {
+		log.Printf("teams: abrir thread: %v", err)
+		return err
+	}
+	st.threads[root] = time.Now()
+	return nil
+}
+
+func (b *Bridge) readThread(ch, conv, root string) error {
+	p, err := b.remote.messages(b.ctx, b.remote.messagesURL(conv, root, pageSize))
+	if err == nil {
+		b.merge(ch, p.messages)
+	}
+	return err
+}
+
+// translate is a raw message in Slack's shape; ok is false for one that
+// isn't shown.
+func (b *Bridge) translate(raw rawMessage) (m slack.Message, root string, deleted, ok bool) {
+	tm, deleted, ok := raw.message()
+	if deleted {
+		ts, err := slackTS(raw.ID)
+		return slack.Message{TS: ts}, "", err == nil, false
+	}
+	if !ok {
+		return m, "", false, false
+	}
+	b.meet(mriOf(tm.From), tm.IMDisplayName)
+	m, ok, err := b.message(tm)
+	if err != nil || !ok {
+		return m, "", false, false
+	}
+	if r := rootOf(tm); r != "" {
+		if root, err = slackTS(r); err != nil {
+			return m, "", false, false
+		}
+	}
+	return m, root, false, true
+}
+
+// merge stores a page and returns the thread roots it lacks.
+func (b *Bridge) merge(ch string, raws []rawMessage) (missing []string) {
+	var posts []slack.Message
+	replies, have := map[string][]slack.Message{}, map[string]bool{}
+	seen := map[string]bool{}
+	for _, raw := range raws { // newest version first
+		if seen[raw.ID] {
+			continue
+		}
+		seen[raw.ID] = true
+		m, root, _, ok := b.translate(raw)
+		if !ok {
+			continue
+		}
+		if root != "" {
+			replies[root] = append(replies[root], m)
+			continue
+		}
+		posts = append(posts, m)
+		have[m.TS] = true
+	}
+	w := b.sess.World
+	w.Merge(ch, posts, replies)
+	for root := range replies {
+		if !have[root] && !w.Has(ch, root) {
+			missing = append(missing, teamsID(root))
+		}
+	}
+	return missing
+}
+
+// meet makes sure whoever wrote a message is a known user, and learns the
+// name of one who was only an id.
+func (b *Bridge) meet(mri, name string) {
+	if mri == b.tenant.Self || (!strings.HasPrefix(mri, "8:") && !strings.HasPrefix(mri, "28:")) {
+		return
+	}
+	id := b.userID(mri)
+	u, known := b.person(id)
+	if known && (u.Name != unknownName || name == "") {
+		return
+	}
+	u.MRI = mri
+	if u.Name = name; name == "" {
+		u.Name = unknownName
+	}
+	b.umu.Lock()
+	b.users[id] = u
+	b.umu.Unlock()
+	b.sess.World.PutUser(b.user(u))
+}
+
+// Keep restores the viewer's settings from path and saves them there.
+func (b *Bridge) Keep(path string) {
+	_, off := time.Now().Zone()
+	tz := time.Local.String()
+	if tz == "Local" { // the system's own zone, by name when it has one
+		tz = "America/Sao_Paulo"
+		if l, err := os.Readlink("/etc/localtime"); err == nil {
+			if _, name, ok := strings.Cut(l, "zoneinfo/"); ok {
+				tz = name
+			}
+		}
+	}
+	w := b.sess.World
+	w.SetPrefs(map[string]any{"time24": true, "tz": tz, "tz_offset": off, "dnd_enabled": false, "frecency": "", "emoji_use": ""})
+	b.statePath = path
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = w.Restore(raw)
+		b.saved = raw
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Printf("teams: preferências: %v", err)
+	}
+}
+
+// save writes the settings when they changed.
+func (b *Bridge) save() {
+	b.saveMu.Lock()
+	defer b.saveMu.Unlock()
+	raw, err := b.sess.World.State()
+	if b.statePath == "" || err != nil || bytes.Equal(raw, b.saved) {
+		return
+	}
+	tmp := b.statePath + ".tmp"
+	if err = os.WriteFile(tmp, raw, 0o600); err == nil {
+		err = os.Rename(tmp, b.statePath)
+	}
+	if err != nil {
+		log.Printf("teams: preferências: %v", err)
+		return
+	}
+	b.saved = raw
+}
+
+// Focus tells the bridge whether the viewer is looking: what nobody looks at
+// is read less often.
+func (b *Bridge) Focus(on bool) {
+	b.mu.Lock()
+	was := b.focused
+	b.focused = on
+	b.mu.Unlock()
+	if on {
+		b.touch()
+	}
+	if on && !was {
+		select {
+		case b.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Follow keeps the workspace up to date until ctx ends: often on its own,
+// rarely while Realtime's socket is up.
+func (b *Bridge) Follow(ctx context.Context) {
+	b.focused = true
+	failed := time.Duration(0)
+	var openAt, seenAt, beatAt time.Time
+	for {
+		b.mu.Lock()
+		wait := 12 * time.Second
+		if b.focused {
+			wait = 4 * time.Second
+		}
+		if b.live.isUp() { // Teams tells: this only catches what got lost
+			wait = time.Minute
+		}
+		focused := b.focused
+		b.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return
+		case <-b.wake:
+		case <-time.After(max(wait, failed)):
+		}
+		now := time.Now()
+		up := b.live.isUp()
+		refresh := focused && now.Sub(openAt) > 20*time.Second
+		if refresh {
+			openAt = now
+		}
+		err := b.poll(ctx, refresh)
+		if err == nil && focused && (now.Sub(seenAt) > time.Minute && !up || now.Sub(seenAt) > 15*time.Minute) {
+			seenAt = now
+			if e := b.presences(ctx); e != nil {
+				log.Printf("teams: %v", e)
+				seenAt = now.Add(10 * time.Minute) // not essential: try again much later
+			}
+		}
+		if now.Sub(beatAt) > 4*time.Minute {
+			beatAt = now
+			b.sess.World.Beat()
+			b.save()
+		}
+		switch {
+		case err == nil:
+			if failed > 0 {
+				log.Print("teams: atualização voltou ao normal")
+			}
+			failed = 0
+		case ctx.Err() != nil:
+			return
+		default:
+			failed = min(max(failed*2, 8*time.Second), 2*time.Minute)
+			log.Printf("teams: %v (nova tentativa em %s)", err, failed)
+			if errors.Is(err, errSignIn) && b.onSignIn != nil {
+				b.onSignIn()
+			}
+		}
+	}
+}
+
+// presences refreshes who is available, among the people of the DMs.
+func (b *Bridge) presences(ctx context.Context) error {
+	var ask []string
+	b.umu.RLock()
+	for _, u := range b.users {
+		if strings.HasPrefix(u.MRI, "8:orgid:") {
+			ask = append(ask, u.MRI)
+		}
+	}
+	b.umu.RUnlock()
+	got, err := b.remote.presence(ctx, ask)
+	for mri, p := range got {
+		b.setPresence(mri, p)
+	}
+	return err
+}
+
+// loadMembers reads a channel's people when something asks for them.
+func (b *Bridge) loadMembers(ch string) ([]string, bool) {
+	conv, ok := b.convOf(ch)
+	if !ok || !strings.HasPrefix(ch, "C") {
+		return nil, false
+	}
+	b.mu.Lock()
+	fresh := time.Since(b.rosters[ch]) < 10*time.Minute
+	b.rosters[ch] = time.Now()
+	b.mu.Unlock()
+	if fresh {
+		return nil, false
+	}
+	mris, err := b.remote.members(b.ctx, conv)
+	if err != nil {
+		log.Printf("teams: %v", err)
+	}
+	if len(mris) == 0 {
+		return nil, false
+	}
+	b.introduce(mris)
+	ids := b.userIDs(mris)
+	b.link(ch, conv, ids)
+	return ids, true
+}
+
+// introduce adds the people of mris that aren't known yet.
+func (b *Bridge) introduce(mris []string) {
+	var ask []string
+	for _, m := range mris {
+		if _, known := b.person(b.userID(m)); !known {
+			ask = append(ask, m)
+		}
+	}
+	if len(ask) == 0 {
+		return
+	}
+	got, err := b.remote.profiles(b.ctx, ask)
+	if err != nil {
+		log.Printf("teams: %v", err)
+	}
+	for _, m := range ask {
+		b.meet(m, got[m].Name)
+		if u, ok := got[m]; ok {
+			b.umu.Lock()
+			b.users[b.userID(m)] = u
+			b.umu.Unlock()
+			b.sess.World.PutUser(b.user(u))
+		}
+	}
+}
+
+// begin brings a chat that started after the app did.
+func (b *Bridge) begin(ctx context.Context, conv string) (string, bool) {
+	b.mu.Lock()
+	skip := b.skip[conv]
+	b.skip[conv] = true
+	b.mu.Unlock()
+	if skip || strings.HasPrefix(conv, "48:") || !strings.HasSuffix(conv, "@thread.v2") && !strings.HasSuffix(conv, "@unq.gbl.spaces") {
+		return "", false // a channel, or a system thread
+	}
+	raw, err := b.remote.oneChat(ctx, conv)
+	if err != nil {
+		log.Printf("teams: %v", err)
+		return "", false
+	}
+	chat, ok := raw.chat(b.tenant.Self)
+	if !ok || chat.ID != conv {
+		return "", false
+	}
+	chat.Open = true
+	b.introduce(chat.Members)
+	c := b.conversation(chat)
+	read := ""
+	if h := int64(raw.Horizon.OriginalArrivalTime); h > 0 {
+		read, _ = slackTS(strconv.FormatInt(h, 10))
+	}
+	b.sess.World.AddConv(c, read)
+	return c.ID, true
+}
+
+func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
+	recent, err := b.remote.recent(ctx)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	open, first := b.open, !b.polled
+	b.polled = true
+	b.mu.Unlock()
+	refreshed := false
+	for _, c := range recent {
+		ch, ok := b.idOf(c.ID)
+		if !ok {
+			if first { // older than the app: left out on purpose
+				continue
+			}
+			if ch, ok = b.begin(ctx, c.ID); !ok {
+				continue
+			}
+		}
+		st := b.state(ch)
+		st.mu.Lock()
+		// a conversation outside the first list is new to it, not old news
+		fresh, done := c.Last.ID > st.newest && !(first && st.newest == ""), st.done
+		if c.Last.ID > st.newest {
+			st.newest = c.Last.ID
+		}
+		st.mu.Unlock()
+		if fresh {
+			raws := []rawMessage{c.Last}
+			if done {
+				p, err := b.remote.messages(ctx, b.remote.messagesURL(c.ID, "", 20))
+				if err != nil {
+					return err
+				}
+				raws = p.messages
+				refreshed = refreshed || ch == open
+			}
+			b.sess.World.OpenConv(ch)
+			b.sync(ch, raws)
+		}
+		// read on the phone or in Teams: read here too
+		h, _, _ := strings.Cut(c.Properties.Horizon, ";")
+		if ms, err := strconv.ParseInt(h, 10, 64); err == nil && ms > 0 && c.Last.ID != "" && h >= c.Last.ID {
+			if ts, err := slackTS(h); err == nil {
+				b.sess.World.MarkRead(ch, ts)
+			}
+		}
+	}
+	if conv := b.teamsConv(open); refreshOpen && !refreshed && conv != "" { // edits and reactions
+		p, err := b.remote.messages(ctx, b.remote.messagesURL(conv, "", 20))
+		if err != nil {
+			return err
+		}
+		b.sync(open, p.messages)
+	}
+	return nil
+}
+
+func (b *Bridge) sync(ch string, raws []rawMessage) {
+	seen := map[string]bool{}
+	var ms []slack.Message
+	for _, raw := range raws {
+		if seen[raw.ID] {
+			continue
+		}
+		seen[raw.ID] = true
+		m, root, deleted, ok := b.translate(raw)
+		switch {
+		case deleted:
+			b.sess.World.Remove(ch, m.TS)
+		case ok:
+			if root != "" && !b.sess.World.Has(ch, root) {
+				if err := b.readThread(ch, b.teamsConv(ch), teamsID(root)); err != nil {
+					continue
+				}
+			}
+			m.ThreadTS = root
+			ms = append(ms, m)
+		}
+	}
+	for i := len(ms) - 1; i >= 0; i-- { // oldest first
+		b.sess.World.Sync(ch, ms[i])
+	}
+}

@@ -1,0 +1,84 @@
+package teams
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net"
+	"sync"
+	"time"
+)
+
+// Open signs in to the viewer's Teams through b and returns a bridge to it.
+// It waits for the viewer to sign in, until ctx ends. Without write the
+// bridge refuses whatever would change something in Teams.
+func Open(ctx context.Context, br *Browser, write bool) (*Bridge, error) {
+	r := &Remote{page: br, write: write}
+	start := time.Now()
+	var t Tenant
+	told, loaded := br.first, br.first
+	if told {
+		log.Print("teams: primeiro uso, esperando o login na janela do navegador")
+	}
+	for {
+		var err error
+		if t, err = r.tenant(ctx); err == nil {
+			break
+		}
+		if !errors.Is(err, errSignIn) && !errors.Is(err, errNoPage) {
+			// a page that is still loading or moving to the sign-in fails
+			// in many ways; a service's refusal is an answer
+			var st statusError
+			if errors.As(err, &st) || br.gone() {
+				return nil, err
+			}
+		}
+		if !loaded && errors.Is(err, errSignIn) && time.Since(start) > 3*time.Second {
+			log.Print("teams: a sessão venceu, renovando")
+			loaded, start = br.Load(ctx) == nil, time.Now()
+		}
+		// Teams web signs in by itself while the account's session holds
+		if !told && time.Since(start) > 15*time.Second {
+			told = true
+			log.Print("teams: esperando o login na janela do navegador")
+			if err := br.Reveal(ctx); err != nil {
+				log.Printf("teams: mostrar o navegador: %v", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errors.New("o login do Teams não foi concluído a tempo")
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	channels := 0
+	for _, tm := range t.Teams {
+		channels += len(tm.Channels)
+	}
+	log.Printf("teams: conectado, %d times, %d canais, %d chats, %d pessoas", len(t.Teams), channels, len(t.Chats), len(t.Users))
+	if err := br.Park(ctx); err != nil {
+		log.Printf("teams: minimizar o navegador: %v", err)
+	}
+	b := New(t, func(string, string, any) {})
+	b.remote = r
+	var mu sync.Mutex
+	var shown time.Time
+	b.onSignIn = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if time.Since(shown) > 10*time.Minute {
+			shown = time.Now()
+			_ = br.Show(b.ctx)
+		}
+	}
+	return b, nil
+}
+
+func (b *Browser) gone() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.dead != nil
+}
+
+// Listen is a loopback listener for Serve.
+func Listen() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }

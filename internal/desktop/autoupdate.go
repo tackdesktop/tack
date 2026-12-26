@@ -144,6 +144,16 @@ var ErrNoAsset = errors.New("update: no package for this install")
 // first (release.yml's names; <ver> is the tag without the v).
 func (in Install) AssetNames(tag string) []string {
 	ver := strings.TrimPrefix(tag, "v")
+	if product.Repo != "" {
+		base := product.Name + "-" + ver + "-"
+		switch in.Kind {
+		case KindMacApp:
+			return []string{base + "macos-" + in.GOARCH + ".zip", base + "macos-universal.zip"}
+		case KindWinPortable, KindWinInstaller:
+			return []string{base + "windows-" + in.GOARCH + ".zip"}
+		}
+		return nil
+	}
 	linuxArch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[in.GOARCH]
 	switch in.Kind {
 	case KindMacApp:
@@ -479,6 +489,19 @@ func (u *Updater) download(ctx context.Context, r Release, a Asset) (string, str
 	sumsBody, err := u.fetchSmall(ctx, sums.URL, maxSumsSize)
 	if err != nil {
 		return "", "", fmt.Errorf("update: SHA256SUMS: %w", err)
+	}
+	if product.Key != nil {
+		var sig []byte
+		for _, x := range r.Assets {
+			if x.Name == sigName {
+				if sig, err = u.fetchSmall(ctx, x.URL, 1024); err != nil {
+					return "", "", fmt.Errorf("update: %s: %w", sigName, err)
+				}
+			}
+		}
+		if err := checkSignature(product.Key, sumsBody, sig); err != nil {
+			return "", "", err
+		}
 	}
 	want, ok := ParseSums(sumsBody, a.Name)
 	if !ok {

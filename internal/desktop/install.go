@@ -121,7 +121,7 @@ func Prepare(ctx context.Context, in Install, pkg Package) (Plan, error) {
 		}
 		p.Stage = stage
 		dst := filepath.Join(stage, filepath.Base(in.Target))
-		if err := unzipFile(pkg.Path, "Clack/Clack.exe", dst, defaultMaxSize); err != nil {
+		if err := unzipFile(pkg.Path, product.Name+"/"+product.Name+".exe", dst, defaultMaxSize); err != nil {
 			os.RemoveAll(stage)
 			return Plan{}, err
 		}
@@ -221,8 +221,8 @@ func prepareMac(ctx context.Context, in Install, pkg Package, p Plan) (Plan, err
 		}
 	}
 	newApp := filepath.Join(stage, "Clack.app")
-	if fi, err := os.Stat(filepath.Join(newApp, "Contents", "MacOS", "clack")); err != nil || !fi.Mode().IsRegular() {
-		return fail(fmt.Errorf("update: %s has no Clack.app/Contents/MacOS/clack", pkg.Name))
+	if fi, err := os.Stat(filepath.Join(newApp, "Contents", "MacOS", product.Exe)); err != nil || !fi.Mode().IsRegular() {
+		return fail(fmt.Errorf("update: %s has no Contents/MacOS/%s", pkg.Name, product.Exe))
 	}
 	p.Swap = &Swap{Target: in.Target, New: newApp}
 	p.Relaunch = []string{"/usr/bin/open", in.Target}

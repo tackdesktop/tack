@@ -17,9 +17,14 @@ import (
 // its own state. Anything else (prefs, drafts, canvases, lists, files,
 // dnd, huddle menus…) falls through to the fake with ok=false.
 func (w *World) api(method string, f url.Values) (any, bool) {
+	if w.custom != nil {
+		if out, ok := w.customAPI(method, f); ok {
+			return out, true
+		}
+	}
 	switch method {
 	case "auth.test":
-		return okMap("url", w.ws.Base, "team", TeamName, "user", w.selfHandle(), "team_id", TeamID, "user_id", SelfID,
+		return okMap("url", w.ws.Base, "team", w.teamName(), "user", w.selfHandle(), "team_id", TeamID, "user_id", SelfID,
 			"enterprise_id", fakeslack.EnterpriseID, "is_enterprise_install", false), true
 	case "team.info":
 		switch t := f.Get("team"); t {
@@ -142,6 +147,11 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		if m.User != SelfID {
 			return failMap("cant_delete_message"), true
 		}
+		if r := w.remote(); r != nil {
+			if err := r.Delete(ch, ts); err != nil {
+				return failMap("cant_delete_message"), true
+			}
+		}
 		w.remove(ch, ts)
 		return okMap("channel", ch, "ts", ts), true
 	case "reactions.add", "reactions.remove":
@@ -156,11 +166,19 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		if add && !w.validEmoji(name) {
 			return failMap("invalid_name"), true
 		}
+		if r := w.remote(); r != nil {
+			if err := r.React(ch, ts, name, add); err != nil {
+				return failMap("invalid_name"), true
+			}
+		}
 		if !w.react(SelfID, ch, ts, name, add) {
 			if add {
 				return failMap("already_reacted"), true
 			}
 			return failMap("no_reaction"), true
+		}
+		if w.custom != nil && w.custom.OnReact != nil {
+			go w.custom.OnReact(ch, ts, name, add)
 		}
 		return okMap(), true
 	case "reactions.get":
@@ -249,9 +267,9 @@ func (w *World) teamInfo() map[string]any {
 		icon["image_"+strconv.Itoa(px)] = w.ws.Base + "img/demo/team/" + strconv.Itoa(px) + ".png"
 	}
 	icon["image_original"] = w.ws.Base + "img/demo/team/230.png"
-	return map[string]any{"id": TeamID, "name": TeamName, "domain": TeamDomain, "email_domain": "quillfeather.example",
-		"url": "https://" + TeamDomain + ".slack.com/", "icon": icon, "enterprise_id": fakeslack.EnterpriseID,
-		"enterprise_name": TeamName, "avatar_base_url": w.ws.Base + "img/"}
+	return map[string]any{"id": TeamID, "name": w.teamName(), "domain": w.teamDomain(), "email_domain": w.teamDomain() + ".example",
+		"url": "https://" + w.teamDomain() + ".slack.com/", "icon": icon, "enterprise_id": fakeslack.EnterpriseID,
+		"enterprise_name": w.teamName(), "avatar_base_url": w.ws.Base + "img/"}
 }
 
 // partnerTeamInfo is Papertrail Freight, the Slack Connect org.
@@ -722,10 +740,10 @@ func (w *World) sidebarDMs() any {
 	for _, c := range w.convs {
 		switch {
 		case c.IsIM:
-			ims = append(ims, map[string]any{"id": c.ID, "user": c.User, "is_open": c.IsOpen || len(w.hist[c.ID]) > 0,
+			ims = append(ims, map[string]any{"id": c.ID, "user": c.User, "is_open": c.IsOpen || w.custom == nil && len(w.hist[c.ID]) > 0,
 				"is_im": true, "last_read": w.lastRead[c.ID]})
 		case c.IsMPIM:
-			mpdms = append(mpdms, map[string]any{"id": c.ID, "is_open": true, "is_mpim": true, "last_read": w.lastRead[c.ID]})
+			mpdms = append(mpdms, map[string]any{"id": c.ID, "is_open": c.IsOpen || w.custom == nil, "is_mpim": true, "last_read": w.lastRead[c.ID]})
 		}
 	}
 	return okMap("ims", ims, "mpdms", mpdms, "mpims", mpdms, "response_metadata", map[string]any{"next_cursor": ""})
@@ -1133,6 +1151,20 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	if m.Text == "" && len(m.Blocks) == 0 {
 		return failMap("no_text"), true
 	}
+	if w.custom != nil && w.custom.Rewrite != nil {
+		m = w.custom.Rewrite(ch, m)
+	}
+	if r := w.remote(); r != nil {
+		var err error
+		if m.TS, err = r.Send(ch, m); err != nil {
+			return failMap("restricted_action"), true
+		}
+		if strings.HasPrefix(ch, "D") || strings.HasPrefix(ch, "G") { // Teams chats have no threads: a reply is a quote in the chat
+			if m.ThreadTS != "" {
+				m.Subtype = "thread_broadcast"
+			}
+		}
+	}
 	ts, stored := w.post(ch, m, true)
 	return okMap("channel", ch, "ts", ts, "message", stored), true
 }
@@ -1152,6 +1184,11 @@ func (w *World) update(f url.Values) any {
 	var blocks json.RawMessage
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
 		blocks = json.RawMessage(b)
+	}
+	if r := w.remote(); r != nil {
+		if err := r.Edit(ch, ts, slack.Message{Text: text, Blocks: blocks}); err != nil {
+			return failMap("cant_update_message")
+		}
 	}
 	w.mu.Lock()
 	edTS := w.nextTSLocked()
@@ -1183,6 +1220,7 @@ func (w *World) pinsList(ch string) any {
 }
 
 func (w *World) messagesList(ids string) any {
+	w.fetch(ids)
 	var want []struct {
 		Channel    string   `json:"channel"`
 		Timestamps []string `json:"timestamps"`

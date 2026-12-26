@@ -325,7 +325,7 @@ func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) {
 		ring = color.NRGBA{R: 0x2b, G: 0xac, B: 0x76, A: 0xff}
 	case updInstalling:
 		title = "Installing " + u.info.Tag + "…"
-		sub = "Clack will restart shortly"
+		sub = AppName + " will restart shortly"
 	case updAvailable:
 		title = "Update available · " + u.info.Tag
 		sub = "Click to download"

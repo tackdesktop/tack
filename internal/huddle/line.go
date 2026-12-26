@@ -1,0 +1,296 @@
+package huddle
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/pion/webrtc/v4"
+)
+
+// A Line carries a huddle's audio over a call service other than Chime. Its
+// rooms.join answers a signaling URL starting with LineScheme, and
+// Options.Line makes the Line. The session keeps everything the service
+// doesn't care about: the sound card, the microphone's processing, the codec
+// and the peer connection.
+type Line interface {
+	// Run places or answers the call and stays until it ends. When ctx
+	// ends the viewer hung up. A nil error is a normal end,
+	// which closes the huddle without a word.
+	Run(ctx context.Context, leg *Leg) error
+	SetMuted(muted bool)
+}
+
+// LineScheme starts the signaling URL of a room carried by a Line.
+const LineScheme = "line:"
+
+// errLineVideo: a Line carries sound only.
+var errLineVideo = errors.New("câmera e tela ainda não funcionam nas ligações dentro do app: use o Teams web")
+
+// CallError is an end of a Line's call to tell the viewer about, in words.
+type CallError struct{ Title, Text string }
+
+func (e *CallError) Error() string { return "huddle: " + e.Title }
+
+// ICEServer is a relay for a Line's audio.
+type ICEServer = webrtc.ICEServer
+
+// LinePerson is someone in the call besides the viewer.
+type LinePerson struct {
+	User  string
+	Muted bool
+}
+
+// Leg is the session's side of a Line.
+type Leg struct {
+	s    *Session
+	next *legPeer // offered, its answer still to come
+	cur  *legPeer
+}
+
+type legPeer struct {
+	pc    *webrtc.PeerConnection
+	track *webrtc.TrackLocalStaticSample
+	done  chan struct{}
+	relay chan struct{} // closed when a relay answered
+}
+
+func (p *legPeer) close() {
+	if p != nil {
+		close(p.done)
+		_ = p.pc.Close()
+	}
+}
+
+func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
+	api, err := newAPI()
+	if err != nil {
+		return nil, err
+	}
+	pc, err := api.NewPeerConnection(webrtc.Configuration{BundlePolicy: webrtc.BundlePolicyMaxBundle, SDPSemantics: webrtc.SDPSemanticsUnifiedPlan, ICEServers: servers})
+	if err != nil {
+		return nil, err
+	}
+	p := &legPeer{pc: pc, done: make(chan struct{}), relay: make(chan struct{})}
+	var once sync.Once
+	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
+		if c != nil && c.Typ == webrtc.ICECandidateTypeRelay {
+			once.Do(func() { close(p.relay) })
+		}
+	})
+	p.track, err = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2}, "audio", "clack")
+	if err == nil {
+		_, err = pc.AddTrack(p.track)
+	}
+	if err != nil {
+		_ = pc.Close()
+		return nil, err
+	}
+	pc.OnTrack(func(t *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		l.s.logf("huddle: remote %s track, codec %s", t.Kind(), t.Codec().MimeType)
+		if t.Kind() == webrtc.RTPCodecTypeAudio {
+			go l.s.recvAudio(t, p.done)
+		}
+	})
+	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
+		l.s.logf("huddle: peer connection %s", st)
+	})
+	return p, nil
+}
+
+// local sets the description made by create and, when the other side needs
+// our addresses, waits for them: until all are known, or a relay and what
+// came right after it. One that never answers must not hold the call.
+func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (webrtc.SessionDescription, error)) (string, error) {
+	d, err := create()
+	if err != nil {
+		return "", err
+	}
+	pc := p.pc
+	gathered := webrtc.GatheringCompletePromise(pc)
+	if err := pc.SetLocalDescription(d); err != nil {
+		return "", err
+	}
+	if wait {
+		most := time.After(4 * time.Second)
+		relay := p.relay
+	gather:
+		for {
+			select {
+			case <-gathered:
+				break gather
+			case <-relay:
+				relay, most = nil, time.After(250*time.Millisecond)
+			case <-most:
+				break gather
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		}
+	}
+	ld := pc.LocalDescription()
+	if ld == nil {
+		return "", errors.New("huddle: peer connection closed during ICE gathering")
+	}
+	return ld.SDP, nil
+}
+
+// Offer makes a new connection and returns its offer. The one before keeps
+// playing until Answer. direct offers our own addresses too.
+func (l *Leg) Offer(ctx context.Context, servers []ICEServer, direct bool) (string, error) {
+	p, err := l.peer(servers)
+	if err != nil {
+		return "", err
+	}
+	l.next.close()
+	l.next = p
+	return l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateOffer(nil) })
+}
+
+// Answer completes the last Offer.
+func (l *Leg) Answer(sdp string) error {
+	if l.next == nil {
+		return errors.New("huddle: an answer without an offer")
+	}
+	if err := l.next.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp}); err != nil {
+		return fmt.Errorf("huddle: answer: %w", err)
+	}
+	l.swap()
+	return nil
+}
+
+// Accept answers the other side's offer: on the connection there is when it
+// continues that one, else on a new one.
+func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, direct bool) (string, error) {
+	remote := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}
+	if l.cur != nil {
+		if rd := l.cur.pc.RemoteDescription(); rd != nil && ufrag(rd.SDP) == ufrag(offer) {
+			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
+				return "", fmt.Errorf("huddle: offer: %w", err)
+			}
+			return l.local(ctx, l.cur, direct, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
+		}
+	}
+	p, err := l.peer(servers)
+	if err != nil {
+		return "", err
+	}
+	l.next.close()
+	l.next = p
+	if err := p.pc.SetRemoteDescription(remote); err != nil {
+		return "", fmt.Errorf("huddle: offer: %w", err)
+	}
+	sdp, err := l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
+	if err != nil {
+		return "", err
+	}
+	l.swap()
+	return sdp, nil
+}
+
+func ufrag(sdp string) string {
+	_, rest, _ := strings.Cut(sdp, "a=ice-ufrag:")
+	u, _, _ := strings.Cut(rest, "\n")
+	return strings.TrimSpace(u)
+}
+
+func (l *Leg) swap() {
+	s := l.s
+	old := l.cur
+	l.cur, l.next = l.next, nil
+	s.wmu.Lock()
+	s.pc, s.audio = l.cur.pc, l.cur.track
+	s.wmu.Unlock()
+	old.close()
+}
+
+// Connected says the call was answered.
+func (l *Leg) Connected() {
+	s := l.s
+	s.mu.Lock()
+	s.phase = Connected
+	s.mu.Unlock()
+	s.changed()
+}
+
+// Muted reports the viewer's microphone.
+func (l *Leg) Muted() bool {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	return l.s.muted
+}
+
+// People sets who is in the call besides the viewer.
+func (l *Leg) People(who []LinePerson) {
+	s := l.s
+	s.mu.Lock()
+	in := map[string]bool{}
+	for _, w := range who {
+		if w.User == s.o.SelfID {
+			continue
+		}
+		in[w.User] = true
+		p := s.person(w.User)
+		p.InMedia, p.Muted = true, w.Muted
+		delete(s.invites, w.User)
+	}
+	keep := s.order[:0]
+	for _, u := range s.order {
+		if p := s.people[u]; in[u] || p.Self || !p.InMedia {
+			keep = append(keep, u)
+		} else {
+			delete(s.people, u)
+		}
+	}
+	s.order = keep
+	s.mu.Unlock()
+	s.changed()
+}
+
+// Speaking marks user as speaking now.
+func (l *Leg) Speaking(users ...string) {
+	s := l.s
+	s.mu.Lock()
+	for _, u := range users {
+		if p := s.people[u]; p != nil {
+			p.SpokeAt = time.Now()
+		}
+	}
+	s.mu.Unlock()
+	s.changed()
+}
+
+// Inbound is how many audio packets arrived and how loud the last one was.
+func (l *Leg) Inbound() (packets int64, level float64) {
+	l.s.mu.Lock()
+	defer l.s.mu.Unlock()
+	return l.s.stats.audioIn, l.s.stats.inLevel
+}
+
+// State is the audio connection's: "connected" when sound can flow.
+func (l *Leg) State() string {
+	if l.cur == nil {
+		return "new"
+	}
+	return l.cur.pc.ConnectionState().String()
+}
+
+func (s *Session) runLine() {
+	done := make(chan struct{})
+	go s.sendAudio(done)
+	leg := &Leg{s: s}
+	err := s.line.Run(s.ctx, leg)
+	close(done)
+	leg.next.close()
+	leg.cur.close()
+	s.wmu.Lock()
+	s.pc = nil
+	s.wmu.Unlock()
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.finish(err)
+}

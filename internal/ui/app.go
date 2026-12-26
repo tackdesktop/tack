@@ -7,6 +7,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"github.com/some-du6e/clack/internal/huddle"
 	"image"
 	"image/color"
 	"log"
@@ -46,12 +47,22 @@ import (
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uiguard"
 	"github.com/some-du6e/clack/internal/ui/videoplayer"
+	"github.com/some-du6e/clack/internal/ui/views"
 )
 
 // AppName is the product name (Karim picked "Clack" on 2026-11-06). The
 // binary, config dir (~/.config/clack) and CI artifacts are named clack; the
 // Go module path keeps its old name.
-const AppName = "Clack"
+var AppName = "Clack"
+
+// SetAppName renames the product before the window opens (the Teams app).
+func SetAppName(n string) {
+	AppName, popups.AppName, huddleui.AppName = n, n, n
+	popups.SetAppName(n)
+	views.SetAppName(n)
+	nameUpdateTexts()
+	clackNav.label, emptyModel.TeamName = n, n
+}
 
 // Overlay is anything drawn above the shell. An alias of an unnamed
 // interface (like popups.Overlay) so ShowOverlay's signature is identical
@@ -69,7 +80,9 @@ type View interface {
 // Options configures the app.
 type Options struct {
 	ConfigDir string
-	Dark      bool
+	// Notes shows notifications when macOS refuses the app's (notify_web.go).
+	Notes NoteService
+	Dark  bool
 	// Login, when set, shows the native sign-in screen first and is called
 	// with what the user pasted; it returns nil once signed in.
 	Login func(in slack.SignInInput) error
@@ -141,6 +154,8 @@ type Options struct {
 	// LogTail returns up to n of the newest redacted log lines, for Copy
 	// Diagnostics. Called off the UI goroutine. Nil: none.
 	LogTail func(n int) []string
+	// DemoTitle replaces the banner's "Demo workspace".
+	DemoTitle string
 	// Demo, when set, is the "Demo workspace" banner's text (`clack
 	// demo`): it stays above the workspace and the title says (Demo).
 	Demo string
@@ -359,28 +374,29 @@ type App struct {
 	inval            chan struct{}              // redraw requests for invalidator (cap 1: they coalesce)
 	invalDone        chan struct{}              // closed by release: invalidator returns
 	invalStop        sync.Once
-	unhooks          unhooks                   // the process-wide listeners New and Run registered: release removes them
-	update           updateState               // "Update available" banner
-	updatesOff       atomic.Bool               // prefs.NoUpdateCheck, for updateLoop
-	updNow           chan struct{}             // Check now → updateLoop (cap 1)
-	updWake          chan struct{}             // focus came back: is a check due? (cap 1)
-	updProgressEvery time.Duration             // tests: the progress throttle (default updateProgressEvery)
-	hud              *huddleui.Controller      // the native huddle (huddle_wire.go)
-	hudOrigin        map[string]*originTracker // headers' huddle buttons by channel (caret menus)
-	ccStopping       map[string]bool           // code channels whose agent is being stopped (codechannel.go)
-	ccPending        map[string]bool           // context bar actions in flight, "channel:key"
-	starOrigin       map[string]*originTracker // headers' star buttons by channel (the Move to… menu)
-	skipBody         int                       // tests: frames drawViewBody leaves the body out
-	skipAt           time.Time                 // tests: the frame being skipped
-	noKeepBody       bool                      // tests: no keepBody (KeepFocus alone)
-	body             bodyDraw                  // the primary body's last live draw (keepBody)
-	standIn          bool                      // keepBody's draw is running
-	standIns         int                       // keepBody draws so far
-	missedFrameLog   focusLog                  // the missed-frame log line (focus_log.go)
-	shownConvos      shownConvos               // the conversations the last frame showed (composer_release.go)
-	sw               startupWatch              // the startup timeline (startup.go)
-	rv               revealState               // the cover until the window is ready (reveal.go)
-	panelOrigin      image.Point               // the primary panel's window origin this frame
+	unhooks          unhooks                          // the process-wide listeners New and Run registered: release removes them
+	update           updateState                      // "Update available" banner
+	updatesOff       atomic.Bool                      // prefs.NoUpdateCheck, for updateLoop
+	updNow           chan struct{}                    // Check now → updateLoop (cap 1)
+	updWake          chan struct{}                    // focus came back: is a check due? (cap 1)
+	updProgressEvery time.Duration                    // tests: the progress throttle (default updateProgressEvery)
+	hudLine          func(channel string) huddle.Line // SetHuddleLine
+	hud              *huddleui.Controller             // the native huddle (huddle_wire.go)
+	hudOrigin        map[string]*originTracker        // headers' huddle buttons by channel (caret menus)
+	ccStopping       map[string]bool                  // code channels whose agent is being stopped (codechannel.go)
+	ccPending        map[string]bool                  // context bar actions in flight, "channel:key"
+	starOrigin       map[string]*originTracker        // headers' star buttons by channel (the Move to… menu)
+	skipBody         int                              // tests: frames drawViewBody leaves the body out
+	skipAt           time.Time                        // tests: the frame being skipped
+	noKeepBody       bool                             // tests: no keepBody (KeepFocus alone)
+	body             bodyDraw                         // the primary body's last live draw (keepBody)
+	standIn          bool                             // keepBody's draw is running
+	standIns         int                              // keepBody draws so far
+	missedFrameLog   focusLog                         // the missed-frame log line (focus_log.go)
+	shownConvos      shownConvos                      // the conversations the last frame showed (composer_release.go)
+	sw               startupWatch                     // the startup timeline (startup.go)
+	rv               revealState                      // the cover until the window is ready (reveal.go)
+	panelOrigin      image.Point                      // the primary panel's window origin this frame
 
 	// quiet frames (quiet.go): an Invalidate since the last frame (layout
 	// to do), an animation repaint since then, what the last full frame

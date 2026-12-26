@@ -1,0 +1,442 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	rustyteams "github.com/some-du6e/clack/third_party/rusty-teams"
+)
+
+// Teams pushes what happens through a socket ("Trouter"). A script in the
+// signed-in page holds it, with a token that stays there, and tells the
+// bridge where something changed; the bridge then reads it. Follow's polling
+// is the fallback, and catches what a dropped socket missed.
+
+const (
+	liveBinding = "__chatsvcRealtime" // trouter.js's own names
+	liveGlobal  = "__chatsvcTrouter"
+	callBinding = "__chatsvcCalls"
+	callGlobal  = "__chatsvcTrouterCalls"
+	liveEnsure  = 2 * time.Minute // how often the script gets a fresh token
+	idleAfter   = 5 * time.Minute // without the viewer: away, as in Teams
+)
+
+// pushes is a page that can call back (Browser).
+type pushes interface {
+	listen(ctx context.Context, binding string, fn func(payload string)) error
+}
+
+type live struct {
+	mu       sync.Mutex
+	up       bool
+	endpoint string // this socket's id, once it is registered
+	trouter  string
+	subbed   map[string]bool // whose presence is pushed
+	changed  map[string]bool // conversations to read
+	sending  map[string]int  // the viewer's messages on their way
+	sentAt   map[string]time.Time
+	touched  time.Time // the viewer's last sign of life
+	active   bool
+	kick     chan struct{}
+}
+
+func newLive() *live {
+	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), kick: make(chan struct{}, 1)}
+}
+
+func (l *live) isUp() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.up
+}
+
+func (l *live) poke() {
+	select {
+	case l.kick <- struct{}{}:
+	default:
+	}
+}
+
+type liveEvent struct {
+	Channel      string `json:"channel"` // status, endpoint, event, presence, callback
+	Kind         string `json:"kind"`
+	Detail       string `json:"detail"`
+	EventKind    string `json:"eventKind"`
+	Conversation string `json:"conversationId"`
+	Typing       string `json:"typing"`
+	SenderID     string `json:"senderId"`
+	Endpoint     string `json:"endpointId"`
+	Trouter      string `json:"trouterUri"`
+	Entries      []struct {
+		MRI          string `json:"mri"`
+		Availability string `json:"availability"`
+		Activity     string `json:"activity"`
+	} `json:"entries"`
+	Request  json.RawMessage `json:"requestId"`
+	Path     string          `json:"path"`
+	Body     string          `json:"body"`
+	Encoding string          `json:"contentEncoding"`
+}
+
+// Realtime keeps the socket up until ctx ends.
+func (b *Bridge) Realtime(ctx context.Context) {
+	p, ok := b.remote.page.(pushes)
+	if !ok {
+		return
+	}
+	go b.drain(ctx)
+	failed := false
+	for {
+		err := p.listen(ctx, liveBinding, b.pushed)
+		if err == nil {
+			err = b.remote.ensureLive(ctx, b.present(), false)
+		}
+		if err == nil {
+			if err = p.listen(ctx, callBinding, b.rung); err == nil {
+				err = b.remote.ensureLive(ctx, false, true)
+			}
+		}
+		if err != nil && ctx.Err() == nil && !failed {
+			log.Printf("teams: tempo real: %v (sigo consultando)", err)
+		}
+		failed = err != nil
+		wait := liveEnsure
+		if failed {
+			b.live.mu.Lock()
+			b.live.up = false
+			b.live.mu.Unlock()
+			wait = 30 * time.Second
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		b.presence(ctx)
+	}
+}
+
+var trouterHost = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.trouter\.teams\.microsoft\.com$`)
+
+// ensureLive starts the page's script, or hands it a fresh token.
+func (r *Remote) ensureLive(ctx context.Context, active, calls bool) error {
+	args, _ := json.Marshal(obj{"requests": []any{obj{"url": "https://teams.cloud.microsoft/clack-token", "method": "GET", "headers": obj{}}},
+		"resource": audIC3, "scope": "Teams.AccessAsUser.All", "marginMs": 300000, "concurrency": 1, "maxBytes": 1 << 20, "forceRefresh": false, "nestedApp": nil, "tenant": nil, "expectedUser": nil})
+	host := r.trouter
+	if host == "" {
+		host = "go-eu.trouter.teams.microsoft.com"
+	}
+	state := "inactive"
+	if active {
+		state = "active"
+	}
+	global := liveGlobal
+	if calls {
+		global = callGlobal
+	}
+	conf, _ := json.Marshal(obj{"host": host, "registrar": r.registrar, "activity": state})
+	// fetch.js finds the token and would send it with a request: that one
+	// request is answered here instead, and the token stays in this scope
+	expr := `(async () => {
+		let token = '';
+		const real = window.fetch.bind(window);
+		const answer = await (async (fetch) => (` + rustyteams.Fetch() + `)(` + string(args) + `))(async (url, options) => {
+			if (String(url) !== 'https://teams.cloud.microsoft/clack-token') return real(url, options);
+			token = String(((options || {}).headers || {}).Authorization || '').replace(/^Bearer /, '');
+			return new Response('{}', {status: 200, headers: {'Content-Type': 'application/json'}});
+		});
+		if (!token) return {noToken: true, refreshError: answer.refreshError || ''};
+		` + rustyteams.Trouter(calls) + `
+		if (!window.` + global + `) return {results: [{status: 500, body: null}]};
+		return {results: [{status: 200, body: window.` + global + `.ensure({token, ...` + string(conf) + `})}]};
+	})()`
+	return r.run(ctx, "tempo real", expr, nil)
+}
+
+func (r *Remote) setLiveHosts(gtms map[string]any) {
+	if v, _ := gtms["calling_trouterUrl"].(string); v != "" {
+		if u, err := url.Parse(v); err == nil && trouterHost.MatchString(u.Host) {
+			r.trouter = u.Host
+		}
+	}
+	r.registrar, _ = gtms["calling_registrarUrl"].(string)
+}
+
+// pushed takes one of the script's calls. It must not block: it runs where
+// the browser's answers are read.
+func (b *Bridge) pushed(payload string) {
+	var e liveEvent
+	if json.Unmarshal([]byte(payload), &e) != nil {
+		return
+	}
+	l := b.live
+	switch e.Channel {
+	case "status":
+		l.mu.Lock()
+		was := l.up
+		l.up = e.Kind == "connected"
+		now := l.up
+		l.mu.Unlock()
+		if was != now {
+			log.Printf("teams: tempo real %s %s", map[bool]string{true: "ligado", false: "caiu"}[now], e.Detail)
+		}
+		if e.Kind != "connected" || !was { // what came meanwhile
+			select {
+			case b.wake <- struct{}{}:
+			default:
+			}
+		}
+	case "endpoint":
+		l.mu.Lock()
+		if l.endpoint != e.Endpoint || l.trouter != e.Trouter {
+			l.endpoint, l.trouter, l.subbed = e.Endpoint, e.Trouter, map[string]bool{}
+		}
+		l.mu.Unlock()
+		l.poke()
+	case "presence":
+		go func() {
+			for _, p := range e.Entries {
+				b.setPresence(p.MRI, mergePresence(p.Availability, p.Activity))
+			}
+		}()
+	case "event":
+		switch e.EventKind {
+		case "typing":
+			if ch, ok := b.idOf(e.Conversation); ok && e.Typing == "start" && e.SenderID != "" {
+				if mri := "8:orgid:" + e.SenderID; mri != b.tenant.Self {
+					go b.sess.World.Typing(ch, b.userID(mri))
+				}
+			}
+		case "new_message", "message_update", "thread_activity", "pins_changed", "thread_update":
+			if e.Conversation == "" {
+				return
+			}
+			l.mu.Lock()
+			l.changed[e.Conversation] = true
+			l.mu.Unlock()
+			l.poke()
+		}
+	}
+}
+
+// drain reads the conversations that changed, one at a time: a burst in one
+// of them is a single read.
+func (b *Bridge) drain(ctx context.Context) {
+	l := b.live
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-l.kick:
+		}
+		time.Sleep(60 * time.Millisecond) // a burst comes together
+		b.subscribe(ctx)
+		for ctx.Err() == nil {
+			l.mu.Lock()
+			conv, held := "", false
+			for c := range l.changed {
+				if l.sending[c] > 0 || time.Since(l.sentAt[c]) < 300*time.Millisecond {
+					held = true // the viewer's own message is still being stored
+					continue
+				}
+				conv = c
+				delete(l.changed, c)
+				break
+			}
+			l.mu.Unlock()
+			if conv == "" {
+				if held {
+					time.Sleep(100 * time.Millisecond)
+					continue
+				}
+				break
+			}
+			if err := b.refresh(ctx, conv); err != nil && ctx.Err() == nil {
+				log.Printf("teams: %v", err)
+				time.Sleep(time.Second)
+			}
+		}
+	}
+}
+
+// refresh reads what is new in one conversation.
+func (b *Bridge) refresh(ctx context.Context, conv string) error {
+	conv, _, _ = strings.Cut(conv, ";")
+	ch, ok := b.idOf(conv)
+	if !ok {
+		if ch, ok = b.begin(ctx, conv); !ok {
+			return nil
+		}
+	}
+	st := b.state(ch)
+	st.mu.Lock()
+	done, since := st.done, st.newest
+	st.mu.Unlock()
+	size := 20
+	if !done {
+		size = 5
+	}
+	p, err := b.remote.messages(ctx, b.remote.messagesURL(conv, "", size))
+	if err != nil {
+		return err
+	}
+	raws := p.messages
+	if !done { // the rest comes when the viewer opens it
+		n := 0
+		for _, m := range raws {
+			if m.ID > since && (since != "" || n == 0) {
+				raws[n] = m
+				n++
+			}
+		}
+		raws = raws[:n]
+	}
+	if len(raws) == 0 {
+		return nil
+	}
+	st.mu.Lock()
+	newer := false
+	for _, m := range raws {
+		if m.ID > st.newest {
+			st.newest, newer = m.ID, true
+		}
+	}
+	st.mu.Unlock()
+	if newer {
+		b.sess.World.OpenConv(ch)
+	}
+	b.sync(ch, raws)
+	return nil
+}
+
+// hold keeps pushes for conv waiting while the viewer's message is stored.
+func (b *Bridge) hold(conv string) (release func()) {
+	l := b.live
+	l.mu.Lock()
+	l.sending[conv]++
+	l.mu.Unlock()
+	return func() {
+		l.mu.Lock()
+		if l.sending[conv]--; l.sending[conv] <= 0 {
+			delete(l.sending, conv)
+		}
+		l.sentAt[conv] = time.Now()
+		l.mu.Unlock()
+	}
+}
+
+var subscribePath = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/pubsub/subscriptions/[0-9a-f-]{36}$`)
+
+// subscribe asks for the presence of the people met since the last time.
+func (b *Bridge) subscribe(ctx context.Context) {
+	l := b.live
+	l.mu.Lock()
+	endpoint, trouter, first := l.endpoint, l.trouter, len(l.subbed) == 0
+	l.mu.Unlock()
+	if endpoint == "" {
+		return
+	}
+	var ask []obj
+	var who []string
+	b.umu.RLock()
+	l.mu.Lock()
+	for _, u := range b.users {
+		if len(ask) < 200 && strings.HasPrefix(u.MRI, "8:orgid:") && !l.subbed[u.MRI] {
+			ask, who = append(ask, obj{"mri": u.MRI, "source": "ups"}), append(who, u.MRI)
+		}
+	}
+	l.mu.Unlock()
+	b.umu.RUnlock()
+	if len(ask) == 0 {
+		return
+	}
+	err := b.remote.ask(ctx, request{what: "presença", method: "POST", aud: audUPS, url: b.remote.ups + "/v1/pubsub/subscriptions/" + endpoint,
+		body:    obj{"trouterUri": trouter, "shouldPurgePreviousSubscriptions": first, "subscriptionsToAdd": ask, "subscriptionsToRemove": []any{}},
+		headers: obj{"x-ms-client-type": "cdlworker", "x-ms-client-version": "1415/1.0.0.2018090100", "x-ms-client-user-agent": "Teams-V2-Web", "x-ms-endpoint-id": endpoint, "x-ms-correlation-id": uuid()}}, nil)
+	if err != nil {
+		log.Printf("teams: %v", err)
+	}
+	l.mu.Lock()
+	for _, m := range who { // even after a refusal: the polling still runs
+		l.subbed[m] = true
+	}
+	l.mu.Unlock()
+	if err == nil && len(ask) == 200 {
+		l.poke()
+	}
+}
+
+func mergePresence(availability, activity string) string {
+	switch activity {
+	case "InAMeeting", "InACall", "InAConferenceCall", "Presenting":
+		return activity
+	}
+	return availability
+}
+
+func (b *Bridge) setPresence(mri, p string) {
+	presence, text, emoji := presenceOf(p)
+	b.sess.World.SetPresence(b.userID(mri), presence, text, emoji)
+}
+
+// Touched is the viewer using the app.
+func (b *Bridge) touch() {
+	l := b.live
+	l.mu.Lock()
+	l.touched = time.Now()
+	wake := !l.active
+	l.mu.Unlock()
+	if wake {
+		go b.presence(b.ctx)
+	}
+}
+
+// present is whether colleagues should see the viewer as here.
+func (b *Bridge) present() bool {
+	b.live.mu.Lock()
+	defer b.live.mu.Unlock()
+	return b.remote.write && time.Since(b.live.touched) < idleAfter
+}
+
+// presence tells Teams when the viewer comes and goes.
+func (b *Bridge) presence(ctx context.Context) {
+	on := b.present()
+	l := b.live
+	l.mu.Lock()
+	same := l.active == on || !l.up
+	l.active = on && l.up
+	l.mu.Unlock()
+	if same {
+		return
+	}
+	state := "inactive"
+	if on {
+		state = "active"
+	}
+	var ok any
+	if err := b.remote.page.eval(ctx, `(window.`+liveGlobal+` ? (window.`+liveGlobal+`.setActivity('`+state+`'), true) : false)`, &ok); err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("teams: disponibilidade: %v", err)
+	}
+}
+
+// typed is the viewer writing in ch.
+func (b *Bridge) typed(ch, _ string) {
+	b.touch()
+	conv, ok := b.convOf(ch)
+	if !ok || !b.remote.write || strings.HasPrefix(ch, "C") { // Teams shows it in chats
+		return
+	}
+	go func() {
+		ctx, cancel := b.writing()
+		defer cancel()
+		_ = b.remote.do(ctx, "digitando", "POST", audIC3, b.remote.conversation(conv, "")+"/messages",
+			obj{"content": "", "messagetype": "Control/Typing", "contenttype": "Application/Message"}, nil)
+	}()
+}

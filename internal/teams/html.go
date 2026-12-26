@@ -1,0 +1,455 @@
+package teams
+
+import (
+	"encoding/json"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+// Teams message HTML <-> Slack rich_text blocks.
+
+const (
+	mentionType = "http://schema.skype.com/Mention"
+	replyType   = "http://schema.skype.com/Reply"
+	emojiType   = "http://schema.skype.com/Emoji"
+)
+
+type obj = map[string]any
+
+type style struct{ bold, italic, strike, code bool }
+
+func (s style) obj() obj {
+	o := obj{}
+	for k, on := range map[string]bool{"bold": s.bold, "italic": s.italic, "strike": s.strike, "code": s.code} {
+		if on {
+			o[k] = true
+		}
+	}
+	return o
+}
+
+// blockWriter collects rich_text elements; cur is the open section.
+type blockWriter struct {
+	out     []any
+	cur     []any
+	resolve func(itemid int, name string) string // the mentioned Slack user, "" when unknown
+}
+
+func (w *blockWriter) flush() {
+	w.cur = trimBreaks(w.cur)
+	if len(w.cur) > 0 {
+		w.out = append(w.out, obj{"type": "rich_text_section", "elements": w.cur})
+	}
+	w.cur = nil
+}
+
+func textEl(s string, st style, link string) obj {
+	o := obj{"type": "text", "text": s}
+	if link != "" {
+		o = obj{"type": "link", "url": link, "text": s}
+	}
+	if so := st.obj(); len(so) > 0 {
+		o["style"] = so
+	}
+	return o
+}
+
+// trimBreaks drops the line breaks a paragraph ends (or starts) with.
+func trimBreaks(els []any) []any {
+	blank := func(e any) bool {
+		o, _ := e.(obj)
+		s, _ := o["text"].(string)
+		return o["type"] == "text" && strings.TrimSpace(s) == ""
+	}
+	for len(els) > 0 && blank(els[len(els)-1]) {
+		els = els[:len(els)-1]
+	}
+	for len(els) > 0 && blank(els[0]) {
+		els = els[1:]
+	}
+	if n := len(els); n > 0 {
+		if o, _ := els[n-1].(obj); o["type"] == "text" {
+			o["text"] = strings.TrimRight(o["text"].(string), "\n")
+		}
+	}
+	return els
+}
+
+func attr(n *html.Node, k string) string {
+	for _, a := range n.Attr {
+		if a.Key == k {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+var spaces = regexp.MustCompile(`[ \t\r\n]+`)
+
+func plain(n *html.Node) string {
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		switch {
+		case n.Type == html.TextNode:
+			b.WriteString(n.Data)
+		case n.Data == "br":
+			b.WriteByte('\n')
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return strings.ReplaceAll(b.String(), "\u00a0", " ")
+}
+
+func safeURL(u string) bool {
+	l := strings.ToLower(strings.TrimSpace(u))
+	return strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "mailto:")
+}
+
+func (w *blockWriter) children(n *html.Node, st style, link string) {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		w.node(c, st, link)
+	}
+}
+
+func (w *blockWriter) node(n *html.Node, st style, link string) {
+	if n.Type == html.TextNode {
+		s := spaces.ReplaceAllString(strings.ReplaceAll(n.Data, "\u00a0", " "), " ")
+		if s == "" || (s == " " && len(w.cur) == 0) {
+			return
+		}
+		w.cur = append(w.cur, textEl(s, st, link))
+		return
+	}
+	if n.Type != html.ElementNode {
+		w.children(n, st, link)
+		return
+	}
+	switch n.Data {
+	case "script", "style", "head":
+	case "br":
+		w.cur = append(w.cur, textEl("\n", style{}, ""))
+	case "p", "div", "h1", "h2", "h3", "h4":
+		if len(w.cur) > 0 {
+			w.cur = append(trimBreaks(w.cur), textEl("\n", style{}, ""))
+		}
+		if n.Data[0] == 'h' {
+			st.bold = true
+		}
+		w.children(n, st, link)
+		if len(w.cur) > 0 && n.NextSibling != nil {
+			w.cur = append(w.cur, textEl("\n", style{}, ""))
+		}
+	case "b", "strong":
+		st.bold = true
+		w.children(n, st, link)
+	case "i", "em":
+		st.italic = true
+		w.children(n, st, link)
+	case "s", "strike", "del":
+		st.strike = true
+		w.children(n, st, link)
+	case "code":
+		st.code = true
+		w.children(n, st, link)
+	case "a":
+		if u := attr(n, "href"); safeURL(u) {
+			link = u
+		}
+		w.children(n, st, link)
+	case "pre":
+		w.flush()
+		w.out = append(w.out, obj{"type": "rich_text_preformatted", "elements": []any{obj{"type": "text", "text": strings.Trim(plain(n), "\n")}}})
+	case "ul", "ol":
+		w.list(n, 0)
+	case "blockquote":
+		w.flush()
+		q := &blockWriter{resolve: w.resolve}
+		if attr(n, "itemtype") == replyType {
+			q.quote(n)
+		} else {
+			q.children(n, st, link)
+		}
+		q.flush()
+		var els []any
+		for _, s := range q.out {
+			if so, _ := s.(obj); so["type"] == "rich_text_section" {
+				els = append(els, so["elements"].([]any)...)
+			}
+		}
+		if len(els) > 0 {
+			w.out = append(w.out, obj{"type": "rich_text_quote", "elements": els})
+		}
+	case "span":
+		if attr(n, "itemtype") == mentionType {
+			name := plain(n)
+			id, err := strconv.Atoi(attr(n, "itemid"))
+			if err == nil && w.resolve != nil {
+				if u := w.resolve(id, name); u != "" {
+					w.cur = append(w.cur, obj{"type": "user", "user_id": u})
+					return
+				}
+			}
+			st.bold = true
+			w.cur = append(w.cur, textEl("@"+strings.TrimPrefix(name, "@"), st, link))
+			return
+		}
+		w.children(n, st, link)
+	case "tr":
+		w.children(n, st, link)
+		w.cur = append(w.cur, textEl("\n", style{}, ""))
+	case "td", "th":
+		w.children(n, st, link)
+		w.cur = append(w.cur, textEl("  ", style{}, ""))
+	case "img", "emoji":
+		if strings.Contains(attr(n, "itemtype"), "AMS") {
+			return // shown as a file (media.go)
+		}
+		if src := attr(n, "src"); n.Data == "img" && attr(n, "itemtype") != emojiType && safeURL(src) {
+			// a GIF or a picture from another site: a link, because loading
+			// it would tell that site
+			alt := attr(n, "alt")
+			if alt == "" {
+				alt = "imagem"
+			}
+			w.cur = append(w.cur, textEl("🖼 "+alt, st, src))
+			return
+		}
+		if alt := attr(n, "alt"); alt != "" {
+			if attr(n, "itemtype") != emojiType && n.Data != "emoji" {
+				alt = "[" + alt + "]"
+			}
+			w.cur = append(w.cur, textEl(alt, st, link))
+		}
+	default:
+		w.children(n, st, link)
+	}
+}
+
+// quote is Teams' "reply with quote": who, then the preview.
+func (w *blockWriter) quote(n *html.Node) {
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		switch attr(n, "itemprop") {
+		case "mri":
+			w.cur = append(w.cur, textEl(plain(n), style{bold: true}, ""), textEl("\n", style{}, ""))
+			return
+		case "preview":
+			w.cur = append(w.cur, textEl(plain(n), style{}, ""))
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+}
+
+func (w *blockWriter) list(n *html.Node, indent int) {
+	w.flush()
+	kind := "bullet"
+	if n.Data == "ol" {
+		kind = "ordered"
+	}
+	var items []any
+	emit := func() {
+		if len(items) > 0 {
+			w.out = append(w.out, obj{"type": "rich_text_list", "style": kind, "indent": indent, "elements": items})
+			items = nil
+		}
+	}
+	for li := n.FirstChild; li != nil; li = li.NextSibling {
+		if li.Type != html.ElementNode || li.Data != "li" {
+			continue
+		}
+		it := &blockWriter{resolve: w.resolve}
+		var nested []*html.Node
+		for c := li.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode && (c.Data == "ul" || c.Data == "ol") {
+				nested = append(nested, c)
+				continue
+			}
+			it.node(c, style{}, "")
+		}
+		it.cur = trimBreaks(it.cur)
+		if len(it.cur) > 0 { // an item may only hold a nested list
+			items = append(items, obj{"type": "rich_text_section", "elements": it.cur})
+		}
+		for _, c := range nested {
+			emit()
+			w.list(c, indent+1)
+		}
+	}
+	emit()
+}
+
+// toSlack translates message content to rich_text blocks and the plain
+// mrkdwn text that goes with them (notifications, search, mentions).
+func toSlack(content string, resolve func(itemid int, name string) string) (text string, blocks json.RawMessage) {
+	root, err := html.Parse(strings.NewReader(content))
+	if err != nil {
+		return content, nil
+	}
+	w := &blockWriter{resolve: resolve}
+	w.children(root, style{}, "")
+	w.flush()
+	if len(w.out) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal([]any{obj{"type": "rich_text", "elements": w.out}})
+	if err != nil {
+		return content, nil
+	}
+	return mrkdwn(w.out), b
+}
+
+func escape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+func mrkdwn(els []any) string {
+	var parts []string
+	inline := func(els []any) string {
+		var b strings.Builder
+		for _, e := range els {
+			o := e.(obj)
+			switch o["type"] {
+			case "user":
+				b.WriteString("<@" + o["user_id"].(string) + ">")
+			case "link":
+				b.WriteString("<" + o["url"].(string) + "|" + escape(o["text"].(string)) + ">")
+			case "text":
+				b.WriteString(escape(o["text"].(string)))
+			}
+		}
+		return b.String()
+	}
+	for _, e := range els {
+		o := e.(obj)
+		in := o["elements"].([]any)
+		switch o["type"] {
+		case "rich_text_list":
+			for _, it := range in {
+				parts = append(parts, "• "+inline(it.(obj)["elements"].([]any)))
+			}
+		case "rich_text_preformatted":
+			parts = append(parts, "```"+inline(in)+"```")
+		case "rich_text_quote":
+			parts = append(parts, "> "+strings.ReplaceAll(inline(in), "\n", "\n> "))
+		default:
+			parts = append(parts, inline(in))
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// person is a Slack user on the Teams side.
+type person struct{ MRI, Name string }
+
+// slackEl is a rich_text element of any kind.
+type slackEl struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text"`
+	URL      string          `json:"url"`
+	UserID   string          `json:"user_id"`
+	Name     string          `json:"name"`
+	Unicode  string          `json:"unicode"`
+	Indent   int             `json:"indent"`
+	Style    json.RawMessage `json:"style"` // an object, or a list's kind
+	Elements []slackEl       `json:"elements"`
+}
+
+// toTeams translates the composer's rich_text blocks to Teams' message
+// HTML and its mentions property.
+func toTeams(blocks json.RawMessage, text string, who func(slackID string) (person, bool), emoji func(name string) string) (string, []Mention) {
+	var bs []slackEl
+	if json.Unmarshal(blocks, &bs) != nil || len(bs) == 0 {
+		return "<p>" + strings.ReplaceAll(html.EscapeString(text), "\n", "<br>") + "</p>", nil
+	}
+	var mentions []Mention
+	inline := func(els []slackEl) string {
+		var b strings.Builder
+		for _, e := range els {
+			s := ""
+			switch e.Type {
+			case "text":
+				s = strings.ReplaceAll(html.EscapeString(e.Text), "\n", "<br>")
+			case "link":
+				t := e.Text
+				if t == "" {
+					t = e.URL
+				}
+				s = html.EscapeString(t)
+				if safeURL(e.URL) {
+					s = `<a href="` + html.EscapeString(e.URL) + `">` + s + "</a>"
+				}
+			case "emoji":
+				s = html.EscapeString(emoji(e.Name))
+			case "user":
+				p, ok := who(e.UserID)
+				if !ok {
+					s = "@" + e.UserID
+					break
+				}
+				n := len(mentions)
+				mentions = append(mentions, Mention{Type: mentionType, ItemID: n, MRI: p.MRI, MentionType: "person", DisplayName: p.Name})
+				s = `<span itemscope="" itemtype="` + mentionType + `" itemid="` + strconv.Itoa(n) + `">` + html.EscapeString(p.Name) + "</span>"
+			}
+			var st struct{ Bold, Italic, Strike, Code bool }
+			_ = json.Unmarshal(e.Style, &st)
+			for _, t := range []struct {
+				on  bool
+				tag string
+			}{{st.Code, "code"}, {st.Strike, "s"}, {st.Italic, "em"}, {st.Bold, "strong"}} {
+				if t.on {
+					s = "<" + t.tag + ">" + s + "</" + t.tag + ">"
+				}
+			}
+			b.WriteString(s)
+		}
+		return b.String()
+	}
+	var out strings.Builder
+	for _, b := range bs {
+		if b.Type != "rich_text" {
+			continue
+		}
+		for _, e := range b.Elements {
+			switch e.Type {
+			case "rich_text_list":
+				tag := "ul"
+				if string(e.Style) == `"ordered"` {
+					tag = "ol"
+				}
+				open, end := "<"+tag+">", "</"+tag+">"
+				for i := 0; i < e.Indent; i++ { // a nested list stands inside its own item
+					open, end = "<"+tag+"><li>"+open, end+"</li></"+tag+">"
+				}
+				out.WriteString(open)
+				for _, it := range e.Elements {
+					out.WriteString("<li>" + inline(it.Elements) + "</li>")
+				}
+				out.WriteString(end)
+			case "rich_text_preformatted":
+				var t strings.Builder
+				for _, x := range e.Elements {
+					t.WriteString(x.Text)
+				}
+				out.WriteString("<pre><code>" + strings.ReplaceAll(html.EscapeString(t.String()), "\n", "<br>") + "</code></pre>")
+			case "rich_text_quote":
+				out.WriteString("<blockquote>" + inline(e.Elements) + "</blockquote>")
+			default:
+				if s := inline(e.Elements); s != "" {
+					out.WriteString("<p>" + s + "</p>")
+				}
+			}
+		}
+	}
+	return out.String(), mentions
+}

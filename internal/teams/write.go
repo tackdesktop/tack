@@ -1,0 +1,263 @@
+package teams
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"html"
+	"log"
+	"math/big"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/some-du6e/clack/internal/slack"
+)
+
+// What the viewer writes. Each write is one request, never repeated on its
+// own: a message whose answer was lost may have arrived.
+
+var writePath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)(/messages|/messages/[0-9]+|/messages/[0-9]+/properties|/properties)$`)
+
+// allowedWrite is the rule for writes: a message, its edit, its deletion, a
+// reaction and the read mark, in a chat or a channel.
+func (r *Remote) allowedWrite(method, raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || !teamsHost(u.Hostname()) {
+		return false
+	}
+	if threadsPath.MatchString(u.EscapedPath()) {
+		return method == "POST" && u.RawQuery == "" && r.only == ""
+	}
+	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {
+		conv, err := url.PathUnescape(p[1])
+		return err == nil && (method == "POST" || method == "DELETE") && u.RawQuery == "" && strings.HasPrefix(conv, "19:") && (r.only == "" || conv == r.only)
+	}
+	m := writePath.FindStringSubmatch(u.EscapedPath())
+	if m == nil {
+		return false
+	}
+	conv, err := url.PathUnescape(m[1])
+	if err != nil || !strings.HasPrefix(conv, "19:") && conv != notesID || strings.Contains(conv, "/") {
+		return false
+	}
+	if plain, _, _ := strings.Cut(conv, ";"); r.only != "" && plain != r.only {
+		return false
+	}
+	q := u.RawQuery
+	switch {
+	case m[2] == "/messages":
+		return method == "POST" && q == ""
+	case m[2] == "/properties":
+		return method == "PUT" && q == "name=consumptionhorizon"
+	case strings.HasSuffix(m[2], "/properties"):
+		return (method == "PUT" || method == "DELETE") && q == "name=emotions"
+	}
+	return method == "PUT" && q == "" || method == "DELETE" && q == "behavior=softDelete"
+}
+
+func (r *Remote) conversation(conv, thread string) string {
+	if thread != "" {
+		conv += ";messageid=" + thread
+	}
+	return r.chat + "/v1/users/ME/conversations/" + url.PathEscape(conv)
+}
+
+func (r *Remote) send(ctx context.Context, conv, thread, content, name string, mentions []Mention) (string, error) {
+	return r.sendWith(ctx, conv, thread, content, name, mentions, "")
+}
+
+// sendWith is send with documents, as sendDocuments returns them.
+func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files string) (string, error) {
+	props := obj{"importance": "", "subject": ""}
+	if files != "" {
+		props["files"] = files
+	}
+	if len(mentions) > 0 {
+		raw, _ := json.Marshal(mentions)
+		props["mentions"] = string(raw)
+	}
+	id, err := rand.Int(rand.Reader, big.NewInt(9e18))
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Arrival flexInt `json:"OriginalArrivalTime"`
+		ID      flexInt `json:"id"`
+	}
+	err = r.do(ctx, "envio", "POST", audIC3, r.conversation(conv, thread)+"/messages", obj{"clientmessageid": id.String(), "content": content,
+		"messagetype": "RichText/Html", "contenttype": "text", "imdisplayname": name, "amsreferences": []string{}, "properties": props}, &res)
+	if err != nil {
+		return "", err
+	}
+	if res.Arrival == 0 {
+		res.Arrival = res.ID
+	}
+	if res.Arrival == 0 {
+		return "", errors.New("teams: o envio não devolveu a mensagem")
+	}
+	return strconv.FormatInt(int64(res.Arrival), 10), nil
+}
+
+func (r *Remote) edit(ctx context.Context, conv, id, content string, mentions []Mention) error {
+	props := obj{"edittime": strconv.FormatInt(time.Now().UnixMilli(), 10)}
+	if len(mentions) > 0 {
+		raw, _ := json.Marshal(mentions)
+		props["mentions"] = string(raw)
+	}
+	return r.do(ctx, "edição", "PUT", audIC3, r.conversation(conv, "")+"/messages/"+id,
+		obj{"id": id, "content": content, "messagetype": "RichText/Html", "contenttype": "text", "properties": props}, nil)
+}
+
+func (r *Remote) remove(ctx context.Context, conv, id string) error {
+	return r.do(ctx, "exclusão", "DELETE", audIC3, r.conversation(conv, "")+"/messages/"+id+"?behavior=softDelete", nil, nil)
+}
+
+func (r *Remote) react(ctx context.Context, conv, id, key string, add bool) error {
+	method, emotion := "PUT", obj{"key": key, "value": time.Now().UnixMilli()}
+	if !add {
+		method, emotion = "DELETE", obj{"key": key}
+	}
+	return r.do(ctx, "reação", method, audIC3, r.conversation(conv, "")+"/messages/"+id+"/properties?name=emotions", obj{"emotions": emotion}, nil)
+}
+
+func (r *Remote) read(ctx context.Context, conv, until string) error {
+	return r.do(ctx, "leitura", "PUT", audIC3, r.conversation(conv, "")+"/properties?name=consumptionhorizon",
+		obj{"consumptionhorizon": until + ";" + strconv.FormatInt(time.Now().UnixMilli(), 10) + ";0"}, nil)
+}
+
+// ---- demo.Remote: what the client asks for ----
+
+var errNotHere = errors.New("teams: esta ação ainda não funciona aqui")
+
+func (b *Bridge) writing() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(b.ctx, 30*time.Second)
+}
+
+func logged(err error) error {
+	if err != nil {
+		log.Printf("teams: %v", err)
+	}
+	return err
+}
+
+func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
+	if ch == agentConv {
+		return b.told(m)
+	}
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return "", logged(errNotHere)
+	}
+	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	thread := ""
+	if m.ThreadTS != "" {
+		if strings.HasPrefix(ch, "C") {
+			thread = teamsID(m.ThreadTS)
+		} else {
+			content = b.quoted(ch, m.ThreadTS) + content
+		}
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	conv, err := b.born(ctx, ch, conv)
+	if err != nil {
+		return "", logged(err)
+	}
+	defer b.hold(conv)()
+	id, err := b.remote.send(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms)
+	if err != nil {
+		return "", logged(err)
+	}
+	return slackTS(id)
+}
+
+// quoted is Teams' reply in a chat, which has no threads: the message being
+// answered goes along as a quote.
+func (b *Bridge) quoted(ch, ts string) string {
+	m, ok := b.sess.World.Message(ch, ts)
+	if !ok {
+		return ""
+	}
+	u, _ := b.person(m.User)
+	id := teamsID(ts)
+	text := []rune(plainText(m.Text))
+	if len(text) > 200 {
+		text = append(text[:200], '…')
+	}
+	return `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="` + id + `"><strong itemprop="mri" itemid="` + html.EscapeString(u.MRI) + `">` +
+		html.EscapeString(u.Name) + `</strong><span itemprop="time" itemid="` + id + `"></span><p itemprop="preview">` + html.EscapeString(string(text)) + `</p></blockquote>`
+}
+
+var slackLink = regexp.MustCompile(`<([^>|]+)(?:\|([^>]*))?>`)
+
+func plainText(s string) string {
+	s = slackLink.ReplaceAllStringFunc(s, func(l string) string {
+		m := slackLink.FindStringSubmatch(l)
+		if m[2] != "" {
+			return m[2]
+		}
+		return m[1]
+	})
+	return html.UnescapeString(s)
+}
+
+func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
+	conv, ok := b.convOf(ch)
+	b.media1.Lock()
+	whole := b.whole[ts]
+	b.media1.Unlock()
+	if !ok || whole { // files, a title or pictures would be lost
+		return logged(errNotHere)
+	}
+	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms))
+}
+
+func (b *Bridge) Delete(ch, ts string) error {
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return logged(errNotHere)
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.remove(ctx, conv, teamsID(ts)))
+}
+
+func (b *Bridge) React(ch, ts, name string, add bool) error {
+	conv, ok := b.convOf(ch)
+	key, known := b.reactionKey(name)
+	if !ok || !known {
+		return logged(errNotHere)
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.react(ctx, conv, teamsID(ts), key, add))
+}
+
+func (b *Bridge) Read(ch, ts string) {
+	conv, ok := b.convOf(ch)
+	until := teamsID(ts)
+	if !ok || until < "1" {
+		return
+	}
+	b.mu.Lock()
+	ahead := until > b.readTo[ch]
+	if ahead {
+		b.readTo[ch] = until
+	}
+	b.mu.Unlock()
+	if !ahead {
+		return
+	}
+	go func() {
+		ctx, cancel := b.writing()
+		defer cancel()
+		_ = logged(b.remote.read(ctx, conv, until))
+	}()
+}

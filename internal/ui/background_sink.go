@@ -266,6 +266,9 @@ func (a *App) osNotifier() notifier {
 	defer a.bgs.notifyMu.Unlock()
 	if a.notify == nil {
 		a.notify = newNotifier()
+		if m, ok := a.notify.(*macNotifier); ok && a.opts.Notes != nil {
+			m.sys = &webNoteSys{macNoteSys: m.sys, other: a.opts.Notes}
+		}
 	}
 	return a.notify
 }

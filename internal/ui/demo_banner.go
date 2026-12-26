@@ -37,6 +37,9 @@ func (a *App) layoutDemoBanner(gtx layout.Context, r image.Rectangle) {
 	h := r.Dy()
 	pad := gtx.Dp(14)
 	title := "Demo workspace"
+	if a.opts.DemoTitle != "" {
+		title = a.opts.DemoTitle
+	}
 	tw := a.th.Measure(gtx, 13, theme.Bold, title)
 	at(gtx, image.Pt(r.Min.X+pad, r.Min.Y), image.Pt(tw+1, h), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, h, func(gtx layout.Context) layout.Dimensions {

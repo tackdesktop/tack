@@ -55,7 +55,7 @@ func (c *CLI) Run(ctx context.Context) error {
 	if where == "" {
 		where = c.Install.Exe
 	}
-	say("Clack %s (install type: %s, at %s)", c.Version, kindName(c.Install.Kind), where)
+	say("%s %s (install type: %s, at %s)", product.Name, c.Version, kindName(c.Install.Kind), where)
 	if !Released(c.Version) {
 		return ErrDevBuild
 	}
@@ -69,13 +69,13 @@ func (c *CLI) Run(ctx context.Context) error {
 		return fmt.Errorf("update: checking for updates: %w", err)
 	}
 	if !Newer(r.Tag, c.Version) {
-		say("Clack is up to date (newest release: %s).", r.Tag)
+		say("%s is up to date (newest release: %s).", product.Name, r.Tag)
 		return nil
 	}
 	say("Newer release: %s (%s)", r.Tag, r.URL)
 	a, err := c.Install.ReadyAsset(r, time.Now())
 	if errors.Is(err, ErrAssetsPending) {
-		return fmt.Errorf("%w; Clack %s is still being published, try again in a minute", err, r.Tag)
+		return fmt.Errorf("%w; %s %s is still being published, try again in a minute", err, product.Name, r.Tag)
 	}
 	if err != nil {
 		return fmt.Errorf("%w; download it from %s", err, r.URL)
@@ -86,7 +86,7 @@ func (c *CLI) Run(ctx context.Context) error {
 		return nil
 	}
 	if !c.Yes {
-		fmt.Fprintf(out, "Download and install Clack %s? [y/N] ", r.Tag)
+		fmt.Fprintf(out, "Download and install %s %s? [y/N] ", product.Name, r.Tag)
 		line, _ := bufio.NewReader(c.in()).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 			return ErrNotConfirmed
@@ -130,14 +130,14 @@ func (c *CLI) Run(ctx context.Context) error {
 		return err
 	}
 	if bg {
-		say("Clack %s installs as soon as this command exits (log: %s). Then start Clack.", r.Tag, logPath)
+		say("%s %s installs as soon as this command exits (log: %s). Then start it.", product.Name, r.Tag, logPath)
 		return nil
 	}
 	if c.Install.Kind == KindLinuxBinary {
-		say("Clack %s is in ~/Applications/%s; start it from there.", r.Tag, pkg.Name)
+		say("%s %s is in ~/Applications/%s; start it from there.", product.Name, r.Tag, pkg.Name)
 		return nil
 	}
-	say("Updated to Clack %s. Start Clack again.", r.Tag)
+	say("Updated to %s %s. Start it again.", product.Name, r.Tag)
 	return nil
 }
 

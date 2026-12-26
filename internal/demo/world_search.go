@@ -17,6 +17,8 @@ import (
 type searchHit struct {
 	ch string
 	m  slack.Message
+	// remote: the service matched it, on text that may not all be here
+	remote bool
 }
 
 type searchQuery struct {
@@ -81,7 +83,7 @@ func (w *World) parseQuery(q string) searchQuery {
 func (o searchQuery) match(h searchHit) bool {
 	text := strings.ToLower(h.m.Text)
 	for _, t := range o.terms {
-		if !strings.Contains(text, t) {
+		if !h.remote && !strings.Contains(text, t) {
 			return false
 		}
 	}
@@ -102,6 +104,21 @@ func (o searchQuery) match(h searchHit) bool {
 	return len(o.terms) > 0 || len(o.in) > 0 || len(o.from) > 0
 }
 
+// corpusFor is the corpus with what the service found for o, which matched
+// there: its text here may be only a part.
+func (w *World) corpusFor(o searchQuery) []searchHit {
+	hits := w.remoteHits(o)
+	if len(hits) == 0 {
+		return w.corpus()
+	}
+	for i := range hits {
+		hits[i].remote = true
+	}
+	hits = append(hits, w.corpus()...)
+	sort.SliceStable(hits, func(i, j int) bool { return tsBefore(hits[j].m.TS, hits[i].m.TS) })
+	return hits
+}
+
 // corpus is every visible message, newest first.
 func (w *World) corpus() []searchHit {
 	w.mu.Lock()
@@ -110,12 +127,12 @@ func (w *World) corpus() []searchHit {
 	for _, c := range w.convs {
 		for _, m := range w.hist[c.ID] {
 			if !m.Hidden && m.Subtype != "tombstone" && m.Subtype != "thread_broadcast" {
-				out = append(out, searchHit{c.ID, m})
+				out = append(out, searchHit{ch: c.ID, m: m})
 			}
 		}
 		for _, rs := range w.replies[c.ID] {
 			for _, m := range rs {
-				out = append(out, searchHit{c.ID, m})
+				out = append(out, searchHit{ch: c.ID, m: m})
 			}
 		}
 	}
@@ -169,7 +186,7 @@ func pageInfo(n, page, pages, per, start, end int) map[string]any {
 func (w *World) searchMessages(f url.Values, dms bool) any {
 	o := w.parseQuery(f.Get("query"))
 	var hits []searchHit
-	for _, h := range w.corpus() {
+	for _, h := range w.corpusFor(o) {
 		isDM := strings.HasPrefix(h.ch, "D") || strings.HasPrefix(h.ch, "G")
 		if (dms && !isDM) || !o.match(h) {
 			continue
@@ -199,7 +216,7 @@ func (w *World) searchMessages(f url.Values, dms bool) any {
 			text = hlTerms(text, o.terms)
 		}
 		m := map[string]any{"type": "message", "ts": h.m.TS, "user": h.m.User, "iid": "I" + h.m.TS, "text": text,
-			"permalink": demoPermalink(h.ch, h.m.TS), "extracts": []map[string]any{{"text": text, "truncated_head": false, "truncated_tail": false}}}
+			"permalink": w.permalink(h.ch, h.m.TS), "extracts": []map[string]any{{"text": text, "truncated_head": false, "truncated_tail": false}}}
 		if h.m.BotID != "" {
 			m["bot_id"], m["bot_profile"] = h.m.BotID, h.m.BotProfile
 		}
@@ -247,10 +264,10 @@ func (w *World) searchMessages(f url.Values, dms bool) any {
 func (w *World) searchLegacy(f url.Values) any {
 	o := w.parseQuery(f.Get("query"))
 	var matches []any
-	for _, h := range w.corpus() {
+	for _, h := range w.corpusFor(o) {
 		if o.match(h) {
 			m := map[string]any{"type": "message", "ts": h.m.TS, "user": h.m.User, "text": h.m.Text, "channel": w.channelObj(h.ch),
-				"permalink": demoPermalink(h.ch, h.m.TS)}
+				"permalink": w.permalink(h.ch, h.m.TS)}
 			matches = append(matches, m)
 		}
 	}
@@ -265,7 +282,7 @@ func (w *World) searchInline(f url.Values) any {
 	cnt, _ := strconv.Atoi(f.Get("count"))
 	items := []any{}
 	n := 0
-	for _, h := range w.corpus() {
+	for _, h := range w.corpusFor(o) {
 		if !o.match(h) {
 			continue
 		}
@@ -274,7 +291,7 @@ func (w *World) searchInline(f url.Values) any {
 			continue
 		}
 		items = append(items, map[string]any{"ts": h.m.TS, "user": h.m.User, "channel_id": h.ch, "iid": "I" + h.m.TS,
-			"permalink": demoPermalink(h.ch, h.m.TS),
+			"permalink": w.permalink(h.ch, h.m.TS),
 			"extracts":  []map[string]any{{"text": hlTerms(h.m.Text, o.terms), "truncated_head": false, "truncated_tail": false}}})
 	}
 	return okMap("query", f.Get("query"), "items", items, "pagination", map[string]any{"total_count": n, "page": 1, "per_page": cnt, "page_count": 1})

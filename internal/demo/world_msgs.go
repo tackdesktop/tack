@@ -58,9 +58,17 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 	var evs []any
 	var parent *slack.Message
 	w.mu.Lock()
-	m.TS = w.nextTSLocked()
+	if m.TS == "" || w.custom == nil {
+		m.TS = w.nextTSLocked()
+	}
 	if m.ThreadTS == m.TS {
 		m.ThreadTS = ""
+	}
+	if w.custom != nil { // the service may have told us already
+		if old, known := w.findLocked(ch, m.TS); known {
+			w.mu.Unlock()
+			return old.TS, old
+		}
 	}
 	if m.ThreadTS != "" {
 		p := w.msgPtrLocked(ch, m.ThreadTS)
@@ -95,6 +103,9 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 	} else {
 		w.hist[ch] = append([]slack.Message{m}, w.hist[ch]...)
 	}
+	if w.custom != nil { // Teams' own times: not always the newest
+		sortNewestFirst(w.hist[ch])
+	}
 	if m.User == SelfID && (parent == nil || m.Subtype == "thread_broadcast") {
 		w.lastRead[ch] = m.TS // your own message reads the conversation
 	}
@@ -110,8 +121,12 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 	evs = append(evs, w.activityForPostLocked(ch, m, parent)...)
 	w.mu.Unlock()
 	w.pushAll(evs)
-	if m.User == SelfID {
+	switch {
+	case m.User != SelfID:
+	case w.custom == nil:
 		w.bots.onViewerPost(ch, stored, fromAPI)
+	case w.custom.OnPost != nil:
+		go w.custom.OnPost(ch, stored)
 	}
 	return m.TS, stored
 }

@@ -179,12 +179,16 @@ func main() {
 	// `clack --update`: download and install the newest release from the
 	// terminal, for a Clack that won't open. Before everything else: no
 	// window, config, credentials or Slack.
-	if wantsUpdateCLI(os.Args[1:]) {
+	if _, teams := teamsArgs(os.Args[1:]); !teams && wantsUpdateCLI(os.Args[1:]) {
 		attachConsole()
 		os.Exit(updateCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	// `clack demo`: the built-in fake workspace (demo.go). Also before
 	// everything else: its own config dir, loopback-only network.
+	if args, ok := teamsArgs(os.Args[1:]); ok { // Microsoft Teams (teams.go)
+		attachConsole()
+		os.Exit(teamsMain(args, os.Stderr))
+	}
 	if wantsDemo(os.Args[1:]) {
 		attachConsole()
 		os.Exit(demoMain(demoArgs(os.Args[1:]), os.Stdout, os.Stderr))

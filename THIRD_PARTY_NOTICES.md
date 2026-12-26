@@ -29,6 +29,7 @@ Clack is MIT licensed (see `LICENSE`). It includes or links the following third-
 | [google/uuid](https://github.com/google/uuid) | ids | BSD-3-Clause |
 | [Chromium](https://chromium.googlesource.com/chromium/src)'s panning cursors, `ui/resources/cursors/pan_*.cur` (`third_party/gioui.org/app/clack_cursors`) | middle-click autoscroll's cursors on Windows (Gio patch 15) | BSD-3-Clause (`third_party/gioui.org/app/clack_cursors/LICENSE`) |
 | [Chromium](https://chromium.googlesource.com/chromium/src)'s broken image icon, `third_party/blink/public/default_{100,200}_percent/blink/broken_image.png` (`internal/ui/richview/brokenimage`) | a message emoji that failed to load, as Slack's broken `<img>` shows it | BSD-3-Clause (`internal/ui/richview/brokenimage/LICENSE`) |
+| [Rusty Teams](https://github.com/danieldaeschle/rusty-teams) (`third_party/rusty-teams`, commit `a896348f0972`: the page scripts that make requests and keep the realtime socket from a signed-in Teams page, and the table of reaction keys, unmodified; the calling requests in `internal/teams/line.go` and `sdp.go` follow its `crates/calling`) | Teams mode | MIT (`third_party/rusty-teams/LICENSE`) |
 | Go standard library and `golang.org/x/*` | everything | BSD-3-Clause |
 
 ## LGPL-2.1 (goh264)

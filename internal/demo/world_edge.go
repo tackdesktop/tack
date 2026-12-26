@@ -83,6 +83,9 @@ func (w *World) edge(method string, body map[string]json.RawMessage) (any, bool)
 		return okMap("results", res, "next_marker", ""), true
 	case "edge/users/search":
 		q := strings.ToLower(strings.TrimSpace(str("query")))
+		if w.custom != nil && w.custom.FindPeople != nil {
+			w.custom.FindPeople(q)
+		}
 		res := w.matchUsers(q, true)
 		if res == nil {
 			res = []slack.User{}

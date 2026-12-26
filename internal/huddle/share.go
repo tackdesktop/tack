@@ -346,6 +346,13 @@ type sharePipe struct {
 // picker's "Share system audio").
 func (s *Session) StartShare(src ShareSource, audio bool) {
 	p := &s.share
+	if s.line != nil {
+		p.mu.Lock()
+		p.status = ShareStatus{State: ShareFailed, Err: errLineVideo.Error()}
+		p.mu.Unlock()
+		s.changed()
+		return
+	}
 	src.Thumb = nil
 	p.mu.Lock()
 	p.want = true

@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand"
 	"net"
 	"net/http"
@@ -38,6 +39,10 @@ import (
 
 // Size sets how big the workspace is.
 type Size struct {
+	// Secret, when set, is a path the server serves everything under
+	// (http://127.0.0.1:port/<secret>/); any other request is a 404. It
+	// keeps the machine's other programs out of a workspace with real data.
+	Secret string
 	// FreeTeam makes the workspace a free one outside any enterprise:
 	// team.info has no plan or enterprise_id, and Creds no EnterpriseID.
 	FreeTeam bool
@@ -400,6 +405,11 @@ func (s *Server) appProfile(bot, app string) (map[string]any, bool) {
 
 // Server is a running fake.
 type Server struct {
+	// OnTyping and OnTickle get the client's typing and activity frames.
+	// Set them before a client connects; neither may block.
+	OnTyping func(channel, threadTS string)
+	OnTickle func()
+
 	remote bool // Remote: a fakeslackd in another process
 	// client.counts' threads.unread_count_by_channel (threads_by_channel.go)
 	threadsByChan map[string]int
@@ -689,6 +699,13 @@ func (s *Server) Pref(name string) (any, bool) {
 	return v, ok
 }
 
+// Prefs is a copy of the account's prefs.
+func (s *Server) Prefs() map[string]any {
+	s.prefsMu.Lock()
+	defer s.prefsMu.Unlock()
+	return maps.Clone(s.prefs)
+}
+
 // SetPrefs merges prefs into the account (test setup; no pref_change).
 func (s *Server) SetPrefs(kv map[string]any) {
 	s.prefsMu.Lock()
@@ -795,6 +812,9 @@ func Serve(ln net.Listener, sz Size) *Server {
 	s := &Server{Size: sz, ln: ln, URL: "http://" + ln.Addr().String() + "/",
 		imgs: map[string][]byte{}, hist: map[string][]slack.Message{}, Calls: map[string]*atomic.Int64{},
 		prefs: DefaultPrefs(), drafts: map[string]*Draft{}, files: map[string]*UploadedFile{}}
+	if sz.Secret != "" {
+		s.URL += sz.Secret + "/"
+	}
 	s.generate()
 	if sz.Identity {
 		s.addIdentity()
@@ -885,6 +905,14 @@ func Serve(ln net.Listener, sz Size) *Server {
 	mux.HandleFunc("/photos/", s.photosPage)  // users.preparePhoto's images (photo.go)
 	mux.HandleFunc("/", s.otherPage)          // any other page: logged, not found
 	s.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sz.Secret != "" {
+			rest, ok := strings.CutPrefix(r.URL.Path, "/"+sz.Secret+"/")
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			r.URL.Path, r.URL.RawPath = "/"+rest, ""
+		}
 		if s.asSlackHost(w, r) { // a request HostsTransport sent for one of Slack's hosts (photo.go)
 			return
 		}
@@ -2423,10 +2451,12 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		var f struct {
-			Type   string   `json:"type"`
-			ID     int64    `json:"id"`
-			IDs    []string `json:"ids"`
-			Reason string   `json:"reason"`
+			Type    string   `json:"type"`
+			ID      int64    `json:"id"`
+			IDs     []string `json:"ids"`
+			Reason  string   `json:"reason"`
+			Channel string   `json:"channel"`
+			Thread  string   `json:"thread_ts"`
 		}
 		if json.Unmarshal(data, &f) != nil {
 			continue
@@ -2434,6 +2464,11 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case f.Type == "tickle":
 			s.noteTickle(f.Reason) // AutoAway (presence.go)
+			if s.OnTickle != nil {
+				s.OnTickle()
+			}
+		case f.Type == "typing" && s.OnTyping != nil:
+			s.OnTyping(f.Channel, f.Thread)
 		case f.Type == "ping" && s.liveSocket(c):
 			b, _ := json.Marshal(map[string]any{"type": "pong", "reply_to": f.ID})
 			wctx, cancel := context.WithTimeout(ctx, 2*time.Second)

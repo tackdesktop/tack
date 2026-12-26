@@ -1,0 +1,38 @@
+<div align="center"><img src="assets/tackicon/tack-512.png" width="96" alt=""><h1>Tack</h1></div>
+
+[English](README.md) · **Português**
+
+O Microsoft Teams num app nativo e rápido, com a cara do Slack. Escrito em Go, em cima do [Clack](https://github.com/some-du6e/clack).
+
+> Não oficial. Sem ligação com Microsoft, Slack ou Salesforce, donas das próprias marcas. O Tack usa os mesmos serviços internos do Teams web, com a sua conta; a Microsoft não dá suporte a isso e pode mudá-los a qualquer momento. Em conta de trabalho, fale antes com a TI ou a segurança.
+
+## O que funciona
+
+Canais, chats, threads, reações, busca, imagens e arquivos, cartões de app, presença, não lidas, notificações e ligação por voz dentro do app. Reunião abre numa janela do Teams web. [O que falta](docs/ROADMAP.md).
+
+## Experimentar
+
+Ainda não há instalador. Num Mac, com Go e Chrome, Edge ou Brave:
+
+```bash
+packaging/macos/build-tack.sh 0.0.0
+open dist/arm64/Tack.app            # dist/amd64 em Mac Intel
+```
+
+Para conhecer numa empresa inventada, sem conta e sem conexão:
+
+```bash
+go run ./cmd/clack teams --demo
+```
+
+## Seus dados
+
+O login é na página da própria Microsoft, num perfil de navegador só do Tack. O token fica nesse navegador: o Tack pede que a página faça cada requisição. Não há servidor nosso nem telemetria. O cache de mensagens é apagado ao abrir e ao fechar. [Como funciona](docs/TEAMS.md).
+
+## Contribuir
+
+Veja [CONTRIBUTING.md](CONTRIBUTING.md) (em inglês).
+
+## Créditos
+
+O [Clack](https://github.com/some-du6e/clack) (MIT) é a interface e a maior parte deste código; o [README dele](docs/clack/README.md) continua aqui. O [Rusty Teams](https://github.com/danieldaeschle/rusty-teams) (MIT) mostrou como os serviços do Teams funcionam. O resto está em [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licença MIT.

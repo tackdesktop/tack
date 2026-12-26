@@ -364,6 +364,11 @@ func (c *Controller) Start(channel string) {
 			if w != nil {
 				w.close()
 			}
+			var se *slack.Error
+			if errors.As(err, &se) && se.Code == "huddles_open_in_teams" { // it goes on in a window of its own
+				c.changed()
+				return
+			}
 			log.Printf("huddle: join %s: %v", logtag.ID(channel), err)
 			c.showErrModal(joinErrorModal(err)) // HuddleErrorModal{isJoinError}
 			c.changed()

@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/some-du6e/clack/internal/slack/tlsfp"
 )
 
 // ReleasesURL is the GitHub API for Clack's newest published release
@@ -76,7 +74,7 @@ func LatestRelease(ctx context.Context, version string) (Release, error) {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "clack/"+version)
-	resp, err := tlsfp.Client.Do(req)
+	resp, err := updateHTTP.Do(req)
 	if err != nil {
 		return Release{}, err
 	}
@@ -96,7 +94,11 @@ func LatestRelease(ctx context.Context, version string) (Release, error) {
 		return Release{}, err
 	}
 	if r.URL == "" {
-		r.URL = "https://github.com/some-du6e/clack/releases/tag/" + r.Tag
+		repo := "some-du6e/clack"
+		if product.Repo != "" {
+			repo = product.Repo
+		}
+		r.URL = "https://github.com/" + repo + "/releases/tag/" + r.Tag
 	}
 	return r, nil
 }

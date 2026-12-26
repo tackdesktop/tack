@@ -1,0 +1,866 @@
+package teams
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/huddle"
+)
+
+// Voice calls inside the app. The page only carries the signaling, with the
+// viewer's session; the sound goes straight from this process to the other
+// person, or to Teams' relays and mixer. What each request looks like comes
+// from rusty-teams (crates/calling).
+
+const (
+	callService  = "https://api.flightproxy.teams.microsoft.com/api/v2/epconv"
+	relayTokens  = "https://teams.microsoft.com/trap/tokens"
+	relayHost    = "gateway-world.az.relay.teams.cloud.microsoft"
+	echoBot      = "28:cf28171e-fcfd-47e4-a1d6-79460b0b3ca0"
+	callClient   = "SkypeSpaces/1415/26091712213/os=mac; osVer=10.15; deviceType=computer; browser=chrome; browserVer=155.0.0.0/TsCallingVersion=2026.36.01.5/Ovb=97a9cc3f0dd74681da27f28dfcebcf05da30ef6e"
+	callPlatform = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+	noAnswer     = 60 * time.Second
+	callAgent    = "callAgent/"
+)
+
+var (
+	errNoAudio  = errors.New("teams: descrição de áudio inesperada")
+	errDeclined = &huddle.CallError{Title: "Ligação não atendida", Text: "A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo."}
+	callHost    = regexp.MustCompile(`^api(-[a-z0-9-]+)?\.flightproxy\.teams\.microsoft\.com$`)
+	backendHost = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.skype\.com$`)
+)
+
+// allowedCall lets a call's requests through: only to Teams' calling proxy.
+func allowedCall(method, raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
+		return false
+	}
+	if method == "GET" {
+		return raw == relayTokens
+	}
+	return callHost.MatchString(u.Host) && strings.HasPrefix(u.Path, "/api/v2/ep") && !strings.Contains(u.Path, "..")
+}
+
+// callRoute is a link from the service as the page can reach it: those to
+// its backend go through the proxy.
+func callRoute(raw string) string {
+	u, err := url.Parse(raw)
+	if err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && backendHost.MatchString(u.Host) {
+		return "https://api.flightproxy.teams.microsoft.com/api/v2/ep/" + strings.TrimPrefix(raw, "https://")
+	}
+	return raw
+}
+
+// lines are the calls going on, by id, and where Teams reports on them.
+type lines struct {
+	mu       sync.Mutex
+	endpoint string
+	base     string // the calls' socket's address
+	on       map[string]*line
+}
+
+type callEvent struct {
+	scope, name string
+	body        json.RawMessage
+}
+
+// line is one call. It implements huddle.Line.
+type line struct {
+	b    *Bridge
+	ch   string
+	id   string // of the call, in our callback addresses
+	in   *incoming
+	echo bool
+
+	from   obj
+	leg    string // the media leg
+	chain  string
+	events chan callEvent
+	trace  func(string)
+
+	mu       sync.Mutex
+	links    map[string]string // the conversation's
+	media    map[string]string // the media leg's
+	seq      int
+	up       bool
+	room     time.Time
+	people   map[string]huddle.LinePerson
+	replayed bool
+	offer    struct {
+		sdp   string
+		mixer bool
+	}
+	picked chan struct{} // closed once the viewer answers or declines
+}
+
+// Line is the call for conversation ch: the one ringing there, or a new one.
+func (b *Bridge) Line(ch string) huddle.Line {
+	b.ringing.mu.Lock()
+	rings := b.ringing.line
+	if b.ringing.ch != ch {
+		rings = nil
+	}
+	b.ringing.mu.Unlock()
+	if rings != nil {
+		return rings
+	}
+	return b.newLine(ch)
+}
+
+func (b *Bridge) newLine(ch string) *line {
+	return &line{b: b, ch: ch, id: uuid(), leg: strings.ToUpper(uuid()), chain: uuid(), events: make(chan callEvent, 64), links: map[string]string{}, media: map[string]string{}, seq: 2, people: map[string]huddle.LinePerson{}, picked: make(chan struct{})}
+}
+
+func (l *line) logf(f string, a ...any) {
+	s := fmt.Sprintf(f, a...)
+	if l.trace != nil {
+		l.trace(s)
+	}
+	log.Print("teams: chamada: " + s)
+}
+
+// callback is an address of ours for Teams to report event at.
+func (l *line) callback(scope, event string) string {
+	l.b.lines.mu.Lock()
+	base := l.b.lines.base
+	l.b.lines.mu.Unlock()
+	return base + callAgent + l.id + "/" + newToken()[:8] + "/" + scope + "/" + event + "/"
+}
+
+func (l *line) callbacks(scope string, names ...string) obj {
+	o := obj{}
+	for _, n := range names {
+		o[n] = l.callback(scope, n)
+	}
+	return o
+}
+
+func (l *line) acceptanceLinks() obj {
+	return l.callbacks("call", "mediaRenegotiation", "transfer", "replacement", "balanceUpdate", "retargetCompletion", "controlVideoStreaming", "updateMediaDescriptions")
+}
+
+func (l *line) mediaControl() obj { return l.callbacks("call", "controlVideoStreaming", "csrcInfo") }
+
+func (l *line) content(sdp string) obj {
+	return obj{"contentType": "application/sdp-ngc-1.0", "blob": sdp, "clientLocation": "BR", "mediaLegId": l.leg}
+}
+
+func (l *line) conversationRequest() obj {
+	return obj{
+		"conversationType": nil, "subject": nil, "suppressDialout": l.echo,
+		"roster":     obj{"type": "Delta", "rosterUpdate": l.callback("conversation", "rosterUpdate")},
+		"properties": obj{"allowConversationWithoutHost": true, "enableGroupCallEventMessages": true, "enableGroupCallUpgradeMessage": false, "enableGroupCallMeetupGeneration": false},
+		"links": l.callbacks("conversation", "conversationEnd", "conversationUpdate", "localParticipantUpdate", "addParticipantSuccess", "addParticipantFailure",
+			"addModalitySuccess", "addModalityFailure", "confirmUnmute", "receiveMessage", "contentSharingUpdate", "contentSharingEnd"),
+	}
+}
+
+func endpointState(seq int, muted bool) obj {
+	return obj{"endpointStateSequenceNumber": seq, "state": obj{"isMuted": muted},
+		"endpointProperties": obj{"additionalEndpointProperties": obj{"infoShownInReportMode": "FullInformation"}}}
+}
+
+// post makes one of the call's requests.
+func (l *line) post(ctx context.Context, what, method, target string, body, out any) error {
+	if target == "" {
+		return fmt.Errorf("teams: %s sem endereço", what)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	t0 := time.Now()
+	err := l.b.remote.ask(ctx, request{what: what, method: method, aud: audIC3, url: callRoute(target), body: body, headers: obj{
+		"X-Microsoft-Skype-Chain-ID": l.chain, "X-Microsoft-Skype-Message-ID": uuid(), "X-Microsoft-Skype-Client": callClient, "X-MS-Migration": "True"}}, out)
+	if err != nil {
+		l.logf("%s: %v", what, err)
+	} else {
+		l.logf("%s em %d ms", what, time.Since(t0).Milliseconds())
+	}
+	return err
+}
+
+func (b *Bridge) relays(ctx context.Context) ([]huddle.ICEServer, error) {
+	var t struct {
+		Tokens []struct{ Username, Password string } `json:"relay"`
+	}
+	err := b.remote.ask(ctx, request{what: "relay de áudio", method: "GET", aud: audIC3, url: relayTokens, keepTokens: true,
+		headers: obj{"api-version": "2", "X-MS-Migration": "True"}}, &t)
+	if err != nil {
+		return nil, err
+	}
+	if len(t.Tokens) == 0 {
+		return nil, errors.New("teams: sem relay de áudio")
+	}
+	return []huddle.ICEServer{{URLs: []string{"turn:" + relayHost + ":3478?transport=udp", "turn:" + relayHost + ":443?transport=tcp"},
+		Username: t.Tokens[0].Username, Credential: t.Tokens[0].Password}}, nil
+}
+
+// Run implements huddle.Line.
+func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
+	b := l.b
+	if err := l.open(); err != nil {
+		return err
+	}
+	l.room = time.Now()
+	accepted := false
+	defer func() {
+		l.show("sh_room_leave", true)
+		defer l.close()
+		if err != nil || ctx.Err() != nil {
+			bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			l.hangup(bye, accepted)
+		}
+	}()
+	servers, err := b.relays(ctx)
+	if err != nil {
+		return err
+	}
+	if l.in != nil {
+		close(l.picked)
+		b.unring(l.in.ID)
+		if err := l.accept(ctx, leg, servers); err != nil {
+			return err
+		}
+		accepted = true
+	} else if err := l.dial(ctx, leg, servers); err != nil {
+		return err
+	}
+	l.show("sh_room_join", false)
+	giveUp := time.NewTimer(noAnswer)
+	defer giveUp.Stop()
+	alive := time.NewTicker(10 * time.Minute)
+	defer alive.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-giveUp.C:
+			if !accepted {
+				return errDeclined
+			}
+		case <-alive.C:
+			if u := l.link("callLeg"); u != "" {
+				_ = l.post(ctx, "manter chamada", "POST", u, obj{"callParticipantUpdate": obj{}}, nil)
+			}
+		case e := <-l.events:
+			switch e.scope + "/" + e.name {
+			case "call/acceptance":
+				var a struct {
+					A struct {
+						Links map[string]any `json:"links"`
+						Media struct {
+							Blob  string `json:"blob"`
+							Mixer bool   `json:"fromMixer"`
+						} `json:"mediaContent"`
+						By struct{ ID, DisplayName string } `json:"acceptedBy"`
+					} `json:"callAcceptance"`
+				}
+				if err := json.Unmarshal(e.body, &a); err != nil {
+					return err
+				}
+				if accepted {
+					if a.A.Media.Mixer { // someone was added: the mixer takes the call over
+						l.keep(a.A.Links)
+						if err := l.reoffer(ctx, leg, servers); err != nil {
+							l.logf("passagem para o grupo: %v", err)
+						}
+					}
+					continue
+				}
+				sdp, err := plainSDP(a.A.Media.Blob, "0")
+				if err != nil {
+					return err
+				}
+				if err := leg.Answer(sdp); err != nil {
+					return err
+				}
+				accepted = true
+				l.keep(a.A.Links)
+				l.logf("atendida (grupo: %v)", a.A.Media.Mixer)
+				l.connected(leg, a.A.By.ID)
+				if l.echo {
+					if err := l.addEcho(ctx); err != nil {
+						return err
+					}
+				}
+			case "call/progress":
+				giveUp.Reset(noAnswer)
+			case "call/mediaAnswer":
+				var a struct {
+					A struct {
+						Links map[string]any `json:"links"`
+						Media struct {
+							Blob string `json:"blob"`
+						} `json:"mediaContent"`
+					} `json:"mediaAnswer"`
+				}
+				if json.Unmarshal(e.body, &a) != nil {
+					continue
+				}
+				if l.reoffered() {
+					if sdp, err := plainSDP(a.A.Media.Blob, "0"); err == nil {
+						if err := leg.Answer(sdp); err != nil {
+							l.logf("%v", err)
+						}
+					}
+				}
+				if u := linkOf(a.A.Links["mediaAcknowledgement"]); u != "" {
+					_ = l.post(ctx, "confirmação de áudio", "POST", u, nil, nil)
+				}
+			case "call/mediaRenegotiation", "call/newMediaOffer":
+				if err := l.renegotiate(ctx, leg, servers, e.body); err != nil {
+					l.logf("renegociação: %v", err)
+				}
+			case "conversation/rosterUpdate", "conversation/conversationUpdate":
+				l.roster(leg, e.body)
+			case "conversation/conversationEnd", "call/end":
+				var end struct {
+					Call struct {
+						Code   int    `json:"code"`
+						Sub    int    `json:"subCode"`
+						Phrase string `json:"phrase"`
+					} `json:"callEnd"`
+				}
+				_ = json.Unmarshal(e.body, &end)
+				l.logf("encerrada (%d/%d %s)", end.Call.Code, end.Call.Sub, end.Call.Phrase)
+				if !accepted {
+					return errDeclined
+				}
+				return nil
+			}
+		}
+	}
+}
+
+func linkOf(v any) string {
+	switch v := v.(type) {
+	case string:
+		return v
+	case map[string]any:
+		s, _ := v["href"].(string)
+		return s
+	}
+	return ""
+}
+
+func (l *line) keep(links map[string]any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, v := range links {
+		if u := linkOf(v); u != "" {
+			l.media[k] = u
+		}
+	}
+}
+
+func (l *line) link(name string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if u := l.media[name]; u != "" {
+		return u
+	}
+	return l.links[name]
+}
+
+func (l *line) reoffered() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	r := l.replayed
+	l.replayed = false
+	return r
+}
+
+type conversationAnswer struct {
+	Controller string         `json:"conversationController"`
+	Links      map[string]any `json:"links"`
+}
+
+func (l *line) joined(a conversationAnswer) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, v := range a.Links {
+		if u := linkOf(v); u != "" {
+			l.links[k] = u
+		}
+	}
+}
+
+// others are the people of the conversation, as Teams writes them.
+func (l *line) others() (to []obj, conv string) {
+	b := l.b
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	for _, id := range b.members[l.ch] {
+		if u := b.users[id]; u.MRI != "" && u.MRI != b.tenant.Self {
+			to = append(to, obj{"id": u.MRI, "displayName": u.Name})
+		}
+	}
+	return to, b.convs[l.ch]
+}
+
+func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
+	to, conv := l.others()
+	if l.echo {
+		to = []obj{}
+	} else if len(to) == 0 {
+		return errors.New("teams: ninguém para chamar aqui")
+	}
+	direct := !l.echo && len(to) == 1 && strings.HasPrefix(l.ch, "D")
+	offer, err := leg.Offer(ctx, servers, direct)
+	if err != nil {
+		return err
+	}
+	sdp, err := teamsSDP(offer, direct, "")
+	if err != nil {
+		return err
+	}
+	media, group := l.content(sdp), any(nil)
+	switch {
+	case direct:
+		media["requiredFeatures"] = "nonByPass"
+	default:
+		media["mediaDescriptions"] = obj{"descriptions": []any{}, "requestId": 1}
+		if !l.echo {
+			group = obj{"threadId": conv, "messageId": nil}
+		}
+	}
+	req := l.conversationRequest()
+	if l.echo {
+		req["scenario"] = "UserInitiatedTestCall"
+	}
+	var a conversationAnswer
+	err = l.post(ctx, "ligar", "POST", callService, obj{
+		"conversationRequest": req, "contentSharing": nil, "participants": obj{"from": l.from, "to": to},
+		"capabilities": nil, "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826, "endpointMetadata": obj{"holographicCapabilities": 3},
+		"groupContext": nil, "groupChat": group, "meetingInfo": nil, "meetingData": nil, "endpointState": endpointState(2, leg.Muted()),
+		"callInvitation": obj{"callModalities": []string{"Audio"}, "replaces": nil, "transferor": nil, "clientTransferContext": nil, "customContext": nil,
+			"links":                           l.callbacks("call", "progress", "mediaAnswer", "acceptance", "redirection", "end"),
+			"clientContentForMediaController": l.mediaControl(), "pstnContent": obj{"emergencyCallCountry": "", "platformName": callPlatform, "publicApiCall": false},
+			"emergencyContent": nil, "mediaContent": media},
+	}, &a)
+	if err != nil {
+		return err
+	}
+	l.joined(a)
+	return nil
+}
+
+// open makes the call known to the calls' socket.
+func (l *line) open() error {
+	b := l.b
+	b.lines.mu.Lock()
+	defer b.lines.mu.Unlock()
+	if b.lines.base == "" {
+		return errors.New("teams: o canal de chamadas ainda não conectou")
+	}
+	if b.lines.on[l.id] == nil {
+		b.lines.on[l.id] = l
+		l.from = obj{"id": b.tenant.Self, "displayName": b.nameOf(demo.SelfID), "endpointId": b.lines.endpoint, "participantId": uuid(), "languageId": "pt-br"}
+	}
+	return nil
+}
+
+func (l *line) close() {
+	l.b.lines.mu.Lock()
+	delete(l.b.lines.on, l.id)
+	l.b.lines.mu.Unlock()
+}
+
+// attach takes hold of a ringing call: Teams tells us when the caller gives
+// up, and the caller hears it ring.
+func (l *line) attach(ctx context.Context) error {
+	if err := l.open(); err != nil {
+		return err
+	}
+	body := obj{"attach": obj{"requireMediaContent": true, "links": obj{"end": l.callback("call", "end")}}, "capabilities": nil, "endpointCapabilities": 73463}
+	if l.in.Controller != "" {
+		req := l.conversationRequest()
+		body["additionalActions"] = []obj{{"name": "join", "url": l.in.Controller, "waitForResponse": true, "input": obj{
+			"conversationRequest": obj{"roster": req["roster"], "links": req["links"]}, "participants": obj{"from": l.from},
+			"endpointMetadata": obj{"holographicCapabilities": 3}, "endpointCapabilities": 73463}}}
+	}
+	var a struct {
+		Invitation struct {
+			Links map[string]any `json:"links"`
+			Media struct {
+				Blob  string `json:"blob"`
+				Mixer bool   `json:"fromMixer"`
+			} `json:"mediaContent"`
+		} `json:"callInvitation"`
+		Actions []struct {
+			Output conversationAnswer `json:"output"`
+		} `json:"additionalActionResponses"`
+	}
+	if err := l.post(ctx, "atender", "POST", l.in.Attach, body, &a); err != nil {
+		return err
+	}
+	l.keep(a.Invitation.Links)
+	if len(a.Actions) > 0 {
+		l.joined(a.Actions[0].Output)
+	}
+	l.offer.sdp, l.offer.mixer = a.Invitation.Media.Blob, a.Invitation.Media.Mixer
+	if u := l.link("progress"); u != "" {
+		_ = l.post(ctx, "tocando", "POST", u, obj{"callProgress": obj{"sender": l.from, "status": "ringing", "phrase": "ringing"}}, nil)
+	}
+	return nil
+}
+
+// ring waits, while the call rings here, for the caller to give up or for
+// another of the viewer's devices to take it.
+func (l *line) ring(ctx context.Context) {
+	for {
+		select {
+		case <-l.picked:
+			return
+		case <-ctx.Done():
+			l.close()
+			return
+		case <-time.After(ringFor):
+			l.close()
+			return
+		case e := <-l.events:
+			if e.name == "end" || e.name == "conversationEnd" {
+				l.b.unring(l.in.ID)
+				l.close()
+				return
+			}
+		}
+	}
+}
+
+// decline refuses the call on all the viewer's devices.
+func (l *line) decline(ctx context.Context) {
+	close(l.picked)
+	defer l.close()
+	_ = l.post(ctx, "recusar", "DELETE", l.link("callLeg"), obj{"callEnd": obj{"code": 603, "subCode": 0, "phrase": "CallEndReasonLocalUserInitiated", "resultCategories": []string{"Success"}}}, nil)
+}
+
+func (l *line) accept(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
+	offer, err := plainSDP(l.offer.sdp, "")
+	if err != nil {
+		return err
+	}
+	local, err := leg.Accept(ctx, servers, offer, !l.offer.mixer)
+	if err != nil {
+		return err
+	}
+	sdp, err := teamsSDP(local, !l.offer.mixer, l.offer.sdp)
+	if err != nil {
+		return err
+	}
+	var ok struct {
+		A struct {
+			Links map[string]any `json:"links"`
+		} `json:"callAcceptanceAcknowledgement"`
+	}
+	if err := l.post(ctx, "aceitar", "POST", l.link("acceptance"), obj{"callAcceptance": obj{
+		"acceptedBy": l.from, "acceptedCallModalities": []string{"Audio"}, "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826,
+		"links": l.acceptanceLinks(), "clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp),
+		"pstnContent": obj{"emergencyCallCountry": "", "platformName": callPlatform, "publicApiCall": false}, "callKeepAliveInterval": nil}}, &ok); err != nil {
+		return err
+	}
+	l.keep(ok.A.Links)
+	l.connected(leg, l.in.Caller)
+	return nil
+}
+
+func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer, raw json.RawMessage) error {
+	var by map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &by); err != nil {
+		return err
+	}
+	for _, v := range by {
+		var o struct {
+			Links map[string]any `json:"links"`
+			Media struct {
+				Blob  string `json:"blob"`
+				Mixer bool   `json:"fromMixer"`
+			} `json:"mediaContent"`
+		}
+		if json.Unmarshal(v, &o) != nil || o.Media.Blob == "" {
+			continue
+		}
+		offer, err := plainSDP(o.Media.Blob, "")
+		if err != nil {
+			return err
+		}
+		local, err := leg.Accept(ctx, servers, offer, !o.Media.Mixer)
+		if err != nil {
+			return err
+		}
+		sdp, err := teamsSDP(local, !o.Media.Mixer, o.Media.Blob)
+		if err != nil {
+			return err
+		}
+		return l.post(ctx, "resposta de áudio", "POST", linkOf(o.Links["mediaAnswer"]), obj{"mediaAnswer": obj{
+			"callModalities": []string{"Audio"}, "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},
+			"clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp)}}, nil)
+	}
+	return errNoAudio
+}
+
+// reoffer moves the call to the mixer.
+func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
+	offer, err := leg.Offer(ctx, servers, false)
+	if err != nil {
+		return err
+	}
+	sdp, err := teamsSDP(offer, false, "")
+	if err != nil {
+		return err
+	}
+	media := l.content(sdp)
+	media["mediaDescriptions"], media["newOffer"] = obj{"descriptions": []any{}, "requestId": 1}, true
+	l.mu.Lock()
+	l.replayed = true
+	l.mu.Unlock()
+	return l.post(ctx, "áudio do grupo", "POST", l.link("mediaRenegotiation"), obj{"mediaNegotiation": obj{
+		"callModalities": []string{"Audio"}, "sender": l.from, "links": l.callbacks("call", "mediaAnswer", "rejection"), "mediaContent": media}}, nil)
+}
+
+// addEcho brings Teams' echo service into a test call, through the viewer's
+// chat with it.
+func (l *line) addEcho(ctx context.Context) error {
+	group := any(nil)
+	self, bot := strings.TrimPrefix(l.b.tenant.Self, "8:orgid:"), strings.TrimPrefix(echoBot, "28:")
+	for _, conv := range []string{"19:" + self + "_" + bot + "@unq.gbl.spaces", "19:" + bot + "_" + self + "@unq.gbl.spaces"} {
+		if _, err := l.b.remote.members(ctx, conv); err == nil {
+			group = obj{"threadId": conv, "messageId": nil}
+			break
+		}
+	}
+	if group == nil { // Teams makes it on the first test call
+		if err := l.post(ctx, "conversa de teste", "POST", l.b.remote.chat+"/v1/threads", obj{
+			"members":    []obj{{"id": l.b.tenant.Self, "role": "Admin"}, {"id": echoBot, "role": "Admin"}},
+			"properties": obj{"threadType": "chat", "fixedRoster": true, "uniquerosterthread": true, "chatFilesIndexId": "2"}}, nil); err != nil {
+			return err
+		}
+		group = obj{"threadId": "19:" + self + "_" + bot + "@unq.gbl.spaces", "messageId": nil}
+	}
+	return l.post(ctx, "chamada de teste", "POST", l.link("addParticipantAndModality"), obj{
+		"disableUnmute": false, "participants": obj{"from": l.from, "to": []obj{{"id": echoBot, "participantId": uuid()}}}, "participantInvitationData": obj{},
+		"replacementDetails": nil, "groupContext": nil, "groupChat": group, "links": l.callbacks("conversation", "addParticipantSuccess", "addParticipantFailure")}, nil)
+}
+
+func (l *line) hangup(ctx context.Context, accepted bool) {
+	end := obj{"code": 0, "subCode": 0, "phrase": "CallEndReasonLocalUserInitiated", "resultCategories": []string{"Success"}}
+	if !accepted {
+		end = obj{"code": 487, "subCode": 0, "phrase": "CallEndReasonLocalUserInitiated"}
+	}
+	left := false
+	if u := l.link("leave"); u != "" {
+		left = true
+		_ = l.post(ctx, "desligar", "POST", u, obj{"participants": obj{"from": l.from},
+			"conversationTransactionEnd": obj{"reason": "noError", "code": 0, "phrase": "ConversationEndNoModalityConnected"}, "callTransactionEnd": end}, nil)
+	}
+	if u := l.link("callLeg"); u != "" && accepted && !left {
+		_ = l.post(ctx, "encerrar áudio", "DELETE", u, obj{"callEnd": end}, nil)
+	}
+}
+
+// SetMuted implements huddle.Line: the others see the microphone's state.
+func (l *line) SetMuted(muted bool) {
+	l.mu.Lock()
+	l.seq++
+	seq, up := l.seq, l.up
+	l.mu.Unlock()
+	if u := l.link("updateEndpointState"); up && u != "" {
+		_ = l.post(l.b.ctx, "microfone", "POST", u, obj{"from": l.from, "endpointState": endpointState(seq, muted)}, nil)
+	}
+}
+
+func (l *line) connected(leg *huddle.Leg, by string) {
+	l.mu.Lock()
+	l.up = true
+	if by != "" && by != l.b.tenant.Self {
+		l.people[by] = huddle.LinePerson{User: l.b.userID(by)}
+	}
+	l.mu.Unlock()
+	leg.Connected()
+	l.tell(leg)
+	l.show("sh_room_join", false)
+}
+
+func (l *line) tell(leg *huddle.Leg) {
+	l.mu.Lock()
+	who := make([]huddle.LinePerson, 0, len(l.people))
+	for _, p := range l.people {
+		who = append(who, p)
+	}
+	l.mu.Unlock()
+	leg.People(who)
+}
+
+// roster takes who came and went.
+func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
+	type person struct {
+		State   string `json:"state"`
+		Details struct {
+			Name string `json:"displayName"`
+		} `json:"details"`
+		Endpoints map[string]struct {
+			State struct {
+				Muted bool `json:"isMuted"`
+			} `json:"endpointState"`
+		} `json:"endpoints"`
+	}
+	var r struct {
+		Type         string             `json:"type"`
+		Participants map[string]*person `json:"participants"`
+		Roster       *struct {
+			Type         string             `json:"type"`
+			Participants map[string]*person `json:"participants"`
+		} `json:"roster"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return
+	}
+	if r.Roster != nil {
+		r.Type, r.Participants = r.Roster.Type, r.Roster.Participants
+	}
+	if len(r.Participants) == 0 {
+		return
+	}
+	l.mu.Lock()
+	for mri, p := range r.Participants {
+		if mri == l.b.tenant.Self {
+			continue
+		}
+		if p == nil || p.State == "inactive" || p.State != "active" && len(p.Endpoints) == 0 {
+			if p == nil || p.State == "inactive" {
+				delete(l.people, mri)
+			}
+			continue
+		}
+		l.b.meet(mri, p.Details.Name)
+		who := huddle.LinePerson{User: l.b.userID(mri)}
+		for _, e := range p.Endpoints {
+			who.Muted = e.State.Muted
+		}
+		l.people[mri] = who
+	}
+	n := len(l.people)
+	l.mu.Unlock()
+	l.logf("%d pessoa(s) além de você", n)
+	l.tell(leg)
+	l.show("sh_room_join", false)
+}
+
+// show tells the interface about the huddle.
+func (l *line) show(event string, ended bool) {
+	if l.echo {
+		return
+	}
+	l.mu.Lock()
+	who, invites := []string{demo.SelfID}, map[string]string{}
+	for _, p := range l.people {
+		who = append(who, p.User)
+	}
+	up := l.up
+	l.mu.Unlock()
+	if !up {
+		to, _ := l.others()
+		for _, p := range to {
+			invites[l.b.userID(p["id"].(string))] = "pending"
+		}
+	}
+	room := roomOf(l.ch, l.room)
+	room["participants"], room["last_invite_status_by_user"] = who, invites
+	if ended {
+		room["participants"], room["has_ended"], room["date_end"] = []string{}, true, time.Now().Unix()
+	}
+	l.b.sess.World.Push(map[string]any{"type": event, "user": demo.SelfID, "room": room, "huddle": room})
+}
+
+func roomOf(ch string, start time.Time) obj {
+	return obj{"id": slackID("R", ch), "name": "", "created_by": demo.SelfID, "date_start": start.Unix(), "date_end": 0, "has_ended": false,
+		"channels": []string{ch}, "is_dm_call": strings.HasPrefix(ch, "D"), "media_backend_type": "free_willy", "participant_history": []string{demo.SelfID}}
+}
+
+// callable reports a conversation whose call can stay in the app: a chat. A
+// meeting opens on Teams web, with its cameras and shared screens.
+func (b *Bridge) callable(ch string) bool {
+	b.ringing.mu.Lock()
+	ringing, line := b.ringing.ch == ch, b.ringing.line
+	b.ringing.mu.Unlock()
+	if ringing {
+		return line != nil
+	}
+	b.lines.mu.Lock()
+	up := b.lines.base != ""
+	b.lines.mu.Unlock()
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	n := len(b.members[ch])
+	return up && b.remote.write && b.joins[ch] == "" && !strings.HasPrefix(ch, "C") && n >= 2 && n <= 20
+}
+
+// join answers rooms.join: with a room whose sound this app carries, or not
+// at all when the call opens on Teams web.
+func (b *Bridge) join(ch string) map[string]any {
+	if !b.callable(ch) {
+		go b.onCall(ch)
+		return nil
+	}
+	room := roomOf(ch, time.Now())
+	room["participants"] = []string{demo.SelfID}
+	b.ringing.mu.Lock()
+	answering := b.ringing.ch == ch
+	b.ringing.mu.Unlock()
+	if !answering {
+		to, _ := (&line{b: b, ch: ch}).others()
+		invites := map[string]string{}
+		for _, p := range to {
+			invites[b.userID(p["id"].(string))] = "pending"
+		}
+		room["last_invite_status_by_user"] = invites
+	}
+	return map[string]any{"huddle": room, "room": room, "canvas": obj{}, "call": obj{"call_id": room["id"], "free_willy": obj{
+		"meeting":  obj{"MeetingId": room["id"], "MediaPlacement": obj{"SignalingUrl": huddle.LineScheme + ch}},
+		"attendee": obj{"AttendeeId": "self", "JoinToken": "line"}}}}
+}
+
+// callPush takes what the calls' socket brings about a call going on, and
+// says what to answer. It must not block.
+func (b *Bridge) callPush(e liveEvent) (reply string, mine bool) {
+	rest, ok := strings.CutPrefix(e.Path, callAgent)
+	if !ok {
+		return "", false
+	}
+	p := strings.Split(strings.Trim(rest, "/"), "/")
+	if len(p) != 4 {
+		return "", true
+	}
+	b.lines.mu.Lock()
+	l := b.lines.on[p[0]]
+	b.lines.mu.Unlock()
+	if l == nil {
+		return "", true
+	}
+	if p[2] == "call" && p[3] == "acceptance" {
+		raw, _ := json.Marshal(obj{"callAcceptanceAcknowledgement": obj{"links": l.acceptanceLinks()}})
+		reply = string(raw)
+	}
+	body := []byte(e.Body)
+	if strings.EqualFold(e.Encoding, "gzip") {
+		if raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(e.Body)); err == nil {
+			body = inflate(raw)
+		}
+	}
+	select {
+	case l.events <- callEvent{p[2], p[3], body}:
+	default:
+	}
+	return reply, true
+}

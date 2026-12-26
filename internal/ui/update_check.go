@@ -419,15 +419,25 @@ type updateStatus struct {
 	frac float32
 }
 
+// The update's texts that name the app: SetAppName writes them again.
+var updRowFailed, updRowRestart, updDialogText, updHuddleAlert string
+
+func init() { nameUpdateTexts() }
+
+func nameUpdateTexts() {
+	updRowFailed = "Couldn’t update " + AppName
+	updRowRestart = "Restart " + AppName // AppUpdateDialog's button
+	updDialogText = "Just a quick restart and your " + AppName + " app will be all up to date. Curious what’s new? "
+	updHuddleAlert = "You’re currently in a huddle. Restarting " + AppName + " will disconnect you from the huddle."
+}
+
 // Slack's labels for an update's steps (dY, yI, yR) and the row's buttons.
 const (
-	updRowCheck   = "Check for Updates"
-	updRowGood    = "You’re all good"
-	updRowFailed  = "Couldn’t update " + AppName
-	updRowRestart = "Restart " + AppName // AppUpdateDialog's button
-	updRowTry     = "Try Again"
-	updRowCancel  = "Cancel"
-	updRowGet     = "Download"
+	updRowCheck  = "Check for Updates"
+	updRowGood   = "You’re all good"
+	updRowTry    = "Try Again"
+	updRowCancel = "Cancel"
+	updRowGet    = "Download"
 	// a manual check's answer while a newer release is still uploading
 	// (Clack's own: Slack's updater never sees a half-published release)
 	updRowOnTheWay = "A new version is on the way"

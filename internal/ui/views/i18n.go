@@ -9,7 +9,9 @@ import (
 
 // appName is the app's name in Clack's own messages (what Clack doesn't
 // have yet); ui.AppName.
-const appName = "Clack"
+var appName = "Clack"
+
+func SetAppName(n string) { appName = n }
 
 // Slack's strings for the views (internal/i18n, docs/I18N.md). Each I18n
 // instance is the namespace of the Slack component a view follows: the

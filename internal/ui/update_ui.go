@@ -285,9 +285,7 @@ func (a *App) inHuddle() bool {
 var huddleOverride *bool
 
 const (
-	updDialogText  = "Just a quick restart and your " + AppName + " app will be all up to date. Curious what’s new? "
-	updDialogLink  = "View the release notes"
-	updHuddleAlert = "You’re currently in a huddle. Restarting " + AppName + " will disconnect you from the huddle."
+	updDialogLink = "View the release notes"
 )
 
 func (d *updateDialog) layout(gtx layout.Context) layout.Dimensions {

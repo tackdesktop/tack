@@ -1,0 +1,318 @@
+package teams
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"html"
+	"log"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/slack"
+)
+
+// notesID is the viewer's chat with themselves.
+const notesID = "48:notes"
+
+// flexStr is text the services sometimes send as a number.
+type flexStr string
+
+func (s *flexStr) UnmarshalJSON(b []byte) error {
+	var t string
+	if json.Unmarshal(b, &t) == nil {
+		*s = flexStr(t)
+	} else if string(b) != "null" {
+		*s = flexStr(b)
+	}
+	return nil
+}
+
+// Catchup fills the Activity view with what Teams' own feed has: mentions,
+// replies and reactions from before the start.
+func (b *Bridge) Catchup(ctx context.Context) {
+	p, err := b.remote.messages(ctx, b.remote.messagesURL("48:notifications", "", 60))
+	if err != nil {
+		log.Printf("teams: atividade: %v", err)
+		return
+	}
+	left := 30 // requests this may make
+	for _, raw := range p.messages {
+		var a struct {
+			Type   string  `json:"activityType"`
+			Sub    string  `json:"activitySubtype"`
+			Conv   string  `json:"sourceThreadId"`
+			ID     flexStr `json:"sourceMessageId"`
+			Root   flexStr `json:"sourceReplyChainId"`
+			Who    string  `json:"sourceUserId"`
+			WhoIs  string  `json:"sourceUserImDisplayName"`
+			Read   flexStr `json:"-"`
+			Header string  `json:"-"`
+		}
+		inner(raw.Properties["activity"], &a)
+		var read flexStr
+		_ = json.Unmarshal(raw.Properties["isread"], &read)
+		kind, reaction := "", ""
+		low := strings.ToLower(a.Type)
+		switch {
+		case strings.HasPrefix(low, "reaction"), strings.HasPrefix(low, "like"):
+			kind = "message_reaction"
+			if reaction, _ = b.reactionName(a.Sub); reaction == "" {
+				reaction = "+1"
+			}
+		case strings.HasPrefix(low, "mention"):
+			kind = "at_user"
+			if a.Sub != "" && !strings.EqualFold(a.Sub, "person") {
+				kind = "at_channel"
+			}
+		case strings.HasPrefix(low, "reply"):
+			kind = "thread_v2"
+		}
+		ch, ok := b.idOf(a.Conv)
+		ts, err := slackTS(string(a.ID))
+		if kind == "" || !ok || err != nil {
+			continue
+		}
+		thread := ""
+		if strings.HasPrefix(ch, "C") && a.Root != "" && a.Root != "0" {
+			if r, err := slackTS(string(a.Root)); err == nil && r != ts {
+				thread = r
+			}
+		}
+		w := b.sess.World
+		if !w.Has(ch, ts) {
+			if left--; left < 0 || ctx.Err() != nil {
+				return
+			}
+			root := string(a.Root)
+			if thread == "" {
+				root = string(a.ID)
+			}
+			if strings.HasPrefix(ch, "C") {
+				err = b.readThread(ch, a.Conv, root)
+			} else {
+				_, err = b.load(ch, false)
+			}
+			if err != nil || !w.Has(ch, ts) {
+				continue
+			}
+		}
+		b.meet(mriOf(a.Who), a.WhoIs)
+		w.AddActivity(kind, ch, ts, thread, b.userID(mriOf(a.Who)), reaction, !strings.EqualFold(string(read), "true"))
+	}
+}
+
+// ---- search ----
+
+// Search asks Teams for messages, which reaches what was never loaded here.
+func (b *Bridge) Search(text string) []demo.Found {
+	ctx, cancel := context.WithTimeout(b.ctx, 15*time.Second)
+	defer cancel()
+	hits, err := b.remote.search(ctx, text)
+	if err != nil {
+		log.Printf("teams: %v", err)
+		return nil
+	}
+	var out []demo.Found
+	for _, h := range hits {
+		ch, ok := b.idOf(h.Conv)
+		ts, err := slackTS(h.ID)
+		if !ok || err != nil {
+			continue
+		}
+		b.meet(h.Sender, h.Name)
+		m := slack.Message{Type: "message", TS: ts, User: b.userID(h.Sender), Text: escape(h.Text)}
+		if h.Root != "" && h.Root != h.ID && strings.HasPrefix(ch, "C") {
+			m.ThreadTS, _ = slackTS(h.Root)
+		}
+		out = append(out, demo.Found{Channel: ch, Message: m})
+	}
+	return out
+}
+
+func uuid() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+type hit struct{ Conv, ID, Root, Sender, Name, Text string }
+
+var searchTag = regexp.MustCompile(`</?c\d+>|<ddd/>`)
+
+func (r *Remote) search(ctx context.Context, text string) ([]hit, error) {
+	session, one := uuid(), uuid()
+	q := obj{"queryString": text, "displayQueryString": text}
+	id := obj{"x-client-version": "1", "X-ClientType": "MicrosoftTeams", "X-ClientScenario": "TeamsSearch",
+		"x-anchormailbox": "Oid:" + r.me.OID + "@" + r.me.Tenant, "x-routingparameter-sessionkey": "OID:" + r.me.OID + "@" + r.me.Tenant,
+		"client-request-id": uuid(), "client-session-id": session}
+	const field = "Extension_SkypeSpaces_ConversationPost_Extension_"
+	body := obj{
+		"EntityRequests": []any{obj{"entityType": "Message", "contentSources": []string{"Teams"}, "propertySet": "Optimized",
+			"fields": []string{field + "FromSkypeInternalId_String", field + "ParentMessageId_String"}, "query": q, "from": 0, "size": 40}},
+		"QueryAlterationOptions": obj{"EnableAlteration": true, "EnableSuggestion": true, "SupportedRecourseDisplayTypes": []string{"Suggestion"}},
+		"cvid":                   session, "logicalId": one,
+		"scenario": obj{"Name": "powerbar", "Dimensions": []any{obj{"DimensionName": "QueryType", "DimensionValue": "Messages"},
+			obj{"DimensionName": "FormFactor", "DimensionValue": "general.web.reactSearch"}}},
+		"timezone": "America/Sao_Paulo",
+	}
+	var res struct {
+		EntitySets []struct {
+			ResultSets []struct {
+				Results []struct {
+					Summary string `json:"HitHighlightedSummary"`
+					Source  struct {
+						Conv    string  `json:"ClientThreadId"`
+						ID      flexStr `json:"InternetMessageId"`
+						Client  string  `json:"ClientConversationId"`
+						Root    flexStr `json:"ParentMessageId"`
+						Preview string
+						From    struct {
+							MRI          string
+							EmailAddress struct{ Name string }
+						}
+						Extensions map[string]any
+					}
+				}
+			}
+		}
+	}
+	if err := r.ask(ctx, request{what: "busca", method: "POST", aud: audSubstrate, url: searchURL, headers: id, body: body}, &res); err != nil {
+		return nil, err
+	}
+	var out []hit
+	for _, s := range res.EntitySets {
+		for _, rs := range s.ResultSets {
+			for _, x := range rs.Results {
+				h := hit{Conv: x.Source.Conv, ID: string(x.Source.ID), Root: string(x.Source.Root), Sender: x.Source.From.MRI, Name: x.Source.From.EmailAddress.Name, Text: x.Source.Preview}
+				if h.Sender == "" {
+					h.Sender, _ = x.Source.Extensions["SkypeSpaces_ConversationPost_Extension_FromSkypeInternalId"].(string)
+				}
+				if _, root, ok := strings.Cut(x.Source.Client, ";messageid="); ok && h.Root == "" {
+					h.Root = root
+				}
+				if h.Text == "" {
+					h.Text = x.Summary
+				}
+				h.Text = strings.TrimSpace(html.UnescapeString(searchTag.ReplaceAllString(h.Text, "")))
+				out = append(out, h)
+			}
+		}
+	}
+	return out, nil
+}
+
+const (
+	audSubstrate = "https://substrate.office.com"
+	searchURL    = audSubstrate + "/searchservice/api/v2/query"
+)
+
+// ---- pasted pictures ----
+
+// upload puts a picture on Teams' media service, readable by one
+// conversation, and returns its address.
+func (r *Remote) upload(ctx context.Context, conv, name string, data []byte) (string, error) {
+	base, err := url.Parse(r.media)
+	if !r.write || err != nil || base.Scheme != "https" || !mediaHost(base.Hostname()) || (r.only != "" && conv != r.only) {
+		return "", errNotHere
+	}
+	args, _ := json.Marshal(obj{"base": "https://" + base.Hostname() + "/v1/objects/", "conversation": conv, "name": name})
+	expr := `(async () => {
+		` + mediaToken() + `
+		const args = ` + string(args) + `;
+		const auth = {Authorization: 'skype_token ' + cache.token, 'x-ms-client-version': '1415/1.0.0.2018090100'};
+		const made = await fetch(args.base, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json', Accept: 'application/json'},
+			body: JSON.stringify({type: 'pish/image', permissions: {[args.conversation]: ['read']}, sharingMode: 'Inline', filename: args.name})});
+		if (!made.ok) return {results: [{status: made.status, body: null}]};
+		const id = (await made.json()).id;
+		const bytes = Uint8Array.from(atob('` + b64(data) + `'), (c) => c.charCodeAt(0));
+		const put = await fetch(args.base + encodeURIComponent(id) + '/content/imgpsh', {method: 'PUT', body: bytes,
+			headers: {...auth, 'Content-Type': 'application/octet-stream', 'Content-Range': 'bytes 0-' + (bytes.length - 1) + '/' + bytes.length}});
+		return {results: [{status: put.status, body: {id}}]};
+	})()`
+	var res struct {
+		ID string `json:"id"`
+	}
+	if err := r.run(ctx, "envio de imagem", expr, &res); err != nil {
+		return "", err
+	}
+	src := "https://" + base.Hostname() + "/v1/objects/" + res.ID + "/views/imgpsh_fullsize"
+	if !allowedMedia(src) {
+		return "", errNotHere
+	}
+	return src, nil
+}
+
+// Share sends pictures, with what was written along.
+func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string, []slack.File, error) {
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return "", nil, logged(errNotHere)
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Minute)
+	defer cancel()
+	conv, err := b.born(ctx, ch, conv)
+	if err != nil {
+		return "", nil, logged(err)
+	}
+	defer b.hold(conv)()
+	var docs, pics []demo.Upload
+	for _, f := range files {
+		switch {
+		case len(f.Data) == 0:
+			return "", nil, logged(errNotHere)
+		case f.Width == 0 || len(f.Data) > 20<<20: // these live in OneDrive
+			docs = append(docs, f)
+		default:
+			pics = append(pics, f)
+		}
+	}
+	attached := ""
+	if len(docs) > 0 {
+		if attached, err = b.sendDocuments(ctx, ch, conv, docs); err != nil {
+			return "", nil, logged(err)
+		}
+	}
+	content := ""
+	var ms []Mention
+	if m.Text != "" || len(m.Blocks) > 0 {
+		content, ms = toTeams(m.Blocks, m.Text, b.who, emojiText)
+	}
+	for _, f := range pics {
+		src, err := b.remote.upload(ctx, conv, f.Name, f.Data)
+		if err != nil {
+			return "", nil, logged(err)
+		}
+		w, h := f.Width, f.Height
+		if w > 640 {
+			w, h = 640, h*640/w
+		}
+		content += `<p><img src="` + html.EscapeString(src) + `" itemscope="" itemtype="http://schema.skype.com/AMSImage" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(max(h, 1)) + `" alt="imagem"></p>`
+	}
+	thread := ""
+	if m.ThreadTS != "" && strings.HasPrefix(ch, "C") {
+		thread = teamsID(m.ThreadTS)
+	} else if m.ThreadTS != "" {
+		content = b.quoted(ch, m.ThreadTS) + content
+	}
+	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached)
+	if err != nil {
+		return "", nil, logged(err)
+	}
+	ts, err := slackTS(id)
+	b.media1.Lock()
+	b.whole[ts] = true
+	b.media1.Unlock()
+	stored := b.pictures(id, content)
+	if attached != "" {
+		raw, _ := json.Marshal(attached)
+		stored = append(stored, filesOf(rawMessage{ID: id, Properties: map[string]json.RawMessage{"files": raw}})...)
+	}
+	return ts, stored, err
+}

@@ -1,0 +1,823 @@
+package demo
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/url"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/some-du6e/clack/internal/fakeslack"
+	"github.com/some-du6e/clack/internal/slack"
+)
+
+// Custom serves a workspace that isn't Quillfeather: the content comes from
+// Build, the scripted bots and Quillfeather's fixed extras stay off, and
+// what the viewer does is handed to the callbacks. internal/teams uses it
+// to put Microsoft Teams behind Clack.
+type Custom struct {
+	TeamName, TeamDomain string
+	Build                func(base string) (*Workspace, error)
+	Images               func(path string) ([]byte, string, bool)
+
+	// Rewrite, when set, replaces what the viewer sends before it is stored.
+	Rewrite func(ch string, m slack.Message) slack.Message
+	// OnPost gets each message the viewer sent, once it is stored.
+	OnPost func(ch string, m slack.Message)
+	// OnReact gets the viewer's reactions.
+	OnReact func(ch, ts, name string, add bool)
+	// OnCall gets the viewer's tries to start or join a huddle.
+	// It answers rooms.join; nil says the call opened somewhere else.
+	OnCall    func(ch string) map[string]any
+	OnDecline func(ch string)
+
+	// OnTyping gets the conversation (and thread) the viewer is writing in,
+	// OnTickle their signs of life. Neither may block.
+	OnTyping func(ch, threadTS string)
+	OnTickle func()
+
+	// ReadOnly refuses everything the viewer would write.
+	ReadOnly bool
+	// Remote, when set, is asked to do what the viewer writes before it is
+	// stored here; whatever it doesn't do is refused.
+	Remote Remote
+	// Search, when set, finds messages the server has and this workspace may
+	// not have loaded.
+	Search func(text string) []Found
+	// FindPeople, when set, is told what name the viewer looks for, and may
+	// add people (PutUser) before it returns. Start opens the conversation
+	// with users; a new one is added (AddConv) before it returns.
+	FindPeople func(query string)
+	Start      func(users []string) (ch string, ok bool)
+	// Local reports a conversation that isn't the service's, where the viewer
+	// may write even with ReadOnly. OnAction gets clicks on message buttons.
+	Local    func(ch string) bool
+	OnAction func(ch, ts, action, value string)
+	// Bookmarks, when set, are the links at the top of a conversation.
+	Bookmarks func(ch string) []Bookmark
+	// Members, when set, is asked for a conversation's people.
+	Members func(ch string) ([]string, bool)
+	// Load, when set, is called before a conversation's history is read;
+	// older asks for one more page than is loaded. It reports whether there
+	// is still more.
+	Load func(ch string, older bool) (more bool, err error)
+	// LoadThread is called before a thread is read.
+	LoadThread func(ch, ts string) error
+}
+
+// Bookmark is a link at the top of a conversation.
+type Bookmark struct{ Title, Link, Emoji string }
+
+// Found is a message Search found.
+type Found struct {
+	Channel string
+	Message slack.Message
+}
+
+// Upload is a file the viewer attached. Width is 0 when it isn't a picture.
+type Upload struct {
+	Name          string
+	Data          []byte
+	Width, Height int
+}
+
+// Remote is a service that keeps the conversations. An error refuses the
+// viewer's action.
+type Remote interface {
+	Send(ch string, m slack.Message) (ts string, err error)
+	Edit(ch, ts string, m slack.Message) error
+	Delete(ch, ts string) error
+	React(ch, ts, name string, add bool) error
+	Pin(ch, ts string, on bool) error
+	// Share sends files with a message and returns them as stored.
+	Share(ch string, m slack.Message, files []Upload) (ts string, stored []slack.File, err error)
+	// Read is told where the viewer has read ch to. It must not block.
+	Read(ch, ts string)
+}
+
+// remote is the service to ask before a write, nil when there is none.
+func (w *World) remote() Remote {
+	if w.custom == nil {
+		return nil
+	}
+	return w.custom.Remote
+}
+
+// remoteDoes are the writes Remote has a method for.
+func remoteDoes(method string) bool {
+	switch method {
+	case "chat.postMessage", "chat.update", "chat.delete", "reactions.add", "reactions.remove", "pins.add", "pins.remove", "conversations.open", "conversations.close",
+		"files.getUploadURL", "files.completeUpload", "files.share", "files.delete":
+		return true
+	}
+	return strings.HasPrefix(method, "upload/")
+}
+
+// StartCustom serves c on ln, which must be a loopback listener.
+func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
+	if opts.Now.IsZero() {
+		opts.Now = time.Now()
+	}
+	opts.Quiet = true
+	secret := make([]byte, 16)
+	if _, err := rand.Read(secret); err != nil {
+		return nil, err
+	}
+	key := fmt.Sprintf("%x", secret)
+	base := "http://" + ln.Addr().String() + "/" + key + "/"
+	if err := CheckLoopback(base); err != nil {
+		return nil, err
+	}
+	ws, err := c.Build(base)
+	if err != nil {
+		return nil, err
+	}
+	fs := fakeslack.Serve(ln, fakeslack.Size{Secret: key, Users: 3, NoFixtureDocs: true, ActivityViews: true, PermalinkHost: "https://" + c.TeamDomain + ".slack.com"})
+	if c.Images != nil {
+		fs.SetImages(c.Images)
+	}
+	fs.OnTyping, fs.OnTickle = c.OnTyping, c.OnTickle
+	w := newWorldWith(fs, ws, opts, &c)
+	ctx, cancel := context.WithCancel(context.Background())
+	w.Start(ctx)
+	return &Session{FS: fs, WS: ws, World: w, cancel: cancel}, nil
+}
+
+// Receive stores and pushes a message from someone else.
+func (w *World) Receive(ch string, m slack.Message) string {
+	ts, _ := w.post(ch, m, false)
+	return ts
+}
+
+// ReceiveReaction applies someone else's reaction.
+func (w *World) ReceiveReaction(user, ch, ts, name string, add bool) bool {
+	return w.react(user, ch, ts, name, add)
+}
+
+// ReceiveTyping shows user typing in ch.
+func (w *World) ReceiveTyping(user, ch, thread string) { w.typing(user, ch, thread) }
+
+// ReceivePresence sets a user's presence ("active" or "away").
+func (w *World) ReceivePresence(user, presence string) { w.setPresence(user, presence) }
+
+// customAPI answers, for a custom workspace, the methods whose demo answers
+// are about Quillfeather. handled is false for every other method.
+func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
+	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
+	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method)) {
+		return failMap("restricted_action"), true
+	}
+	switch method {
+	case "blocks.actions":
+		var acts []struct {
+			ID    string `json:"action_id"`
+			Value string `json:"value"`
+		}
+		var at struct {
+			Channel string `json:"channel_id"`
+			TS      string `json:"message_ts"`
+		}
+		_ = json.Unmarshal([]byte(f.Get("actions")), &acts)
+		_ = json.Unmarshal([]byte(f.Get("container")), &at)
+		if w.custom.OnAction != nil && len(acts) > 0 {
+			go w.custom.OnAction(at.Channel, at.TS, acts[0].ID, acts[0].Value)
+		}
+		return okMap(), true
+	case "conversations.open":
+		if w.custom.Start != nil && f.Get("channel") == "" && f.Get("users") != "" {
+			var users []string
+			for _, u := range strings.Split(f.Get("users"), ",") {
+				if u = strings.TrimSpace(u); u != "" && u != SelfID {
+					users = append(users, u)
+				}
+			}
+			if len(users) > 0 {
+				ch, ok := w.custom.Start(users)
+				if !ok {
+					return failMap("user_not_found"), true
+				}
+				w.OpenConv(ch)
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				if c, ok := w.convLocked(ch); ok {
+					return okMap("channel", w.convOutLocked(*c), "already_open", true), true
+				}
+			}
+		}
+	case "pins.add", "pins.remove":
+		if w.custom.Remote != nil {
+			if err := w.custom.Remote.Pin(f.Get("channel"), f.Get("timestamp"), method == "pins.add"); err != nil {
+				return failMap("restricted_action"), true
+			}
+		}
+	case "files.share":
+		if w.custom.Remote != nil {
+			return w.share(f), true
+		}
+	case "conversations.mark":
+		if r := w.custom.Remote; r != nil && !w.custom.ReadOnly {
+			r.Read(f.Get("channel"), f.Get("ts"))
+		}
+	case "conversations.members":
+		if w.custom.Members != nil {
+			if ids, ok := w.custom.Members(f.Get("channel")); ok {
+				w.SetMembers(f.Get("channel"), ids)
+			}
+		}
+	case "conversations.history":
+		return w.loadedHistory(f), true
+	case "conversations.replies":
+		if w.custom.LoadThread != nil {
+			if err := w.custom.LoadThread(f.Get("channel"), f.Get("ts")); err != nil {
+				return failMap("internal_error"), true
+			}
+		}
+	case "team.info":
+		if t := f.Get("team"); t != "" && t != TeamID && t != fakeslack.EnterpriseID {
+			return failMap("team_not_found"), true
+		}
+	case "bookmarks.list":
+		out := []any{}
+		if w.custom.Bookmarks != nil {
+			ch := orStr(f.Get("channel_id"), f.Get("channel"))
+			for i, b := range w.custom.Bookmarks(ch) {
+				out = append(out, map[string]any{"id": "Bk" + ch[1:] + strconv.Itoa(i), "channel_id": ch, "title": b.Title, "link": b.Link, "emoji": b.Emoji, "icon_url": "",
+					"type": "link", "entity_id": "", "date_created": w.t0.Unix(), "date_updated": 0, "rank": string(rune('a' + i)), "last_updated_by_user_id": SelfID,
+					"last_updated_by_team_id": TeamID, "shortcut_id": "", "app_id": "", "parent_id": ""})
+			}
+		}
+		return okMap("bookmarks", out), true
+	case "users.slackConnect.orgList":
+		return okMap("orgs", []any{}, "response_metadata", map[string]any{"next_cursor": ""}), true
+	case "users.priority.getRecommendations":
+		return okMap("users", []any{}), true
+	case "users.profile.getSections":
+		return okMap("result", map[string]any{"data": map[string]any{"user": map[string]any{
+			"id": f.Get("user"), "isSelf": f.Get("user") == SelfID, "profileSections": []any{}, "__typename": "User"}}}), true
+	case "rooms.join":
+		if w.custom.OnCall != nil {
+			if r := w.custom.OnCall(f.Get("channel_id")); r != nil {
+				r["ok"] = true
+				return r, true
+			}
+		}
+		return failMap("huddles_open_in_teams"), true
+	case "rooms.inviteResponse":
+		if w.custom.OnDecline != nil && f.Get("response") == "decline" {
+			go w.custom.OnDecline(f.Get("channel_id"))
+		}
+		return okMap(), true
+	}
+	return nil, false
+}
+
+func (w *World) teamName() string {
+	if w.custom != nil {
+		return w.custom.TeamName
+	}
+	return TeamName
+}
+
+func (w *World) teamDomain() string {
+	if w.custom != nil {
+		return w.custom.TeamDomain
+	}
+	return TeamDomain
+}
+
+// permalink is a message's link on the workspace's own host.
+func (w *World) permalink(ch, ts string) string {
+	return "https://" + w.teamDomain() + ".slack.com/archives/" + ch + "/p" + strings.ReplaceAll(ts, ".", "")
+}
+
+// FindPost is the ts of ch's newest top-level message with word in it.
+func (w *World) FindPost(ch, word string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, m := range w.hist[ch] {
+		if strings.Contains(m.Text, word) {
+			return m.TS
+		}
+	}
+	return ""
+}
+
+// writes reports whether method changes something other people would see.
+// What stays in this process (read marks, sidebar sections, saved items,
+// drafts) isn't one.
+func writes(method string) bool {
+	switch method {
+	case "reactions.get", "pins.list", "files.info", "files.list", "bookmarks.list":
+		return false
+	case "chat.getPermalink", "chat.scheduledMessages.list", "chat.slugifyUrl":
+		return false
+	case "conversations.create", "conversations.invite", "conversations.kick", "conversations.leave", "conversations.bulkLeave",
+		"conversations.rename", "conversations.archive", "conversations.unarchive", "conversations.delete", "conversations.setTopic",
+		"conversations.setPurpose", "conversations.setProperties", "users.profile.set", "users.setPresence", "users.setPhoto":
+		return true
+	}
+	for _, p := range []string{"chat.", "reactions.", "pins.", "files.", "bookmarks.", "upload/", "avatars.", "usergroups.create", "usergroups.update"} {
+		if strings.HasPrefix(method, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// loadedHistory is conversations.history over a history that loads a page
+// at a time.
+func (w *World) loadedHistory(f url.Values) any {
+	if w.custom.Load == nil {
+		return w.history(f)
+	}
+	ch := f.Get("channel")
+	more, err := w.custom.Load(ch, false)
+	if err != nil {
+		return failMap("internal_error")
+	}
+	limit, _ := strconv.Atoi(f.Get("limit"))
+	if limit <= 0 {
+		limit = 100
+	}
+	out := w.history(f).(map[string]any)
+	// a jump to an old message: load back to it
+	at := orStr(f.Get("latest"), f.Get("oldest"))
+	for try := 0; try < 25 && at != "" && more && !w.reaches(ch, at); try++ {
+		if more, err = w.custom.Load(ch, true); err != nil {
+			return failMap("internal_error")
+		}
+	}
+	if at != "" {
+		out = w.history(f).(map[string]any)
+	}
+	if f.Get("oldest") != "" {
+		return out
+	}
+	for try := 0; try < 3 && more && out["has_more"] == false && len(out["messages"].([]slack.Message)) < limit; try++ {
+		if more, err = w.custom.Load(ch, true); err != nil {
+			return failMap("internal_error")
+		}
+		out = w.history(f).(map[string]any)
+	}
+	if more && out["has_more"] == false {
+		off, _ := strconv.Atoi(strings.TrimPrefix(f.Get("cursor"), "demo:"))
+		out["has_more"] = true
+		out["response_metadata"] = map[string]any{"next_cursor": "demo:" + strconv.Itoa(off+len(out["messages"].([]slack.Message)))}
+	}
+	return out
+}
+
+// PutUser adds a user, or replaces one, and tells the client.
+func (w *World) PutUser(u slack.User) {
+	w.mu.Lock()
+	w.users[u.ID] = &u
+	w.mu.Unlock()
+	w.fs.Push(map[string]any{"type": "user_change", "user": u})
+}
+
+// Merge adds loaded messages to ch without telling the client, which is
+// asking for them: posts, and replies by their root's ts. What is already
+// there is replaced.
+func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]slack.Message) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	put := func(list []slack.Message, m slack.Message) []slack.Message {
+		for i := range list {
+			if list[i].TS == m.TS {
+				if m.LatestReply == "" { // the thread's own fields are kept below
+					m.ThreadTS, m.ReplyCount, m.ReplyUsers, m.ReplyUsersN, m.LatestReply = list[i].ThreadTS, list[i].ReplyCount, list[i].ReplyUsers, list[i].ReplyUsersN, list[i].LatestReply
+				}
+				list[i] = m
+				return list
+			}
+		}
+		return append(list, m)
+	}
+	for _, m := range posts {
+		m = copyMsg(m)
+		w.notePin(ch, &m)
+		w.hist[ch] = put(w.hist[ch], m)
+	}
+	sortNewestFirst(w.hist[ch])
+	if w.replies[ch] == nil {
+		w.replies[ch] = map[string][]slack.Message{}
+	}
+	for root, rs := range replies {
+		list := w.replies[ch][root]
+		author := ""
+		if p := w.msgPtrLocked(ch, root); p != nil {
+			author = p.User
+		}
+		for _, r := range rs {
+			// the chat list's preview may have shown the reply as a post
+			w.hist[ch] = slices.DeleteFunc(w.hist[ch], func(m slack.Message) bool { return m.TS == r.TS && m.Subtype != "thread_broadcast" })
+			r.ThreadTS = root
+			r.ParentUser = author
+			list = put(list, copyMsg(r))
+		}
+		sort.SliceStable(list, func(i, j int) bool { return tsBefore(list[i].TS, list[j].TS) })
+		w.replies[ch][root] = list
+		p := w.msgPtrLocked(ch, root)
+		if p == nil || len(list) == 0 {
+			continue
+		}
+		p.ThreadTS, p.ReplyCount, p.LatestReply, p.ReplyUsers = root, len(list), list[len(list)-1].TS, nil
+		for _, r := range list {
+			if !hasStr(p.ReplyUsers, r.User) {
+				p.ReplyUsers = append(p.ReplyUsers, r.User)
+			}
+		}
+		p.ReplyUsersN = len(p.ReplyUsers)
+	}
+	if tsMicros(w.lastRead[ch]) == 0 { // nothing said where the viewer stopped
+		w.lastRead[ch] = orStr(w.latestLocked(ch), w.lastRead[ch])
+		w.seedRead[ch] = w.lastRead[ch]
+	}
+}
+
+// Sync brings ch up to date with m as the server has it now and pushes
+// what changed: a new message, an edit, reactions.
+func (w *World) Sync(ch string, m slack.Message) {
+	w.mu.Lock()
+	old, known := w.findLocked(ch, m.TS)
+	w.mu.Unlock()
+	if !known {
+		w.post(ch, m, false)
+		return
+	}
+	pinned := (old.PinnedInfo != nil) != (m.PinnedInfo != nil)
+	if old.Text != m.Text || !bytes.Equal(old.Blocks, m.Blocks) || len(old.Attachments) != len(m.Attachments) || pinned {
+		w.change(ch, m.TS, func(o *slack.Message) {
+			w.notePin(ch, &m)
+			o.Text, o.Blocks, o.Edited, o.Attachments, o.PinnedInfo, o.PinnedTo = m.Text, m.Blocks, m.Edited, m.Attachments, m.PinnedInfo, m.PinnedTo
+		})
+	}
+	type key struct{ user, name string }
+	now, was := map[key]bool{}, map[key]bool{}
+	for _, r := range m.Reactions {
+		for _, u := range r.Users {
+			now[key{u, r.Name}] = true
+		}
+	}
+	for _, r := range old.Reactions {
+		for _, u := range r.Users {
+			was[key{u, r.Name}] = true
+			if !now[key{u, r.Name}] {
+				w.react(u, ch, m.TS, r.Name, false)
+			}
+		}
+	}
+	for k := range now {
+		if !was[k] {
+			w.react(k.user, ch, m.TS, k.name, true)
+		}
+	}
+}
+
+// Summary is a conversation in short. Latest is its last message's ts.
+type Summary struct {
+	ID     string
+	Unread bool
+	Latest string
+}
+
+// Summaries are the workspace's conversations.
+func (w *World) Summaries() []Summary {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make([]Summary, 0, len(w.convs))
+	for _, c := range w.convs {
+		s := Summary{ID: c.ID}
+		if h := w.hist[c.ID]; len(h) > 0 {
+			if s.Latest = h[0].TS; tsBefore(s.Latest, h[len(h)-1].TS) {
+				s.Latest = h[len(h)-1].TS
+			}
+			s.Unread = tsBefore(w.lastRead[c.ID], s.Latest)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// Latest are ch's last n loaded messages, oldest first.
+func (w *World) Latest(ch string, n int) []slack.Message {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return lastOf(w.hist[ch], n)
+}
+
+// ThreadOf is a loaded post and its replies, oldest first.
+func (w *World) ThreadOf(ch, ts string) []slack.Message {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []slack.Message
+	if m, ok := w.findLocked(ch, ts); ok {
+		out = append(out, copyMsg(m))
+	}
+	return append(out, lastOf(w.replies[ch][ts], 200)...)
+}
+
+func lastOf(ms []slack.Message, n int) []slack.Message {
+	out := make([]slack.Message, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, copyMsg(m))
+	}
+	sort.SliceStable(out, func(i, j int) bool { return tsBefore(out[i].TS, out[j].TS) })
+	return out[max(0, len(out)-n):]
+}
+
+// ConvName is a conversation's name.
+func (w *World) ConvName(ch string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if c, ok := w.convLocked(ch); ok {
+		return c.Name
+	}
+	return ""
+}
+
+// Change edits a message here only.
+func (w *World) Change(ch, ts string, f func(*slack.Message)) { w.change(ch, ts, f) }
+
+// Typing shows user writing in ch.
+func (w *World) Typing(ch, user string) { w.typing(user, ch, "") }
+
+// Remove deletes a message the server no longer has.
+func (w *World) Remove(ch, ts string) { w.remove(ch, ts) }
+
+// MarkRead moves the viewer's read mark to ts, when that is further on.
+func (w *World) MarkRead(ch, ts string) {
+	w.mu.Lock()
+	ahead := tsBefore(w.lastRead[ch], ts)
+	w.mu.Unlock()
+	if ahead {
+		w.mark(ch, ts)
+	}
+}
+
+// SetMembers replaces who is in ch.
+func (w *World) SetMembers(ch string, ids []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if c, ok := w.convLocked(ch); ok {
+		c.Members, c.NumMembers = ids, len(ids)
+	}
+}
+
+// AddConv adds a conversation that began after the start, read up to
+// lastRead, and tells the client.
+func (w *World) AddConv(c slack.Conversation, lastRead string) {
+	w.mu.Lock()
+	if _, known := w.convLocked(c.ID); known {
+		w.mu.Unlock()
+		return
+	}
+	w.convs = append(w.convs, c)
+	w.lastRead[c.ID] = orStr(lastRead, "0000000001.000000")
+	cc := w.convOutLocked(c)
+	w.mu.Unlock()
+	typ := "channel_joined"
+	switch {
+	case c.IsIM:
+		typ = "im_created"
+	case c.IsMPIM:
+		typ = "mpim_joined"
+	}
+	w.fs.Push(map[string]any{"type": typ, "user": SelfID, "channel": cc})
+}
+
+// OpenConv puts a closed DM back in the sidebar: it has a new message.
+func (w *World) OpenConv(ch string) {
+	w.mu.Lock()
+	c, ok := w.convLocked(ch)
+	if !ok || c.IsOpen || !c.IsIM && !c.IsMPIM {
+		w.mu.Unlock()
+		return
+	}
+	c.IsOpen = true
+	typ := "im_open"
+	if c.IsMPIM {
+		typ = "mpim_open"
+	}
+	cc := w.convOutLocked(*c)
+	w.mu.Unlock()
+	w.fs.Push(map[string]any{"type": typ, "user": SelfID, "channel": cc})
+}
+
+// Push sends the client a raw event; Team is the workspace's id.
+func (w *World) Push(ev map[string]any) { w.fs.Push(ev) }
+func (w *World) Team() string           { return TeamID }
+
+// Beat keeps the client's socket from looking dead while nobody writes.
+func (w *World) Beat() {
+	w.fs.Push(map[string]any{"type": "pref_change", "name": "teams_beat", "value": ""})
+}
+
+// SetPresence sets a user's presence and status line, telling the client
+// only what changed.
+func (w *World) SetPresence(id, presence, text, emoji string) {
+	w.mu.Lock()
+	u, ok := w.users[id]
+	if !ok {
+		w.mu.Unlock()
+		return
+	}
+	moved := u.Presence != presence
+	said := u.Profile.StatusText != text || u.Profile.StatusEmoji != emoji
+	u.Profile.StatusText, u.Profile.StatusEmoji = text, emoji
+	cp := *u
+	w.mu.Unlock()
+	if said {
+		w.fs.Push(map[string]any{"type": "user_change", "user": cp})
+	}
+	if moved {
+		w.setPresence(id, presence)
+	}
+}
+
+// Has reports whether ch holds the message ts.
+func (w *World) Has(ch, ts string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.msgPtrLocked(ch, ts) != nil
+}
+
+// reaches reports whether ch is loaded back to ts.
+func (w *World) reaches(ch, ts string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	h := w.hist[ch]
+	return len(h) > 0 && !tsBefore(ts, h[len(h)-1].TS)
+}
+
+// share is files.share: the uploads go to the service, and the message it
+// made is stored.
+func (w *World) share(f url.Values) any {
+	ch := f.Get("channel")
+	m := slack.Message{User: SelfID, ThreadTS: f.Get("thread_ts"), Text: f.Get("comment"), ClientMsgID: f.Get("client_msg_id")}
+	if b := f.Get("blocks"); json.Valid([]byte(b)) {
+		m.Blocks = json.RawMessage(b)
+	}
+	var files []Upload
+	for _, id := range strings.Split(f.Get("files"), ",") {
+		up, ok := w.fs.File(id)
+		if !ok {
+			return failMap("file_not_found")
+		}
+		files = append(files, Upload{Name: orStr(up.Title, up.Name), Data: up.Data(), Width: up.W, Height: up.H})
+	}
+	ts, stored, err := w.custom.Remote.Share(ch, m, files)
+	if err != nil {
+		return failMap("restricted_action")
+	}
+	m.TS, m.Files = ts, stored
+	if m.ThreadTS != "" && !strings.HasPrefix(ch, "C") {
+		m.Subtype = "thread_broadcast"
+	}
+	w.post(ch, m, true)
+	return okMap()
+}
+
+// AddActivity adds something from before the start to the Activity view.
+func (w *World) AddActivity(typ, ch, ts, thread, actor, reaction string, unread bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, e := range w.activity {
+		if m, ok := e.Item["message"].(map[string]any); ok && e.Type == typ && m["ts"] == ts && m["channel"] == ch {
+			return
+		}
+	}
+	w.addActivityLocked(typ, ch, ts, thread, actor, reaction)
+	w.activity[0].Unread, w.activity[0].FeedTS = unread, ts
+	sort.SliceStable(w.activity, func(i, j int) bool { return tsBefore(w.activity[j].FeedTS, w.activity[i].FeedTS) })
+}
+
+// notePin keeps ch's pins as its messages say they are. w.mu is held.
+func (w *World) notePin(ch string, m *slack.Message) {
+	i := slices.IndexFunc(w.pins[ch], func(p livePin) bool { return p.TS == m.TS })
+	switch {
+	case m.PinnedInfo == nil && i >= 0:
+		w.pins[ch] = slices.Delete(w.pins[ch], i, i+1)
+	case m.PinnedInfo != nil && i < 0:
+		w.pins[ch] = append(w.pins[ch], livePin{TS: m.TS, By: m.PinnedInfo.PinnedBy, At: m.PinnedInfo.PinnedTS})
+	}
+	if m.PinnedInfo != nil {
+		m.PinnedTo, m.PinnedInfo.Channel = []string{ch}, ch
+	}
+}
+
+// remoteHits asks the service for messages matching a query, once per
+// query, and keeps what this workspace doesn't have.
+func (w *World) remoteHits(q searchQuery) []searchHit {
+	if w.custom == nil || w.custom.Search == nil || len(q.terms) == 0 {
+		return nil
+	}
+	text := strings.Join(q.terms, " ")
+	w.mu.Lock()
+	if w.found == nil || w.found.text != text || time.Since(w.found.at) > time.Minute {
+		w.found = &foundCache{text: text, at: time.Now()}
+	}
+	c := w.found
+	w.mu.Unlock()
+	c.once.Do(func() { c.hits = w.custom.Search(text) })
+	var out []searchHit
+	for _, h := range c.hits {
+		if !w.Has(h.Channel, h.Message.TS) {
+			out = append(out, searchHit{ch: h.Channel, m: h.Message})
+		}
+	}
+	return out
+}
+
+type foundCache struct {
+	text string
+	at   time.Time
+	once sync.Once
+	hits []Found
+}
+
+// state is what the viewer set up here and the service doesn't keep: their
+// preferences and saved items. It holds no message.
+type state struct {
+	Prefs map[string]any `json:"prefs"`
+	Saved []savedState   `json:"saved"`
+}
+
+type savedState struct {
+	Channel   string `json:"channel"`
+	TS        string `json:"ts"`
+	Todo      string `json:"todo"`
+	Created   int64  `json:"created"`
+	Due       int64  `json:"due,omitempty"`
+	Completed int64  `json:"completed,omitempty"`
+	Archived  bool   `json:"archived,omitempty"`
+}
+
+// State is the viewer's own settings, for Restore at the next start.
+func (w *World) State() ([]byte, error) {
+	st := state{Prefs: w.fs.Prefs()}
+	w.mu.Lock()
+	for _, it := range w.saved {
+		if it.ch != "" && it.ts != "" {
+			st.Saved = append(st.Saved, savedState{it.ch, it.ts, it.todo, it.created, it.due, it.completed, it.archived})
+		}
+	}
+	w.mu.Unlock()
+	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
+	return json.Marshal(st)
+}
+
+// Restore puts back what State returned.
+func (w *World) Restore(raw []byte) error {
+	var st state
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return err
+	}
+	w.fs.SetPrefs(st.Prefs)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, x := range st.Saved {
+		if _, ok := w.convLocked(x.Channel); ok {
+			w.saved[x.Channel+"/"+x.TS] = &savedItem{ch: x.Channel, ts: x.TS, todo: x.Todo, created: x.Created, due: x.Due, completed: x.Completed, archived: x.Archived}
+		}
+	}
+	return nil
+}
+
+// SetPrefs changes the account's preferences before the client starts.
+func (w *World) SetPrefs(p map[string]any) { w.fs.SetPrefs(p) }
+
+// fetch loads the messages a list names and this workspace doesn't have.
+func (w *World) fetch(ids string) {
+	if w.custom == nil || w.custom.Load == nil {
+		return
+	}
+	var want []struct {
+		Channel    string   `json:"channel"`
+		Timestamps []string `json:"timestamps"`
+	}
+	_ = json.Unmarshal([]byte(ids), &want)
+	left := 12
+	for _, q := range want {
+		for _, ts := range q.Timestamps {
+			if left > 0 && !w.Has(q.Channel, ts) && strings.HasPrefix(q.Channel, "C") && w.custom.LoadThread != nil {
+				left--
+				_ = w.custom.LoadThread(q.Channel, ts)
+			}
+			for more := true; more && left > 0 && !w.Has(q.Channel, ts) && !w.reaches(q.Channel, ts); left-- {
+				var err error
+				if more, err = w.custom.Load(q.Channel, true); err != nil {
+					break
+				}
+			}
+		}
+	}
+}

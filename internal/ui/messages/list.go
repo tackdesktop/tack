@@ -2152,6 +2152,21 @@ func (s *listState) intro(gtx layout.Context, h Host, c *colors, w int) layout.D
 					name = u.Name
 				}
 			}
+			if kind == "mpim" { // never the server's "mpdm-ana--bruno-1"
+				if n, ok := app.MpdmCustomName(cv.ID); ok {
+					name = n
+				} else {
+					var others []string
+					for _, id := range cv.Members {
+						if u, ok := app.User(id); ok && u.Name != "" && id != app.S.SelfID() {
+							others = append(others, u.Name)
+						}
+					}
+					if len(others) > 0 {
+						name = strings.Join(others, ", ")
+					}
+				}
+			}
 		}
 	}
 	title := "#" + name

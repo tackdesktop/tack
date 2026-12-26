@@ -44,9 +44,12 @@ func joinErrorModal(err error) errModal {
 // endedModal is HuddleErrorModal for a huddle that went away under you:
 // nil (you left) shows nothing.
 func endedModal(err error) (errModal, bool) {
+	var call *huddle.CallError
 	switch {
 	case err == nil:
 		return errModal{}, false
+	case errors.As(err, &call):
+		return errModal{title: call.Title, body: call.Text, button: "OK"}, true
 	case errors.Is(err, huddle.ErrEnded): // HuddleEndedForEveryone
 		return errModal{title: nsHuddles.T("This huddle has ended"), body: nsHuddles.T("This huddle has ended for everyone who was in it."), button: nsHuddles.T("Got It")}, true
 	}

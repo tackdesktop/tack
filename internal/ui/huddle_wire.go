@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/some-du6e/clack/internal/huddle"
 	"image"
 	"slices"
 	"strings"
@@ -15,12 +16,19 @@ import (
 // and the rest).
 var _ huddleui.InspectHost = (*App)(nil)
 
+// SetHuddleLine has huddles whose room asks for it carried by f's lines
+// (huddle/line.go). Call it before the window opens.
+func (a *App) SetHuddleLine(f func(channel string) huddle.Line) { a.hudLine = f }
+
 // huddles is the native huddle controller (internal/ui/huddleui): the
 // sidebar huddle bar, the header's huddle button and the huddle window.
 func (a *App) huddles() *huddleui.Controller {
 	if a.hud == nil {
 		huddleui.AppName = AppName
 		a.hud = huddleui.New(a)
+		if f := a.hudLine; f != nil {
+			a.hud.Tweak = func(o *huddle.Options) { o.Line = f }
+		}
 		a.hudLive.Store(a.hud)
 	}
 	return a.hud

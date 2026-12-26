@@ -184,6 +184,8 @@ type Options struct {
 	// MultiDevice is startHuddle's isMultiDevice: rooms.join's multidevice
 	// (the multi-device modal's "Use both devices").
 	MultiDevice bool
+	// Line makes the call for a room that isn't Chime's (line.go).
+	Line func(channel string) Line
 }
 
 // Experiments are the Slack experiments the media layer reads (the UI
@@ -202,6 +204,7 @@ type Experiments struct {
 type Session struct {
 	o      Options
 	join   *joinInfo
+	line   Line   // nil for Chime
 	dev    Device // speakers (and the microphone for Options.Device)
 	micDev Device // the default microphone, once the OS allowed it
 	play   playBuffer
@@ -308,6 +311,12 @@ func Join(ctx context.Context, o Options, channel string) (*Session, error) {
 		streamAt: map[uint32]string{}, sources: map[uint32]streamDesc{}, sinks: map[string]*videoSink{},
 		waiters: map[int][]chan *signalFrame{}, doneCh: make(chan struct{}), mic: newMicFramer(),
 		apm: newMicProcessor(o.AGC, o.NoiseSuppression)}
+	if strings.HasPrefix(ji.Meeting.MediaPlacement.SignalingURL, LineScheme) {
+		if o.Line == nil {
+			return nil, errors.New("huddle: no line for this room")
+		}
+		s.line = o.Line(channel)
+	}
 	s.cam.init()
 	s.cam.fx.set(o.VideoEffect)
 	s.share.preview.plain = true
@@ -323,7 +332,11 @@ func Join(ctx context.Context, o Options, channel string) (*Session, error) {
 	s.setInvites(ji.Invites)
 	o.Logf("huddle: joined room %s in %s (meeting %s, region %s)", ji.RoomID, channel, ji.Meeting.MeetingID, ji.Meeting.MediaRegion)
 	s.openDevice()
-	go s.run()
+	if s.line != nil {
+		go s.runLine()
+	} else {
+		go s.run()
+	}
 	return s, nil
 }
 
@@ -538,7 +551,11 @@ func (s *Session) SetMuted(m bool) {
 		s.mutedTrack = speakingMuted{}
 	}
 	s.mu.Unlock()
-	s.send(encodeMute(m))
+	if s.line != nil {
+		go s.line.SetMuted(m)
+	} else {
+		s.send(encodeMute(m))
+	}
 	s.changed()
 }
 

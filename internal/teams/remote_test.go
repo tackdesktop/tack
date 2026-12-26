@@ -1,0 +1,268 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+
+	rustyteams "github.com/some-du6e/clack/third_party/rusty-teams"
+)
+
+func TestAllowed(t *testing.T) {
+	const h = "https://teams.cloud.microsoft"
+	for _, c := range []struct {
+		method, url string
+		want        bool
+	}{
+		{"GET", h + "/api/chatsvc/br/v1/users/ME/conversations", true},
+		{"GET", h + "/api/csa/amer/api/v3/teams/users/me", true},
+		{"POST", h + authzPath, true},
+		{"POST", h + "/api/mt/amer/beta/users/fetchShortProfile?x=1", true},
+		{"POST", h + "/api/chatsvc/br/v1/users/ME/conversations/19:a@thread.v2/messages", false},
+		{"PUT", h + "/api/chatsvc/br/v1/users/ME/conversations/19:a/properties?name=consumptionhorizon", false},
+		{"DELETE", h + "/api/chatsvc/br/v1/users/ME/conversations/19:a/messages/1", false},
+		{"POST", h + "/api/chatsvc/x/beta/users/fetchShortProfile", false},
+		{"GET", h + "/api/mt/../other", false},
+		{"GET", "http://teams.cloud.microsoft/api/csa/", false},
+		{"GET", "https://teams.cloud.microsoft.evil.example/api/csa/", false},
+		{"GET", "https://graph.microsoft.com/v1.0/me", false},
+	} {
+		if got := allowed(c.method, c.url); got != c.want {
+			t.Errorf("%s %s: %v, want %v", c.method, c.url, got, c.want)
+		}
+	}
+}
+
+// The page scripts must still be one expression once they are put together.
+func TestFetchScript(t *testing.T) {
+	s := rustyteams.Fetch()
+	if strings.Contains(s, "__UNSEAL__") || strings.Contains(s, "__ASKS_FOR_SIGN_IN__") {
+		t.Fatal("a placeholder is left")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node to parse the script with")
+	}
+	p := filepath.Join(t.TempDir(), "x.js")
+	if err := os.WriteFile(p, []byte("const f = ("+s+");"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, "--check", p).CombinedOutput(); err != nil {
+		t.Errorf("%v: %s", err, out)
+	}
+}
+
+// fakePage answers the requests a Teams page would make.
+type fakePage struct {
+	mu     sync.Mutex
+	answer map[string]string // a part of the URL -> body
+	asked  []string
+}
+
+var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
+
+func (p *fakePage) eval(_ context.Context, expr string, out any) error {
+	m := argsRe.FindStringSubmatch(expr)
+	if m == nil {
+		return json.Unmarshal([]byte(`{"OID":"me","Name":"Alex Exemplo","Email":"alex@contoso.example"}`), out)
+	}
+	var a struct {
+		Requests []struct{ URL, Method string }
+	}
+	if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
+		return err
+	}
+	u, _ := url.PathUnescape(a.Requests[0].URL)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.asked = append(p.asked, a.Requests[0].Method+" "+u)
+	best := ""
+	for k := range p.answer { // "METHOD part of the URL", or a part alone for reads
+		method, part, ok := strings.Cut(k, " ")
+		if !ok || !strings.Contains("POST PUT DELETE", method) {
+			if method, part = "GET", k; a.Requests[0].Method == "POST" && !strings.Contains(u, "/messages") {
+				method = "POST"
+			}
+		}
+		if method == a.Requests[0].Method && strings.Contains(u, part) && len(k) > len(best) {
+			best = k
+		}
+	}
+	if best == "" {
+		return json.Unmarshal([]byte(`{"results":[{"status":404,"body":null}]}`), out)
+	}
+	return json.Unmarshal([]byte(`{"results":[{"status":200,"body":`+p.answer[best]+`}]}`), out)
+}
+
+const chatID = "19:chat@unq.gbl.spaces"
+
+func newFakePage() *fakePage {
+	return &fakePage{answer: map[string]string{
+		authzPath: `{"regionGtms":{"chatServiceAfd":"https://teams.microsoft.com/api/chatsvc/br","middleTier":"https://teams.microsoft.com/api/mt/part/amer-03","chatSvcAggAfd":"https://teams.microsoft.com/api/csa/amer"}}`,
+		"/api/csa/amer/api/v3/teams/users/me": `{"teams":[{"id":"19:t@thread.tacv2","displayName":"Time","channels":[
+				{"id":"19:t@thread.tacv2","displayName":"General","lastMessage":{"id":"1700000005000","messageType":"RichText/Html","content":"<p>c</p>","from":"8:orgid:ana"}},
+				{"id":"19:x@thread.tacv2","displayName":"Escondido","isFavorite":false}]}],
+			"conversationFolders":[{"id":"f1","name":"Minha seção","folderType":"UserCreated","conversationFolderItems":[]},{"id":"f2","folderType":"RecentChats"}],
+			"chats":[{"id":"` + chatID + `","title":null,"isOneOnOne":true,"hidden":true,"isRead":false,"consumptionHorizon":{"originalArrivalTime":"1700000001000"},
+				"members":[{"mri":"8:orgid:me"},{"mri":"8:orgid:ana"}],"lastMessage":{"id":"1700000002000","messageType":"RichText/Html","content":"<p>oi</p>","from":"8:orgid:ana"}},
+				{"id":"19:m@thread.v2","title":"Reunião X","chatType":"meeting","members":[{"mri":"8:orgid:me"},{"mri":"8:live:fora"}],"lastMessage":{"id":"1700000000500","messageType":"ThreadActivity/AddMember"}},
+				{"id":"48:notes","members":[]}]}`,
+		"/beta/users/fetchShortProfile": `{"value":[{"mri":"8:orgid:ana","displayName":"Ana Modelo","email":"ana@contoso.example"}]}`,
+		"conversations/" + chatID + "/messages": `{"messages":[
+				{"id":"1700000002000","messagetype":"RichText/Html","content":"<p>oi</p>","from":"https://x/v1/users/ME/contacts/8:orgid:ana","conversationLink":"https://x/conversations/` + chatID + `","properties":{"edittime":"","emotions":"[{\"key\":\"like\",\"users\":[{\"mri\":\"8:orgid:me\",\"time\":1}]}]"}},
+				{"id":"1700000001000","messagetype":"Text","content":"a < b","from":"https://x/contacts/8:orgid:me","conversationLink":"https://x/conversations/` + chatID + `","properties":{"files":"[{\"fileName\":\"a.pdf\",\"objectUrl\":\"https://contoso.example/a.pdf\"}]"}},
+				{"id":"1700000000900","messagetype":"RichText/Html","content":"<p>x</p>","from":"8:orgid:ana","properties":{"deletetime":1700000000950}}]}`,
+		"conversations/19:t@thread.tacv2/messages": `{"messages":[
+				{"id":"1700000005000","messagetype":"RichText/Html","content":"<p>resposta</p>","from":"8:orgid:ana","conversationLink":"https://x/conversations/19:t@thread.tacv2;messageid=1700000004000"}]}`,
+		"conversations/19:t@thread.tacv2;messageid=1700000004000/messages": `{"messages":[
+				{"id":"1700000005000","messagetype":"RichText/Html","content":"<p>resposta</p>","from":"8:orgid:ana","conversationLink":"https://x/conversations/19:t@thread.tacv2;messageid=1700000004000"},
+				{"id":"1700000004000","messagetype":"RichText/Html","content":"<p>raiz</p>","from":"8:orgid:novo","imdisplayname":"Nova Pessoa","conversationLink":"https://x/conversations/19:t@thread.tacv2;messageid=1700000004000"}]}`,
+		"/v1/users/ME/conversations?": `{"conversations":[{"id":"` + chatID + `","lastMessage":{"id":"1700000002000"},"properties":{"consumptionhorizon":"1700000001000;1;1"}}]}`,
+	}}
+}
+
+func serveRemote(t *testing.T) (*Bridge, *fakePage, func(string, ...string) map[string]any) {
+	return serveRemoteAs(t, false)
+}
+
+func serveRemoteAs(t *testing.T, write bool) (*Bridge, *fakePage, func(string, ...string) map[string]any) {
+	t.Helper()
+	p := newFakePage()
+	r := &Remote{page: p, write: write}
+	tn, err := r.tenant(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := New(tn, func(string, string, any) { t.Error("something was sent to Teams") })
+	b.remote, b.WithAgent = r, true
+	ln, err := Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Serve(ln); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+	return b, p, func(method string, kv ...string) map[string]any {
+		f := url.Values{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			f.Set(kv[i], kv[i+1])
+		}
+		res, err := http.PostForm(b.Session().FS.URL+"api/"+method, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var m map[string]any
+		if err := json.NewDecoder(res.Body).Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+}
+
+func texts(m map[string]any) []string {
+	var out []string
+	for _, x := range m["messages"].([]any) {
+		out = append(out, x.(map[string]any)["text"].(string))
+	}
+	return out
+}
+
+func TestRemote(t *testing.T) {
+	b, p, call := serveRemote(t)
+	if b.tenant.Name != "Contoso" || len(b.tenant.Teams[0].Channels) != 1 || len(b.tenant.Chats) != 3 {
+		t.Errorf("tenant %q, %d channels, %d chats", b.tenant.Name, len(b.tenant.Teams[0].Channels), len(b.tenant.Chats))
+	}
+	dm := b.byConv[chatID]
+	if got := strings.Join(texts(call("conversations.history", "channel", dm)), "|"); got != "oi|a &lt; b" {
+		t.Errorf("chat: %q", got)
+	}
+	ims := call("client.counts")["ims"].([]any)[0].(map[string]any)
+	if ims["mention_count"] != 1.0 {
+		t.Errorf("unread: %v", ims)
+	}
+	// a reply whose post is older brings the whole thread
+	ch := b.byConv["19:t@thread.tacv2"]
+	if got := texts(call("conversations.history", "channel", ch)); strings.Join(got, "|") != "raiz" {
+		t.Errorf("channel: %q", got)
+	}
+	if got := texts(call("conversations.replies", "channel", ch, "ts", "1700000004.000000")); strings.Join(got, "|") != "raiz|resposta" {
+		t.Errorf("thread: %q", got)
+	}
+	if b.nameOf(b.userID("8:orgid:novo")) != "Nova Pessoa" {
+		t.Error("the author of the root wasn't learned")
+	}
+
+	// live: a new message, an edit, and a read mark from another device
+	ctx := context.Background()
+	if err := b.poll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	p.answer["/v1/users/ME/conversations?"] = `{"conversations":[{"id":"` + chatID + `","lastMessage":{"id":"1700000009000"},"properties":{"consumptionhorizon":"1700000009000;1;1"}}]}`
+	p.answer["conversations/"+chatID+"/messages"] = `{"messages":[
+		{"id":"1700000009000","messagetype":"RichText/Html","content":"<p>nova</p>","from":"8:orgid:ana"},
+		{"id":"1700000002000","messagetype":"RichText/Html","content":"<p>oi!</p>","from":"8:orgid:ana","properties":{"edittime":1700000003000}}]}`
+	p.mu.Unlock()
+	if err := b.poll(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(call("conversations.history", "channel", dm)); len(got) != 3 || got[0] != "nova" || got[1] != "oi!" {
+		t.Errorf("after the poll: %q", got)
+	}
+	if ims := call("client.counts")["ims"].([]any)[0].(map[string]any); ims["mention_count"] != 0.0 {
+		t.Errorf("still unread: %v", ims)
+	}
+	for _, a := range p.asked {
+		if m, u, _ := strings.Cut(a, " "); !allowed(m, strings.ReplaceAll(u, " ", "%20")) {
+			t.Errorf("asked %s", a)
+		}
+	}
+}
+
+func TestReadOnly(t *testing.T) {
+	b, _, call := serveRemote(t)
+	dm := b.byConv[chatID]
+	call("conversations.history", "channel", dm)
+	for _, c := range [][]string{
+		{"chat.postMessage", "channel", dm, "text", "x"},
+		{"chat.update", "channel", dm, "ts", "1700000001.000000", "text", "x"},
+		{"chat.delete", "channel", dm, "ts", "1700000001.000000"},
+		{"reactions.add", "channel", dm, "timestamp", "1700000002.000000", "name", "heart"},
+		{"files.getUploadURLExternal", "filename", "a", "length", "1"},
+		{"conversations.leave", "channel", dm},
+		{"users.setPresence", "presence", "away"},
+	} {
+		if r := call(c[0], c[1:]...); r["ok"] != false || r["error"] != "restricted_action" {
+			t.Errorf("%s: %v", c[0], r)
+		}
+	}
+	if r := call("conversations.mark", "channel", dm, "ts", "1700000002.000000"); r["ok"] != true {
+		t.Errorf("a local read mark: %v", r)
+	}
+}
+
+// Another program on the machine doesn't know the secret path.
+func TestSecretPath(t *testing.T) {
+	b, _, _ := serveRemote(t)
+	u, _ := url.Parse(b.Session().FS.URL)
+	for _, p := range []string{"/api/users.conversations", "/", "/x/api/auth.test"} {
+		r, err := http.Get("http://" + u.Host + p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		if r.StatusCode != http.StatusNotFound {
+			t.Errorf("%s answered %d", p, r.StatusCode)
+		}
+	}
+}

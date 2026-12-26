@@ -105,6 +105,13 @@ func (c *camPipe) init() {
 // run on a goroutine; watch State().Camera.
 func (s *Session) SetCamera(on bool) {
 	c := &s.cam
+	if s.line != nil && on {
+		c.mu.Lock()
+		c.status = CameraStatus{State: CameraFailed, Err: errLineVideo.Error()}
+		c.mu.Unlock()
+		s.changed()
+		return
+	}
 	c.mu.Lock()
 	c.want = on
 	c.gen++

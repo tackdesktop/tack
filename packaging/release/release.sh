@@ -1,0 +1,32 @@
+#!/bin/bash
+# Publishes a version of Tack: the packages, their checksums and the signature
+# the app checks before it updates.
+#   packaging/release/release.sh 0.2.0 [notes.md]
+#   DRY=1 …            everything but publishing
+#   REPO=owner/name …  a fork's own releases (it needs its own key, too)
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+version=${1:?version}; notes=${2:-}
+REPO=${REPO:-RabahZeineddine/tack}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be x.y.z" >&2; exit 2; }
+if [ "${DRY:-}" != 1 ]; then
+  [ -z "$(git status --porcelain)" ] || { echo "commit first" >&2; exit 1; }
+  # the app reads releases without a token, so a private repository would
+  # look to it like "no new version"
+  [ "$(gh repo view "$REPO" --json visibility -q .visibility)" = PUBLIC ] || { echo "$REPO isn't public" >&2; exit 1; }
+  ! gh release view "v$version" --repo "$REPO" >/dev/null 2>&1 || { echo "v$version is out already" >&2; exit 1; }
+fi
+nice go test ./internal/teams ./internal/demo ./internal/desktop ./cmd/clack
+out="dist/release-$version"; rm -rf "$out"; mkdir -p "$out"
+ARCHS="${ARCHS:-arm64 amd64}" REPO="$REPO" packaging/macos/build-tack.sh "$version"
+mv dist/Tack-"$version"-macos-*.zip "$out/"
+sed "s|@REPO@|$REPO|g" packaging/release/install.sh > "$out/install.sh"
+go run ./packaging/release sign "$out"
+# the package is what people will run: ask it, not the build
+"dist/$(go env GOHOSTARCH)/Tack.app/Contents/MacOS/tack" --version | grep -qx "v$version"
+ls -l "$out"
+[ "${DRY:-}" != 1 ] || exit 0
+git tag "v$version" && git push -q "https://github.com/$REPO" "v$version"
+args=(--repo "$REPO" --title "Tack $version")
+if [ -n "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--notes "Tack $version"); fi
+gh release create "v$version" "$out"/* "${args[@]}"
