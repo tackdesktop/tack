@@ -350,6 +350,7 @@ func (b *Bridge) whisper(ch, ts, text string) {
 type openedForm struct {
 	ch, ts string
 	act    cardAct
+	send   func(formState) (wrong map[string]string) // not a card's: what it does
 	at     time.Time
 }
 
@@ -369,17 +370,23 @@ func (b *Bridge) openForm(ch, ts, token string, a cardAct) {
 	for i, in := range a.Form {
 		blocks = append(blocks, inputBlock(i, in))
 	}
-	id := slackID("V", a.key()+strconv.FormatInt(time.Now().UnixNano(), 10))
+	b.show(token, a.Title, or(a.Send, "Enviar"), blocks, openedForm{ch: ch, ts: ts, act: a})
+}
+
+// show opens a modal for f.
+func (b *Bridge) show(token, title, send string, blocks []any, f openedForm) {
+	f.at = time.Now()
+	id := slackID("V", title+strconv.FormatInt(f.at.UnixNano(), 10))
 	b.media1.Lock()
-	for k, f := range b.forms {
-		if time.Since(f.at) > formWait {
+	for k, old := range b.forms {
+		if time.Since(old.at) > formWait {
 			delete(b.forms, k)
 		}
 	}
-	b.forms[id] = openedForm{ch, ts, a, time.Now()}
+	b.forms[id] = f
 	b.media1.Unlock()
 	b.sess.World.OpenView(token, obj{"id": id, "root_view_id": id, "type": "modal", "app_id": "", "bot_id": "", "team_id": demo.TeamID, "hash": id, "callback_id": "tack_form",
-		"title": pt(named(a.Title), 24), "submit": pt(named(or(a.Send, "Enviar")), 24), "close": pt("Cancelar", 24), "blocks": blocks, "state": obj{"values": obj{}}})
+		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt("Cancelar", 24), "blocks": blocks, "state": obj{"values": obj{}}})
 }
 
 // taskForm shows a form the app answered with; false for one that is a page.
@@ -586,6 +593,24 @@ func (b *Bridge) submitted(view string, state json.RawMessage) (wrong map[string
 	b.media1.Unlock()
 	if !ok {
 		return nil, false
+	}
+	if f.send != nil {
+		b.media1.Lock()
+		busy := b.pressed[view]
+		b.pressed[view] = true
+		b.media1.Unlock()
+		if busy {
+			return map[string]string{}, true
+		}
+		var s formState
+		s.read(state)
+		wrong = f.send(s)
+		b.media1.Lock()
+		if delete(b.pressed, view); len(wrong) == 0 {
+			delete(b.forms, view)
+		}
+		b.media1.Unlock()
+		return wrong, true
 	}
 	values, wrong := filled(f.act.Form, state)
 	if len(wrong) > 0 {

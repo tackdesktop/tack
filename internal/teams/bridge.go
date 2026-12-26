@@ -1,12 +1,14 @@
 package teams
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"html"
 	"log"
 	"net"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -534,7 +536,8 @@ func contains(ss []string, s string) bool {
 // asBot marks what an app posted: Slack's APP badge.
 func (b *Bridge) asBot(out *slack.Message, m Message) {
 	mri := mriOf(m.From)
-	if !strings.HasPrefix(mri, "28:") {
+	clicks := slices.ContainsFunc(out.Attachments, func(a slack.Attachment) bool { return bytes.Contains(a.Blocks, []byte(`"action_id"`)) })
+	if !strings.HasPrefix(mri, "28:") && !clicks { // the client sends clicks only to a bot: an app's card a person posted is one
 		return
 	}
 	u := slack.User{ID: out.User, RealName: b.nameOf(out.User)}

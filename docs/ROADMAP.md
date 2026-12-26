@@ -16,7 +16,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Later
 
-- Calendar: create and move a meeting.
+- Calendar: more than today and tomorrow, finding a free time, and cancelling a meeting.
 - Windows, then Linux.
 - App cards: ratings, and app forms that are web pages.
 - An assistant and MCP tools. Off by default, and last on purpose.

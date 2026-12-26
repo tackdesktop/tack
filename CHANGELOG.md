@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.8
+
+- Make a meeting from the Calendar conversation, with guests, a length and the Teams link, and move one you made. Outlook tells the guests.
+- The buttons of a card that a person posted through an app work too. The click went nowhere.
+
 ## 0.7.7
 
 - Every missed call is told, even one that rang for a second. A call you declined, or took on another device, isn't.

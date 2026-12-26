@@ -422,6 +422,10 @@ func (b *Bridge) clicked(ch, ts, action, value, token string) {
 		b.press(ch, ts, value, token)
 		return
 	}
+	if ch == calConv && (action == calNew || action == calMove) {
+		b.meetingForm(token, action)
+		return
+	}
 	if action == openCard {
 		b.openInTeams(ch, ts)
 		return

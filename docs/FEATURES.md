@@ -93,7 +93,7 @@
 | Calendar: today and tomorrow, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
-| Create or move a meeting | ⬜ |
+| Create or move a meeting | 🧪 |
 
 ## Apps
 

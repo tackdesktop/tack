@@ -47,7 +47,9 @@ func allowedGraph(method, raw string, write bool) bool {
 	case "GET":
 		return graphRead.MatchString(p) || graphPerson.MatchString(p)
 	case "POST":
-		return write && u.RawQuery == "" && (graphUpload.MatchString(p) || graphInvite.MatchString(p) || calAnswer.MatchString(p))
+		return write && u.RawQuery == "" && (graphUpload.MatchString(p) || graphInvite.MatchString(p) || allowedCalendar(method, p))
+	case "PATCH":
+		return write && u.RawQuery == "" && allowedCalendar(method, p)
 	}
 	return false
 }

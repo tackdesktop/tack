@@ -220,7 +220,7 @@ var (
 )
 
 func (b *Bridge) agendaBlocks(now time.Time, events []calEvent) []any {
-	var out []any
+	out := b.meetingButtons(now, events)
 	for i, name := range []string{"Hoje", "Amanhã"} {
 		from := dayStart(now).AddDate(0, 0, i)
 		to := from.AddDate(0, 0, 1)
