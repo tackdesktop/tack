@@ -10,11 +10,17 @@ Microsoft Teams in a fast native app that feels like Slack. Written in Go, built
 
 ## What works
 
-Channels, chats, threads, reactions, search, images and files, app cards, presence, unread marks, notifications and voice calls inside the app. Meetings open in a Teams web window. Your real Slack workspaces can sit next to Teams, in the same app. [The full list, and what is missing](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md).
+Channels, chats, threads, reactions, search, images and files, app cards, presence, unread marks, notifications and voice calls inside the app. Your calendar, with meetings that open in a Teams web window. Your real Slack workspaces can sit next to Teams, in the same app. [The full list, and what is missing](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md).
 
-## Try it
+## Install
 
-No installer yet. On a Mac, with Go and Chrome, Edge or Brave:
+On a Mac, with Chrome, Edge or Brave ([more on the site](https://rabahzeineddine.github.io/tack/)):
+
+```bash
+curl -fsSL https://github.com/RabahZeineddine/tack/releases/latest/download/install.sh | bash
+```
+
+It goes to `~/Applications` and updates itself. To build it instead, with Go:
 
 ```bash
 packaging/macos/build-tack.sh 0.0.0

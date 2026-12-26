@@ -93,7 +93,7 @@
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
-| Create, move or cancel a meeting | 🧪 |
+| Create, move or cancel a meeting | ✅ create; 🧪 move and cancel |
 
 ## Apps
 
@@ -114,6 +114,6 @@
 | Opens before Teams answers | ✅ in about a second, two on a busy Mac; the first time after an update takes longer |
 | Error reports and start times, only after you say yes | ✅ |
 | Signed updates | 🟡 checked from the command line |
-| Real Slack workspaces next to Teams, in the same switcher | 🧪 |
+| Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
 | Notifications from the workspace that isn't open | 🧪 |
 | Windows, Linux | ⬜ |
