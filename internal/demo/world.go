@@ -26,6 +26,9 @@ import (
 // so state changes return the events they caused and the caller pushes
 // them.
 type World struct {
+	away   bool      // a custom workspace: the viewer set themselves away (mu)
+	snooze time.Time // and paused notifications until then (mu)
+
 	fs   *fakeslack.Server
 	ws   *Workspace
 	opts Options

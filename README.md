@@ -4,11 +4,13 @@
 
 Microsoft Teams in a fast native app that feels like Slack. Written in Go, built on [Clack](https://github.com/some-du6e/clack).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tack-dark.png"><img src="docs/screenshots/tack-light.png" alt="Tack showing a made-up company"></picture>
+
 > Unofficial. Not affiliated with Microsoft, Slack or Salesforce, whose trademarks are theirs. Tack uses the same internal services Teams web uses, with your own account; Microsoft doesn't support that and can change them at any time. On a work account, ask your IT or security team first.
 
 ## What works
 
-Channels, chats, threads, reactions, search, images and files, app cards, presence, unread marks, notifications and voice calls inside the app. Meetings open in a Teams web window. [What is missing](docs/ROADMAP.md).
+Channels, chats, threads, reactions, search, images and files, app cards, presence, unread marks, notifications and voice calls inside the app. Meetings open in a Teams web window. [The full list, and what is missing](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md).
 
 ## Try it
 
@@ -31,7 +33,7 @@ You sign in on Microsoft's own page, in a browser profile only Tack uses. The to
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bugs, ideas and pull requests are welcome, in English or Portuguese: start with [CONTRIBUTING.md](CONTRIBUTING.md). Security problems go through [SECURITY.md](SECURITY.md).
 
 ## Credits
 

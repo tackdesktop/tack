@@ -1,0 +1,335 @@
+package teams
+
+import (
+	"context"
+	"html"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/emoji"
+)
+
+// The viewer's own settings in Teams: availability, status message, what is
+// muted or left unread, and the people of a group chat.
+
+var _ demo.Settings = (*Bridge)(nil)
+
+var (
+	mePath     = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/me/(forceavailability/|publishnote)$`)
+	threadPath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/threads/([^/]+)/(members|properties|members/8:[A-Za-z0-9:._-]+)$`)
+)
+
+// allowedSettings is the rule for these writes, on a host already checked.
+func allowedSettings(method string, u *url.URL) bool {
+	if mePath.MatchString(u.EscapedPath()) {
+		return method == "PUT" && u.RawQuery == ""
+	}
+	m := threadPath.FindStringSubmatch(u.EscapedPath())
+	if m == nil {
+		return false
+	}
+	conv, err := url.PathUnescape(m[1])
+	if err != nil || !strings.HasPrefix(conv, "19:") || strings.Contains(conv, "/") {
+		return false
+	}
+	switch m[2] {
+	case "members":
+		return method == "PUT" && u.RawQuery == ""
+	case "properties":
+		return method == "PUT" && u.RawQuery == "name=topic"
+	}
+	return method == "DELETE" && u.RawQuery == ""
+}
+
+// own is what the viewer chose here (Bridge.mu).
+type own struct {
+	away   bool
+	snooze time.Time
+	marks  map[string]string // conversation -> the unread mark last seen or written
+}
+
+// presence is one person's, as Teams tells it.
+type presence struct {
+	State, Note string
+	Until       time.Time
+}
+
+// expiry reads a time Teams sent; none, or one it can't read, is never.
+func expiry(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil || t.Year() >= 9999 {
+		return time.Time{}
+	}
+	return t
+}
+
+const teamsTime = "2006-01-02T15:04:05.000Z"
+
+func (r *Remote) putMe(ctx context.Context, what, path string, body any) error {
+	return r.ask(ctx, request{what: what, method: "PUT", aud: audUPS, url: r.ups + "/v1/me/" + path, body: body, headers: upsHeaders()}, nil)
+}
+
+func upsHeaders() obj {
+	return obj{"x-ms-client-type": "web", "x-ms-client-version": "1415/1.0.0.2018090100", "x-ms-client-user-agent": "Teams-V2-Web"}
+}
+
+// force sends the availability the viewer's choices add up to; no body
+// gives it back to Teams.
+func (b *Bridge) force(away bool, snooze time.Time) error {
+	var body any
+	switch {
+	case time.Until(snooze) > 0:
+		body = obj{"availability": "DoNotDisturb", "desiredExpirationTime": snooze.UTC().Format(teamsTime)}
+	case away:
+		body = obj{"availability": "Away"}
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	if err := logged(b.remote.putMe(ctx, "disponibilidade", "forceavailability/", body)); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.own.away, b.own.snooze = away, snooze
+	b.mu.Unlock()
+	return nil
+}
+
+func (b *Bridge) Away(on bool) error {
+	b.mu.Lock()
+	snooze := b.own.snooze
+	b.mu.Unlock()
+	return b.force(on, snooze)
+}
+
+func (b *Bridge) Snooze(until time.Time) error {
+	b.mu.Lock()
+	away := b.own.away
+	b.mu.Unlock()
+	return b.force(away, until)
+}
+
+// Status writes the status message. Teams' has no emoji of its own: it goes
+// in front of the text, and noteStatus takes it from there.
+func (b *Bridge) Status(text, icon string, until time.Time) error {
+	if name := strings.Trim(icon, ":"); name != "" {
+		text = strings.TrimSpace(emojiText(name) + " " + text)
+	}
+	body := obj{"message": ""}
+	if text != "" {
+		end := "9999-12-31T23:59:59.999Z"
+		if !until.IsZero() {
+			end = until.UTC().Format(teamsTime)
+		}
+		body = obj{"message": html.EscapeString(text), "expiry": end}
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	if err := logged(b.remote.putMe(ctx, "status", "publishnote", body)); err != nil {
+		return err
+	}
+	b.setNote(b.tenant.Self, presence{Note: text, Until: until})
+	return nil
+}
+
+var tags = regexp.MustCompile(`<[^>]*>`)
+
+// noteText is a status message as plain text.
+func noteText(s string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(tags.ReplaceAllString(s, " "))), " ")
+}
+
+// noteStatus splits a status message into Slack's text and emoji.
+func noteStatus(note string) (text, icon string) {
+	rs := []rune(note)
+	if len(rs) == 0 {
+		return "", ""
+	}
+	if name, end, ok := emoji.MatchUnicode(rs, 0); ok {
+		return strings.TrimSpace(string(rs[end:])), ":" + strings.Trim(name, ":") + ":"
+	}
+	return note, ":speech_balloon:"
+}
+
+func (b *Bridge) setNote(mri string, p presence) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p.Note == "" || !p.Until.IsZero() && time.Until(p.Until) <= 0 {
+		delete(b.notes, mri)
+		return
+	}
+	b.notes[mri] = p
+}
+
+func (b *Bridge) noteOf(mri string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.notes[mri]
+	if !p.Until.IsZero() && time.Until(p.Until) <= 0 {
+		return ""
+	}
+	return p.Note
+}
+
+func (r *Remote) property(ctx context.Context, what, conv, name, value string) error {
+	return r.do(ctx, what, "PUT", audIC3, r.conversation(conv, "")+"/properties?name="+name, obj{name: value}, nil)
+}
+
+// Mute silences a chat in Teams too. A channel has levels there that a mute
+// would overwrite, so it stays muted only here.
+func (b *Bridge) Mute(ch string, on bool) error {
+	conv, ok := b.convOf(ch)
+	if !ok || strings.HasPrefix(ch, "C") || conv == notesID {
+		return nil
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	if err := logged(b.remote.property(ctx, "silenciar", conv, "alerts", strconv.FormatBool(!on))); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.muted[ch] = on
+	b.mu.Unlock()
+	return nil
+}
+
+const bookmark = "consumptionHorizonBookmark"
+
+// Unread leaves ch unread from the message ts on, on every device.
+func (b *Bridge) Unread(ch, ts string) error {
+	conv, ok := b.convOf(ch)
+	id, err := strconv.ParseInt(teamsID(ts), 10, 64)
+	if !ok || err != nil {
+		return logged(errNotHere)
+	}
+	mark := strconv.FormatInt(id-1, 10) + ";" + strconv.FormatInt(time.Now().UnixMilli(), 10) + ";" + strconv.FormatInt(id, 10)
+	ctx, cancel := b.writing()
+	defer cancel()
+	if err := logged(b.remote.property(ctx, "não lida", conv, bookmark, mark)); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	b.own.marks[ch] = mark
+	b.readTo[ch] = strconv.FormatInt(id-1, 10)
+	b.mu.Unlock()
+	return nil
+}
+
+// marked reads an unread mark: the time everything after which is unread.
+func marked(mark string) (until string, ok bool) {
+	p := strings.Split(mark, ";")
+	if len(p) != 3 || p[2] == "" || p[2] == "0" || p[0] == "" || p[0] == "0" {
+		return "", false
+	}
+	return p[0], true
+}
+
+// group is a group chat's Teams id: what can be left, renamed and joined.
+func (b *Bridge) group(ch string) (string, error) {
+	conv, ok := b.convOf(ch)
+	if !ok || !strings.HasPrefix(ch, "G") {
+		return "", logged(errNotHere)
+	}
+	return conv, nil
+}
+
+func (r *Remote) thread(ctx context.Context, what, method, conv, rest string, body any) error {
+	return r.do(ctx, what, method, audIC3, r.chat+"/v1/threads/"+url.PathEscape(conv)+rest, body, nil)
+}
+
+func (b *Bridge) Leave(ch string) error { return b.drop(ch, b.tenant.Self, "sair do grupo") }
+
+func (b *Bridge) Kick(ch, user string) error {
+	u, ok := b.person(user)
+	if !ok {
+		return logged(errNotHere)
+	}
+	return b.drop(ch, u.MRI, "remover do grupo")
+}
+
+func (b *Bridge) drop(ch, mri, what string) error {
+	conv, err := b.group(ch)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.thread(ctx, what, "DELETE", conv, "/members/"+url.PathEscape(mri), nil))
+}
+
+// Invite adds people to a group chat. They don't get what was said before:
+// sharing the past is a choice the interface doesn't offer.
+func (b *Bridge) Invite(ch string, users []string) error {
+	conv, err := b.group(ch)
+	if err != nil {
+		return err
+	}
+	var members []obj
+	for _, id := range users {
+		u, ok := b.person(id)
+		if !ok || !strings.HasPrefix(u.MRI, "8:") {
+			return logged(errNotHere)
+		}
+		members = append(members, obj{"id": u.MRI, "role": "Admin", "shareHistoryTime": -1})
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.thread(ctx, "convidar", "PUT", conv, "/members", obj{"members": members}))
+}
+
+func (b *Bridge) Rename(ch, name string) error {
+	conv, err := b.group(ch)
+	if err != nil {
+		return err
+	}
+	if len([]rune(name)) > 250 || strings.Contains(name, ":") { // Teams' own limits
+		return logged(errNotHere)
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	return logged(b.remote.thread(ctx, "renomear", "PUT", conv, "/properties?name=topic", obj{"topic": name}))
+}
+
+var spans = regexp.MustCompile(`</?span[^>]*>`)
+
+// forwarded puts the message a forward links to in the text itself: the
+// link is this app's own, and would lead nobody anywhere.
+func (b *Bridge) forwarded(content string) string {
+	link := regexp.MustCompile(`(?:<a [^>]*href=")?https://` + regexp.QuoteMeta(b.tenant.Domain) + `\.slack\.com/archives/([A-Z0-9]+)/p([0-9]{10})([0-9]{6})[^"<\s]*(?:"[^>]*>.*?</a>)?`)
+	return link.ReplaceAllStringFunc(content, func(s string) string {
+		p := link.FindStringSubmatch(s)
+		m, ok := b.sess.World.Message(p[1], p[2]+"."+p[3])
+		if !ok {
+			return "(mensagem que não foi possível encaminhar)"
+		}
+		text, _ := toTeams(m.Blocks, m.Text, b.who, emojiText)
+		return `<blockquote><p><strong>` + html.EscapeString(b.nameOf(m.User)) + `</strong></p>` + spans.ReplaceAllString(text, "") + `</blockquote>`
+	})
+}
+
+// settled brings what the viewer muted or left unread on another device.
+func (b *Bridge) settled(ch string, c rawConversation) {
+	b.mu.Lock()
+	mark := c.Properties.Bookmark
+	moved := mark != "" && mark != b.own.marks[ch]
+	if moved {
+		b.own.marks[ch] = mark
+	}
+	was, on := b.muted[ch], c.Properties.Alerts == "false"
+	turned := c.Properties.Alerts != "" && was != on
+	if turned {
+		b.muted[ch] = on
+	}
+	b.mu.Unlock()
+	if until, ok := marked(mark); ok && moved {
+		if ts, err := slackTS(until); err == nil {
+			b.sess.World.MarkUnread(ch, ts)
+		}
+	}
+	if turned && !strings.HasPrefix(ch, "C") {
+		b.sess.World.SetMuted(ch, on)
+	}
+}

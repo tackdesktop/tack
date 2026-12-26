@@ -876,7 +876,9 @@ type rawConversation struct {
 	ID         string     `json:"id"`
 	Last       rawMessage `json:"lastMessage"`
 	Properties struct {
-		Horizon string `json:"consumptionhorizon"`
+		Horizon  string `json:"consumptionhorizon"`
+		Bookmark string `json:"consumptionHorizonBookmark"`
+		Alerts   string `json:"alerts"`
 	} `json:"properties"`
 }
 
@@ -890,7 +892,7 @@ func (r *Remote) recent(ctx context.Context) ([]rawConversation, error) {
 	err := r.ask(ctx, request{what: "conversas recentes", method: "GET", aud: audIC3, url: r.chat + "/v1/users/ME/conversations?view=msnp24Equivalent&startTime=0&pageSize=25",
 		pick: `(body) => {
 			const list = (body.conversations || []).filter((c) => c.lastMessage && c.lastMessage.id)
-				.map((c) => ({id: c.id, lastMessage: c.lastMessage, properties: {consumptionhorizon: (c.properties || {}).consumptionhorizon}}));
+				.map((c) => ({id: c.id, lastMessage: c.lastMessage, properties: (({consumptionhorizon, consumptionHorizonBookmark, alerts}) => ({consumptionhorizon, consumptionHorizonBookmark, alerts: alerts === undefined ? undefined : String(alerts)}))(c.properties || {})}));
 			const now = JSON.stringify(list);
 			if (window.__clackRecent === now) return null;
 			window.__clackRecent = now;
@@ -934,8 +936,8 @@ func (r *Remote) members(ctx context.Context, conv string) ([]string, error) {
 }
 
 // presence is who is available, by MRI.
-func (r *Remote) presence(ctx context.Context, mris []string) (map[string]string, error) {
-	out := map[string]string{}
+func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presence, error) {
+	out := map[string]presence{}
 	for len(mris) > 0 {
 		n := min(len(mris), 500)
 		var ask []obj
@@ -948,15 +950,19 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]string
 			Presence struct {
 				Availability string `json:"availability"`
 				Activity     string `json:"activity"`
+				Note         struct {
+					Message string `json:"message"`
+					Expiry  string `json:"expiry"`
+				} `json:"note"`
 			} `json:"presence"`
 		}
 		err := r.ask(ctx, request{what: "presença", method: "POST", aud: audUPS, url: r.ups + "/v1/presence/getpresence/", body: ask,
-			headers: obj{"x-ms-client-type": "web", "x-ms-client-version": "1415/1.0.0.2018090100", "x-ms-client-user-agent": "Teams-V2-Web"}}, &res)
+			headers: upsHeaders()}, &res)
 		if err != nil {
 			return out, err
 		}
 		for _, p := range res {
-			out[p.MRI] = mergePresence(p.Presence.Availability, p.Presence.Activity)
+			out[p.MRI] = presence{mergePresence(p.Presence.Availability, p.Presence.Activity), noteText(p.Presence.Note.Message), expiry(p.Presence.Note.Expiry)}
 		}
 	}
 	return out, nil

@@ -1,0 +1,39 @@
+name: Something doesn't work
+description: A bug, a crash, or Tack showing something Teams doesn't
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This page is public.** Leave out real names, messages, company names, links and screenshots of your account. English or Portuguese, as you prefer.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      placeholder: |
+        1. Open a group chat
+        2. ...
+    validations: {required: true}
+  - type: dropdown
+    id: demo
+    attributes:
+      label: Does it also happen in the made-up company (`tack --demo`)?
+      options: ["Yes", "No", "I didn't try"]
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      placeholder: Tack 0.4.0, macOS 15, Apple silicon, Chrome
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines, if any
+      description: "`~/Library/Application Support/Tack/tack.log` holds no message text, but read what you paste."
+      render: text

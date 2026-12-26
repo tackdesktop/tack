@@ -172,8 +172,11 @@ func (w *World) ReceivePresence(user, presence string) { w.setPresence(user, pre
 // are about Quillfeather. handled is false for every other method.
 func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
-	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method)) {
+	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil)) {
 		return failMap("restricted_action"), true
+	}
+	if out, ok := w.selfAPI(method, f); ok {
+		return out, true
 	}
 	switch method {
 	case "blocks.actions":

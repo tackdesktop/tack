@@ -1,0 +1,24 @@
+name: Something is missing
+description: A feature of Teams or Slack you want in Tack
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: See [what works](../blob/main/docs/FEATURES.md) and the [roadmap](../blob/main/docs/ROADMAP.md) first. This page is public, so leave out real names, messages and company names.
+  - type: textarea
+    id: what
+    attributes:
+      label: What do you want to do?
+    validations: {required: true}
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it exist today?
+      options: [Teams, Slack, Both, Neither]
+    validations: {required: true}
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I'd like to write it

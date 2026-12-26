@@ -32,6 +32,9 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if threadsPath.MatchString(u.EscapedPath()) {
 		return method == "POST" && u.RawQuery == "" && r.only == ""
 	}
+	if r.only == "" && allowedSettings(method, u) {
+		return true
+	}
 	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {
 		conv, err := url.PathUnescape(p[1])
 		return err == nil && (method == "POST" || method == "DELETE") && u.RawQuery == "" && strings.HasPrefix(conv, "19:") && (r.only == "" || conv == r.only)
@@ -52,7 +55,7 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	case m[2] == "/messages":
 		return method == "POST" && q == ""
 	case m[2] == "/properties":
-		return method == "PUT" && q == "name=consumptionhorizon"
+		return method == "PUT" && (q == "name=consumptionhorizon" || q == "name="+bookmark || q == "name=alerts" && !strings.Contains(conv, ";"))
 	case strings.HasSuffix(m[2], "/properties"):
 		return (method == "PUT" || method == "DELETE") && q == "name=emotions"
 	}
@@ -153,6 +156,7 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 		return "", logged(errNotHere)
 	}
 	content, ms := toTeams(m.Blocks, m.Text, b.who, emojiText)
+	content = b.forwarded(content)
 	thread := ""
 	if m.ThreadTS != "" {
 		if strings.HasPrefix(ch, "C") {
@@ -251,6 +255,12 @@ func (b *Bridge) Read(ch, ts string) {
 	if ahead {
 		b.readTo[ch] = until
 	}
+	_, back := marked(b.own.marks[ch])
+	back = back && ahead
+	clear := "0;" + strconv.FormatInt(time.Now().UnixMilli(), 10) + ";0"
+	if back {
+		b.own.marks[ch] = clear
+	}
 	b.mu.Unlock()
 	if !ahead {
 		return
@@ -259,5 +269,8 @@ func (b *Bridge) Read(ch, ts string) {
 		ctx, cancel := b.writing()
 		defer cancel()
 		_ = logged(b.remote.read(ctx, conv, until))
+		if back { // it was left unread on purpose, and now is read
+			_ = logged(b.remote.property(ctx, "leitura", conv, bookmark, clear))
+		}
 	}()
 }

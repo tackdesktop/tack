@@ -1,6 +1,6 @@
 # Contributing to Tack
 
-Issues and pull requests are welcome, in English or Portuguese. For anything large, open an issue first.
+Issues and pull requests are welcome, in English or Portuguese. For anything large, open an issue first. [FEATURES.md](docs/FEATURES.md) and the [roadmap](docs/ROADMAP.md) show where help is useful: trying a 🧪 feature on a real account and saying what happened is already a contribution.
 
 ## Never put real data here
 

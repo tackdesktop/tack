@@ -1,0 +1,272 @@
+package demo
+
+import (
+	"encoding/json"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Settings is what a Remote may also do: the viewer's own status, what is
+// muted or left unread, and a group's people. An error refuses the action.
+type Settings interface {
+	Away(on bool) error
+	Status(text, emoji string, until time.Time) error
+	// Snooze pauses notifications until a time; the zero time ends it.
+	Snooze(until time.Time) error
+	Mute(ch string, on bool) error
+	// Unread is told the first message the viewer wants unread again.
+	Unread(ch, ts string) error
+	Leave(ch string) error
+	Invite(ch string, users []string) error
+	Kick(ch, user string) error
+	Rename(ch, name string) error
+}
+
+func (w *World) settings() Settings {
+	if w.custom == nil || w.custom.ReadOnly {
+		return nil
+	}
+	s, _ := w.custom.Remote.(Settings)
+	return s
+}
+
+// settingsDo are the writes Settings has a method for.
+func settingsDo(method string) bool {
+	switch method {
+	case "users.setPresence", "users.profile.set", "conversations.leave", "conversations.invite", "conversations.kick", "conversations.rename":
+		return true
+	}
+	return false
+}
+
+// selfAPI answers the methods Settings is about.
+func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
+	s := w.settings()
+	refused := func() (any, bool) { return failMap("restricted_action"), true }
+	ch := f.Get("channel")
+	switch method {
+	case "users.getPresence":
+		if u := f.Get("user"); u != "" && u != SelfID {
+			return nil, false
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		p := "away"
+		if u := w.users[SelfID]; u != nil && u.Presence == "active" && !w.away {
+			p = "active"
+		}
+		return okMap("presence", p, "online", p == "active", "manual_away", w.away), true
+	case "dnd.info":
+		if u := f.Get("user"); u != "" && u != SelfID {
+			return nil, false
+		}
+		st := w.snoozeStatus()
+		st["ok"] = true
+		return st, true
+	case "dnd.setSnooze", "dnd.endSnooze":
+		var until time.Time
+		if method == "dnd.setSnooze" {
+			n, err := strconv.Atoi(f.Get("num_minutes"))
+			if err != nil || n <= 0 {
+				return failMap("missing_duration"), true
+			}
+			until = time.Now().Add(time.Duration(n) * time.Minute)
+		}
+		if s != nil && s.Snooze(until) != nil {
+			return refused()
+		}
+		w.mu.Lock()
+		w.snooze = until
+		w.mu.Unlock()
+		st := w.snoozeStatus()
+		w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": st})
+		st = w.snoozeStatus()
+		st["ok"] = true
+		return st, true
+	case "users.prefs.setNotifications":
+		if s == nil || f.Get("global") == "true" {
+			return nil, false
+		}
+		on, asked := mutes(f)
+		if !asked {
+			return nil, false
+		}
+		for _, id := range strings.Split(orStr(f.Get("channel_ids"), f.Get("channel_id")), ",") {
+			if id != "" && s.Mute(id, on) != nil {
+				return refused()
+			}
+		}
+		return nil, false // the fake server keeps the setting
+	case "conversations.mark":
+		if s == nil {
+			return nil, false
+		}
+		if first := w.unreadAgain(ch, f.Get("ts")); first != "" {
+			if s.Unread(ch, first) != nil {
+				return refused()
+			}
+			return w.mark(ch, f.Get("ts")), true
+		}
+	}
+	if s == nil {
+		return nil, false
+	}
+	switch method {
+	case "users.setPresence":
+		away := f.Get("presence") == "away"
+		if s.Away(away) != nil {
+			return refused()
+		}
+		w.mu.Lock()
+		w.away = away
+		w.mu.Unlock()
+		w.setPresence(SelfID, map[bool]string{true: "away", false: "active"}[away])
+		return okMap(), true
+	case "users.profile.set":
+		var p map[string]any
+		if json.Unmarshal([]byte(f.Get("profile")), &p) != nil || len(p) == 0 {
+			return failMap("invalid_profile"), true
+		}
+		for k := range p {
+			if !strings.HasPrefix(k, "status_") { // the rest is the company's to change
+				return refused()
+			}
+		}
+		text, _ := p["status_text"].(string)
+		emoji, _ := p["status_emoji"].(string)
+		var until time.Time
+		if v, _ := p["status_expiration"].(float64); v > 0 {
+			until = time.Unix(int64(v), 0)
+		}
+		if s.Status(text, emoji, until) != nil {
+			return refused()
+		}
+		return w.setSelfProfile(f), true
+	case "conversations.leave":
+		if s.Leave(ch) != nil {
+			return refused()
+		}
+		w.mu.Lock()
+		if c, ok := w.convLocked(ch); ok {
+			c.IsOpen = false
+		}
+		w.mu.Unlock()
+		return w.leave(ch), true
+	case "conversations.invite", "conversations.kick":
+		users := strings.FieldsFunc(orStr(f.Get("users"), f.Get("user")), func(r rune) bool { return r == ',' || r == ' ' })
+		if len(users) == 0 {
+			return failMap("no_user"), true
+		}
+		if method == "conversations.kick" {
+			if s.Kick(ch, users[0]) != nil {
+				return refused()
+			}
+		} else if s.Invite(ch, users) != nil {
+			return refused()
+		}
+		return w.people(ch, func(ids []string) []string {
+			if method == "conversations.kick" {
+				return slices.DeleteFunc(ids, func(id string) bool { return id == users[0] })
+			}
+			for _, u := range users {
+				if !slices.Contains(ids, u) {
+					ids = append(ids, u)
+				}
+			}
+			return ids
+		}), true
+	case "conversations.rename":
+		name := strings.TrimSpace(f.Get("name"))
+		if name == "" {
+			return failMap("invalid_name_required"), true
+		}
+		if s.Rename(ch, name) != nil {
+			return refused()
+		}
+		return w.Rename(ch, name), true
+	}
+	return nil, false
+}
+
+// mutes reads a notification write: whether it mutes or unmutes at all.
+func mutes(f url.Values) (on, asked bool) {
+	if f.Get("name") == "muted" {
+		return f.Get("value") == "true", true
+	}
+	var ps []struct{ Name, Value string }
+	_ = json.Unmarshal([]byte(f.Get("prefs")), &ps)
+	for _, p := range ps {
+		if p.Name == "muted" {
+			return p.Value == "true", true
+		}
+	}
+	return false, false
+}
+
+func (w *World) snoozeStatus() map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	st := map[string]any{"dnd_enabled": false, "next_dnd_start_ts": 1, "next_dnd_end_ts": 1, "snooze_enabled": false}
+	if left := time.Until(w.snooze); left > 0 {
+		st["snooze_enabled"], st["snooze_endtime"], st["snooze_remaining"] = true, w.snooze.Unix(), int(left.Seconds())
+	}
+	return st
+}
+
+// unreadAgain is the first message after ts when a mark at ts would move
+// the read cursor back; "" when it moves forward.
+func (w *World) unreadAgain(ch, ts string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !tsBefore(ts, w.lastRead[ch]) {
+		return ""
+	}
+	first := ""
+	for _, m := range w.hist[ch] {
+		if tsBefore(ts, m.TS) && (first == "" || tsBefore(m.TS, first)) {
+			first = m.TS
+		}
+	}
+	return first
+}
+
+// MarkUnread moves ch's read cursor back to just before ts: the viewer left
+// it unread on another device.
+func (w *World) MarkUnread(ch, ts string) {
+	w.mu.Lock()
+	back := tsBefore(ts, w.lastRead[ch])
+	w.mu.Unlock()
+	if back {
+		w.mark(ch, ts)
+	}
+}
+
+func (w *World) people(ch string, change func([]string) []string) any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c, ok := w.convLocked(ch)
+	if !ok {
+		return failMap("channel_not_found")
+	}
+	c.Members = change(slices.Clone(w.membersLocked(c)))
+	c.NumMembers = len(c.Members)
+	return okMap("channel", w.convOutLocked(*c))
+}
+
+// Rename gives a group chat a name.
+func (w *World) Rename(ch, name string) any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c, ok := w.convLocked(ch)
+	if !ok {
+		return failMap("channel_not_found")
+	}
+	c.Name, c.Properties = name, json.RawMessage(`{"has_custom_mpdm_name":true}`)
+	return okMap("channel", w.convOutLocked(*c))
+}
+
+// SetMuted tells the client a conversation was muted on another device.
+func (w *World) SetMuted(ch string, on bool) { w.fs.SetMuted(ch, on) }

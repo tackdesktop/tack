@@ -71,6 +71,8 @@ O Teams marca como `hidden` todo chat 1:1. Isso não quer dizer oculto.
 
 ## O que ainda não faz
 
+A lista completa está em [FEATURES.md](FEATURES.md).
+
 - Câmera e tela nas ligações dentro do app: só na janela do Teams web.
 - Criar canal. Canal novo só aparece ao reabrir. Chat novo aparece sozinho.
 - Notificação do macOS: o sistema recusa (`UNErrorDomain 1`) no app assinado sem

@@ -311,7 +311,8 @@ func (b *Bridge) presences(ctx context.Context) error {
 	b.umu.RUnlock()
 	got, err := b.remote.presence(ctx, ask)
 	for mri, p := range got {
-		b.setPresence(mri, p)
+		b.setNote(mri, p)
+		b.setPresence(mri, p.State)
 	}
 	return err
 }
@@ -437,6 +438,10 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 			}
 			b.sess.World.OpenConv(ch)
 			b.sync(ch, raws)
+		}
+		b.settled(ch, c)
+		if _, back := marked(c.Properties.Bookmark); back {
+			continue
 		}
 		// read on the phone or in Teams: read here too
 		h, _, _ := strings.Cut(c.Properties.Horizon, ";")

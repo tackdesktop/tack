@@ -383,11 +383,19 @@ func mergePresence(availability, activity string) string {
 
 func (b *Bridge) setPresence(mri, p string) {
 	presence, text, emoji := presenceOf(p)
+	if note := b.noteOf(mri); note != "" {
+		text, emoji = noteStatus(note)
+	} else if mri == b.tenant.Self && p == "DoNotDisturb" {
+		text, emoji = "", "" // the paused bell says it already
+	}
 	b.sess.World.SetPresence(b.userID(mri), presence, text, emoji)
 }
 
 // Touched is the viewer using the app.
 func (b *Bridge) touch() {
+	if b.remote == nil { // the made-up company
+		return
+	}
 	l := b.live
 	l.mu.Lock()
 	l.touched = time.Now()

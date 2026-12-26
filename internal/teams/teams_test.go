@@ -170,3 +170,11 @@ func TestReactionKeys(t *testing.T) {
 		t.Error("the viewer isn't fakeslack's self")
 	}
 }
+
+// The window tells the bridge when it is in front, with a tenant or without.
+func TestFocusWithoutTeams(t *testing.T) {
+	b := New(Fixture(time.Now()), nil)
+	b.Focus(true)
+	b.Focus(false)
+	time.Sleep(20 * time.Millisecond) // what it starts would crash here
+}

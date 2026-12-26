@@ -281,6 +281,16 @@ func (s *Server) handleSections(method string, f url.Values) (any, bool) {
 	return nil, false
 }
 
+// SetMuted mutes ch as another client of the same account would, and says so.
+func (s *Server) SetMuted(ch string, on bool) {
+	s.setChannelNotify(ch, "muted", strconv.FormatBool(on))
+	s.prefsMu.Lock()
+	all, list := s.prefs["all_notifications_prefs"], s.prefs["muted_channels"]
+	s.prefsMu.Unlock()
+	s.Push(map[string]any{"type": "pref_change", "name": "all_notifications_prefs", "value": all})
+	s.Push(map[string]any{"type": "pref_change", "name": "muted_channels", "value": list})
+}
+
 // setChannelNotify writes one channel's notification override into
 // all_notifications_prefs.channels (muted and the other flags as booleans,
 // as Slack serves them).

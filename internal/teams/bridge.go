@@ -60,6 +60,9 @@ type Bridge struct {
 	whole  map[string]bool // messages with parts an edit here would lose
 
 	mu              sync.Mutex
+	own             own
+	notes           map[string]presence // MRI -> status message
+	muted           map[string]bool     // conversation -> as Teams last said
 	loads           map[string]*loaded
 	focused, polled bool
 	wake            chan struct{}
@@ -85,6 +88,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u
 	}
+	b.notes, b.muted, b.own.marks = map[string]presence{}, map[string]bool{}, map[string]string{}
 	for _, e := range emoji.StandardList() {
 		hex := strings.ToLower(emoji.StandardUnicode(e.Names[0]))
 		if hex == "" {
