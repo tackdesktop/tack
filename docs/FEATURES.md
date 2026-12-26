@@ -43,6 +43,8 @@
 | Notifications | 🟡 through the browser where macOS refuses an unsigned app |
 | Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |
 | Start with the computer (Preferences, Advanced) | 🧪 |
+| Unread count on the Dock icon | ✅ |
+| Menu bar icon and Dock menu: unread, presence, pause (macOS) | 🧪 |
 | Activity: mentions, replies, reactions | ✅ |
 | Saved messages, on every device | ✅ |
 | Drafts, reminders | 🟡 only in Tack |
@@ -81,7 +83,8 @@
 | Voice call inside the app | 🟡 checked with Teams' echo service, not between people |
 | Receive and decline a call | 🧪 |
 | Join a meeting | ✅ in a Teams web window |
-| Camera and screen inside the app | ⬜ |
+| Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
+| Camera and screen in a group or meeting | 🟡 in the Teams web window |
 | Calendar: today and tomorrow, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |

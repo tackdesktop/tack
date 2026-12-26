@@ -164,6 +164,8 @@ type prefs struct {
 	// (runfromtray.go).
 	NoRunFromTray  bool `json:"no_run_from_tray,omitempty"`
 	HasRunFromTray bool `json:"has_run_from_tray,omitempty"`
+	// NoMenuBarIcon hides the macOS menu bar's icon (quickmenu.go).
+	NoMenuBarIcon bool `json:"no_menu_bar_icon,omitempty"`
 	// ShowOnStartup is the tray's Launch Control > Show Clack
 	// Immediately: Slack's desktop setting hideOnStartup false (its
 	// default is true, Keep in Background: a launch on login leaves the

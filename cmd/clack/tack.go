@@ -335,6 +335,7 @@ func (t *tackRun) options(o *ui.Options) error {
 		o.DemoTitle, o.Demo = "Só leitura", "O que você escrever aqui não é enviado ao Teams."
 	}
 	desktop.StayResponsive()
+	o.QuickMenus = true
 	if desktop.SetLaunchID("app.tack.desktop"); !t.start.made && desktop.LaunchOnLoginSupported() {
 		o.LaunchOnLogin, o.SetLaunchOnLogin = desktop.LaunchOnLogin, desktop.SetLaunchOnLogin
 		go func() {

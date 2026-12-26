@@ -840,6 +840,7 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	} else if p.a.opts.LaunchOnLogin != nil { // Slack leaves it to the Dock's menu
 		p.launchOnLoginRow(f)
 	}
+	p.menuBarIconRow(f)
 }
 
 // huddleMotionRow is HuddleReactionsPref: huddles_reaction_explosions
@@ -894,5 +895,19 @@ func (p *prefsModal) launchOnLoginRow(f *prefsForm) {
 		}
 		v := !on
 		p.launchOn, p.launchAt = &v, a.launch.gen
+	})
+}
+
+// menuBarIconRow shows or hides the macOS menu bar's icon (quickmenu.go).
+func (p *prefsModal) menuBarIconRow(f *prefsForm) {
+	a := p.a
+	if !a.opts.QuickMenus {
+		return
+	}
+	on := !a.prefs.NoMenuBarIcon
+	f.option("menu_bar_icon", quickText("Show icon in the menu bar", "Mostrar ícone na barra de menus"), "", on, false, func() {
+		a.prefs.NoMenuBarIcon = on
+		a.savePrefs()
+		quickPrefChanged(a)
 	})
 }

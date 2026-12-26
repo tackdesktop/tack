@@ -101,6 +101,9 @@ type Options struct {
 	// SwitchAccount signs in with other credentials (Taut's api.accounts):
 	// save them and reconnect. Nil: plugins can't switch accounts.
 	SwitchAccount func(c slack.Creds)
+	// QuickMenus is the macOS menu bar icon and the Dock icon's menu
+	// (quickmenu.go).
+	QuickMenus bool
 	// CheckUpdate asks whether a newer release exists (cmd/clack: GitHub
 	// Releases). Called off the UI goroutine while Preferences > Advanced >
 	// "Check for updates" is on; ok=true starts the update's download
@@ -419,6 +422,7 @@ type App struct {
 	bbm           bbmState         // Simplified layout mode's panel (bbm.go)
 	bbmListBase   color.NRGBA      // its list surface, opaque (bbm_views.go)
 	teamIconShown string           // the last workspace icon URL that drew (kept while a new one loads)
+	quick         quickMenus       // the menu bar icon and the Dock menu (quickmenu.go)
 	mbar          menuBar          // the macOS menu bar's state (macmenu.go)
 
 	split       splitState // Slack's split view (split.go)
@@ -1000,6 +1004,7 @@ func (a *App) frame(gtx layout.Context) {
 	}
 	a.focusFadeFrame(gtx) // focus mode's view transition (focus_fade.go)
 	a.syncMenuBar()
+	a.syncQuickMenus()
 	if c := a.Core(); c != nil {
 		c.SetBBMMode(a.bbmOn()) // megaphone loads ask for the critical ones only (critical_only)
 	}

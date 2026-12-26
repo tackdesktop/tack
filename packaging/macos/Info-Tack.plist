@@ -49,6 +49,12 @@
 	<false/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O Tack usa o microfone nas ligações e nos clipes de áudio.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>O Tack usa a câmera nas ligações e nos clipes de vídeo.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>O Tack usa o som do computador quando você compartilha a tela com áudio.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © Clack contributors</string>
 </dict>

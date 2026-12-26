@@ -77,6 +77,7 @@ func (a *App) updateDock() {
 		a.updateTaskbar(false)
 	}
 	a.updateTrayIcon(false) // Windows: the tray's icon and tooltip (tray.go)
+	a.syncQuickMenus()      // macOS: with the window hidden no frame does it
 	if runtime.GOOS != "darwin" && !dockAnyOS {
 		return
 	}

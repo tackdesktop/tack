@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Camera and screen sharing inside the app, in a call straight to one person. Teams' service accepted both in a test call; a call between two people hasn't been tried yet. In groups and meetings they stay in the Teams web window.
+- An icon in the macOS menu bar, with the number of notifications: what is unread, your presence and pausing notifications, without opening the window. Preferences, Advanced hides it.
+- The Dock icon's menu has the same.
+- Fixed: macOS never asked for the microphone, so nobody would hear you in a call.
+
 ## 0.6.1
 
 - Start with the computer: Preferences, Advanced, "Launch app on login".
