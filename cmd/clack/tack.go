@@ -25,6 +25,7 @@ import (
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/teams"
 	"github.com/some-du6e/clack/internal/ui"
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/workspaces"
 )
 
@@ -328,6 +329,12 @@ func (t *tackRun) options(o *ui.Options) error {
 			t.bridge.Focus(c.Config.Focused)
 		}
 	}
+	sharelink.Use(&sharelink.Translator{Out: t.bridge.LinkOut, In: func(team, user, u string) (string, bool) {
+		if team != t.creds.Team || user != t.creds.UserID {
+			return u, false
+		}
+		return t.bridge.LinkIn(u)
+	}})
 	// Slack hands the sign-in over in a link; its own app would take it
 	o.EnsureLinkHandler = func() { go t.links.Take(10 * time.Minute) }
 	o.SetAppIcon = func(custom []byte) { desktop.SetAppIcon(custom, png...) }

@@ -20,6 +20,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
@@ -648,7 +649,7 @@ func iconButton(gtx layout.Context, c *widget.Clickable, name string, box, iconS
 
 // copyText puts s on the clipboard.
 func copyText(gtx layout.Context, s string) {
-	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
+	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(sharelink.Out(s)))})
 }
 
 // ---- buttons (Slack c-button) ----

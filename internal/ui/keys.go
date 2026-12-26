@@ -12,6 +12,7 @@ import (
 	"gioui.org/op/clip"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 )
@@ -362,7 +363,7 @@ func forwardKey(ke key.Event) {
 
 // copyText puts text on the system clipboard at the next frame.
 func (a *App) copyText(s string) {
-	a.clipboard = s
+	a.clipboard = sharelink.Out(s)
 	a.Invalidate()
 }
 

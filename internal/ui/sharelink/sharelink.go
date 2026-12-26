@@ -1,0 +1,38 @@
+// Package sharelink translates links between the ones this client uses and
+// the ones people elsewhere can open. In Tack a Teams message has a Slack
+// link inside the client only: what is copied is Teams' own.
+package sharelink
+
+import "sync/atomic"
+
+// Translator is set by a mode whose links aren't Slack's.
+type Translator struct {
+	// Out is a link of the client's as others can open it; the text itself
+	// when it isn't one.
+	Out func(s string) string
+	// In is a link from elsewhere as the client's own, for the account
+	// (team and user id) the window shows. handled says the link was opened
+	// already, some other way.
+	In func(team, user, u string) (own string, handled bool)
+}
+
+var current atomic.Pointer[Translator]
+
+// Use sets the translator (nil: none).
+func Use(t *Translator) { current.Store(t) }
+
+// Out is s as it goes to the clipboard.
+func Out(s string) string {
+	if t := current.Load(); t != nil && t.Out != nil {
+		return t.Out(s)
+	}
+	return s
+}
+
+// In is u as the client follows it.
+func In(team, user, u string) (own string, handled bool) {
+	if t := current.Load(); t != nil && t.In != nil {
+		return t.In(team, user, u)
+	}
+	return u, false
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/ui/views"
 )
 
@@ -409,6 +410,13 @@ func slackTimestamp(s string) string {
 // BaseMrkdwnLink's flag). false: the caller opens it in the browser, as
 // openPermalink opens every other link in a new tab. UI goroutine.
 func (a *App) FollowLink(u string, openRoot bool) bool {
+	if c := a.Core(); c != nil && c.C != nil {
+		own, handled := sharelink.In(c.C.Creds.Team, c.C.Creds.UserID, u)
+		if handled {
+			return true
+		}
+		u = own
+	}
 	if isSlackScheme(u) {
 		a.OpenURL(u)
 		return true
