@@ -142,6 +142,7 @@ func (b *Bridge) Arrive(ctx context.Context, br *Browser) error {
 	}
 	b.catchUp(t)
 	close(b.remote.gate)
+	b.checkKept()
 	b.sess.FS.DropSockets() // the client connects again and asks for the counts
 	return nil
 }

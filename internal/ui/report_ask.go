@@ -76,3 +76,19 @@ func (p *prefsModal) reportsRow(f *prefsForm) {
 			}
 		})
 }
+
+// keepingRow lets the person have no messages stay on the computer. Turning
+// it off deletes the ones there.
+func (p *prefsModal) keepingRow(f *prefsForm) {
+	k := p.a.opts.Keeping
+	if k == nil {
+		return
+	}
+	on := k.On()
+	f.option("keeping", quickText("Keep recent messages on this computer", "Guardar mensagens recentes neste computador"),
+		quickText("Encrypted, so conversations open at once. Turning this off deletes them.", "Criptografadas, para as conversas abrirem na hora. Desligar apaga todas."), on, false, func() {
+			if err := k.Set(!on); err != nil {
+				log.Printf("ui: keeping recent messages: %v", err)
+			}
+		})
+}

@@ -19,6 +19,7 @@ type loaded struct {
 	turn    sync.Mutex // one bring at a time; taken before mu
 	mu      sync.Mutex
 	done    bool
+	kept    []string             // the message ids shown from the disk (archive.go)
 	older   string               // the next older page's URL
 	threads map[string]time.Time // threads read in full, and when
 	newest  string               // the last message id seen, and stored
@@ -46,9 +47,22 @@ func (b *Bridge) load(ch string, older bool) (more bool, err error) {
 	b.mu.Lock()
 	b.open = ch
 	b.mu.Unlock()
+	if !older && !b.remote.isOpen() && b.fromDisk(ch) {
+		return true, nil
+	}
 	if err := b.remote.wait(b.ctx); err != nil {
 		return false, err
 	}
+	if !older {
+		return b.first(ch)
+	}
+	return b.page(ch, true)
+}
+
+// first makes sure a conversation's last messages are here.
+func (b *Bridge) first(ch string) (more bool, err error) { return b.page(ch, false) }
+
+func (b *Bridge) page(ch string, older bool) (more bool, err error) {
 	conv, ok := b.convOf(ch)
 	if !ok {
 		return false, nil
@@ -63,12 +77,20 @@ func (b *Bridge) load(ch string, older bool) (more bool, err error) {
 	case !older || target == "":
 		return st.older != "", nil
 	}
-	p, err := b.remote.messages(b.ctx, target)
+	var p page
+	if !st.done && len(st.kept) > 0 {
+		p.messages, p.older, err = b.check(ch, conv, st.kept)
+	} else {
+		p, err = b.remote.messages(b.ctx, target)
+	}
 	if err != nil {
 		log.Printf("teams: abrir conversa: %v", err)
 		return st.older != "", err
 	}
 	missing := b.merge(ch, p.messages)
+	if !st.done {
+		b.archive.add(conv, p.messages, true)
+	}
 	st.done, st.older = true, p.older
 	for _, root := range missing { // replies whose post is on an older page
 		if err := b.readThread(ch, conv, root); err != nil {
@@ -570,6 +592,9 @@ func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) e
 	}
 	if err := b.sync(ch, raws); err != nil {
 		return err
+	}
+	if done {
+		b.archive.add(conv, raws, false)
 	}
 	st.mu.Lock()
 	st.newest = max(st.newest, newest)

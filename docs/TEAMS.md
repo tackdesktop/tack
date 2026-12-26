@@ -94,8 +94,17 @@ A lista completa está em [FEATURES.md](FEATURES.md).
 `~/Library/Application Support/Tack` (só o seu usuário lê): perfil do
 navegador, preferências, itens salvos, rascunhos não enviados, um log sem
 conteúdo de mensagem e `list.json`, a lista de times, canais, chats e pessoas
-que deixa a janela abrir na hora. Ela só tem nomes, nunca mensagem. O cache de
-mensagens e imagens é apagado ao abrir e ao fechar.
+que deixa a janela abrir na hora. Ela só tem nomes, nunca mensagem.
+
+`messages/` guarda as últimas 100 mensagens de cada conversa aberta nos últimos
+30 dias, para ela aparecer antes de o Teams responder. Os arquivos são
+criptografados (AES-GCM) com uma chave que fica no Keychain do macOS, e o nome
+deles não diz qual é a conversa. Assim que o Teams responde, o Tack confere o que
+mostrou: traz o que mudou e tira o que foi apagado. Dá para desligar em
+Preferências, Avançado, e isso apaga tudo. Entrar com outra conta também apaga.
+Sem Keychain (Windows e Linux, por enquanto), nada é guardado.
+
+O resto do cache, de mensagens e imagens, é apagado ao abrir e ao fechar.
 
 ## Numa conta de trabalho
 

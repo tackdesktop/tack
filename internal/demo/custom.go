@@ -52,6 +52,9 @@ type Custom struct {
 	// Search, when set, finds messages the server has and this workspace may
 	// not have loaded.
 	Search func(text string) []Found
+	// Early, when set, reports that a conversation shows what was kept of
+	// it, while the rest can't be read yet: its first page doesn't wait.
+	Early func(ch string) bool
 	// FindPeople, when set, is told what name the viewer looks for, and may
 	// add people (PutUser) before it returns. Start opens the conversation
 	// with users; a new one is added (AddConv) before it returns.
@@ -370,7 +373,8 @@ func (w *World) loadedHistory(f url.Values) any {
 	if f.Get("oldest") != "" {
 		return out
 	}
-	for try := 0; try < 3 && more && out["has_more"] == false && len(out["messages"].([]slack.Message)) < limit; try++ {
+	early := f.Get("cursor") == "" && w.custom.Early != nil && w.custom.Early(ch)
+	for try := 0; try < 3 && !early && more && out["has_more"] == false && len(out["messages"].([]slack.Message)) < limit; try++ {
 		if more, err = w.custom.Load(ch, true); err != nil {
 			return failMap("internal_error")
 		}

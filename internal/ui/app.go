@@ -106,6 +106,12 @@ type Options struct {
 	QuickMenus bool
 	// Reports asks about, and keeps, sending error reports (report_ask.go).
 	Reports Reports
+	// Keeping is whether recent messages stay on this computer, encrypted,
+	// for the next start. Nil: they never do.
+	Keeping interface {
+		On() bool
+		Set(on bool) error
+	}
 	// Opened is told how long the window took to show the client.
 	Opened func(d time.Duration)
 	// CheckUpdate asks whether a newer release exists (cmd/clack: GitHub

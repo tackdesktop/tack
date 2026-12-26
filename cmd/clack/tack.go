@@ -35,6 +35,7 @@ import (
 // workspace the window shows; the account is made anew at every start, so
 // nothing of it is saved.
 type tackRun struct {
+	archive *teams.Archive // nil: no messages stay on disk
 	creds   slack.Creds
 	name    string // the company's
 	bridge  *teams.Bridge
@@ -141,7 +142,8 @@ func (s *tackStore) Remove(id string) error {
 
 // startTack signs in to Teams and serves it.
 func startTack(st tackStart) (*tackRun, error) {
-	// messages from Teams are kept on disk only while the app runs
+	// the client's own cache is in the clear: only while the app runs. What
+	// stays for the next start is encrypted (keepMessages)
 	cacheDir := filepath.Join(st.dir, "cache")
 	if err := os.RemoveAll(cacheDir); err != nil {
 		return nil, err
@@ -224,6 +226,7 @@ func (t *tackRun) open() error {
 		return nil
 	}
 	b.SnapshotTo(list)
+	t.keepMessages()
 	if t.start.claude {
 		if err := b.Agent(filepath.Join(t.start.dir, "agent")); err != nil {
 			log.Print(err)
@@ -266,6 +269,9 @@ func (t *tackRun) open() error {
 		log.Printf("teams: recomeçando sem a lista guardada: %v", err)
 		_ = os.Remove(list)
 		b.SnapshotTo("")
+		if errors.Is(err, teams.ErrOtherAccount) {
+			_ = t.archive.Wipe()
+		}
 		t.close()
 		again()
 	}()
@@ -354,6 +360,9 @@ func (t *tackRun) options(o *ui.Options) error {
 		o.Reports = reports{r}
 		o.Opened = func(d time.Duration) { r.Took("open", time.Now().Add(-d), d) }
 		teams.Failed = func(err error) { r.Error("teams", err) }
+	}
+	if t.archive != nil {
+		o.Keeping = keeping{t}
 	}
 	desktop.StayResponsive()
 	o.QuickMenus = true

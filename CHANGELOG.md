@@ -2,6 +2,7 @@
 
 ## 0.7.3
 
+- Conversations you opened before show at once, even while Teams is still connecting. Their last messages stay on your Mac, encrypted, and are checked against Teams as soon as it answers. Preferences, Advanced turns this off and deletes them.
 - Nothing is lost when the connection drops: everything that came meanwhile is brought, not only the last 20 messages of a conversation, and what fails is asked for again.
 - Long threads open whole. Before, only the last 50 replies came.
 

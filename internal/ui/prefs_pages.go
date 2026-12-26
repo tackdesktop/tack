@@ -842,6 +842,7 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	}
 	p.menuBarIconRow(f)
 	p.reportsRow(f)
+	p.keepingRow(f)
 }
 
 // huddleMotionRow is HuddleReactionsPref: huddles_reaction_explosions

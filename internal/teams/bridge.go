@@ -71,6 +71,7 @@ type Bridge struct {
 	cal             calendar
 	muted           map[string]bool // conversation -> as Teams last said
 	loads           map[string]*loaded
+	archive         *Archive // nil: no messages on disk
 	focused, polled bool
 	wake            chan struct{}
 	rosters         map[string]time.Time // channel -> when its people were read
@@ -114,6 +115,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks}
 	if b.remote != nil {
 		c.ReadOnly, c.Load, c.LoadThread, c.Members = !b.remote.write, b.load, b.loadThread, b.loadMembers
+		c.Early = b.early
 		c.Remote, c.Search = b, b.Search
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start
@@ -134,6 +136,7 @@ func (b *Bridge) Close() {
 	b.closeAgent()
 	b.save()
 	b.snap()
+	b.archive.Flush()
 	b.sess.Close()
 }
 
