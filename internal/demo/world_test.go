@@ -474,7 +474,13 @@ func testWorldAgent(t *testing.T) {
 		t.Errorf("final reply: %+v %s", reply, reply.Blocks)
 	}
 	types := sock.types()
-	if types["ai_assistant_status"] < 2 || types["message/message_changed"] < 2 || types["ai_assistant_threads_suggested_prompts"] != 1 {
+	came := func() bool {
+		return types["ai_assistant_status"] >= 2 && types["message/message_changed"] >= 2 && types["ai_assistant_threads_suggested_prompts"] == 1
+	}
+	for end := time.Now().Add(10 * time.Second); !came() && time.Now().Before(end); types = sock.types() { // the world is done, the socket may still be delivering
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !came() {
 		t.Errorf("stream events: %v", types)
 	}
 	// a PR update moves CI and the agent session along

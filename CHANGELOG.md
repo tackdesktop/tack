@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.11
+
+- Making, moving or cancelling a meeting says so right under the buttons, with its day, time and guests. Before, only a line further down changed.
+
 ## 0.7.10
 
 - The Calendar shows in the sidebar, under Apps, at the top. It was left out, and only a search found it.

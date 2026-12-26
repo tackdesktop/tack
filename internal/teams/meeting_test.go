@@ -154,3 +154,63 @@ func TestCalendarWrites(t *testing.T) {
 		}
 	}
 }
+
+// What was done shows where the buttons are, right away, though Graph's list
+// doesn't have it yet.
+func TestMeetingIsConfirmed(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	p.set("graph.microsoft.com/v1.0/me/calendarView?", `{"value":[]}`)
+	p.set("fetchShortProfile", `{"value":[{"mri":"8:orgid:ana","displayName":"Ana Modelo","email":"ana@contoso.example"}]}`)
+	p.set("POST graph.microsoft.com/v1.0/me/events", `{"id":"novo","webLink":"https://outlook.example/novo","onlineMeeting":{"joinUrl":"https://teams.example/j"},"attendees":[{"type":"required","emailAddress":{"address":"ana@contoso.example","name":"Ana Modelo"}}]}`)
+	p.set("PATCH graph.microsoft.com/v1.0/me/events/novo", `{"id":"novo"}`)
+	p.set("POST graph.microsoft.com/v1.0/me/events/novo/cancel", `null`)
+	if err := b.readCalendar(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	shown := func() string {
+		if err := b.readCalendar(context.Background(), time.Now()); err != nil { // the old list doesn't undo it
+			t.Fatal(err)
+		}
+		return string(b.sess.World.Latest(calConv, 1)[0].Blocks)
+	}
+	send := func(action, value, state string) {
+		t.Helper()
+		b.clicked(calConv, "1", action, value, "web-1")
+		b.media1.Lock()
+		id := ""
+		for id = range b.forms {
+		}
+		b.media1.Unlock()
+		if r := call("views.submit", "view_id", id, "state", state); r["ok"] != true {
+			t.Fatalf("%s: %v", action, r)
+		}
+	}
+	for _, days := range []int{1, 40} { // the second is further than the agenda goes
+		day := time.Now().AddDate(0, 0, days)
+		when := func(at string) string {
+			return fmt.Sprintf(`"day":{"v":{"selected_date":%q}},"time":{"v":{"selected_time":%q}},"length":{"v":{"selected_option":{"value":"30"}}}`, day.Format("2006-01-02"), at)
+		}
+		send(calNew, calNew, fmt.Sprintf(`{"values":{"title":{"v":{"value":"Revisão"}},"guests":{"v":{"selected_users":[%q]}},%s}}`, b.userID("8:orgid:ana"), when("14:30")))
+		at := func(h, m int) string {
+			return fmt.Sprintf(`"start":{"date_time":%d}`, time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, time.Local).Unix())
+		}
+		s := shown()
+		if !strings.Contains(s, "Reunião criada.* 1 pessoa foi convidada.") || !strings.Contains(s, at(14, 30)) || !strings.Contains(s, "https://outlook.example/novo") || strings.Contains(s, `"value":"novo"`) != (days > 2) || strings.Count(s, `"type":"event"`) != 1 {
+			t.Fatalf("in %d days, made: %s", days, s)
+		}
+		send(calMove, "novo", `{"values":{"which":{"v":{"selected_option":{"value":"0"}}},`+when("16:00")+`}}`)
+		if s = shown(); !strings.Contains(s, "Era "+day.Format("02/01")+" às 14:30") || !strings.Contains(s, at(16, 0)) || strings.Contains(s, at(14, 30)) {
+			t.Fatalf("in %d days, moved: %s", days, s)
+		}
+		send(calDrop, "novo", `{"values":{"which":{"v":{"selected_option":{"value":"0"}}}}}`)
+		if s = shown(); !strings.Contains(s, "Reunião cancelada:* Revisão, "+day.Format("02/01")+" às 16:00") || strings.Contains(s, `"type":"event"`) {
+			t.Fatalf("in %d days, cancelled: %s", days, s)
+		}
+	}
+	b.cal.mu.Lock()
+	b.cal.done.at = time.Now().Add(-time.Hour)
+	b.cal.mu.Unlock()
+	if s := shown(); strings.Contains(s, "cancelada") {
+		t.Error("still there an hour later")
+	}
+}

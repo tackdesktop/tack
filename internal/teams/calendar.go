@@ -94,6 +94,7 @@ type calendar struct {
 	agenda string            // its ts
 	shown  string            // its blocks as last drawn
 	byMail map[string]string // address -> member; under Bridge.umu
+	done   *calDone          // what the viewer just did, shown under the buttons
 }
 
 func (b *Bridge) calendarPeople() (slack.User, slack.Conversation) {
@@ -187,6 +188,7 @@ func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 	c := &b.cal
 	c.mu.Lock()
 	old := c.events
+	events = c.done.over(now, events)
 	c.events = events
 	var again []string
 	for ts, id := range c.posts {
@@ -225,7 +227,7 @@ var (
 )
 
 func (b *Bridge) agendaBlocks(now time.Time, events []calEvent) []any {
-	out := b.meetingButtons(now, events)
+	out := append(b.meetingButtons(now, events), b.doneBlocks(now, events)...)
 	for i, name := range []string{"Hoje", "Amanhã"} {
 		from := dayStart(now).AddDate(0, 0, i)
 		to := from.AddDate(0, 0, 1)

@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -91,7 +93,9 @@ func nextHalfHour(now time.Time) time.Time {
 	return now.Truncate(time.Minute).Add(time.Duration(30-now.Minute()%30) * time.Minute)
 }
 
-func (b *Bridge) meetingForm(token, action string) {
+// meetingForm opens the form of one of the buttons. of is the meeting whose
+// button it was, when it is one's.
+func (b *Bridge) meetingForm(token, action, of string) {
 	now := time.Now()
 	if action == calNew {
 		teams := obj{"text": pt("Reunião do Teams, com link", 75), "value": "on"}
@@ -104,23 +108,38 @@ func (b *Bridge) meetingForm(token, action string) {
 		return
 	}
 	b.cal.mu.Lock()
-	mine := movable(now, b.cal.events)
+	all := b.cal.events
+	if d := b.cal.done; d != nil && !d.gone && d.event.ID != "" {
+		if len(ofID(all, d.event.ID)) == 0 { // further away than the agenda goes
+			all = append(slices.Clone(all), d.event)
+		}
+		if action == calMove && of == action && now.Sub(d.at) < doneFor { // likely the one just made
+			of = d.event.ID
+		}
+	}
+	mine := movable(now, all)
 	b.cal.mu.Unlock()
 	if len(mine) == 0 {
 		return
 	}
 	var opts []any
+	choose := obj{"type": "static_select", "placeholder": pt("Escolha a reunião", 150)}
+	from := nextHalfHour(now)
 	for i, e := range mine {
-		opts = append(opts, obj{"text": pt(e.Start.at().In(now.Location()).Format("02/01 15:04")+"  "+titleOf(e), 75), "value": strconv.Itoa(i)})
+		o := obj{"text": pt(e.Start.at().In(now.Location()).Format("02/01 15:04")+"  "+titleOf(e), 75), "value": strconv.Itoa(i)}
+		if opts = append(opts, o); e.ID == of {
+			choose["initial_option"], from = o, e.Start.at().In(now.Location())
+		}
 	}
-	which := field("which", "Reunião", true, obj{"type": "static_select", "options": opts, "placeholder": pt("Escolha a reunião", 150)})
+	choose["options"] = opts
+	which := field("which", "Reunião", true, choose)
 	if action == calDrop {
 		b.show(token, "Cancelar reunião", "Cancelar reunião", []any{which,
 			field("text", "Mensagem para os convidados", false, obj{"type": "plain_text_input", "multiline": true, "max_length": 1000})},
 			openedForm{ch: calConv, back: "Voltar", send: func(s formState) map[string]string { return b.dropMeeting(s, mine) }})
 		return
 	}
-	blocks := append([]any{which}, whenFields(nextHalfHour(now), 0)...)
+	blocks := append([]any{which}, whenFields(from, 0)...)
 	blocks[3].(obj)["optional"] = true
 	blocks[3].(obj)["hint"] = pt("Vazia, continua a mesma.", 100)
 	b.show(token, "Mudar horário", "Mudar", blocks, openedForm{ch: calConv, send: func(s formState) map[string]string { return b.moveMeeting(s, mine) }})
@@ -196,10 +215,13 @@ func (b *Bridge) makeMeeting(s formState) map[string]string {
 	if t := strings.TrimSpace(s["text"]["v"].Value); t != "" {
 		body["body"] = obj{"contentType": "text", "content": t}
 	}
-	if err := logged(b.remote.do(ctx, "nova reunião", http.MethodPost, audGraph, events, body, nil)); err != nil {
+	var made calEvent
+	if err := logged(b.remote.do(ctx, "nova reunião", http.MethodPost, audGraph, events, body, &made)); err != nil {
 		return map[string]string{"title": "O Teams não criou a reunião. Confira no Outlook antes de tentar de novo."}
 	}
-	b.calendarChanged()
+	made.Subject, made.Mine = title, true
+	made.put(at, time.Duration(length)*time.Minute)
+	b.did(calDone{head: ":white_check_mark: *Reunião criada.*" + told(guests), event: made})
 	return nil
 }
 
@@ -221,7 +243,10 @@ func (b *Bridge) moveMeeting(s formState, mine []calEvent) map[string]string {
 	if err := logged(b.remote.do(ctx, "mudança de reunião", http.MethodPatch, audGraph, events+"/"+url.PathEscape(mine[i].ID), calSpan(at, length), nil)); err != nil {
 		return map[string]string{"which": "O Teams não mudou a reunião. Tente de novo."}
 	}
-	b.calendarChanged()
+	e := mine[i]
+	was := e.Start.at().In(time.Local).Format("02/01 às 15:04")
+	e.put(at, length)
+	b.did(calDone{head: ":white_check_mark: *Horário mudado.* Era " + was + ".", event: e})
 	return nil
 }
 
@@ -236,8 +261,102 @@ func (b *Bridge) dropMeeting(s formState, mine []calEvent) map[string]string {
 	if err := logged(b.remote.do(ctx, "cancelamento de reunião", http.MethodPost, audGraph, events+"/"+url.PathEscape(mine[i].ID)+"/cancel", obj{"comment": strings.TrimSpace(s["text"]["v"].Value)}, nil)); err != nil {
 		return map[string]string{"which": "O Teams não cancelou a reunião. Confira no Outlook."}
 	}
-	b.calendarChanged()
+	b.did(calDone{head: ":white_check_mark: *Reunião cancelada:* " + escape(titleOf(mine[i])) + ", " + mine[i].Start.at().In(time.Local).Format("02/01 às 15:04") + ".", event: mine[i], gone: true})
 	return nil
+}
+
+// calDone is what the viewer just did to a meeting. The agenda shows it where
+// they clicked, before Graph's list has it.
+type calDone struct {
+	head  string
+	event calEvent
+	gone  bool // cancelled
+	at    time.Time
+}
+
+const doneFor = 15 * time.Minute
+
+// told says that the guests were invited.
+func told(guests []any) string {
+	switch len(guests) {
+	case 0:
+		return ""
+	case 1:
+		return " 1 pessoa foi convidada."
+	}
+	return fmt.Sprintf(" %d pessoas foram convidadas.", len(guests))
+}
+
+func (e *calEvent) put(at time.Time, length time.Duration) {
+	e.Start.DateTime, e.End.DateTime = at.UTC().Format(calWall), at.Add(length).UTC().Format(calWall)
+}
+
+// did shows d at once and reads the calendar again.
+func (b *Bridge) did(d calDone) {
+	now := time.Now()
+	d.at = now
+	c := &b.cal
+	c.mu.Lock()
+	c.done = &d
+	es := d.over(now, c.events)
+	c.events = es
+	c.mu.Unlock()
+	b.quietly(now, b.agendaBlocks(now, es))
+	b.calendarChanged()
+}
+
+// over is the calendar with d in it: Graph's list may be some seconds behind.
+func (d *calDone) over(now time.Time, es []calEvent) []calEvent {
+	if d == nil || d.event.ID == "" || now.Sub(d.at) > 2*time.Minute {
+		return es
+	}
+	es = slices.DeleteFunc(slices.Clone(es), func(e calEvent) bool { return e.ID == d.event.ID })
+	if s := d.event.Start.at(); !d.gone && s.Before(dayStart(now).AddDate(0, 0, calDays)) {
+		es = append(es, d.event)
+		slices.SortStableFunc(es, func(x, y calEvent) int { return cmp.Compare(x.Start.at().Unix(), y.Start.at().Unix()) })
+	}
+	return es
+}
+
+func (b *Bridge) doneBlocks(now time.Time, es []calEvent) []any {
+	b.cal.mu.Lock()
+	d := b.cal.done
+	b.cal.mu.Unlock()
+	if d == nil || now.Sub(d.at) > doneFor {
+		return nil
+	}
+	out := []any{section(d.head)}
+	if d.gone {
+		return append(out, obj{"type": "divider"})
+	}
+	e := d.event
+	if got := ofID(es, e.ID); len(got) > 0 {
+		e = got[0]
+	}
+	from, to := e.Start.at().In(now.Location()), e.End.at().In(now.Location())
+	line := section(d.head + "\n*" + escape(titleOf(e)) + "*, " + weekdays[from.Weekday()] + ", " + from.Format("02/01, das 15:04") + " às " + to.Format("15:04"))
+	if from.Before(dayStart(now).AddDate(0, 0, 2)) { // its card is right below, in its day
+		if safeURL(e.Link) {
+			line["accessory"] = obj{"type": "button", "action_id": "tack_cal_open", "url": e.Link, "text": pt("Abrir no Outlook", 60)}
+		}
+		return []any{line, obj{"type": "divider"}}
+	}
+	card := b.eventBlock(e)
+	card["block_id"] = "done" + card["block_id"].(string)
+	var buttons []any
+	if e.ID != "" {
+		button := func(id, text string) obj {
+			return obj{"type": "button", "action_id": id, "value": e.ID, "text": pt(text, 60)}
+		}
+		buttons = append(buttons, button(calMove, "Mudar horário"), button(calDrop, "Cancelar"))
+	}
+	if safeURL(e.Link) {
+		buttons = append(buttons, obj{"type": "button", "action_id": "tack_cal_open", "url": e.Link, "text": pt("Abrir no Outlook", 60)})
+	}
+	if out = append(out, card); len(buttons) > 0 {
+		out = append(out, obj{"type": "actions", "block_id": "donebuttons", "elements": buttons})
+	}
+	return append(out, obj{"type": "divider"})
 }
 
 func (b *Bridge) calendarChanged() {
@@ -265,6 +384,12 @@ func (b *Bridge) addresses(ctx context.Context, ids []string) (out []any, missin
 		if u.MRI == b.tenant.Self {
 			continue
 		}
+		b.umu.Lock()
+		if b.cal.byMail == nil {
+			b.cal.byMail = map[string]string{}
+		}
+		b.cal.byMail[strings.ToLower(u.Email)] = id
+		b.umu.Unlock()
 		out = append(out, obj{"type": "required", "emailAddress": obj{"address": u.Email, "name": u.Name}})
 	}
 	return out, ""
