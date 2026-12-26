@@ -10,6 +10,8 @@ import (
 
 	"gioui.org/io/system"
 	"gioui.org/widget"
+
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 )
 
 // Desktop integration the shell exposes to cmd/clack: OS deep links, raise
@@ -22,6 +24,10 @@ import (
 // in the shell's deep-link handler (UIHooks.DeepLink). Safe from any
 // goroutine, also before the window or the workspace is up.
 func (a *App) OpenURL(uri string) {
+	if sharelink.Own(uri) {
+		a.Post(func() { a.ownLink = uri; a.openOwnLink() })
+		return
+	}
 	a.Post(func() {
 		a.dispatch("handleDeepLink", map[string]any{"uri": uri},
 			func(ctx context.Context, args map[string]any) (any, error) {
@@ -33,6 +39,17 @@ func (a *App) OpenURL(uri string) {
 				return ok, nil
 			})
 	})
+}
+
+// openOwnLink follows a link of the app's once there is a conversation list
+// to look it up in: the link may be what started the app. UI goroutine.
+func (a *App) openOwnLink() {
+	if a.ownLink == "" || a.data == nil || !a.realFramed {
+		return
+	}
+	u := a.ownLink
+	a.ownLink = ""
+	a.withVia("a deep link", func() { a.FollowLink(u, false) })
 }
 
 // linkKind is what a log line says of a link: its scheme, and a slack:

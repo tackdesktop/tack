@@ -333,7 +333,7 @@ func writes(method string) bool {
 		"conversations.setPurpose", "conversations.setProperties", "users.profile.set", "users.setPresence", "users.setPhoto":
 		return true
 	}
-	for _, p := range []string{"chat.", "reactions.", "pins.", "files.", "bookmarks.", "upload/", "avatars.", "usergroups.create", "usergroups.update"} {
+	for _, p := range []string{"chat.", "reactions.", "pins.", "files.", "bookmarks.", "upload/", "avatars.", "usergroups.create", "usergroups.update", "usergroups.users.update", "usergroups.disable", "usergroups.enable"} {
 		if strings.HasPrefix(method, p) {
 			return true
 		}
@@ -578,6 +578,43 @@ func (w *World) SetMembers(ch string, ids []string) {
 	defer w.mu.Unlock()
 	if c, ok := w.convLocked(ch); ok {
 		c.Members, c.NumMembers = ids, len(ids)
+	}
+}
+
+// SetUsergroups replaces the user groups and tells the client what changed.
+func (w *World) SetUsergroups(gs []fakeslack.UsergroupFixture) {
+	w.mu.Lock()
+	old := map[string]fakeslack.UsergroupFixture{}
+	for _, g := range w.ws.Usergroups {
+		old[g.Group.ID] = g
+	}
+	w.ws.Usergroups = gs
+	w.mu.Unlock()
+	w.fs.SetUsergroups(gs)
+	mine := func(g fakeslack.UsergroupFixture) bool { return slices.Contains(g.Members, SelfID) }
+	belong := func(id string, in bool) {
+		w.fs.Push(map[string]any{"type": map[bool]string{true: "subteam_self_added", false: "subteam_self_removed"}[in], "subteam_id": id})
+	}
+	for _, g := range gs {
+		was, known := old[g.Group.ID]
+		delete(old, g.Group.ID)
+		switch {
+		case !known:
+			w.fs.Push(map[string]any{"type": "subteam_created", "subteam": g.Group})
+		case was.Group.Handle != g.Group.Handle || was.Group.Name != g.Group.Name || !slices.Equal(was.Members, g.Members):
+			g.Group.DateUpdate = time.Now().Unix()
+			w.fs.Push(map[string]any{"type": "subteam_updated", "subteam": g.Group})
+		}
+		if mine(g) != (known && mine(was)) {
+			belong(g.Group.ID, mine(g))
+		}
+	}
+	for id, g := range old {
+		g.Group.DateDelete = time.Now().Unix()
+		w.fs.Push(map[string]any{"type": "subteam_updated", "subteam": g.Group})
+		if mine(g) {
+			belong(id, false)
+		}
 	}
 }
 

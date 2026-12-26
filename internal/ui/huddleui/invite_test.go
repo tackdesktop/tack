@@ -6,6 +6,7 @@ import (
 	"image"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -483,6 +484,13 @@ type notifyRec struct {
 	nmu   sync.Mutex
 	notes []Notification
 	rings []string
+	taken []string
+}
+
+func (h *notifyRec) WithdrawInvite(ch, call string) {
+	h.nmu.Lock()
+	h.taken = append(h.taken, ch+" "+call)
+	h.nmu.Unlock()
 }
 
 func (h *notifyRec) NotifyActions(n Notification) {
@@ -661,6 +669,11 @@ func TestIncomingInviteDecline(t *testing.T) {
 	}
 	e.c.DeclineInvite()
 	waitFor(t, "declined", func() bool { _, ok := e.c.Incoming(); return !ok })
+	waitFor(t, "the notification taken back", func() bool {
+		e.h.nmu.Lock()
+		defer e.h.nmu.Unlock()
+		return slices.Equal(e.h.taken, []string{hcChannel + " " + inviteCall})
+	})
 	got := e.fs.InviteResponses()
 	if len(got) != 2 {
 		t.Fatalf("rooms.inviteResponse calls %v", got)

@@ -442,6 +442,7 @@ func (b *Bridge) applyTeams(teams []Team) {
 	}
 	for _, t := range teams {
 		if i := slices.IndexFunc(merged, func(m Team) bool { return m.ID == t.ID }); i >= 0 {
+			t.Tags = merged[i].Tags // Tags reads them
 			merged[i] = t
 		} else {
 			merged = append(merged, t)

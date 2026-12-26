@@ -125,6 +125,17 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 		if s == "" || (s == " " && len(w.cur) == 0) {
 			return
 		}
+		if link == "" && strings.Contains(s, appLink) { // Teams leaves these as plain text
+			for at := appLinkRe.FindStringIndex(s); at != nil; at = appLinkRe.FindStringIndex(s) {
+				if at[0] > 0 {
+					w.cur = append(w.cur, textEl(s[:at[0]], st, ""))
+				}
+				w.cur, s = append(w.cur, textEl(s[at[0]:at[1]], st, s[at[0]:at[1]])), s[at[1]:]
+			}
+			if s == "" {
+				return
+			}
+		}
 		w.cur = append(w.cur, textEl(s, st, link))
 		return
 	}
@@ -193,7 +204,7 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 			id, err := strconv.Atoi(attr(n, "itemid"))
 			if err == nil && w.resolve != nil {
 				if u := w.resolve(id, name); u != "" {
-					w.cur = append(w.cur, obj{"type": "user", "user_id": u})
+					w.cur = append(w.cur, called(u))
 					return
 				}
 			}
@@ -320,6 +331,19 @@ func toSlackWith(content string, resolve func(itemid int, name string) string, o
 	return mrkdwn(w.out), b
 }
 
+// called is a mention of a person, a group, a channel or everybody.
+func called(id string) obj {
+	switch id[0] {
+	case 'S':
+		return obj{"type": "usergroup", "usergroup_id": id}
+	case 'C', 'G', 'D':
+		return obj{"type": "channel", "channel_id": id}
+	case '!':
+		return obj{"type": "broadcast", "range": id[1:]}
+	}
+	return obj{"type": "user", "user_id": id}
+}
+
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
@@ -333,6 +357,12 @@ func mrkdwn(els []any) string {
 			switch o["type"] {
 			case "user":
 				b.WriteString("<@" + o["user_id"].(string) + ">")
+			case "usergroup":
+				b.WriteString("<!subteam^" + o["usergroup_id"].(string) + ">")
+			case "channel":
+				b.WriteString("<#" + o["channel_id"].(string) + ">")
+			case "broadcast":
+				b.WriteString("<!" + o["range"].(string) + ">")
 			case "link":
 				b.WriteString("<" + o["url"].(string) + "|" + escape(o["text"].(string)) + ">")
 			case "text":
@@ -363,7 +393,12 @@ func mrkdwn(els []any) string {
 }
 
 // person is a Slack user on the Teams side.
-type person struct{ MRI, Name string }
+type person struct {
+	MRI, Name string
+	Kind      string   // "": a person; else one of Teams' other mentions
+	URL       string   // a channel, which goes as a link
+	Each      []person // a group Teams can't call here: these people instead
+}
 
 // slackEl is a rich_text element of any kind.
 type slackEl struct {
@@ -371,6 +406,10 @@ type slackEl struct {
 	Text     string          `json:"text"`
 	URL      string          `json:"url"`
 	UserID   string          `json:"user_id"`
+	GroupID  string          `json:"usergroup_id"`
+	Channel  string          `json:"channel_id"`
+	Range    string          `json:"range"` // a broadcast's
+	Fallback string          `json:"fallback"`
 	Name     string          `json:"name"`
 	Unicode  string          `json:"unicode"`
 	Indent   int             `json:"indent"`
@@ -404,15 +443,46 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 				}
 			case "emoji":
 				s = emoji(e.Name)
-			case "user":
-				p, ok := who(e.UserID)
-				if !ok {
-					s = "@" + e.UserID
-					break
+			case "user", "usergroup", "channel", "broadcast":
+				id, plainly := e.UserID, "@"+e.UserID
+				switch e.Type {
+				case "usergroup":
+					id, plainly = e.GroupID, "@grupo"
+				case "channel":
+					id, plainly = e.Channel, "#canal"
+				case "broadcast":
+					id, plainly = "!"+e.Range, "@"+e.Range
 				}
-				n := len(mentions)
-				mentions = append(mentions, Mention{Type: mentionType, ItemID: n, MRI: p.MRI, MentionType: "person", DisplayName: p.Name})
-				s = `<span itemscope="" itemtype="` + mentionType + `" itemid="` + strconv.Itoa(n) + `">` + html.EscapeString(p.Name) + "</span>"
+				p, ok := who(id)
+				call := func(p person) string {
+					kind := p.Kind
+					if kind == "" {
+						kind = "person"
+					}
+					n := len(mentions)
+					mentions = append(mentions, Mention{Type: mentionType, ItemID: n, MRI: p.MRI, MentionType: kind, DisplayName: p.Name})
+					return `<span itemscope="" itemtype="` + mentionType + `" itemid="` + strconv.Itoa(n) + `">` + html.EscapeString(p.Name) + "</span>"
+				}
+				switch {
+				case !ok && p.Name != "":
+					s = html.EscapeString(p.Name)
+				case !ok: // never dropped: the reader sees who was meant
+					s = html.EscapeString(plainly)
+				case p.URL != "":
+					s = `<a href="` + html.EscapeString(p.URL) + `">` + html.EscapeString(p.Name) + "</a>"
+				case len(p.Each) > 0:
+					var each []string
+					for _, one := range p.Each {
+						each = append(each, call(one))
+					}
+					s = html.EscapeString(p.Name) + " (" + strings.Join(each, ", ") + ")"
+				default:
+					s = call(p)
+				}
+			default: // a date, a color…
+				if s = html.EscapeString(e.Text); s == "" {
+					s = html.EscapeString(e.Fallback)
+				}
 			}
 			var st struct{ Bold, Italic, Strike, Code bool }
 			_ = json.Unmarshal(e.Style, &st)
@@ -466,3 +536,5 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 	}
 	return out.String(), mentions
 }
+
+var appLinkRe = regexp.MustCompile(regexp.QuoteMeta(appLink) + `[a-z]+/[A-Za-z0-9%:@._/-]+(?:\?parentMessageId=[0-9]+)?`)

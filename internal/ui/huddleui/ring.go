@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/hajimehoshi/go-mp3"
@@ -129,13 +130,17 @@ func SoundPref(url string) (pref string, ok bool) {
 // instead of the speakers.
 var PlayHook func(file string)
 
+// hush keeps the test suites off the speakers of whoever runs them: their
+// message sounds are the real ones, with no message to show for it.
+func hush() bool { return testing.Testing() && PlayHook == nil }
+
 // PlaySlackSound plays one of Slack's sounds once (a pref value like
 // "knock_brush.mp3"), the way Slack's sound playback (3kvt play) does for
 // a notification or a preview in Preferences. "none", "" and unknown
 // names are silence. Any goroutine; returns at once.
 func PlaySlackSound(file string) {
 	cdn, ok := slackSounds[file]
-	if !ok {
+	if !ok || hush() {
 		return
 	}
 	if h := PlayHook; h != nil {
@@ -161,6 +166,9 @@ func PlaySlackSound(file string) {
 func PlayCDNSound(cdn string) {
 	if h := PlayHook; h != nil {
 		h(cdn)
+		return
+	}
+	if hush() {
 		return
 	}
 	go func() {
@@ -240,7 +248,7 @@ func (c *Controller) playRing(tt *taut.Taut, file string, stop chan struct{}) {
 		return
 	}
 	cdn, ok := slackSounds[file]
-	if !ok {
+	if !ok || hush() {
 		return
 	}
 	if url := SoundURL(file); tt != nil && tt.PlaySound(url) {

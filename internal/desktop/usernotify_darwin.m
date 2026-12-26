@@ -126,6 +126,15 @@ static void unAdd(UNUserNotificationCenter *center, UNNotificationRequest *req, 
 // before the request: setNotificationCategories and addNotificationRequest
 // travel in order on the center's connection, so the buttons are there
 // when the notification is.
+void clack_un_withdraw(const char *ident) {
+	@autoreleasepool {
+		NSArray *ids = @[[NSString stringWithUTF8String:ident] ?: @""];
+		UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+		[center removePendingNotificationRequestsWithIdentifiers:ids];
+		[center removeDeliveredNotificationsWithIdentifiers:ids];
+	}
+}
+
 void clack_un_show(const char *json, uintptr_t h) {
 	@autoreleasepool {
 		id parsed = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:strlen(json)] options:0 error:nil];

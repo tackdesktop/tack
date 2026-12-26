@@ -214,6 +214,7 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 		b.umu.Unlock()
 	}
 	ws.Sections = b.sections()
+	ws.Usergroups = b.groups()
 	return ws, nil
 }
 
@@ -402,7 +403,7 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		if m.Properties.Subject != "" { // a channel post's title
 			content = "<p><b>" + html.EscapeString(m.Properties.Subject) + "</b></p>" + content
 		}
-		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions), b.orgEmojiNamed)
+		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed)
 		out.Files = append(b.pictures(m.ID, content), m.Files...)
 	case "ThreadActivity/CallStarted":
 		out.User = appID
@@ -427,7 +428,7 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 	return out, true, nil
 }
 
-func (b *Bridge) mentions(raw string) func(int, string) string {
+func (b *Bridge) mentions(raw, conv string) func(int, string) string {
 	var ms []Mention
 	if raw != "" {
 		_ = json.Unmarshal([]byte(raw), &ms)
@@ -436,6 +437,9 @@ func (b *Bridge) mentions(raw string) func(int, string) string {
 	return func(id int, _ string) string {
 		for _, m := range ms {
 			if m.ItemID == id && m.MRI != "" {
+				if called := b.calls(m, conv); called != "" {
+					return called
+				}
 				if u := b.userID(m.MRI); known(u) {
 					return u
 				}
@@ -530,7 +534,7 @@ func (b *Bridge) asBot(out *slack.Message, m Message) {
 
 func (b *Bridge) who(id string) (person, bool) {
 	u, ok := b.person(id)
-	return person{u.MRI, u.Name}, ok
+	return person{MRI: u.MRI, Name: u.Name}, ok
 }
 
 func emojiText(name string) string {
@@ -550,10 +554,10 @@ func emojiText(name string) string {
 
 // rewrite sends what the viewer wrote through Teams' format and back, so
 // Clack shows what Teams would hold, not what was typed.
-func (b *Bridge) rewrite(_ string, m slack.Message) slack.Message {
-	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
+func (b *Bridge) rewrite(ch string, m slack.Message) slack.Message {
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	raw, _ := json.Marshal(ms)
-	m.Text, m.Blocks = toSlackWith(content, b.mentions(string(raw)), b.orgEmojiNamed)
+	m.Text, m.Blocks = toSlackWith(content, b.mentions(string(raw), b.teamsConv(ch)), b.orgEmojiNamed)
 	return m
 }
 
@@ -577,7 +581,7 @@ func teamsID(ts string) string {
 }
 
 func (b *Bridge) onPost(ch string, m slack.Message) {
-	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	props := map[string]any{}
 	if len(ms) > 0 {
 		raw, _ := json.Marshal(ms)

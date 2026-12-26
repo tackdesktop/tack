@@ -467,7 +467,11 @@ func (c *Controller) dropInvite(inv *incoming) {
 	} else {
 		w = nil
 	}
+	notified := inv.notified
 	c.mu.Unlock()
+	if h, ok := c.h.(interface{ WithdrawInvite(ch, call string) }); ok && notified {
+		h.WithdrawInvite(inv.Channel, inv.Call)
+	}
 	c.stopRing()
 	if w != nil {
 		w.close()

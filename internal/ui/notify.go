@@ -308,6 +308,19 @@ func (a *App) notifyActions(n huddleui.Notification) {
 	})
 }
 
+// WithdrawInvite takes back the notification of a call that stopped ringing
+// or was answered. Slack leaves it there with a Join that joins nothing.
+func (a *App) WithdrawInvite(ch, call string) {
+	a.Post(func() {
+		t, ok := a.osNotifier().(interface{ Withdraw(id string) })
+		if !ok || call == "" || !a.noteActionsOn() {
+			return
+		}
+		team, _ := a.noteTeam()
+		t.Withdraw(buildNotificationID(team, noteTypeHuddle, ch, call))
+	})
+}
+
 // huddleThunk is the Slack thunk that shows huddle alert n, and its
 // arguments as Slack passes them.
 func huddleThunk(n huddleui.Notification) (string, map[string]any) {

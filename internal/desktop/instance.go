@@ -161,11 +161,11 @@ func (in *Instance) Close() error {
 	return err
 }
 
-// URLArg picks the slack:// link out of command-line arguments (a URL
+// URLArg picks the slack:// or tack:// link out of command-line arguments (a URL
 // handler runs `clack <url>`), or "".
 func URLArg(args []string) string {
 	for _, a := range args {
-		if strings.HasPrefix(strings.ToLower(a), "slack:") {
+		if l := strings.ToLower(a); strings.HasPrefix(l, "slack:") || strings.HasPrefix(l, "tack:") {
 			return a
 		}
 	}

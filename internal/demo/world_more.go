@@ -33,6 +33,8 @@ func (w *World) more(method string, f url.Values) (any, bool) {
 		return okMap("misc", map[string]any{"is_content_reporting_enabled": true}), true
 	case "usergroups.membership":
 		var mine []string
+		w.mu.Lock()
+		defer w.mu.Unlock()
 		for _, g := range w.ws.Usergroups {
 			if slices.Contains(g.Members, SelfID) {
 				mine = append(mine, g.Group.ID)

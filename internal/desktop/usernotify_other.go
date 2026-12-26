@@ -27,3 +27,6 @@ func UserNotificationAuthorization(done func(UserNotificationAuth, error)) {
 		done(AuthNotDetermined, errNoUserNotifications)
 	}
 }
+
+// WithdrawUserNotification: no center to take it from.
+func WithdrawUserNotification(string) {}

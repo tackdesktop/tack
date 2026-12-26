@@ -161,7 +161,7 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 	if !ok {
 		return "", logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	thread := ""
 	if m.ThreadTS != "" {
 		if strings.HasPrefix(ch, "C") {
@@ -232,7 +232,7 @@ func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	if !ok || whole { // files, a title or pictures would be lost
 		return logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	ctx, cancel := b.writing()
 	defer cancel()
 	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms))

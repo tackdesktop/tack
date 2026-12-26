@@ -533,12 +533,16 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		ItemID      flexInt `json:"itemid"`
 		MRI         string  `json:"mri"`
 		DisplayName string  `json:"displayName"`
+		Kind        string  `json:"mentionType"`
 	}
 	inner(m.Properties["mentions"], &ms)
 	if len(ms) > 0 {
 		var clean []Mention
 		for _, x := range ms {
-			clean = append(clean, Mention{Type: mentionType, ItemID: int(x.ItemID), MRI: x.MRI, MentionType: "person", DisplayName: x.DisplayName})
+			if x.Kind == "" {
+				x.Kind = "person"
+			}
+			clean = append(clean, Mention{Type: mentionType, ItemID: int(x.ItemID), MRI: x.MRI, MentionType: x.Kind, DisplayName: x.DisplayName})
 		}
 		b, _ := json.Marshal(clean)
 		p.Mentions = string(b)

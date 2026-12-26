@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2
+
+- An emoji that couldn't be drawn once stayed a broken picture, with every other emoji, until Tack was closed. It is now tried again.
+- Groups: the tags of your teams are Slack's user groups. They complete as you type @, show who is in them, and count as a mention when you are.
+- @channel, @everyone, @here and #channel reach Teams. Before, they vanished from the message that was sent. Teams has no @here: it calls the channel, or the whole chat.
+- A group called outside its team's channels, where Teams doesn't know it, calls its people who are in that conversation.
+- The notification of a call goes away when it stops ringing or you answer. It stayed, with a Join that joined nothing.
+- "Copy Tack link" on a message: a link that opens right at it in Tack, from any app, for anybody with Tack in that conversation. "Copy link" still copies Teams' own, for the others.
+- Forwarding a picture was checked against the real Teams.
+
 ## 0.7.1
 
 - macOS no longer says Tack "was prevented from modifying apps on your Mac": the browser behind it, which touches its own files as it starts, now answers for itself.

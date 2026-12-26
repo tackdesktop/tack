@@ -120,7 +120,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 	if !ok || ch == agentConv || ch == calConv {
 		return logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Minute) // files take their time
 	defer cancel()
 	conv, err := b.born(ctx, ch, conv)

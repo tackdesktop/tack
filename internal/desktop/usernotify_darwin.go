@@ -12,6 +12,7 @@ void clack_un_set_delegate(void);
 void clack_un_request(uintptr_t h);
 void clack_un_status(uintptr_t h);
 void clack_un_show(const char *json, uintptr_t h);
+void clack_un_withdraw(const char *ident);
 */
 import "C"
 
@@ -91,6 +92,17 @@ func platformShowUserNotification(n UserNotification, done func(error)) {
 	cs := C.CString(string(b))
 	defer C.free(unsafe.Pointer(cs))
 	C.clack_un_show(cs, C.uintptr_t(cgo.NewHandle(done)))
+}
+
+// WithdrawUserNotification takes the notification with this ID off the
+// screen and out of Notification Center, if it is there.
+func WithdrawUserNotification(id string) {
+	if id == "" || !UserNotificationsAvailable() {
+		return
+	}
+	cs := C.CString(id)
+	defer C.free(unsafe.Pointer(cs))
+	C.clack_un_withdraw(cs)
 }
 
 func unErr(domain *C.char, code C.long, desc *C.char) error {

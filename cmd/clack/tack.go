@@ -291,6 +291,7 @@ func (t *tackRun) follow(rest time.Duration) {
 		case <-t.ctx.Done():
 		case <-time.After(rest):
 			t.bridge.Catchup(t.ctx)
+			t.bridge.Tags(t.ctx)
 			t.bridge.Belongings(t.ctx)
 			t.bridge.Calendar(t.ctx)
 		}
@@ -371,7 +372,7 @@ func (t *tackRun) options(o *ui.Options) error {
 			t.bridge.Focus(c.Config.Focused)
 		}
 	}
-	sharelink.Use(&sharelink.Translator{Out: t.bridge.LinkOut, In: func(team, user, u string) (string, bool) {
+	sharelink.Use(&sharelink.Translator{Out: t.bridge.LinkOut, App: t.bridge.LinkApp, In: func(team, user, u string) (string, bool) {
 		if team != t.creds.Team || user != t.creds.UserID {
 			return u, false
 		}

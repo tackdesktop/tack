@@ -69,6 +69,7 @@ type Team struct {
 	Group    string // its Microsoft 365 group
 	Rights   Rights
 	Channels []Channel
+	Tags     []Tag
 }
 
 // Rights is what the viewer may do with a team's channels.

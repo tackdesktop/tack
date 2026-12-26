@@ -46,7 +46,7 @@ func TestRoundTrip(t *testing.T) {
 		{"type":"rich_text_list","style":"ordered","indent":0,"elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"um"}]},{"type":"rich_text_section","elements":[{"type":"text","text":"dois"}]}]},
 		{"type":"rich_text_quote","elements":[{"type":"text","text":"citado"}]},
 		{"type":"rich_text_preformatted","elements":[{"type":"text","text":"if a < b {\n  x()\n}"}]}]}]`
-	content, ms := toTeams(json.RawMessage(in), "", func(string) (person, bool) { return person{"8:orgid:1", "Ana"}, true }, emojiText)
+	content, ms := toTeams(json.RawMessage(in), "", func(string) (person, bool) { return person{MRI: "8:orgid:1", Name: "Ana"}, true }, emojiText)
 	if len(ms) != 1 || ms[0].MRI != "8:orgid:1" {
 		t.Fatalf("mentions: %+v", ms)
 	}

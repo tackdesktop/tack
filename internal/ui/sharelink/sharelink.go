@@ -3,13 +3,19 @@
 // link inside the client only: what is copied is Teams' own.
 package sharelink
 
-import "sync/atomic"
+import (
+	"strings"
+	"sync/atomic"
+)
 
 // Translator is set by a mode whose links aren't Slack's.
 type Translator struct {
 	// Out is a link of the client's as others can open it; the text itself
 	// when it isn't one.
 	Out func(s string) string
+	// App is a link of the client's that opens in this app wherever it is
+	// clicked; "" when it has none.
+	App func(s string) string
 	// In is a link from elsewhere as the client's own, for the account
 	// (team and user id) the window shows. handled says the link was opened
 	// already, some other way.
@@ -27,6 +33,22 @@ func Out(s string) string {
 		return t.Out(s)
 	}
 	return s
+}
+
+// App is the link that opens in this app, or "".
+func App(s string) string {
+	if t := current.Load(); t != nil && t.App != nil {
+		return t.App(s)
+	}
+	return ""
+}
+
+// Scheme is the app's own links'.
+const Scheme = "tack"
+
+// Own reports whether u is one of them.
+func Own(u string) bool {
+	return len(u) > len(Scheme)+3 && strings.EqualFold(u[:len(Scheme)+3], Scheme+"://")
 }
 
 // In is u as the client follows it.

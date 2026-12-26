@@ -97,3 +97,10 @@ func (w *webNoteSys) Show(n desktop.UserNotification, done func(error)) {
 		done(err)
 	})
 }
+
+// Withdraw takes back macOS's; the browser's go away on their own.
+func (w *webNoteSys) Withdraw(id string) {
+	if t, ok := w.macNoteSys.(macNoteTaker); ok {
+		t.Withdraw(id)
+	}
+}

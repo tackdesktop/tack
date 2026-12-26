@@ -2,6 +2,7 @@ package ui
 
 import (
 	"log"
+	"slices"
 	"sync"
 	"time"
 
@@ -123,6 +124,9 @@ type macNoteSys interface {
 	Show(n desktop.UserNotification, done func(error))
 }
 
+// macNoteTaker is a macNoteSys that can take a notification back.
+type macNoteTaker interface{ Withdraw(id string) }
+
 type desktopUserNotifications struct{}
 
 func (desktopUserNotifications) SetHandler(on func(desktop.UserNotificationEvent)) {
@@ -137,6 +141,7 @@ func (desktopUserNotifications) Status(done func(desktop.UserNotificationAuth, e
 func (desktopUserNotifications) Show(n desktop.UserNotification, done func(error)) {
 	desktop.ShowUserNotification(n, done)
 }
+func (desktopUserNotifications) Withdraw(id string) { desktop.WithdrawUserNotification(id) }
 
 // macNotifier shows Clack's notifications in macOS's Notification Center.
 type macNotifier struct {
@@ -148,6 +153,7 @@ type macNotifier struct {
 	mu    sync.Mutex
 	notes map[string]*desktopNote // h8: shown, no response yet, by id
 	order []string                // their ids, oldest first (may hold answered ones)
+	gone  map[string]bool         // taken back before they showed
 
 	// macNotificationDeliveryCheck, and l9's "delivery" requests
 	checkAt, askAt   time.Time
@@ -215,7 +221,9 @@ func (m *macNotifier) NotifyNote(n *desktopNote) error {
 		n.ID = shellNoteID(n.Team, n.Msg)
 	}
 	opts := macOptions(n)
-	m.keep(n)
+	if !m.keep(n) {
+		return nil
+	}
 	// the decision log's "notify: show" is the rules' (notify_decisions.go);
 	// whether the center shows it is logged here, with its tags
 	at := logtag.ID(n.Channel) + "/" + logtag.ID(n.Msg)
@@ -240,10 +248,14 @@ func (m *macNotifier) NotifyNote(n *desktopNote) error {
 }
 
 // keep is h8: n waits for the user's response, the oldest of more than
-// macNoteKeep forgotten.
-func (m *macNotifier) keep(n *desktopNote) {
+// macNoteKeep forgotten. false: it was taken back already.
+func (m *macNotifier) keep(n *desktopNote) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.gone[n.ID] {
+		delete(m.gone, n.ID)
+		return false
+	}
 	if _, ok := m.notes[n.ID]; !ok {
 		m.order = append(m.order, n.ID)
 	}
@@ -251,6 +263,25 @@ func (m *macNotifier) keep(n *desktopNote) {
 	for len(m.order) > macNoteKeep {
 		delete(m.notes, m.order[0])
 		m.order = m.order[1:]
+	}
+	return true
+}
+
+// Withdraw takes back the notification with this id: a call that stopped
+// ringing has nothing left to join. One still on its way doesn't show.
+func (m *macNotifier) Withdraw(id string) {
+	m.mu.Lock()
+	_, shown := m.notes[id]
+	delete(m.notes, id)
+	if !shown && !slices.Contains(m.order, id) {
+		if m.gone == nil || len(m.gone) >= macNoteKeep {
+			m.gone = map[string]bool{}
+		}
+		m.gone[id] = true
+	}
+	m.mu.Unlock()
+	if t, ok := m.sys.(macNoteTaker); ok {
+		t.Withdraw(id)
 	}
 }
 

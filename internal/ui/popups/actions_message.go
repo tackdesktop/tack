@@ -20,6 +20,7 @@ import (
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richclip"
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -196,6 +197,11 @@ func actMessageItems(h Host, m core.Message, o MessageMenuOpts) []MenuItem {
 		items = append(items, MenuItem{Action: "copy_link", Label: "Copy link", Icon: "link", Hint: "L", Keys: KeyCopyLink, DoCtx: func(gtx layout.Context) {
 			copyText(gtx, link()) // copyLink (5FS0): the clipboard only, no toast
 		}}.In(nsMessage))
+	}
+	if copyLinkShown(app, &m) && sharelink.App(link()) != "" {
+		items = append(items, MenuItem{Action: "copy_app_link", Label: "Copy Tack link", Icon: "link", DoCtx: func(gtx layout.Context) {
+			copyText(gtx, sharelink.App(link()))
+		}})
 	}
 	if copyTextShown(&m) {
 		items = append(items, MenuItem{Action: "copy_text", Label: "Copy message", Icon: "text-format", Hint: shortcut.Format("Mod+C"), Keys: KeyCopyText, DoCtx: func(gtx layout.Context) {

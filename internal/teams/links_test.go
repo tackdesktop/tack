@@ -33,11 +33,26 @@ func TestLinks(t *testing.T) {
 			t.Errorf("took %s for %s", l, got)
 		}
 	}
+	for _, l := range []string{reply, own + dm + "/p1700000002000000", own + dm, own + ch} {
+		app := b.LinkApp(l)
+		if back, handled := b.LinkIn(app); back != l || handled || !strings.HasPrefix(app, "tack://teams/l/") || strings.Contains(app, "Name") || strings.Contains(app, "tenant") {
+			t.Errorf("%s became %s and came back as %s", l, app, back)
+		}
+		if at := appLinkRe.FindString("veja " + app + " ok"); at != app {
+			t.Errorf("found %q in a text with %q", at, app)
+		}
+	}
+	if got := b.LinkApp("https://example.com/"); got != "" {
+		t.Errorf("a link of this app's for another site: %s", got)
+	}
 	opened := make(chan string, 1)
 	b.OpenCall = func(u string) { opened <- u }
 	const meet = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d"
 	if _, handled := b.LinkIn(meet); !handled {
 		t.Fatal("a meeting's link isn't the app's to open")
+	}
+	if _, handled := b.LinkIn(strings.Replace(meet, "https://teams.microsoft.com", "tack://teams", 1)); handled {
+		t.Error("a page can open a meeting with a link of this app's")
 	}
 	select {
 	case got := <-opened:

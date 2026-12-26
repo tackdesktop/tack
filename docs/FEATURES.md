@@ -15,9 +15,12 @@
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
 | Edit a message that has a file or a title | ⬜ refused, because it would lose them |
-| Forward, with a note, pictures and documents | 🧪 a document goes as a link, with the access it already has |
+| Forward, with a note, pictures and documents | ✅ text and pictures; 🧪 documents, which go as a link with the access they already have |
 | Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |
+| Copy a link that opens in Tack (`tack://`) | 🧪 |
+| Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
+| @channel, @everyone, @here (as @channel) and #channel | 🧪 |
 | Search on the server | ✅ |
 | "Is typing" | 🧪 |
 

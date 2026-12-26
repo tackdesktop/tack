@@ -58,6 +58,29 @@ func (b *Bridge) LinkOut(s string) string {
 	return at + "message/" + url.PathEscape(conv) + "/" + id + "?" + q.Encode()
 }
 
+// LinkApp is an address of this app's that opens here from anywhere: the same
+// conversation and message by Teams' ids, so it works in anybody's Tack, and
+// no name of a team or a channel.
+func (b *Bridge) LinkApp(s string) string {
+	out := b.LinkOut(s)
+	u, err := url.Parse(out)
+	if err != nil || out == s {
+		return ""
+	}
+	q := ""
+	if root := u.Query().Get("parentMessageId"); root != "" {
+		q = "?parentMessageId=" + root
+	}
+	p := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/l/"), "/")
+	n := 2
+	if p[0] == "message" {
+		n = 3
+	}
+	return appLink + strings.Join(p[:min(n, len(p))], "/") + q
+}
+
+const appLink = "tack://teams/l/"
+
 // linkHost serves Teams' links.
 func linkHost(h string) bool {
 	return h == "teams.microsoft.com" || h == "teams.cloud.microsoft"
@@ -67,6 +90,16 @@ func linkHost(h string) bool {
 // conversation known here. A meeting's opens in the app's own window, and
 // handled says so.
 func (b *Bridge) LinkIn(s string) (own string, handled bool) {
+	if rest, ok := strings.CutPrefix(s, appLink); ok { // only a conversation: a page can't start a call
+		web := "https://teams.microsoft.com/l/" + rest
+		if joinLink(web) {
+			return s, false
+		}
+		if own, _ := b.LinkIn(web); own != web {
+			return own, false
+		}
+		return s, false
+	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.User != nil || !linkHost(u.Host) || b.remote == nil {
 		return s, false

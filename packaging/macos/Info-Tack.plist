@@ -28,6 +28,16 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
+			<string>Tack link</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tack</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
 			<string>Slack sign-in link</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>

@@ -3,10 +3,12 @@ package teams
 import (
 	"encoding/binary"
 	"errors"
+	"log"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/font/opentype"
@@ -26,6 +28,7 @@ type emojiFont struct {
 	shaper *harfbuzz.Font
 	strike int64 // the picture set used
 	glyphs int
+	bad    error // a read that failed: the file, not the emoji
 }
 
 // noPictures hides the picture table from the font parser, which would
@@ -59,13 +62,54 @@ func (n noPictures) hide(p []byte, off int64) {
 	}
 }
 
-var openEmojiFont = sync.OnceValue(func() *emojiFont {
-	e, err := newEmojiFont(appleEmoji)
-	if err != nil {
-		return nil
+// systemEmoji is the system's emoji font, opened when first needed. A failure
+// isn't kept: one bad open or read must not leave every emoji broken until
+// the app is closed.
+var systemEmoji = emojiSource{path: appleEmoji}
+
+type emojiSource struct {
+	mu    sync.Mutex
+	path  string
+	font  *emojiFont
+	again time.Time // after a failure: not before
+}
+
+const emojiRetry = 2 * time.Second
+
+func (s *emojiSource) png(rs []rune) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for range 2 {
+		if s.font == nil {
+			if time.Now().Before(s.again) {
+				return nil, false
+			}
+			f, err := newEmojiFont(s.path)
+			if err != nil {
+				s.failed(err)
+				return nil, false
+			}
+			s.font = f
+		}
+		b, ok := s.font.png(rs)
+		if s.font.bad == nil {
+			return b, ok
+		}
+		// the file stopped answering: open it again, once
+		log.Printf("teams: emoji font: %v; opening it again", s.font.bad)
+		s.font.f.Close()
+		s.font = nil
 	}
-	return e
-})
+	s.failed(errors.New("still unreadable"))
+	return nil, false
+}
+
+func (s *emojiSource) failed(err error) {
+	s.again = time.Now().Add(emojiRetry)
+	if !errors.Is(err, os.ErrNotExist) { // not a Mac: nothing to say
+		log.Printf("teams: emoji font: %v", err)
+	}
+}
 
 func newEmojiFont(path string) (*emojiFont, error) {
 	f, err := os.Open(path)
@@ -149,6 +193,7 @@ func (e *emojiFont) picture(gid, depth int) ([]byte, bool) {
 	}
 	var o [8]byte
 	if _, err := e.f.ReadAt(o[:], e.strike+4+int64(gid)*4); err != nil {
+		e.bad = err
 		return nil, false
 	}
 	from, to := int64(binary.BigEndian.Uint32(o[:])), int64(binary.BigEndian.Uint32(o[4:]))
@@ -157,6 +202,7 @@ func (e *emojiFont) picture(gid, depth int) ([]byte, bool) {
 	}
 	b := make([]byte, to-from)
 	if _, err := e.f.ReadAt(b, e.strike+from); err != nil {
+		e.bad = err
 		return nil, false
 	}
 	switch string(b[4:8]) {
@@ -178,10 +224,6 @@ func Emoji(raw string) ([]byte, bool) {
 		return nil, false
 	}
 	_, file, _ := strings.Cut(rest, "/")
-	e := openEmojiFont()
-	if e == nil {
-		return nil, false
-	}
 	var rs []rune
 	for _, p := range strings.Split(strings.TrimSuffix(strings.TrimSuffix(file, ".png"), "@2x"), "-") {
 		r, err := strconv.ParseUint(p, 16, 32)
@@ -190,5 +232,5 @@ func Emoji(raw string) ([]byte, bool) {
 		}
 		rs = append(rs, rune(r))
 	}
-	return e.png(rs)
+	return systemEmoji.png(rs)
 }

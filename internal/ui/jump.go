@@ -417,6 +417,10 @@ func (a *App) FollowLink(u string, openRoot bool) bool {
 		}
 		u = own
 	}
+	if sharelink.Own(u) { // not a conversation of this account's
+		a.Toast(quickText("You don’t have this conversation here", "Você não tem esta conversa aqui"))
+		return true
+	}
 	if isSlackScheme(u) {
 		a.OpenURL(u)
 		return true
