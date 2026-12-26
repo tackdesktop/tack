@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -54,6 +55,9 @@ import (
 // binary, config dir (~/.config/clack) and CI artifacts are named clack; the
 // Go module path keeps its old name.
 var AppName = "Clack"
+
+// named is a text about Clack under the product's name.
+func named(s string) string { return strings.ReplaceAll(s, "Clack", AppName) }
 
 // SetAppName renames the product before the window opens (the Teams app).
 func SetAppName(n string) {

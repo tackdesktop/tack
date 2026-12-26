@@ -204,7 +204,7 @@ func writeActive(credsPath string, ws accountStore, c slack.Creds, name string) 
 	if rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 		return rerr // can't restore what we'd overwrite: don't write
 	}
-	if err := slack.WriteCreds(credsPath, c); err != nil {
+	if err := slack.WriteCreds(credsPath, tack.onDisk(c)); err != nil {
 		return err
 	}
 	if ws == nil {
@@ -304,7 +304,7 @@ func (h *accountHub) commit(s session, fresh bool) (uint64, error) {
 // session is discarded and the live account is unchanged. fresh is true
 // for a sign-in the user typed; false for a switch to a saved account.
 func (h *accountHub) signIn(build func(slack.Creds) session, c slack.Creds, fresh bool) (session, uint64, error) {
-	if err := slack.CheckCredsHosts(c); err != nil {
+	if err := slack.CheckCredsHosts(c); err != nil && !tack.is(c) {
 		h.dropKey(c.DPoP) // a sign-in that never got going: its key is ours alone
 		return session{}, 0, err
 	}

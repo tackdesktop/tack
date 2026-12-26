@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Real Slack workspaces next to Teams: add one from the workspace switcher. The other one stays connected and notifies.
+- Opening Tack twice brings the open window to the front.
 - Set yourself away, set a status message and pause notifications, in Teams too.
 - See other people's status messages.
 - Mute a chat and mark a message as unread, on every device.

@@ -14,6 +14,8 @@ import (
 // Exceptions to TestOnlyTLSFPDials, by file (relative to the module root)
 // and rule, each with the reason.
 var scanAllow = map[string]map[string]string{
+	// Tack's updates: GitHub's release hosts and nothing else, never Slack
+	"internal/desktop/product.go": {"builds an http.Transport": "GitHub, not Slack"},
 	// Amazon Chime's signalling socket for huddles: a Chime host and Chime's
 	// join token, never a Slack host or Slack credentials.
 	"internal/huddle/session.go": {"websocket.Dial without HTTPClient": "Chime, not Slack"},

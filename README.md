@@ -10,7 +10,7 @@ Microsoft Teams in a fast native app that feels like Slack. Written in Go, built
 
 ## What works
 
-Channels, chats, threads, reactions, search, images and files, app cards, presence, unread marks, notifications and voice calls inside the app. Meetings open in a Teams web window. [The full list, and what is missing](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md).
+Channels, chats, threads, reactions, search, images and files, app cards, presence, unread marks, notifications and voice calls inside the app. Meetings open in a Teams web window. Your real Slack workspaces can sit next to Teams, in the same app. [The full list, and what is missing](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md).
 
 ## Try it
 

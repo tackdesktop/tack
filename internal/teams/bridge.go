@@ -595,3 +595,6 @@ func (b *Bridge) card(ch, content string) {
 	m.Text, m.Blocks = toSlack(content, nil)
 	b.sess.World.Receive(ch, m)
 }
+
+// Name is the company's.
+func (b *Bridge) Name() string { return b.tenant.Name }

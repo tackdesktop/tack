@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -43,10 +44,26 @@ func LoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// allowed, set, names the hosts beyond the loopback that LoopbackOnly
+// still lets through, over TLS only (Allow).
+var allowed atomic.Pointer[func(host string) bool]
+
+// Allow lets a loopback-only process reach the hosts ok accepts: a Teams
+// app's Slack workspaces, once there is one. Everything else stays shut.
+func Allow(ok func(host string) bool) { allowed.Store(&ok) }
+
+func allow(host string) bool {
+	ok := allowed.Load()
+	return ok != nil && (*ok)(strings.ToLower(strings.TrimSuffix(host, ".")))
+}
+
 // CheckURL is nil unless loopback-only mode is on and u isn't on a
 // loopback host.
 func CheckURL(u *url.URL) error {
 	if !loopbackOnly.Load() {
+		return nil
+	}
+	if u != nil && (u.Scheme == "https" || u.Scheme == "wss") && (u.Port() == "" || u.Port() == "443") && allow(u.Hostname()) {
 		return nil
 	}
 	if u == nil || !LoopbackHost(u.Hostname()) {
@@ -60,7 +77,10 @@ func CheckAddr(addr string) error {
 	if !loopbackOnly.Load() {
 		return nil
 	}
-	host, _, err := net.SplitHostPort(addr)
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil && port == "443" && allow(host) {
+		return nil
+	}
 	if err != nil || !LoopbackHost(host) {
 		return ErrNotLoopback
 	}

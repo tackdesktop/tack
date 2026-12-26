@@ -10,7 +10,7 @@ O Microsoft Teams num app nativo e rápido, com a cara do Slack. Escrito em Go, 
 
 ## O que funciona
 
-Canais, chats, threads, reações, busca, imagens e arquivos, cartões de app, presença, não lidas, notificações e ligação por voz dentro do app. Reunião abre numa janela do Teams web. [A lista completa e o que falta](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md) (em inglês).
+Canais, chats, threads, reações, busca, imagens e arquivos, cartões de app, presença, não lidas, notificações e ligação por voz dentro do app. Reunião abre numa janela do Teams web. Seus workspaces de Slack de verdade podem ficar ao lado do Teams, no mesmo app. [A lista completa e o que falta](docs/FEATURES.md) · [Roadmap](docs/ROADMAP.md) (em inglês).
 
 ## Experimentar
 

@@ -188,7 +188,7 @@ func (a *App) updateLogin(gtx layout.Context) {
 			l.switchAt = l.now
 		} else if l.now.Sub(l.switchAt) > switchTimeout {
 			l.switching, l.switchName, l.switchAt = false, "", time.Time{}
-			l.err = "Clack didn't open that workspace. Try again, or sign in."
+			l.err = named("Clack didn't open that workspace. Try again, or sign in.")
 		}
 	}
 	for i, w := range l.choices {
@@ -433,12 +433,12 @@ func (a *App) SignInWithLink(link string) {
 			// the user didn't ask for, would replace it with another account.
 			// After Open Slack sign-in (waiting) the link is the answer to it.
 			log.Printf("sign-in: a sign-in link came from outside Clack while adding a workspace; not used")
-			a.Toast("Clack got a Slack sign-in link while you were adding a workspace. Paste it into the field to use it.")
+			a.Toast(named("Clack got a Slack sign-in link while you were adding a workspace. Paste it into the field to use it."))
 			return
 		}
 		if a.login == nil {
 			log.Printf("sign-in: a sign-in link came from outside Clack while signed in; not used")
-			a.Toast("Clack got a Slack sign-in link, but you're already signed in. To use it, sign out, then open or paste the link again.")
+			a.Toast(named("Clack got a Slack sign-in link, but you're already signed in. To use it, sign out, then open or paste the link again."))
 			return
 		}
 		log.Printf("sign-in: a sign-in link came from outside Clack; signing in with it")

@@ -325,10 +325,30 @@ func main() {
 		return
 	}
 	applog.Mark("single-instance", "")
+	runClient(clientRun{logs: logs, cfg: cfg, credsPath: *credsPath, dark: *dark, noRealtime: *noRealtime, startup: *startup, link: link, registered: registered})
+}
+
+// clientRun is what a start decided before the window: where things are
+// kept, the flags, and the link it was opened with.
+type clientRun struct {
+	logs                      *applog.Logger
+	cfg, credsPath, link      string
+	dark, noRealtime, startup bool
+	registered                chan struct{} // the slack:// handler's registration, when this start makes one
+}
+
+// runClient is the window and the accounts behind it, until Clack quits.
+// tack, when set, adds Microsoft Teams to those accounts.
+func runClient(run clientRun) {
+	logs, cfg, link, registered := run.logs, run.cfg, run.link, run.registered
+	credsPath, dark, noRealtime, startup := &run.credsPath, &run.dark, &run.noRealtime, &run.startup
 	// The image cache's disk tier is the signed-in account's (build sets it).
 	images := imgcache.New(imgcache.PublicFetch, "", nil)
 	images.SetLimit(32 << 20)
 	croot := cacheRoot(cfg)
+	if tack != nil {
+		croot = filepath.Join(cfg, "slack")
+	}
 	go store.PurgeOldVersions(croot) // Slack's store_out_of_date: older layouts go
 	// The saved workspaces and the live account (accounts.go). creds.json is
 	// the active account, workspaces.json the saved set; accountHub moves
@@ -339,6 +359,9 @@ func main() {
 		log.Printf("workspaces: %v (only the active account is kept)", err)
 	} else {
 		saved = ws
+	}
+	if tack != nil {
+		saved = &tackStore{inner: saved, t: tack}
 	}
 	hub := newAccountHub(*credsPath, saved)
 	// The background pool (accounts.go): saved accounts other than the live one
@@ -361,6 +384,9 @@ func main() {
 		// is forgotten; the saved others stay. A failure after the record exists
 		// is finished by the next Sign out, or at the next start (recoverPending).
 		SignOut: func() error {
+			if tack != nil && hub.liveKey() == tack.key() {
+				return errTeamsStays
+			}
 			if err := hub.signOut(); err != nil {
 				log.Printf("sign out: %v", err)
 				return err
@@ -380,12 +406,16 @@ func main() {
 		SetAppIcon:  func(png []byte) { desktop.SetAppIcon(png, icon.PNG32, icon.PNG64, icon.PNG128, icon.PNG512) },
 		UserDefault: desktop.UserDefault,
 	}
-	if desktop.Released(version) || os.Getenv("CLACK_UPDATE_URL") != "" {
+	if tack != nil {
+		if err := tack.options(&opts); err != nil {
+			log.Print(err)
+		}
+	} else if desktop.Released(version) || os.Getenv("CLACK_UPDATE_URL") != "" {
 		u := newUpdates(filepath.Join(cfg, "cache", "updates"))
 		opts.CheckUpdate, opts.DownloadUpdate, opts.InstallUpdate = u.check, u.download, u.install
 		opts.InstallUpdateOnQuit = u.installOnQuit
 	}
-	if desktop.LaunchOnLoginSupported() {
+	if tack == nil && desktop.LaunchOnLoginSupported() {
 		opts.LaunchOnLogin, opts.SetLaunchOnLogin = desktop.LaunchOnLogin, desktop.SetLaunchOnLogin
 		go func() { // an older Clack's Run value, without --startup
 			if err := desktop.RefreshLaunchOnLogin(); err != nil {
@@ -400,6 +430,9 @@ func main() {
 	}
 
 	creds, err := slack.ReadCreds(*credsPath)
+	if tack != nil && (err != nil || tack.is(creds) || tack.start.made || tack.start.readOnly) {
+		creds, err = tack.creds, nil // where it left off, or the first start
+	}
 	// before any account's store opens: finish a sign-out this process's
 	// predecessor didn't live through (never the signed-in account's
 	// directory: store.SweepAccounts)
@@ -467,6 +500,9 @@ func main() {
 	// doesn't make anything live or touch the UI: signIn and finish do that.
 	// The DPoP key is set up by activate, after the live pointer swap.
 	build := func(creds slack.Creds) session {
+		if tack.is(creds) {
+			return tack.session(cacheDir)
+		}
 		c := slack.New(creds)
 		if creds.Desktop() {
 			c.PersistSession(hub.persist(c))
@@ -563,6 +599,9 @@ func main() {
 	attach := func(s session) {
 		images.SetDir(filepath.Join(s.dir, "img"))
 		images.SetFetcher(imgcache.SessionFetch(s.c.CredentialsOK, func(ctx context.Context, raw string) ([]byte, error) {
+			if tack.is(s.creds) {
+				return tack.fetch(ctx, raw)
+			}
 			b, _, err := s.svc.Fetch(ctx, raw)
 			return b, err
 		}))
@@ -589,6 +628,9 @@ func main() {
 		}()
 	}
 	login := func(in slack.SignInInput) error {
+		if err := tack.allowSlack(); err != nil {
+			return err
+		}
 		var (
 			c   slack.Creds
 			err error
@@ -608,6 +650,7 @@ func main() {
 		if err != nil {
 			return err
 		}
+		tack.signedIn()
 		finish(s, gen)
 		return nil
 	}
@@ -623,6 +666,9 @@ func main() {
 		a.SetLoginHandler(login) // for "Sign out" → sign back in
 	} else {
 		a.SetLogin(login)
+	}
+	if tack != nil {
+		tack.ready(a)
 	}
 	applog.Mark("attached", "")
 	if link != "" {
@@ -669,6 +715,9 @@ func main() {
 					l = live
 				}
 				name, domain, icon := wsMeta.resolve(acc, l, pool.Core(acc.ID))
+				if tack.is(acc.Creds) {
+					domain = "Microsoft Teams"
+				}
 				out = append(out, ui.Workspace{ID: acc.ID, Name: name, Domain: domain, Icon: icon})
 			}
 			return out
@@ -707,6 +756,7 @@ func main() {
 			time.AfterFunc(10*time.Second, func() {
 				log.Printf("exit: the window didn't close within 10 s of %q, so Clack ended itself", why)
 				logs.Flush(time.Second)
+				tack.close()
 				os.Exit(1)
 			})
 			logs.Exit(why, time.Second)
@@ -796,6 +846,7 @@ func main() {
 		tray.Close()
 		inst.Close()
 		close(runDone)
+		tack.close()
 		exitWith(logs, code, why) // after what's still queued for the log file
 	}()
 	// app.Events replaces app.Main: macOS delivers slack:// links opened

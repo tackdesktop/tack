@@ -4,7 +4,8 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Now
 
-- **Slack and Teams side by side.** Clack, which Tack is built on, is already a full Slack client. What is missing is Teams as one more workspace in the switcher, and the network lock applied to each account instead of the whole app.
+- **Slack and Teams side by side.** Written: add a Slack workspace from the switcher. Needs use with real accounts, and one list of unread messages for both.
+- **Opening faster.** The window should show before Teams answers.
 - **Notifications you can trust.** With the window closed, and following what is muted in Teams.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
 

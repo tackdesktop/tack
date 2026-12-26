@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -15,21 +14,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"sync"
-	"syscall"
 	"time"
 
 	"gioui.org/app"
-	"gioui.org/io/event"
 
-	icon "github.com/some-du6e/clack/assets/tackicon"
-	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/desktop"
-	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/slack"
-	"github.com/some-du6e/clack/internal/store"
-	"github.com/some-du6e/clack/internal/teams"
 	"github.com/some-du6e/clack/internal/ui"
 )
 
@@ -85,9 +77,9 @@ func teamsUpdate(fail func(error) int) int {
 }
 
 // teamsMain is `clack teams`: Clack showing the viewer's Microsoft Teams.
-// internal/teams reads Teams through a browser page the viewer
-// signed in to and serves it to the client as a Slack workspace, all in
-// this process, which itself opens no connection beyond the loopback.
+// internal/teams reads Teams through a browser page the viewer signed in to
+// and serves it to the client as a Slack workspace, all in this process.
+// tack.go puts that workspace next to the viewer's real Slack ones.
 func teamsMain(args []string, stderr io.Writer) int {
 	demo.LockNetwork()
 	fs := flag.NewFlagSet("clack teams", flag.ContinueOnError)
@@ -119,178 +111,33 @@ func teamsMain(args []string, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
+	link := desktop.URLArg(fs.Args())
+	if desktop.Forward(dir, desktop.Request{URL: link}) {
+		return 0 // the one already open comes to the front
+	}
 	unlock, err := lockDir(dir)
 	if err != nil {
 		return fail(err)
 	}
 	defer unlock()
-	out := stderr
-	if f, err := os.OpenFile(filepath.Join(dir, "tack.log"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
-		defer f.Close()
-		out = io.MultiWriter(stderr, f)
+	if os.Getenv("CLACK_LOG_DIR") == "" {
+		os.Setenv("CLACK_LOG_DIR", filepath.Join(dir, "logs"))
 	}
-	log.SetOutput(slack.RedactWriter(out))
-	// messages are kept on disk only while the app runs
-	cacheDir := filepath.Join(dir, "cache")
-	if err := os.RemoveAll(cacheDir); err != nil {
-		return fail(err)
+	logs := applog.Start(stderr)
+	applog.StartTimeline(started)
+	if note := captureCrashes(logs.CaptureCrashes, nil, fmt.Sprintf("tack %s %s/%s pid %d, started %s", version, runtime.GOOS, runtime.GOARCH, os.Getpid(), time.Now().Format(time.RFC3339))); note != "" {
+		log.Print(note)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
-	var bridge *teams.Bridge
-	var browser *teams.Browser
-	title, note := "", ""
-	if *readOnly {
-		title, note = "Só leitura", "O que você escrever aqui não é enviado ao Teams."
-	}
-	if *made {
-		title, note = "Demonstração", "Empresa e pessoas inventadas, sem conexão com o Teams."
-		bridge = teams.New(teams.Fixture(time.Now()), func(string, string, any) {})
-	} else {
-		if browser, err = teams.OpenBrowser(filepath.Join(dir, "browser")); err != nil {
-			return fail(err)
-		}
-		signIn, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		bridge, err = teams.Open(signIn, browser, !*readOnly)
-		cancel()
-		if err != nil {
-			browser.Close()
-			return fail(err)
-		}
-	}
-	var once sync.Once
-	cleanup := func() {
-		once.Do(func() {
-			stop()
-			if bridge != nil && bridge.Session() != nil {
-				bridge.Close()
-			}
-			if browser != nil {
-				browser.Close()
-			}
-			_ = os.RemoveAll(cacheDir)
-		})
-	}
-	defer cleanup()
-	ln, err := teams.Listen()
+	t, err := startTack(tackStart{dir: dir, made: *made, readOnly: *readOnly, claude: *claude})
 	if err != nil {
+		logs.Exit("Teams didn't open", time.Second)
 		return fail(err)
 	}
-	bridge.WithAgent = *claude
-	if err := bridge.Serve(ln); err != nil {
-		return fail(err)
-	}
-	bridge.OpenCall = openInBrowser
-	if browser != nil {
-		win := func(u string, hidden bool) {
-			cx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			defer cancel()
-			if err := browser.Call(cx, u, hidden); err != nil {
-				log.Printf("teams: janela de chamada: %v", err)
-			}
-		}
-		bridge.OpenCall = func(u string) { win(u, false) }
-		bridge.WarmCall = func() { win("", true) }
-	}
-	bridge.Keep(filepath.Join(dir, "state.json"))
-	if *made {
-		bridge.Live(ctx)
-	} else {
-		if *claude {
-			if err := bridge.Agent(filepath.Join(dir, "agent")); err != nil {
-				log.Print(err)
-			}
-		}
-		go bridge.Follow(ctx)
-		go bridge.Realtime(ctx)
-		go func() { // what the window needs first goes first
-			select {
-			case <-ctx.Done():
-			case <-time.After(6 * time.Second):
-				bridge.Catchup(ctx)
-			}
-		}()
-	}
-	sess := bridge.Session()
-	c, err := sess.NewClient()
-	if err != nil {
-		return fail(err)
-	}
-	fetch := func(ctx context.Context, raw string) ([]byte, error) {
-		if b, ok := teams.Emoji(raw); ok {
-			return b, nil
-		}
-		return sess.Fetch(ctx, raw)
-	}
+	tack = t
 	app.ID = "tack"
-	ui.SetVersion(version)
+	slack.SetVersion(version)
 	ui.SetAppName(teamsName)
-	opts := ui.Options{ConfigDir: dir, Dark: *dark, Started: started, DemoTitle: title, Demo: note,
-		SignOut: func() error { return nil },
-		OnWindowEvent: func(e event.Event) {
-			desktop.SetWindowIcon(e, icon.PNG32, icon.PNG64, icon.PNG128, icon.PNG512)
-			if c, ok := e.(app.ConfigEvent); ok {
-				bridge.Focus(c.Config.Focused)
-			}
-		},
-		SetAppIcon:  func(png []byte) { desktop.SetAppIcon(png, icon.PNG32, icon.PNG64, icon.PNG128, icon.PNG512) },
-		UserDefault: desktop.UserDefault,
-	}
-	if browser != nil {
-		show := browser.Notifier(ctx)
-		opts.Notes = func(n desktop.UserNotification, clicked func()) error {
-			body := n.Body
-			if n.Subtitle != "" {
-				body = n.Subtitle + "\n" + body
-			}
-			return show(n.ID, n.Title, body, true, clicked) // the app plays its own sound
-		}
-	}
-	if teamsRepo != "" && !*made && (desktop.Released(version) || os.Getenv("CLACK_UPDATE_URL") != "") {
-		key, err := base64.StdEncoding.DecodeString(teamsKey)
-		if err != nil || len(key) != ed25519.PublicKeySize {
-			return fail(errors.New("a chave das versões está errada neste build"))
-		}
-		desktop.SetProduct(desktop.Product{Name: teamsName, Exe: "tack", Repo: teamsRepo, Key: key})
-		u := newUpdates(filepath.Join(dir, "updates"))
-		u.dl.Transport = desktop.UpdateTransport()
-		opts.CheckUpdate, opts.DownloadUpdate, opts.InstallUpdate = u.check, u.download, u.install
-		opts.InstallUpdateOnQuit = u.installOnQuit
-	}
-	a := ui.New(opts, imgcache.New(fetch, filepath.Join(cacheDir, "img"), nil))
-	svc := core.New(c, store.New(cacheDir))
-	svc.SetExperimentGroup("mpdm_naming", "on")       // group chats keep their Teams title
-	svc.SetExperimentGroup("session_channels", "off") // no code channels in Teams
-	a.SetHuddleLine(bridge.Line)
-	a.Attach(svc, cacheDir)
-	a.SetLoginHandler(func(slack.SignInInput) error { return errors.New("o login é feito na janela do Teams") })
-	var quitting sync.Once
-	quit := func(code int) {
-		quitting.Do(func() { // a downloaded version goes in as the app closes
-			if tag, err := a.InstallUpdateOnQuit(); tag != "" {
-				log.Printf("teams: versão %s ao fechar: %v", tag, err)
-			}
-		})
-		cleanup()
-		os.Exit(code)
-	}
-	go func() {
-		if err := a.Run(); err != nil {
-			log.Print(err)
-			quit(1)
-		}
-		quit(0)
-	}()
-	go func() {
-		<-ctx.Done()
-		quit(0)
-	}()
-	for e := range app.Events { // macOS: the main thread's event loop
-		if _, ok := e.(app.TerminateEvent); ok {
-			go quit(0)
-		}
-	}
+	runClient(clientRun{logs: logs, cfg: dir, credsPath: filepath.Join(dir, "creds.json"), dark: *dark, link: link})
 	return 0
 }
 

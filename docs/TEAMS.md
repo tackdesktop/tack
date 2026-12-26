@@ -32,8 +32,16 @@ item `tack-release`: sem ela, nenhum app instalado aceita outra versão.
 
 O login é o da Microsoft, na janela do navegador. O token não sai da página:
 a ponte pede que ela faça a requisição e recebe só a resposta. O processo do
-app abre só duas conexões próprias com a internet: a consulta de versão nova e o
-som das ligações. O resto é barrado (`demo.LockNetwork`).
+app só fala com a internet para o som das ligações, a consulta de versão nova e,
+se houver um workspace de Slack, o Slack (`tlsfp.Allow`). O resto é barrado.
+
+## Slack ao lado do Teams
+
+O Teams é uma conta a mais do Clack (`cmd/clack/tack.go`): refeita a cada
+abertura, nunca gravada. As contas de Slack são as do próprio Clack, com troca,
+conexão em segundo plano e notificação. O link de login do Slack (`slack://`) é
+do app que já o tinha; o Tack o pega só durante o login e devolve
+(`desktop.SchemeLoan`).
 
 ## Tempo real e ligações
 

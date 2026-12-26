@@ -496,9 +496,9 @@ func (l *loginScreen) subLine() loginLine {
 	case l.err != "":
 		return loginLine{s: l.err, err: true}
 	case l.switching:
-		return loginLine{s: "Clack is signing in to that workspace."}
+		return loginLine{s: named("Clack is signing in to that workspace.")}
 	case l.busy && l.busyLink:
-		return loginLine{s: "Slack is giving Clack its own session."}
+		return loginLine{s: named("Slack is giving Clack its own session.")}
 	case l.busy:
 		return loginLine{s: "Checking your token with Slack."}
 	case l.waiting && l.sso:
@@ -507,11 +507,11 @@ func (l *loginScreen) subLine() loginLine {
 		// Windows asks which app opens a slack:// link when more than one
 		// is registered (Slack desktop, Clack) and none was picked with
 		// Always; one line on the card (385 of its 440 units)
-		return loginLine{s: "Continue in your browser. If Windows asks, pick Clack."}
+		return loginLine{s: named("Continue in your browser. If Windows asks, pick Clack.")}
 	case l.waiting:
 		return loginLine{s: "Continue in your browser."}
 	}
-	return loginLine{s: "Clack signs in through your browser."}
+	return loginLine{s: named("Clack signs in through your browser.")}
 }
 
 // titleWords draws the title word by word coming into focus (the
@@ -691,18 +691,18 @@ func (l *loginScreen) tips() []loginTip {
 		// for slack:// at every start, so Windows' "Select an app to open
 		// this 'slack' link" box lists it. Slack's page never shows the
 		// link, so no tip about copying it.
-		return []loginTip{page, {icon: "link", text: "If Windows asks for an app, pick Clack, then Just once or Always."}}
+		return []loginTip{page, {icon: "link", text: named("If Windows asks for an app, pick Clack, then Just once or Always.")}}
 	}
 	// Linux: clack.desktop lists Clack for x-scheme-handler/slack; Clack
 	// becomes the default only when asked
-	handler := "If your browser asks which app opens the link, choose Clack. To make Clack the default, run clack --register-url-handler."
+	handler := named("If your browser asks which app opens the link, choose Clack. To make Clack the default, run clack --register-url-handler.")
 	if loginOS == "darwin" {
-		handler = "Your browser opens Clack when Slack hands over the link, unless Slack’s own app takes it."
+		handler = named("Your browser opens Clack when Slack hands over the link, unless Slack’s own app takes it.")
 	}
 	return []loginTip{
 		page,
 		{icon: "link", text: handler},
-		{icon: "copy", text: "Copied the slack:// link? Switch back to Clack and it signs in."},
+		{icon: "copy", text: named("Copied the slack:// link? Switch back to Clack and it signs in.")},
 		{icon: "clock", text: "Links work once, for a few minutes. Single sign-on may reopen your browser to finish."},
 	}
 }
@@ -778,7 +778,7 @@ func (a *App) loginAdvView(gtx layout.Context, f *introFrame) (op.CallOp, int) {
 	// browser's own session, and Slack (Enterprise Grid especially) can
 	// end a session it sees used from somewhere unexpected, in every app
 	// at once
-	y += a.loginWarn(gtx, f, x0, y, cw, "Clack shares your browser’s session this way, and Slack can end that session everywhere, browser included.") + f.d(18)
+	y += a.loginWarn(gtx, f, x0, y, cw, named("Clack shares your browser’s session this way, and Slack can end that session everywhere, browser included.")) + f.d(18)
 
 	// the d cookie: the one thing to paste
 	fh := f.d(46)

@@ -90,5 +90,6 @@
 |---|---|
 | macOS, Apple silicon and Intel | ✅ |
 | Signed updates | 🟡 checked from the command line |
-| Several workspaces, Slack included | ⬜ next |
+| Real Slack workspaces next to Teams, in the same switcher | 🧪 |
+| Notifications from the workspace that isn't open | 🧪 |
 | Windows, Linux | ⬜ |

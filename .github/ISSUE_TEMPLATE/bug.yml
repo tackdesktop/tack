@@ -35,5 +35,5 @@ body:
     id: log
     attributes:
       label: Log lines, if any
-      description: "`~/Library/Application Support/Tack/tack.log` holds no message text, but read what you paste."
+      description: "`~/Library/Application Support/Tack/logs/clack.log` holds no message text, but read what you paste."
       render: text
