@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Real Slack workspaces next to Teams: add one from the workspace switcher. The other one stays connected and notifies.
 - Opening Tack twice brings the open window to the front.

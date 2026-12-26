@@ -13,7 +13,7 @@
 | Send, edit, delete | ✅ |
 | Formatting, code, lists, mentions, emoji | ✅ |
 | Paste a picture | ✅ |
-| Attach a document | 🧪 |
+| Attach a document | ✅ |
 | Edit a message that has a file or a title | ⬜ refused, because it would lose them |
 | Forward, with a note | 🧪 text only |
 | Schedule | ⬜ |
@@ -35,7 +35,7 @@
 |---|---|
 | New messages in under a second | ✅ |
 | Read here, read everywhere | ✅ |
-| Mark as unread, on every device | 🧪 |
+| Mark as unread, on every device | ✅ |
 | Mute a chat, on every device | 🧪 |
 | Mute a channel | 🟡 only in Tack |
 | Notifications | 🟡 through the browser where macOS refuses an unsigned app |
@@ -48,8 +48,9 @@
 | | |
 |---|---|
 | Who is available, busy, in a call | ✅ |
-| Status messages of other people | 🧪 |
-| Set yourself away, set a status, with an end time | 🧪 |
+| Status messages of other people | ✅ |
+| Set a status message, with an end time | ✅ |
+| Set yourself away | 🧪 |
 | Pause notifications (Do not disturb) | 🧪 |
 | Profile: picture, name, title, e-mail | ✅ |
 | Manager, phone, organization chart | ⬜ |
