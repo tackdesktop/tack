@@ -137,7 +137,7 @@ func TestWrites(t *testing.T) {
 func TestSidebar(t *testing.T) {
 	b, _, call := serveRemote(t)
 	dms := call("sidebar.dms")
-	if ims := dms["ims"].([]any); len(ims) != 3 || ims[0].(map[string]any)["is_open"] != true {
+	if ims := dms["ims"].([]any); len(ims) != 4 || ims[0].(map[string]any)["is_open"] != true {
 		t.Errorf("DMs: %v", dms)
 	}
 	var got []string

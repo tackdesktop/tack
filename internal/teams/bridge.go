@@ -68,7 +68,8 @@ type Bridge struct {
 	booked          map[string]booked      // drafts Teams will send
 	profiles        map[string]profileSlot // Slack id -> full profile
 	notes           map[string]presence    // MRI -> status message
-	muted           map[string]bool        // conversation -> as Teams last said
+	cal             calendar
+	muted           map[string]bool // conversation -> as Teams last said
 	loads           map[string]*loaded
 	focused, polled bool
 	wake            chan struct{}
@@ -125,6 +126,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 		return err
 	}
 	b.sess = s
+	b.levels()
 	return nil
 }
 
@@ -197,6 +199,13 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 			return nil, err
 		}
 	}
+	if b.remote != nil {
+		u, c := b.calendarPeople()
+		ws.Users, ws.Convs = append(ws.Users, u), append(ws.Convs, c)
+		b.umu.Lock()
+		b.users[calUser] = User{Name: "Calendário"}
+		b.umu.Unlock()
+	}
 	if b.remote != nil && b.WithAgent {
 		u, c := b.agentPeople()
 		ws.Users, ws.Convs = append(ws.Users, u), append(ws.Convs, c)
@@ -227,8 +236,8 @@ func (b *Bridge) sections() []demo.Section {
 		first = append(first, sec)
 	}
 	first = append(first, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
-	if b.remote != nil && b.WithAgent {
-		first = append(first, demo.Section{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: []string{agentConv}})
+	if apps := b.apps(); len(apps) > 0 {
+		first = append(first, demo.Section{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: apps})
 	}
 	rest := func(sec demo.Section, convs []string) {
 		for _, c := range convs {

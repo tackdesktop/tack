@@ -38,7 +38,8 @@
 | Read here, read everywhere | ✅ |
 | Mark as unread, on every device | ✅ |
 | Mute a chat, on every device | 🧪 |
-| Mute a channel | 🟡 only in Tack |
+| What of a channel notifies (all, mentions, nothing), the same in Teams | 🧪 reading it is checked |
+| Mute a channel | 🧪 silent in Teams too; its level comes back with the sound |
 | Notifications | 🟡 through the browser where macOS refuses an unsigned app |
 | Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |
 | Activity: mentions, replies, reactions | ✅ |
@@ -80,7 +81,10 @@
 | Receive and decline a call | 🧪 |
 | Join a meeting | ✅ in a Teams web window |
 | Camera and screen inside the app | ⬜ |
-| Calendar | ⬜ |
+| Calendar: today and tomorrow, with the guests and the button to join | 🧪 reading it is checked |
+| A message before each meeting starts | 🧪 |
+| Answer an invitation (yes, no, maybe) | 🧪 |
+| Create or move a meeting | ⬜ |
 
 ## Apps
 

@@ -50,6 +50,7 @@ func teamsOf(raw []rawTeam) []Team {
 				General: c.IsGeneral || c.ID == tm.ID,
 				Private: strings.EqualFold(c.Membership, "private") || c.ChannelType == 1, Shared: strings.EqualFold(c.Membership, "shared")}
 			ch.Hidden = !ch.General && c.IsFavorite != nil && !*c.IsFavorite || ch.General && tm.GeneralOn != nil && !*tm.GeneralOn
+			ch.Notify, ch.Replies = notifyLevel(c.Notify, c.Followed)
 			if ch.Name == "" {
 				ch.Name = "Geral"
 			}
@@ -178,7 +179,7 @@ var (
 	fabricPath   = regexp.MustCompile(`^/fabric/[a-z0-9-]+/templates/api/teams/[0-9a-fA-F-]{36}/channels(/OID%3A[0-9a-fA-F-]{36}(@|%40)[0-9a-fA-F-]{36})?$`)
 	showPath     = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)/properties$`)
 	threadConv   = regexp.MustCompile(`^19:[^/;]+@thread\.(tacv2|skype)$`)
-	showsChannel = map[string]bool{"name=favorite": true, "name=favorite&requirePermanentJoinedState=true": true, "name=isGeneralChannelFavorite": true, "name=isfollowed": true}
+	showsChannel = map[string]bool{"name=favorite": true, "name=favorite&requirePermanentJoinedState=true": true, "name=isGeneralChannelFavorite": true, "name=isfollowed": true, "name=" + channelLevel: true}
 )
 
 // allowedChannels is the rule for these writes, on a host already checked.
@@ -476,6 +477,10 @@ func (b *Bridge) applyTeams(teams []Team) {
 			w.JoinConv(f.id)
 		case !was.Hidden && f.c.Hidden:
 			w.LeaveConv(f.id)
+		}
+		// an older list on disk has no level: nothing to compare with
+		if f.c.Notify != was.Notify && (was.Notify != "" || !known && f.c.Notify != demo.NotifyMentions) {
+			b.leveled(f.id, f.c.Notify)
 		}
 		if known && (was.Name != f.c.Name || was.Description != f.c.Description) {
 			w.RenameConv(f.id, names[f.c.ID], f.c.Description)

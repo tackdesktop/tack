@@ -58,7 +58,7 @@ func allowed(method, raw string) bool {
 	if raw == searchURL {
 		return method == http.MethodPost
 	}
-	if allowedGraph(method, raw, false) {
+	if allowedGraph(method, raw, false) || method == http.MethodGet && strings.HasPrefix(raw, calendarView) {
 		return true
 	}
 	u, err := url.Parse(raw)
@@ -461,6 +461,8 @@ type rawTeam struct {
 		Substrate   string                                `json:"substrateGroupId"`
 		IsGeneral   bool                                  `json:"isGeneral"`
 		IsFavorite  *bool                                 `json:"isFavorite"`
+		Notify      json.RawMessage                       `json:"channelNotificationSettings"`
+		Followed    bool                                  `json:"isFollowed"`
 		Last        rawMessage                            `json:"lastMessage"`
 		Horizon     struct{ OriginalArrivalTime flexInt } `json:"consumptionHorizon"`
 	} `json:"channels"`
@@ -859,11 +861,17 @@ func (r *Remote) profiles(ctx context.Context, mris []string) (map[string]User, 
 }
 
 func (r *Remote) someProfiles(ctx context.Context, ask []string) (map[string]User, error) {
+	return r.profilesBy(ctx, ask, false)
+}
+
+// profilesBy is someProfiles, for addresses when mail is set. The answer
+// doesn't say which address each person was asked by.
+func (r *Remote) profilesBy(ctx context.Context, ask []string, mail bool) (map[string]User, error) {
 	out := map[string]User{}
 	var res struct {
 		Value []struct{ MRI, DisplayName, JobTitle, Email, UserPrincipalName string }
 	}
-	q := "?isMailAddress=false&canBeSmtpAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true"
+	q := "?isMailAddress=" + strconv.FormatBool(mail) + "&canBeSmtpAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true"
 	if err := r.do(ctx, "perfis", "POST", audSpaces, r.mt+"/beta/users/fetchShortProfile"+q, ask, &res); err != nil {
 		return nil, err
 	}

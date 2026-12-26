@@ -178,6 +178,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if out, ok := w.laterAPI(method, f); ok {
 		return out, true
 	}
+	if out, ok := w.calendarAPI(method, f); ok {
+		return out, true
+	}
 	if out, ok := w.channelAPI(method, f); ok {
 		return out, true
 	}

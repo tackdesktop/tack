@@ -96,8 +96,9 @@ func TestMuteAndUnread(t *testing.T) {
 	if r := mute(dm, "true"); r["ok"] != true || !strings.Contains(muted(), dm) || p.count("name=alerts") != 1 {
 		t.Errorf("mute: %v, %q", r, muted())
 	}
-	// a channel's levels in Teams aren't overwritten
-	if r := mute(ch, "true"); r["ok"] != true || p.count("name=alerts") != 1 {
+	// a channel has levels in Teams instead (TestChannelLevels); refused
+	// there, it isn't muted here either
+	if r := mute(ch, "true"); r["ok"] == true || p.count("name=alerts") != 1 || strings.Contains(muted(), ch) {
 		t.Errorf("mute a channel: %v", r)
 	}
 	// unmuted on the phone

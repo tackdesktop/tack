@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Calendar: an app in the sidebar with today's and tomorrow's meetings, who is coming, the button to join and the answer to the invitation. It writes to you before each meeting, with the lead time set in Outlook.
+- What of a channel notifies is the same here and in Teams, both ways. Muting a channel silences it there too.
+
 ## 0.5.0
 
 - The window opens in under half a second: the sidebar comes from a list of names kept from the last time, and Teams is confirmed behind it.

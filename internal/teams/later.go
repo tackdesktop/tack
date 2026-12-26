@@ -101,7 +101,7 @@ func (b *Bridge) Scheduled(draft string) bool {
 
 func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Time) error {
 	conv, ok := b.convOf(ch)
-	if !ok || ch == agentConv {
+	if !ok || ch == agentConv || ch == calConv {
 		return logged(errNotHere)
 	}
 	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)

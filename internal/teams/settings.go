@@ -178,13 +178,24 @@ func (r *Remote) property(ctx context.Context, what, conv, name, value string) e
 	return r.do(ctx, what, "PUT", audIC3, r.conversation(conv, "")+"/properties?name="+name, obj{name: value}, nil)
 }
 
-// Mute silences a chat in Teams too. A channel has levels there that a mute
-// would overwrite, so it stays muted only here.
-func (b *Bridge) Mute(ch string, on bool) error {
+// Notify is what of a conversation notifies, in Teams too. A chat there is
+// only muted or not. A channel has levels and no mute: muted here is silent
+// there, and its level comes back with the sound.
+func (b *Bridge) Notify(ch, level string, muted, mutes bool) error {
 	conv, ok := b.convOf(ch)
-	if !ok || strings.HasPrefix(ch, "C") || conv == notesID {
+	if !ok || conv == notesID {
 		return nil
 	}
+	if strings.HasPrefix(ch, "C") {
+		return b.setLevel(ch, level, muted)
+	}
+	if !mutes {
+		return nil
+	}
+	return b.mute(ch, conv, muted)
+}
+
+func (b *Bridge) mute(ch, conv string, on bool) error {
 	ctx, cancel := b.writing()
 	defer cancel()
 	if err := logged(b.remote.property(ctx, "silenciar", conv, "alerts", strconv.FormatBool(!on))); err != nil {

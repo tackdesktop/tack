@@ -80,6 +80,8 @@ type Channel struct {
 	Shared                bool     // with other teams
 	General               bool     // the team's first, which can't be renamed
 	Hidden                bool     // not in the viewer's list
+	Notify                string   // what of it notifies: demo.NotifyAll, NotifyMentions, NotifyNothing
+	Replies               bool     // and the replies too
 	Substrate             string   // where a private channel is managed
 	Members               []string // MRIs; nil is everyone
 }

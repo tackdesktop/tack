@@ -5,7 +5,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Now
 
 - **Slack and Teams side by side.** Written: add a Slack workspace from the switcher. Needs use with real accounts, and one list of unread messages for both.
-- **Notifications you can trust.** Following the channel levels set in Teams, and starting with the computer.
+- **Notifications you can trust.** Starting with the computer, so that nothing is missed.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
 
 ## Next
@@ -16,7 +16,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Later
 
-- Calendar, with the day's meetings.
+- Calendar: create and move a meeting.
 - Windows, then Linux.
 - App buttons that answer.
 - An assistant and MCP tools. Off by default, and last on purpose.

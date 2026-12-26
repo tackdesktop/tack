@@ -285,6 +285,7 @@ func (t *tackRun) follow(rest time.Duration) {
 		case <-time.After(rest):
 			t.bridge.Catchup(t.ctx)
 			t.bridge.Belongings(t.ctx)
+			t.bridge.Calendar(t.ctx)
 		}
 	}()
 }

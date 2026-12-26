@@ -16,7 +16,9 @@ type Settings interface {
 	Status(text, emoji string, until time.Time) error
 	// Snooze pauses notifications until a time; the zero time ends it.
 	Snooze(until time.Time) error
-	Mute(ch string, on bool) error
+	// Notify is what of a conversation notifies: level is "" when only the
+	// mute was asked for, and mutes whether that was.
+	Notify(ch, level string, muted, mutes bool) error
 	// Unread is told the first message the viewer wants unread again.
 	Unread(ch, ts string) error
 	Leave(ch string) error
@@ -90,12 +92,20 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if s == nil || f.Get("global") == "true" {
 			return nil, false
 		}
-		on, asked := mutes(f)
-		if !asked {
+		mute, mutes := notifyPref(f, "muted")
+		level, levels := notifyPref(f, "desktop")
+		if !mutes && !levels {
 			return nil, false
 		}
 		for _, id := range strings.Split(orStr(f.Get("channel_ids"), f.Get("channel_id")), ",") {
-			if id != "" && s.Mute(id, on) != nil {
+			if id == "" {
+				continue
+			}
+			on := mute == "true"
+			if !mutes {
+				on = w.Muted(id)
+			}
+			if s.Notify(id, level, on, mutes) != nil {
 				return refused()
 			}
 		}
@@ -191,19 +201,25 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 	return nil, false
 }
 
-// mutes reads a notification write: whether it mutes or unmutes at all.
-func mutes(f url.Values) (on, asked bool) {
-	if f.Get("name") == "muted" {
-		return f.Get("value") == "true", true
+// What of a channel notifies, as the client says it.
+const (
+	NotifyAll      = "everything"
+	NotifyMentions = "mentions_dms"
+	NotifyNothing  = "nothing"
+)
+
+func notifyPref(f url.Values, name string) (value string, asked bool) {
+	if f.Get("name") == name {
+		return f.Get("value"), true
 	}
 	var ps []struct{ Name, Value string }
 	_ = json.Unmarshal([]byte(f.Get("prefs")), &ps)
 	for _, p := range ps {
-		if p.Name == "muted" {
-			return p.Value == "true", true
+		if p.Name == name {
+			return p.Value, true
 		}
 	}
-	return false, false
+	return "", false
 }
 
 func (w *World) snoozeStatus() map[string]any {
@@ -272,3 +288,18 @@ func (w *World) Rename(ch, name string) any {
 
 // SetMuted tells the client a conversation was muted on another device.
 func (w *World) SetMuted(ch string, on bool) { w.fs.SetMuted(ch, on) }
+
+// SetNotifyLevel is SetMuted for what of ch notifies.
+func (w *World) SetNotifyLevel(ch, level string) { w.fs.SetNotify(ch, "desktop", level) }
+
+// NotifyLevel is what of ch notifies here; "" when it was never set.
+func (w *World) NotifyLevel(ch string) string {
+	level, _ := w.fs.ChannelNotify(ch)["desktop"].(string)
+	return level
+}
+
+// Muted reports whether ch is muted here.
+func (w *World) Muted(ch string) bool {
+	on, _ := w.fs.ChannelNotify(ch)["muted"].(bool)
+	return on
+}

@@ -282,8 +282,23 @@ func (s *Server) handleSections(method string, f url.Values) (any, bool) {
 }
 
 // SetMuted mutes ch as another client of the same account would, and says so.
-func (s *Server) SetMuted(ch string, on bool) {
-	s.setChannelNotify(ch, "muted", strconv.FormatBool(on))
+func (s *Server) SetMuted(ch string, on bool) { s.SetNotify(ch, "muted", strconv.FormatBool(on)) }
+
+// ChannelNotify is ch's notification override.
+func (s *Server) ChannelNotify(ch string) map[string]any {
+	s.prefsMu.Lock()
+	defer s.prefsMu.Unlock()
+	var n struct {
+		Channels map[string]map[string]any `json:"channels"`
+	}
+	str, _ := s.prefs["all_notifications_prefs"].(string)
+	_ = json.Unmarshal([]byte(str), &n)
+	return n.Channels[ch]
+}
+
+// SetNotify is SetMuted for any of ch's notification settings.
+func (s *Server) SetNotify(ch, name, value string) {
+	s.setChannelNotify(ch, name, value)
 	s.prefsMu.Lock()
 	all, list := s.prefs["all_notifications_prefs"], s.prefs["muted_channels"]
 	s.prefsMu.Unlock()
