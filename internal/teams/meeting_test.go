@@ -96,6 +96,47 @@ func TestMeetings(t *testing.T) {
 	if len(moved) != 1 || moved[0]["end"].(map[string]any)["dateTime"] != tomorrow+"T09:20:00" || moved[0]["subject"] != nil {
 		t.Errorf("moved %v", moved)
 	}
+
+	// cancelling asks which: nothing is chosen beforehand
+	id = click(calDrop)
+	p.set("POST graph.microsoft.com/v1.0/me/events/minha/cancel", "null")
+	if r := call("views.submit", "view_id", id, "state", `{"values":{}}`); r["error"] != "validation_failed" || len(sent("POST", "/cancel")) != 0 {
+		t.Fatalf("cancelled without being told which: %v", r)
+	}
+	if r := call("views.submit", "view_id", id, "state", `{"values":{"which":{"v":{"selected_option":{"value":"0"}}},"text":{"v":{"value":"fica para depois"}}}}`); r["ok"] != true {
+		t.Fatal(r)
+	}
+	if c := sent("POST", "/me/events/minha/cancel"); len(c) != 1 || c[0]["comment"] != "fica para depois" {
+		t.Errorf("cancelled %v", c)
+	}
+}
+
+func TestNextDays(t *testing.T) {
+	now := time.Date(2026, 12, 26, 10, 0, 0, 0, time.Local)
+	ev := func(days int, title string) (e calEvent) {
+		at := now.AddDate(0, 0, days)
+		e.Subject, e.Start.DateTime, e.End.DateTime = title, at.UTC().Format(calWall), at.Add(time.Hour).UTC().Format(calWall)
+		return e
+	}
+	gone := ev(3, "Cancelada")
+	gone.Cancelled = true
+	raw, _ := json.Marshal(nextDays(now, []calEvent{ev(0, "Hoje mesmo"), ev(1, "Amanhã cedo"), ev(2, "Depois <de> amanhã"), ev(2, "Outra"), gone, ev(4, "Mais longe")}))
+	s := string(raw)
+	if strings.Contains(s, "Hoje mesmo") || strings.Contains(s, "Amanhã cedo") || strings.Contains(s, "Cancelada") || strings.Count(s, "segunda, 28 de dezembro") != 1 || !strings.Contains(s, "10:00–11:00") || !strings.Contains(s, "quarta, 30 de dezembro") {
+		t.Errorf("%s", s)
+	}
+	if got := nextDays(now, []calEvent{ev(1, "x")}); len(got) != 0 {
+		t.Errorf("nothing ahead: %v", got)
+	}
+	var many []calEvent
+	for range 50 {
+		many = append(many, ev(3, strings.Repeat("longa ", 30)))
+	}
+	for _, b := range nextDays(now, many) {
+		if x, ok := b.(obj)["text"].(obj); ok && len(x["text"].(string)) > 3000 {
+			t.Error("a text over Slack's limit")
+		}
+	}
 }
 
 func TestCalendarWrites(t *testing.T) {
@@ -103,7 +144,7 @@ func TestCalendarWrites(t *testing.T) {
 	for _, c := range []struct {
 		method, url string
 		want        bool
-	}{{"POST", g + "events", true}, {"PATCH", g + "events/a%3D", true}, {"POST", g + "events/a%3D/accept", true},
+	}{{"POST", g + "events", true}, {"PATCH", g + "events/a%3D", true}, {"POST", g + "events/a%3D/accept", true}, {"POST", g + "events/a%3D/cancel", true},
 		{"DELETE", g + "events/a%3D", false}, {"POST", g + "events/a%3D/forward", false}, {"PATCH", g + "events/a/instances", false}, {"PATCH", g + "messages/a", false}, {"POST", g + "sendMail", false}, {"PATCH", g + "events", false}} {
 		if got := allowedGraph(c.method, c.url, true); got != c.want {
 			t.Errorf("%s %s: %v", c.method, c.url, got)

@@ -90,10 +90,10 @@
 | Join a meeting | ✅ in a Teams web window |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
 | Camera and screen in a group or meeting | 🟡 in the Teams web window |
-| Calendar: today and tomorrow, with the guests and the button to join | 🧪 reading it is checked |
+| Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
-| Create or move a meeting | 🧪 |
+| Create, move or cancel a meeting | 🧪 |
 
 ## Apps
 

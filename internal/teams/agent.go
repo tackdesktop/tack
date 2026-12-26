@@ -422,7 +422,7 @@ func (b *Bridge) clicked(ch, ts, action, value, token string) {
 		b.press(ch, ts, value, token)
 		return
 	}
-	if ch == calConv && (action == calNew || action == calMove) {
+	if ch == calConv && (action == calNew || action == calMove || action == calDrop) {
 		b.meetingForm(token, action)
 		return
 	}

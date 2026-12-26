@@ -28,11 +28,12 @@ const (
 	calConv      = "D0TACKCALEN"
 	calEvery     = 10 * time.Minute
 	calLate      = 5 * time.Minute // a reminder later than this is no use
+	calDays      = 8               // how far the agenda goes
 	calMost      = 20              // meetings a day in the message
 	calendarView = graph + "/me/calendarView?"
 )
 
-var calAnswer = regexp.MustCompile(`^/v1\.0/me/events/[^/]+/(accept|tentativelyAccept|decline)$`)
+var calAnswer = regexp.MustCompile(`^/v1\.0/me/events/[^/]+/(accept|tentativelyAccept|decline|cancel)$`)
 
 // calTime is a time as Graph writes it: UTC, unless asked otherwise.
 type calTime struct {
@@ -162,7 +163,7 @@ func dayStart(t time.Time) time.Time {
 
 func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 	today := dayStart(now)
-	events, err := b.remote.calendar(ctx, today, today.AddDate(0, 0, 2))
+	events, err := b.remote.calendar(ctx, today, today.AddDate(0, 0, calDays))
 	if err != nil {
 		return err
 	}
@@ -178,7 +179,11 @@ func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 		}
 	}
 	slices.SortStableFunc(events, func(x, y calEvent) int { return cmp.Compare(x.Start.at().Unix(), y.Start.at().Unix()) })
-	b.meetGuests(ctx, events)
+	near := slices.IndexFunc(events, func(e calEvent) bool { return !e.Start.at().Before(today.AddDate(0, 0, 2)) })
+	if near < 0 {
+		near = len(events)
+	}
+	b.meetGuests(ctx, events[:near]) // the others show no guests
 	c := &b.cal
 	c.mu.Lock()
 	old := c.events
@@ -252,6 +257,53 @@ func (b *Bridge) agendaBlocks(now time.Time, events []calEvent) []any {
 		if more > 0 {
 			out = append(out, section(fmt.Sprintf("E mais %d.", more)))
 		}
+	}
+	return append(out, nextDays(now, events)...)
+}
+
+// nextDays are the meetings after tomorrow, a line each.
+func nextDays(now time.Time, events []calEvent) []any {
+	var lines []string
+	last, n := "", 0
+	for _, e := range events {
+		at := e.Start.at().In(now.Location())
+		if at.Before(dayStart(now).AddDate(0, 0, 2)) || e.Cancelled || e.Response.Response == "declined" {
+			continue
+		}
+		if n++; n > 30 {
+			continue
+		}
+		if day := fmt.Sprintf("*%s, %d de %s*", weekdays[at.Weekday()], at.Day(), months[at.Month()]); day != last {
+			last = day
+			lines = append(lines, day)
+		}
+		when := at.Format("15:04") + "–" + e.End.at().In(now.Location()).Format("15:04")
+		if e.AllDay {
+			when = "dia inteiro"
+		}
+		title := escape(clip(titleOf(e), 80))
+		if e.Link != "" {
+			title = "<" + e.Link + "|" + strings.ReplaceAll(title, "|", "¦") + ">"
+		}
+		lines = append(lines, "• "+when+"  "+title)
+	}
+	if n > 30 {
+		lines = append(lines, fmt.Sprintf("E mais %d.", n-30))
+	}
+	out := []any{}
+	for i := 0; i < len(lines); { // Slack's limit for a text is 3000
+		size, from := 0, i
+		for ; i < len(lines) && size+len(lines[i]) < 2900; i++ {
+			size += len(lines[i]) + 1
+		}
+		if i == from {
+			i++ // an address too long to show
+			continue
+		}
+		out = append(out, section(strings.Join(lines[from:i], "\n")))
+	}
+	if len(out) > 0 {
+		out = append([]any{obj{"type": "divider"}, section("*Próximos dias*")}, out...)
 	}
 	return out
 }

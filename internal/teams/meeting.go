@@ -19,6 +19,7 @@ import (
 const (
 	calNew  = "tack_cal_new"
 	calMove = "tack_cal_move"
+	calDrop = "tack_cal_drop"
 	events  = graph + "/me/events"
 	calWall = "2006-01-02T15:04:05"
 )
@@ -49,7 +50,7 @@ func (b *Bridge) meetingButtons(now time.Time, es []calEvent) []any {
 	}
 	all := []any{button(calNew, "Nova reunião")}
 	if len(movable(now, es)) > 0 {
-		all = append(all, button(calMove, "Mudar horário"))
+		all = append(all, button(calMove, "Mudar horário"), button(calDrop, "Cancelar reunião"))
 	}
 	return []any{obj{"type": "actions", "block_id": "calbuttons", "elements": all}}
 }
@@ -112,7 +113,14 @@ func (b *Bridge) meetingForm(token, action string) {
 	for i, e := range mine {
 		opts = append(opts, obj{"text": pt(e.Start.at().In(now.Location()).Format("02/01 15:04")+"  "+titleOf(e), 75), "value": strconv.Itoa(i)})
 	}
-	blocks := append([]any{field("which", "Reunião", true, obj{"type": "static_select", "options": opts, "initial_option": opts[0]})}, whenFields(nextHalfHour(now), 0)...)
+	which := field("which", "Reunião", true, obj{"type": "static_select", "options": opts, "placeholder": pt("Escolha a reunião", 150)})
+	if action == calDrop {
+		b.show(token, "Cancelar reunião", "Cancelar reunião", []any{which,
+			field("text", "Mensagem para os convidados", false, obj{"type": "plain_text_input", "multiline": true, "max_length": 1000})},
+			openedForm{ch: calConv, back: "Voltar", send: func(s formState) map[string]string { return b.dropMeeting(s, mine) }})
+		return
+	}
+	blocks := append([]any{which}, whenFields(nextHalfHour(now), 0)...)
 	blocks[3].(obj)["optional"] = true
 	blocks[3].(obj)["hint"] = pt("Vazia, continua a mesma.", 100)
 	b.show(token, "Mudar horário", "Mudar", blocks, openedForm{ch: calConv, send: func(s formState) map[string]string { return b.moveMeeting(s, mine) }})
@@ -212,6 +220,21 @@ func (b *Bridge) moveMeeting(s formState, mine []calEvent) map[string]string {
 	defer cancel()
 	if err := logged(b.remote.do(ctx, "mudança de reunião", http.MethodPatch, audGraph, events+"/"+url.PathEscape(mine[i].ID), calSpan(at, length), nil)); err != nil {
 		return map[string]string{"which": "O Teams não mudou a reunião. Tente de novo."}
+	}
+	b.calendarChanged()
+	return nil
+}
+
+// dropMeeting cancels a meeting; Outlook tells the guests.
+func (b *Bridge) dropMeeting(s formState, mine []calEvent) map[string]string {
+	i, ok := s.number("which")
+	if !ok || i < 0 || i >= len(mine) {
+		return map[string]string{"which": "Escolha a reunião."}
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	if err := logged(b.remote.do(ctx, "cancelamento de reunião", http.MethodPost, audGraph, events+"/"+url.PathEscape(mine[i].ID)+"/cancel", obj{"comment": strings.TrimSpace(s["text"]["v"].Value)}, nil)); err != nil {
+		return map[string]string{"which": "O Teams não cancelou a reunião. Confira no Outlook."}
 	}
 	b.calendarChanged()
 	return nil

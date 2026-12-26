@@ -351,6 +351,7 @@ type openedForm struct {
 	ch, ts string
 	act    cardAct
 	send   func(formState) (wrong map[string]string) // not a card's: what it does
+	back   string                                    // the button that leaves it
 	at     time.Time
 }
 
@@ -386,7 +387,7 @@ func (b *Bridge) show(token, title, send string, blocks []any, f openedForm) {
 	b.forms[id] = f
 	b.media1.Unlock()
 	b.sess.World.OpenView(token, obj{"id": id, "root_view_id": id, "type": "modal", "app_id": "", "bot_id": "", "team_id": demo.TeamID, "hash": id, "callback_id": "tack_form",
-		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt("Cancelar", 24), "blocks": blocks, "state": obj{"values": obj{}}})
+		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt(or(f.back, "Cancelar"), 24), "blocks": blocks, "state": obj{"values": obj{}}})
 }
 
 // taskForm shows a form the app answered with; false for one that is a page.

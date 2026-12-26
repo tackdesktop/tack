@@ -26,6 +26,7 @@ import (
 // Teams page (Browser), so the tokens stay in the browser, and allowed lets
 // through nothing but reads.
 type Remote struct {
+	pace pace
 	page interface {
 		eval(ctx context.Context, expr string, out any) error
 	}
@@ -157,7 +158,10 @@ func (r *Remote) ask(ctx context.Context, q request, out any) error {
 		}
 		return answer;
 	})()`
-	return r.run(ctx, q.what, expr, out)
+	if q.method != http.MethodGet { // a write is never repeated on its own
+		return r.run(ctx, q.what, expr, out)
+	}
+	return r.pace.read(ctx, func() error { return r.run(ctx, q.what, expr, out) })
 }
 
 // run evaluates an expression that answers as fetch.js does.

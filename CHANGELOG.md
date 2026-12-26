@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.9
+
+- The agenda goes a week ahead, and a meeting you made can be cancelled from it, with a message to the guests.
+- Opening Tack asks Teams for less at a time, and waits and asks again when Teams says it is too much. Before, some threads were left out until later.
+
 ## 0.7.8
 
 - Make a meeting from the Calendar conversation, with guests, a length and the Teams link, and move one you made. Outlook tells the guests.
