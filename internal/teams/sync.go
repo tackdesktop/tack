@@ -215,9 +215,8 @@ func (b *Bridge) meet(mri, name string) {
 	b.sess.World.PutUser(b.user(u))
 }
 
-// Keep restores the viewer's settings from path and saves them there.
-func (b *Bridge) Keep(path string) {
-	_, off := time.Now().Zone()
+// localZone is this Mac's time zone, by name.
+func localZone() string {
 	tz := time.Local.String()
 	if tz == "Local" { // the system's own zone, by name when it has one
 		tz = "America/Sao_Paulo"
@@ -227,6 +226,13 @@ func (b *Bridge) Keep(path string) {
 			}
 		}
 	}
+	return tz
+}
+
+// Keep restores the viewer's settings from path and saves them there.
+func (b *Bridge) Keep(path string) {
+	_, off := time.Now().Zone()
+	tz := localZone()
 	w := b.sess.World
 	w.SetPrefs(map[string]any{"time24": true, "tz": tz, "tz_offset": off, "dnd_enabled": false, "frecency": "", "emoji_use": ""})
 	b.statePath = path

@@ -22,6 +22,7 @@
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
 | @channel, @everyone, @here (as @channel) and #channel | 🧪 |
 | Search on the server | ✅ |
+| Search by date, person and channel, up to 200 messages | ✅ dates and people checked, channels 🧪 |
 | "Is typing" | 🧪 |
 
 ## Replies and reactions
@@ -85,6 +86,7 @@
 |---|---|
 | Voice call inside the app | 🟡 checked with Teams' echo service, not between people |
 | Receive and decline a call | 🧪 |
+| A notice of every missed call | 🧪 reading the call log is checked |
 | Join a meeting | ✅ in a Teams web window |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
 | Camera and screen in a group or meeting | 🟡 in the Teams web window |

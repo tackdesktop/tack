@@ -22,6 +22,11 @@ type searchQuery struct {
 	from0, to0 time.Time // from0 <= the message < to0, when set
 }
 
+// ask is the query as the service takes it.
+func (o searchQuery) ask() Ask {
+	return Ask{Text: o.text, In: o.in, From: o.from, Since: o.from0, Until: o.to0}
+}
+
 // searchTokens splits a query at spaces outside quotes.
 func searchTokens(q string) []string {
 	quoted := false

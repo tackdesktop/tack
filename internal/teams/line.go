@@ -571,7 +571,7 @@ func (l *line) ring(ctx context.Context) {
 			return
 		case e := <-l.events:
 			if e.name == "end" || e.name == "conversationEnd" {
-				l.b.unring(l.in.ID)
+				go l.b.rangOut(l.b.unring(l.in.ID), *l.in, l.in.at)
 				l.close()
 				return
 			}

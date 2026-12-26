@@ -27,7 +27,8 @@ const ringFor = 40 * time.Second // Teams' own ringing ends before this
 type incoming struct {
 	ID, Caller, Name, Thread, Subject string
 	Group, Video                      bool
-	Attach, Controller                string // where to answer it
+	Attach, Controller                string    // where to answer it
+	at                                time.Time // when it rang
 }
 
 var errNotRing = errors.New("not an incoming call")
@@ -179,7 +180,8 @@ func (b *Bridge) ring(in incoming) {
 		r.stop.Stop()
 	}
 	r.ch, r.id, r.line = ch, in.ID, nil
-	r.stop = time.AfterFunc(ringFor, func() { b.unring(in.ID) })
+	in.at = time.Now()
+	r.stop = time.AfterFunc(ringFor, func() { b.rangOut(b.unring(in.ID), in, in.at) })
 	r.mu.Unlock()
 	log.Print("teams: chamada recebida")
 	b.sess.World.OpenConv(ch)

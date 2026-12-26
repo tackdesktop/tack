@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -203,6 +204,25 @@ func split(s string, n int) (out []string) {
 	return out
 }
 
+// opens is a button that shows another part of the card. With one button in
+// it, as they mostly have, it is a form here.
+func (w *cardWriter) opens(x map[string]any) {
+	card, _ := x["card"].(map[string]any)
+	in := cardWriter{from: w.from, acts: w.acts, pics: w.pics}
+	in.adaptive(card)
+	in.pictureAlone()
+	if len(in.asks) != 1 || in.asks[0].Bot == "" || len(in.buttons) > 0 || !in.canAsk() || str(x, "title") == "" {
+		w.submit(map[string]any{"title": x["title"], "data": "card"})
+		return
+	}
+	a := in.asks[0]
+	a.Send, a.Title, a.Intro = a.Title, str(x, "title"), in.blocks
+	if !a.Alone {
+		a.Form = in.inputs
+	}
+	w.asks, w.styles = append(w.asks, a), append(w.styles, str(x, "style"))
+}
+
 // canAsk: every input can be shown in a form here.
 func (w *cardWriter) canAsk() bool {
 	for _, in := range w.inputs {
@@ -293,7 +313,7 @@ func (w *cardWriter) done() (slack.Attachment, bool) {
 			continue
 		}
 		if !act.Alone {
-			act.Form = w.inputs
+			act.Form = append(slices.Clone(w.inputs), act.Form...)
 		}
 		k := act.key()
 		w.acts[k] = act
@@ -441,8 +461,8 @@ func (w *cardWriter) adaptive(o map[string]any) {
 			w.link(str(x, "title"), str(x, "url"))
 		case "Action.Submit", "Action.Execute":
 			w.submit(x)
-		case "Action.ShowCard": // a part that opens: only in Teams for now
-			w.submit(map[string]any{"title": x["title"], "data": "card"})
+		case "Action.ShowCard": // a part that opens
+			w.opens(x)
 		}
 	}
 }

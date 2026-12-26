@@ -11,14 +11,14 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Next
 
 - **Channels:** add people to a team, and see who moderates.
-- **Calls:** camera and screen in groups, and a notice of every missed call.
+- **Calls:** camera and screen in groups.
 - **More of macOS:** Quick Look for attachments, sharing to Tack from other apps.
 
 ## Later
 
 - Calendar: create and move a meeting.
 - Windows, then Linux.
-- App cards: parts that open (Action.ShowCard), ratings, and app forms that are web pages.
+- App cards: ratings, and app forms that are web pages.
 - An assistant and MCP tools. Off by default, and last on purpose.
 
 ## Not planned

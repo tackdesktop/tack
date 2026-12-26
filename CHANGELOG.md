@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.7
+
+- Every missed call is told, even one that rang for a second. A call you declined, or took on another device, isn't.
+- Search brings up to 200 messages from Teams instead of 40, and asks it for the dates, people and channels you wrote: what is old is found too.
+- from:, in: and the dates work alone, with no words.
+- Parts of an app card that open work in Tack, as a form.
+
 ## 0.7.6
 
 - The buttons of app cards work in Tack: taking or resolving an alarm no longer needs Teams. The app's answer comes in the card's thread, and a refusal shows only to you.

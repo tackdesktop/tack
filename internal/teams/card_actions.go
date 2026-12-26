@@ -33,6 +33,7 @@ type cardAct struct {
 	Data      map[string]any
 	Form      []map[string]any // the card's inputs, which go with the click
 	Intro     []any            // what a form says above them
+	Send      string           // the button of the form
 	QuickPoll bool
 	Alone     bool // the inputs don't go with it
 }
@@ -244,7 +245,8 @@ func (b *Bridge) press(ch, ts, key, token string) {
 	b.media1.Lock()
 	a, ok := b.acts[key]
 	busy := b.pressed[key]
-	if ok && !busy && len(a.Form) == 0 {
+	form := len(a.Form)+len(a.Intro) > 0
+	if ok && !busy && !form {
 		b.pressed[key] = true
 	}
 	b.media1.Unlock()
@@ -257,7 +259,7 @@ func (b *Bridge) press(ch, ts, key, token string) {
 	case !b.remote.write:
 		b.whisper(ch, ts, "O Tack está em modo só leitura: nada foi enviado.")
 		return
-	case len(a.Form) > 0:
+	case form:
 		b.openForm(ch, ts, token, a)
 		return
 	}
@@ -355,7 +357,15 @@ func pt(s string, n int) obj { return obj{"type": "plain_text", "text": clip(s, 
 
 // openForm asks for a card's inputs in a modal.
 func (b *Bridge) openForm(ch, ts, token string, a cardAct) {
-	blocks := slices.Clone(a.Intro)
+	var blocks []any
+	if raw, err := json.Marshal(a.Intro); err == nil {
+		_ = json.Unmarshal(bytes.ReplaceAll(raw, []byte(cardPic), []byte(b.base+"img/teams/media/")), &blocks)
+	}
+	for i, x := range blocks {
+		if o, ok := x.(map[string]any); ok {
+			o["block_id"] = "say" + strconv.Itoa(i)
+		}
+	}
 	for i, in := range a.Form {
 		blocks = append(blocks, inputBlock(i, in))
 	}
@@ -369,7 +379,7 @@ func (b *Bridge) openForm(ch, ts, token string, a cardAct) {
 	b.forms[id] = openedForm{ch, ts, a, time.Now()}
 	b.media1.Unlock()
 	b.sess.World.OpenView(token, obj{"id": id, "root_view_id": id, "type": "modal", "app_id": "", "bot_id": "", "team_id": demo.TeamID, "hash": id, "callback_id": "tack_form",
-		"title": pt(named(a.Title), 24), "submit": pt("Enviar", 24), "close": pt("Cancelar", 24), "blocks": blocks, "state": obj{"values": obj{}}})
+		"title": pt(named(a.Title), 24), "submit": pt(named(or(a.Send, "Enviar")), 24), "close": pt("Cancelar", 24), "blocks": blocks, "state": obj{"values": obj{}}})
 }
 
 // taskForm shows a form the app answered with; false for one that is a page.
@@ -394,7 +404,7 @@ func (b *Bridge) taskForm(ch, ts, token string, from cardAct, raw json.RawMessag
 		if a.Bot == "" {
 			continue
 		}
-		a.Task, a.Form, a.Intro = true, w.inputs, w.blocks
+		a.Task, a.Form, a.Intro, a.Send = true, w.inputs, w.blocks, a.Title
 		if v.Title != "" {
 			a.Title = v.Title
 		}

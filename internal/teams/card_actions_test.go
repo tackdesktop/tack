@@ -172,3 +172,35 @@ func TestCardForm(t *testing.T) {
 		t.Errorf("an unknown form: %v", r)
 	}
 }
+
+// A part of a card that opens is a form, with the inputs of the card around it.
+func TestCardPartThatOpens(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	p.set("POST /invoke", `{}`)
+	part := func(actions ...any) map[string]any {
+		return map[string]any{"type": "AdaptiveCard", "body": []any{map[string]any{"type": "TextBlock", "text": "Por quê?"}, map[string]any{"type": "Input.Text", "id": "motivo"}}, "actions": actions}
+	}
+	send := map[string]any{"type": "Action.Submit", "title": "Recusar mesmo", "data": map[string]any{"action": "no"}}
+	ch, ts, bs := cardIn(t, b, p, map[string]any{"type": "AdaptiveCard", "body": []any{map[string]any{"type": "Input.Text", "id": "quem"}}, "actions": []any{
+		map[string]any{"type": "Action.ShowCard", "title": "Recusar", "card": part(send)},
+		map[string]any{"type": "Action.ShowCard", "title": "Duas saídas", "card": part(send, send)}}})
+	if bs["Recusar"] == nil || bs["Duas saídas"] != nil || bs["Responder no Teams"] == nil {
+		t.Fatalf("buttons %v", bs)
+	}
+	b.press(ch, ts, bs["Recusar"]["value"].(string), "web-1")
+	b.media1.Lock()
+	id := ""
+	for id = range b.forms {
+	}
+	f := b.forms[id]
+	b.media1.Unlock()
+	if len(f.act.Form) != 2 || len(f.act.Intro) != 1 || f.act.Send != "Recusar mesmo" {
+		t.Fatalf("form %+v", f.act)
+	}
+	call("views.submit", "view_id", id, "state", `{"values":{"in0":{"v":{"value":"eu"}},"in1":{"v":{"value":"caro"}}}}`)
+	eventually(t, "the form went nowhere", func() bool { u, _ := invoked(p); return len(u) == 1 })
+	_, bodies := invoked(p)
+	if v := bodies[0]["value"].(map[string]any); v["action"] != "no" || v["quem"] != "eu" || v["motivo"] != "caro" {
+		t.Errorf("sent %v", v)
+	}
+}

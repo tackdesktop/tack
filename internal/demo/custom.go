@@ -51,7 +51,7 @@ type Custom struct {
 	Remote Remote
 	// Search, when set, finds messages the server has and this workspace may
 	// not have loaded.
-	Search func(text string) []Found
+	Search func(Ask) []Found
 	// Early, when set, reports that a conversation shows what was kept of
 	// it, while the rest can't be read yet: its first page doesn't wait.
 	Early func(ch string) bool
@@ -82,6 +82,17 @@ type Custom struct {
 
 // Bookmark is a link at the top of a conversation.
 type Bookmark struct{ Title, Link, Emoji string }
+
+// Ask is what Search looks for. What is empty doesn't narrow it.
+type Ask struct {
+	Text         string
+	In, From     []string  // conversations and people, any of each
+	Since, Until time.Time // Since <= the message < Until
+}
+
+func (a Ask) empty() bool {
+	return a.Text == "" && len(a.In)+len(a.From) == 0 && a.Since.IsZero() && a.Until.IsZero()
+}
 
 // Found is a message Search found.
 type Found struct {
@@ -857,16 +868,17 @@ func (w *World) notePin(ch string, m *slack.Message) {
 // query, and keeps what this workspace doesn't have. partial: it hasn't
 // answered yet, and wait wasn't set.
 func (w *World) remoteHits(q searchQuery, wait bool) (out []searchHit, partial bool) {
-	if w.custom == nil || w.custom.Search == nil || len(q.terms) == 0 {
+	if w.custom == nil || w.custom.Search == nil || q.ask().empty() {
 		return nil, false
 	}
-	text := q.text
+	ask := q.ask()
+	text := fmt.Sprint(ask)
 	w.mu.Lock()
 	if w.found == nil || w.found.text != text || time.Since(w.found.at) > time.Minute {
 		c := &foundCache{text: text, at: time.Now(), ready: make(chan struct{})}
 		w.found = c
 		go func() {
-			hits := w.custom.Search(text)
+			hits := w.custom.Search(ask)
 			w.mu.Lock()
 			if c.hits = hits; hits == nil { // it failed: ask again the next time
 				c.at = time.Time{}

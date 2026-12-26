@@ -210,7 +210,7 @@ func (b *Bridge) tool(name string, raw json.RawMessage) (string, error) {
 			return "", errors.New("falta query")
 		}
 		var t strings.Builder
-		for i, f := range b.Search(a.Query) {
+		for i, f := range b.Search(demo.Ask{Text: a.Query}) {
 			if i == a.Limit {
 				break
 			}

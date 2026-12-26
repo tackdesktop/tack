@@ -9,8 +9,10 @@ import (
 	"log"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
@@ -110,13 +112,41 @@ func (b *Bridge) Catchup(ctx context.Context) {
 // ---- search ----
 
 // Search asks Teams for messages, which reaches what was never loaded here.
-func (b *Bridge) Search(text string) []demo.Found {
+func (b *Bridge) Search(a demo.Ask) []demo.Found {
+	q, ok := b.searchText(a)
+	if !ok {
+		return []demo.Found{}
+	}
 	ctx, cancel := context.WithTimeout(b.ctx, 15*time.Second)
 	defer cancel()
-	hits, err := b.remote.search(ctx, text)
+	hits, err := b.remote.search(ctx, q, a.Text, 0)
 	if err != nil {
 		log.Printf("teams: %v", err)
 		return nil
+	}
+	if len(hits) >= hitsPerPage { // there is more: all of it at once
+		more := make([][]hit, hitPages-1)
+		var wg sync.WaitGroup
+		for i := range more {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				h, err := b.remote.search(ctx, q, a.Text, (i+1)*hitsPerPage)
+				if err != nil { // what came shows
+					log.Printf("teams: %v", err)
+				}
+				more[i] = h
+			}()
+		}
+		wg.Wait()
+		all, seen := []hit{}, map[string]bool{}
+		for _, h := range slices.Concat(append([][]hit{hits}, more...)...) {
+			if k := h.Conv + "/" + h.ID; !seen[k] {
+				seen[k] = true
+				all = append(all, h)
+			}
+		}
+		hits = all
 	}
 	out := []demo.Found{} // nil says it failed
 	for _, h := range hits {
@@ -135,6 +165,44 @@ func (b *Bridge) Search(text string) []demo.Found {
 	return out
 }
 
+const hitsPerPage, hitPages = 40, 5
+
+// searchText is a query in the words of Teams' search. ok is false when it
+// asks for a conversation or a person that isn't there.
+func (b *Bridge) searchText(a demo.Ask) (q string, ok bool) {
+	var all []string
+	any := func(field string, ids []string, of func(string) string) bool {
+		var one []string
+		for _, id := range ids {
+			if v := of(id); v != "" {
+				one = append(one, field+":"+v)
+			}
+		}
+		if len(one) > 0 {
+			all = append(all, "("+strings.Join(one, " OR ")+")")
+		}
+		return len(one) > 0 || len(ids) == 0
+	}
+	if !any("clientthreadid", a.In, func(ch string) string { conv, _ := b.convOf(ch); return conv }) ||
+		!any("Extension_SkypeSpaces_ConversationPost_Extension_FromSkypeInternalId_String", a.From, func(id string) string { u, _ := b.who(id); return u.MRI }) {
+		return "", false
+	}
+	const day = "2006-01-02T15:04:05.000Z"
+	if !a.Since.IsZero() {
+		all = append(all, "sent >= "+a.Since.UTC().Format(day))
+	}
+	if !a.Until.IsZero() {
+		all = append(all, "sent < "+a.Until.UTC().Format(day))
+	}
+	if len(all) == 0 {
+		return a.Text, true
+	}
+	if a.Text != "" {
+		all = append(all, a.Text)
+	}
+	return strings.Join(all, " AND "), true
+}
+
 func uuid() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])
@@ -146,21 +214,21 @@ type hit struct{ Conv, ID, Root, Sender, Name, Text string }
 
 var searchTag = regexp.MustCompile(`</?c\d+>|<ddd/>`)
 
-func (r *Remote) search(ctx context.Context, text string) ([]hit, error) {
+func (r *Remote) search(ctx context.Context, query, text string, from int) ([]hit, error) {
 	session, one := uuid(), uuid()
-	q := obj{"queryString": text, "displayQueryString": text}
+	q := obj{"queryString": query, "displayQueryString": text}
 	id := obj{"x-client-version": "1", "X-ClientType": "MicrosoftTeams", "X-ClientScenario": "TeamsSearch",
 		"x-anchormailbox": "Oid:" + r.me.OID + "@" + r.me.Tenant, "x-routingparameter-sessionkey": "OID:" + r.me.OID + "@" + r.me.Tenant,
 		"client-request-id": uuid(), "client-session-id": session}
 	const field = "Extension_SkypeSpaces_ConversationPost_Extension_"
 	body := obj{
 		"EntityRequests": []any{obj{"entityType": "Message", "contentSources": []string{"Teams"}, "propertySet": "Optimized",
-			"fields": []string{field + "FromSkypeInternalId_String", field + "ParentMessageId_String"}, "query": q, "from": 0, "size": 40}},
+			"fields": []string{field + "FromSkypeInternalId_String", field + "ParentMessageId_String"}, "query": q, "from": from, "size": hitsPerPage}},
 		"QueryAlterationOptions": obj{"EnableAlteration": true, "EnableSuggestion": true, "SupportedRecourseDisplayTypes": []string{"Suggestion"}},
 		"cvid":                   session, "logicalId": one,
 		"scenario": obj{"Name": "powerbar", "Dimensions": []any{obj{"DimensionName": "QueryType", "DimensionValue": "Messages"},
 			obj{"DimensionName": "FormFactor", "DimensionValue": "general.web.reactSearch"}}},
-		"timezone": "America/Sao_Paulo",
+		"timezone": localZone(),
 	}
 	var res struct {
 		EntitySets []struct {
