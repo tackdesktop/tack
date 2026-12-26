@@ -105,8 +105,9 @@ func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name strin
 	return strconv.FormatInt(int64(res.Arrival), 10), nil
 }
 
-func (r *Remote) edit(ctx context.Context, conv, id, content string, mentions []Mention) error {
-	props := obj{"edittime": strconv.FormatInt(time.Now().UnixMilli(), 10)}
+// edit replaces a message, its properties too: props are the ones it keeps.
+func (r *Remote) edit(ctx context.Context, conv, id, content string, mentions []Mention, props obj) error {
+	props["edittime"] = strconv.FormatInt(time.Now().UnixMilli(), 10)
 	if len(mentions) > 0 {
 		raw, _ := json.Marshal(mentions)
 		props["mentions"] = string(raw)
@@ -185,13 +186,7 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 	if err != nil {
 		return "", logged(err)
 	}
-	ts, err := slackTS(id)
-	if files != "" || strings.Contains(content, "/v1/objects/") {
-		b.media1.Lock()
-		b.whole[ts] = true
-		b.media1.Unlock()
-	}
-	return ts, err
+	return slackTS(id)
 }
 
 // quoted is Teams' reply in a chat, which has no threads: the message being
@@ -226,16 +221,26 @@ func plainText(s string) string {
 
 func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	conv, ok := b.convOf(ch)
-	b.media1.Lock()
-	whole := b.whole[ts]
-	b.media1.Unlock()
-	if !ok || whole { // files, a title or pictures would be lost
+	if !ok {
 		return logged(errNotHere)
 	}
 	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	ctx, cancel := b.writing()
 	defer cancel()
-	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms))
+	// as it is there now: what this can't show would be lost otherwise
+	old, err := b.remote.one(ctx, conv, teamsID(ts))
+	if err != nil {
+		return logged(err)
+	}
+	was := ""
+	if shown, ok := b.sess.World.Message(ch, ts); ok {
+		was, _ = toTeams(shown.Blocks, shown.Text, b.whoIn(ch), b.emojiHTML)
+	}
+	content, props, err := edited(old, was, content)
+	if err != nil {
+		return logged(err)
+	}
+	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms, props))
 }
 
 func (b *Bridge) Delete(ch, ts string) error {

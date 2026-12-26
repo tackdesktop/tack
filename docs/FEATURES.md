@@ -14,7 +14,7 @@
 | Formatting, code, lists, mentions, emoji | ✅ |
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
-| Edit a message that has a file or a title | ⬜ refused, because it would lose them |
+| Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Forward, with a note, pictures and documents | ✅ text and pictures; 🧪 documents, which go as a link with the access they already have |
 | Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |

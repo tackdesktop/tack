@@ -97,6 +97,7 @@ func TestWrites(t *testing.T) {
 	if got := texts(call("conversations.replies", "channel", ch, "ts", "1700000004.000000")); got[len(got)-1] != "resposta minha" {
 		t.Errorf("thread: %q", got)
 	}
+	p.set("conversations/"+chatID+"/messages/1700000020000?", `{"id":"1700000020000","messagetype":"RichText/Html","content":"<p>teste</p>","properties":{}}`)
 	if r := call("chat.update", "channel", dm, "ts", "1700000020.000000", "text", "teste editado"); r["ok"] != true {
 		t.Errorf("edit: %v", r)
 	}
@@ -109,9 +110,9 @@ func TestWrites(t *testing.T) {
 	if a := lastAsked(p); a != "DELETE https://teams.cloud.microsoft/api/chatsvc/br/v1/users/ME/conversations/"+chatID+"/messages/1700000020000?behavior=softDelete" {
 		t.Errorf("last request: %s", a)
 	}
-	// a message with a file would lose it in an edit
+	// what can't be read first isn't edited: its parts would be lost
 	if r := call("chat.update", "channel", dm, "ts", "1700000001.000000", "text", "x"); r["ok"] != false {
-		t.Error("edited a message with a file")
+		t.Error("edited a message without reading it")
 	}
 	// Teams refuses: nothing is stored
 	n := len(texts(call("conversations.history", "channel", dm)))

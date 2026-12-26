@@ -396,9 +396,6 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 		return "", nil, logged(err)
 	}
 	ts, err := slackTS(id)
-	b.media1.Lock()
-	b.whole[ts] = true
-	b.media1.Unlock()
 	stored := b.pictures(id, content)
 	if attached != "" {
 		raw, _ := json.Marshal(attached)

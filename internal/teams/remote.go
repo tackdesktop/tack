@@ -609,7 +609,6 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		out.Content += "<p><em>[cartão de aplicativo: abra no Teams]</em></p>"
 	}
 	out.Attachments = append(out.Attachments, previews(m)...)
-	out.whole = len(out.Files) > 0 || m.Properties["cards"] != nil && len(cards(m)) > 0 || p.Subject != "" || strings.Contains(m.Content, "/v1/objects/") || outsidePicture(m.Content)
 	return out, false, true
 }
 

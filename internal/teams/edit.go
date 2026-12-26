@@ -1,0 +1,226 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+// Editing replaces the whole message in Teams: text, title, files, all of it.
+// The editor here has only the text, so the rest is read first and sent
+// again.
+
+func (r *Remote) one(ctx context.Context, conv, id string) (rawMessage, error) {
+	var m rawMessage
+	err := r.do(ctx, "mensagem", http.MethodGet, audIC3, r.conversation(conv, "")+"/messages/"+url.PathEscape(id)+"?view=msnp24Equivalent", nil, &m)
+	if err == nil && m.ID != id {
+		err = errors.New("teams: a mensagem a editar não veio")
+	}
+	return m, err
+}
+
+// edited is what to send so that old reads as content, with the parts of old
+// the editor doesn't show. was is what it showed.
+func edited(old rawMessage, was, content string) (string, obj, error) {
+	props := obj{}
+	if len(cards(old)) > 0 {
+		return "", nil, errors.New("teams: mensagem com cartão não pode ser editada aqui")
+	}
+	for _, k := range []string{"files", "importance"} {
+		if raw := old.Properties[k]; len(raw) > 0 && string(raw) != "null" {
+			props[k] = asText(raw)
+		}
+	}
+	subject := ""
+	_ = json.Unmarshal(old.Properties["subject"], &subject)
+	if subject != "" { // shown as a first line in bold
+		subject, content = titled(content, subject)
+		props["subject"] = subject
+	}
+	quotes, pictures := partsOf(old)
+	missing := ""
+	kept := false
+	for _, q := range quotes {
+		if next, ok := swapQuote(content, q); ok {
+			content, kept = next, true
+		} else if _, shown := swapQuote(was, q); !shown { // it was never in the editor: nobody took it out
+			missing, kept = missing+outer(q), true
+		}
+	}
+	if raw := old.Properties["qtdMsgs"]; kept && len(raw) > 0 && string(raw) != "null" {
+		props["qtdMsgs"] = asText(raw)
+	}
+	content = missing + content
+	for _, p := range pictures {
+		content += "<p>" + outer(p) + "</p>"
+	}
+	return content, props, nil
+}
+
+// asText is a property as it is written: JSON goes inside a string.
+func asText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return string(raw)
+}
+
+// partsOf are the answers a message quotes, and the pictures in it that show
+// as files.
+func partsOf(m rawMessage) (quotes, pictures []*html.Node) {
+	if m.MessageType == "Text" {
+		return nil, nil
+	}
+	root, err := html.Parse(strings.NewReader(m.Content))
+	if err != nil {
+		return nil, nil
+	}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		kind := attr(n, "itemtype")
+		switch {
+		case n.Data == "blockquote":
+			if kind == replyType {
+				quotes = append(quotes, n)
+			}
+			return
+		case n.Data == "img" && kind != emojiType && kind != orgEmojiType && (strings.Contains(kind, "AMS") || pictureAt(attr(n, "src")) != ""):
+			pictures = append(pictures, n)
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	return quotes, pictures
+}
+
+func outer(n *html.Node) string {
+	var b strings.Builder
+	_ = html.Render(&b, n)
+	return b.String()
+}
+
+func squeezed(s string) string { return strings.Join(strings.Fields(s), "") }
+
+// said is a node's text with its emoji.
+func said(n *html.Node) string {
+	if n.Type == html.TextNode {
+		return n.Data
+	}
+	out := ""
+	if n.Data == "img" || n.Data == "emoji" {
+		out = attr(n, "alt")
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		out += said(c)
+	}
+	return out
+}
+
+func bodyOf(content string) *html.Node {
+	root, err := html.Parse(strings.NewReader(content))
+	if err != nil {
+		return nil
+	}
+	for n := root.FirstChild; n != nil; n = n.NextSibling {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Data == "body" {
+				return c
+			}
+		}
+	}
+	return nil
+}
+
+func inside(n *html.Node) string {
+	out := ""
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		out += outer(c)
+	}
+	return out
+}
+
+// swapQuote puts q back where content has only its words.
+func swapQuote(content string, q *html.Node) (string, bool) {
+	body := bodyOf(content)
+	if body == nil {
+		return content, false
+	}
+	shown := &blockWriter{}
+	shown.quote(q)
+	want := ""
+	for _, e := range shown.cur {
+		if o, ok := e.(obj); ok {
+			text, _ := o["text"].(string)
+			want += text
+		}
+	}
+	for c := body.FirstChild; c != nil; c = c.NextSibling {
+		if c.Data == "blockquote" && attr(c, "itemtype") != replyType && squeezed(said(c)) == squeezed(want) {
+			before, after := "", ""
+			for p := body.FirstChild; p != c; p = p.NextSibling {
+				before += outer(p)
+			}
+			for p := c.NextSibling; p != nil; p = p.NextSibling {
+				after += outer(p)
+			}
+			return before + outer(q) + after, true
+		}
+	}
+	return content, false
+}
+
+// titled takes the title off the first line of content. A first line that
+// isn't the title, nor all bold, means there is no title any more.
+func titled(content, subject string) (title, rest string) {
+	body := bodyOf(content)
+	if body == nil || body.FirstChild == nil || body.FirstChild.Data != "p" {
+		return "", content
+	}
+	p := body.FirstChild
+	bold := true
+	var line []*html.Node
+	n := p.FirstChild
+	for ; n != nil && n.Data != "br"; n = n.NextSibling {
+		line = append(line, n)
+		if n.Data != "strong" && n.Data != "b" && strings.TrimSpace(said(n)) != "" {
+			bold = false
+		}
+		if n.FirstChild != nil && hasBreak(n) { // the bold goes past the line
+			bold = false
+		}
+	}
+	for _, l := range line {
+		title += said(l)
+	}
+	title = strings.TrimSpace(title)
+	if title == "" || !bold && squeezed(title) != squeezed(subject) {
+		return "", content
+	}
+	for _, l := range line {
+		p.RemoveChild(l)
+	}
+	if n != nil {
+		p.RemoveChild(n)
+	}
+	if p.FirstChild == nil {
+		body.RemoveChild(p)
+	}
+	return title, inside(body)
+}
+
+func hasBreak(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Data == "br" || hasBreak(c) {
+			return true
+		}
+	}
+	return false
+}

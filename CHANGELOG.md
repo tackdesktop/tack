@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.12
+
+- A message with a file, a picture or a title can be edited, and keeps them. It was refused.
+- Editing an answer in a chat keeps what it answers. It became a plain quote, or went away.
+
 ## 0.7.11
 
 - Making, moving or cancelling a meeting says so right under the buttons, with its day, time and guests. Before, only a line further down changed.

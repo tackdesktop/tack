@@ -31,7 +31,6 @@ type Message struct {
 	acts        map[string]cardAct // what its cards' buttons do
 	pics        map[string]string  // and where their pictures are
 	pinned      int64              // when, in seconds
-	whole       bool               // it has parts an edit in Slack's shape would lose
 }
 
 // Properties are the message properties the bridge reads. Mentions is a
