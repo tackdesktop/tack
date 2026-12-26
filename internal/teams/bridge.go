@@ -123,7 +123,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks}
 	if b.remote != nil {
 		c.ReadOnly, c.Load, c.LoadThread, c.Members = !b.remote.write, b.load, b.loadThread, b.loadMembers
-		c.Early = b.early
+		c.Early, c.Unsearched = b.early, calConv
 		c.Remote, c.Search = b, b.Search
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start
@@ -214,6 +214,11 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 	if b.remote != nil {
 		u, c := b.calendarPeople()
 		ws.Users, ws.Convs = append(ws.Users, u), append(ws.Convs, c)
+		if ws.History == nil {
+			ws.History = map[string][]slack.Message{}
+		}
+		first := waiting(time.Now())
+		ws.History[calConv], ws.Unread[calConv] = []slack.Message{first}, demo.Unread{LastRead: first.TS}
 		b.umu.Lock()
 		b.users[calUser] = User{Name: "Calendário"}
 		b.umu.Unlock()
@@ -249,8 +254,8 @@ func (b *Bridge) sections() []demo.Section {
 		first = append(first, sec)
 	}
 	first = append(first, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
-	if apps := b.apps(); len(apps) > 0 {
-		first = append(first, demo.Section{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: apps})
+	if apps := b.apps(); len(apps) > 0 { // over the others: under a long list nobody finds the calendar
+		first = append([]demo.Section{{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: apps}}, first...)
 	}
 	rest := func(sec demo.Section, convs []string) {
 		for _, c := range convs {

@@ -486,9 +486,26 @@ func (b *Bridge) guest(p calPerson) string {
 
 // quietly shows the agenda without a notification: one message a day,
 // changed when the day does.
+// agendaTS is the agenda's place in its conversation: the day's first message.
+func agendaTS(now time.Time) string { return fmt.Sprintf("%d.000100", dayStart(now).Unix()+1) }
+
+// waiting is the agenda until the calendar is read. Without a message the
+// client leaves an app's conversation out of the sidebar.
+func waiting(now time.Time) slack.Message {
+	raw, _ := json.Marshal([]any{section("Lendo a sua agenda…")})
+	return agendaMessage(now, raw)
+}
+
+// agendaMessage is the agenda, which no notification announces.
+func agendaMessage(now time.Time, blocks json.RawMessage) slack.Message {
+	m := calMessage(agendaTS(now), "Sua agenda", blocks)
+	m.NoNotifications = true
+	return m
+}
+
 func (b *Bridge) quietly(now time.Time, blocks []any) {
 	raw, _ := json.Marshal(blocks)
-	ts := fmt.Sprintf("%d.000100", dayStart(now).Unix()+1)
+	ts := agendaTS(now)
 	c := &b.cal
 	c.mu.Lock()
 	first, same := c.agenda != ts, c.shown == string(raw)
@@ -497,7 +514,8 @@ func (b *Bridge) quietly(now time.Time, blocks []any) {
 	w := b.sess.World
 	switch {
 	case first:
-		w.Merge(calConv, []slack.Message{calMessage(ts, "Sua agenda", raw)}, nil)
+		w.MarkRead(calConv, ts) // it tells nobody: a new day isn't news
+		w.Sync(calConv, agendaMessage(now, raw))
 	case !same:
 		w.Change(calConv, ts, func(m *slack.Message) { m.Blocks = raw })
 	}

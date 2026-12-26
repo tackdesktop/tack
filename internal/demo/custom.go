@@ -28,6 +28,10 @@ type Custom struct {
 	Build                func(base string) (*Workspace, error)
 	Images               func(path string) ([]byte, string, bool)
 
+	// Unsearched is a conversation the app itself writes: finding a message
+	// doesn't look there.
+	Unsearched string
+
 	// Rewrite, when set, replaces what the viewer sends before it is stored.
 	Rewrite func(ch string, m slack.Message) slack.Message
 	// OnPost gets each message the viewer sent, once it is stored.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.10
+
+- The Calendar shows in the sidebar, under Apps, at the top. It was left out, and only a search found it.
+
 ## 0.7.9
 
 - The agenda goes a week ahead, and a meeting you made can be cancelled from it, with a message to the guests.

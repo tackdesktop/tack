@@ -44,6 +44,9 @@ func (w *World) corpus() []searchHit {
 	defer w.mu.Unlock()
 	var out []searchHit
 	for _, c := range w.convs {
+		if w.custom != nil && c.ID == w.custom.Unsearched {
+			continue
+		}
 		for _, m := range w.hist[c.ID] {
 			if !m.Hidden && m.Subtype != "tombstone" && m.Subtype != "thread_broadcast" {
 				out = append(out, searchHit{ch: c.ID, m: m})

@@ -133,7 +133,7 @@ func TestWrites(t *testing.T) {
 }
 
 // Teams marks every 1:1 chat hidden; they must be here all the same, and
-// the viewer's own sections before the DMs.
+// the viewer's own sections before the DMs. The calendar is over them all.
 func TestSidebar(t *testing.T) {
 	b, _, call := serveRemote(t)
 	dms := call("sidebar.dms")
@@ -149,7 +149,7 @@ func TestSidebar(t *testing.T) {
 		}
 		got = append(got, n)
 	}
-	if want := []string{"Minha seção", "direct_messages", "recent_apps", "Time", "Reuniões", "channels"}; !slices.Equal(got, want) {
+	if want := []string{"recent_apps", "Minha seção", "direct_messages", "Time", "Reuniões", "channels"}; !slices.Equal(got, want) {
 		t.Errorf("sections %q, want %q", got, want)
 	}
 	if len(b.tenant.Folders) != 1 {
