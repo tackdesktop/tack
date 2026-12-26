@@ -230,6 +230,7 @@ func (b *Bridge) pushed(payload string) {
 // of them is a single read.
 func (b *Bridge) drain(ctx context.Context) {
 	l := b.live
+	tries := map[string]int{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -260,7 +261,16 @@ func (b *Bridge) drain(ctx context.Context) {
 			}
 			if err := b.refresh(ctx, conv); err != nil && ctx.Err() == nil {
 				log.Printf("teams: %v", err)
+				if tries[conv]++; tries[conv] < 4 { // after that, poll finds it
+					l.mu.Lock()
+					l.changed[conv] = true
+					l.mu.Unlock()
+				} else {
+					delete(tries, conv)
+				}
 				time.Sleep(time.Second)
+			} else {
+				delete(tries, conv)
 			}
 		}
 	}
@@ -282,45 +292,7 @@ func (b *Bridge) refresh(ctx context.Context, conv string) error {
 	if b.hiddenChannel(ch) {
 		return nil
 	}
-	st := b.state(ch)
-	st.mu.Lock()
-	done, since := st.done, st.newest
-	st.mu.Unlock()
-	size := 20
-	if !done {
-		size = 5
-	}
-	p, err := b.remote.messages(ctx, b.remote.messagesURL(conv, "", size))
-	if err != nil {
-		return err
-	}
-	raws := p.messages
-	if !done { // the rest comes when the viewer opens it
-		n := 0
-		for _, m := range raws {
-			if m.ID > since && (since != "" || n == 0) {
-				raws[n] = m
-				n++
-			}
-		}
-		raws = raws[:n]
-	}
-	if len(raws) == 0 {
-		return nil
-	}
-	st.mu.Lock()
-	newer := false
-	for _, m := range raws {
-		if m.ID > st.newest {
-			st.newest, newer = m.ID, true
-		}
-	}
-	st.mu.Unlock()
-	if newer {
-		b.sess.World.OpenConv(ch)
-	}
-	b.sync(ch, raws)
-	return nil
+	return b.bring(ctx, ch, conv, nil)
 }
 
 // hold keeps pushes for conv waiting while the viewer's message is stored.

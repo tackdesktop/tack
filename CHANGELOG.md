@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3
+
+- Nothing is lost when the connection drops: everything that came meanwhile is brought, not only the last 20 messages of a conversation, and what fails is asked for again.
+- Long threads open whole. Before, only the last 50 replies came.
+
 ## 0.7.2
 
 - An emoji that couldn't be drawn once stayed a broken picture, with every other emoji, until Tack was closed. It is now tried again.

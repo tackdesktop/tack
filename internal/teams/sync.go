@@ -16,14 +16,19 @@ import (
 
 // loaded is how much of a conversation is here.
 type loaded struct {
+	turn    sync.Mutex // one bring at a time; taken before mu
 	mu      sync.Mutex
 	done    bool
 	older   string               // the next older page's URL
 	threads map[string]time.Time // threads read in full, and when
-	newest  string               // the last message id seen
+	newest  string               // the last message id seen, and stored
 }
 
-const pageSize = 50
+const (
+	pageSize    = 50
+	threadPages = 20 // of a thread the viewer opens
+	missedPages = 25 // of what came while the connection was down
+)
 
 func (b *Bridge) state(ch string) *loaded {
 	b.mu.Lock()
@@ -88,9 +93,17 @@ func (b *Bridge) loadThread(ch, ts string) error {
 	if time.Since(st.threads[root]) < 30*time.Second {
 		return nil
 	}
-	if err := b.readThread(ch, conv, root); err != nil {
-		log.Printf("teams: abrir thread: %v", err)
-		return err
+	target := b.remote.messagesURL(conv, root, pageSize)
+	for n := 0; target != "" && n < threadPages; n++ {
+		p, err := b.remote.messages(b.ctx, target)
+		if err != nil {
+			log.Printf("teams: abrir thread: %v", err)
+			return err
+		}
+		b.merge(ch, p.messages)
+		if target = p.older; len(p.messages) == 0 {
+			break
+		}
 	}
 	st.threads[root] = time.Now()
 	return nil
@@ -429,6 +442,7 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 	b.polled = true
 	b.mu.Unlock()
 	refreshed := false
+	var failed error
 	for _, c := range recent {
 		ch, ok := b.idOf(c.ID)
 		if !ok {
@@ -445,23 +459,20 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 		st := b.state(ch)
 		st.mu.Lock()
 		// a conversation outside the first list is new to it, not old news
-		fresh, done := c.Last.ID > st.newest && !(first && st.newest == ""), st.done
-		if c.Last.ID > st.newest {
+		fresh := c.Last.ID > st.newest && !(first && st.newest == "")
+		if !fresh && c.Last.ID > st.newest {
 			st.newest = c.Last.ID
 		}
 		st.mu.Unlock()
 		if fresh {
-			raws := []rawMessage{c.Last}
-			if done {
-				p, err := b.remote.messages(ctx, b.remote.messagesURL(c.ID, "", 20))
-				if err != nil {
+			if err := b.bring(ctx, ch, c.ID, &c.Last); err != nil {
+				if ctx.Err() != nil {
 					return err
 				}
-				raws = p.messages
-				refreshed = refreshed || ch == open
+				failed = err // the others still come; this one is asked for again
+				continue
 			}
-			b.sess.World.OpenConv(ch)
-			b.sync(ch, raws)
+			refreshed = refreshed || ch == open
 		}
 		b.settled(ch, c)
 		if _, back := marked(c.Properties.Bookmark); back {
@@ -476,16 +487,14 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 		}
 	}
 	if conv := b.teamsConv(open); refreshOpen && !refreshed && conv != "" { // edits and reactions
-		p, err := b.remote.messages(ctx, b.remote.messagesURL(conv, "", 20))
-		if err != nil {
+		if err := b.bring(ctx, open, conv, nil); err != nil {
 			return err
 		}
-		b.sync(open, p.messages)
 	}
-	return nil
+	return failed
 }
 
-func (b *Bridge) sync(ch string, raws []rawMessage) {
+func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 	seen := map[string]bool{}
 	var ms []slack.Message
 	for _, raw := range raws {
@@ -500,6 +509,9 @@ func (b *Bridge) sync(ch string, raws []rawMessage) {
 		case ok:
 			if root != "" && !b.sess.World.Has(ch, root) {
 				if err := b.readThread(ch, b.teamsConv(ch), teamsID(root)); err != nil {
+					if !isStatus(err, 400) && !isStatus(err, 403) && !isStatus(err, 404) {
+						failed = err // it may come next time
+					}
 					continue
 				}
 			}
@@ -509,5 +521,84 @@ func (b *Bridge) sync(ch string, raws []rawMessage) {
 	}
 	for i := len(ms) - 1; i >= 0; i-- { // oldest first
 		b.sess.World.Sync(ch, ms[i])
+	}
+	return failed
+}
+
+// bring stores what is new in a conversation, however much came since the
+// last message stored. last is its last message, when that is known. What
+// was seen moves on only once everything is stored: after a failure the same
+// messages are asked for again, and storing one twice changes nothing.
+func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) error {
+	st := b.state(ch)
+	st.turn.Lock()
+	defer st.turn.Unlock()
+	st.mu.Lock()
+	done, since := st.done, st.newest
+	st.mu.Unlock()
+	if last != nil && last.ID <= since {
+		return nil // came while this one waited
+	}
+	var raws []rawMessage
+	switch {
+	case !done && since == "" && last != nil:
+		raws = []rawMessage{*last}
+	default:
+		size := 20
+		if !done { // the rest comes when the viewer opens it
+			size = 5
+		}
+		all, err := b.missed(ctx, conv, since, size)
+		if err != nil {
+			return err
+		}
+		for _, m := range all {
+			if done || m.ID > since && (since != "" || len(raws) == 0) {
+				raws = append(raws, m)
+			}
+		}
+	}
+	if len(raws) == 0 {
+		return nil
+	}
+	newest := since
+	for _, m := range raws {
+		newest = max(newest, m.ID)
+	}
+	if newest > since {
+		b.sess.World.OpenConv(ch)
+	}
+	if err := b.sync(ch, raws); err != nil {
+		return err
+	}
+	st.mu.Lock()
+	st.newest = max(st.newest, newest)
+	st.mu.Unlock()
+	return nil
+}
+
+// missed are a conversation's last messages, back to the one with id since.
+func (b *Bridge) missed(ctx context.Context, conv, since string, size int) ([]rawMessage, error) {
+	var out []rawMessage
+	target := b.remote.messagesURL(conv, "", size)
+	for n := 0; ; n++ {
+		if n == missedPages {
+			log.Printf("teams: mais de %d mensagens novas numa conversa; as mais antigas ficaram de fora", len(out))
+			return out, nil
+		}
+		p, err := b.remote.messages(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p.messages...)
+		if since == "" || p.older == "" || len(p.messages) == 0 {
+			return out, nil
+		}
+		for _, m := range p.messages {
+			if m.ID <= since {
+				return out, nil
+			}
+		}
+		target = p.older
 	}
 }
