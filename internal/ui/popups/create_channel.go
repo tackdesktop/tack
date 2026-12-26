@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -90,7 +91,11 @@ type CreateChannelModal struct {
 	o     CreateChannelOpts
 	modal *Modal
 
-	step      int // 0 name, 1 visibility
+	step      int                 // 0 name, 1 visibility; stepPlace comes between them
+	places    []core.ChannelPlace // Tack: the teams to choose from
+	place     int                 // in places
+	placeBtn  []widget.Clickable
+	asksPlace bool // several places and none implied
 	ed        widget.Editor
 	focused   bool
 	name      string
@@ -127,6 +132,7 @@ func NewCreateChannelModal(h Host, o CreateChannelOpts) *CreateChannelModal {
 		default:
 		}
 	}
+	c.pickPlaces()
 	c.next = &ModalButton{Label: nsCreateCh.T("Next"), Kind: BtnPrimary, Enabled: c.canNext, Do: func() bool { c.Next(); return false }}
 	c.back = &ModalButton{Label: nsCreateCh.T("Back"), Kind: BtnOutline, Do: func() bool { c.Back(); return false }}
 	c.create = &ModalButton{Label: nsCreateCh.T("Create"), Kind: BtnPrimary, Enabled: func() bool { return !c.creating }, Do: func() bool { c.Create(); return false }}
@@ -134,6 +140,9 @@ func NewCreateChannelModal(h Host, o CreateChannelOpts) *CreateChannelModal {
 	c.modal = NewModal(h, ModalOpts{Title: nsCreateCh.T(ccTitle), Body: c.layout, FocusStops: func() []event.Tag {
 		if c.step == 0 {
 			return []event.Tag{&c.ed}
+		}
+		if c.step == stepPlace {
+			return []event.Tag{&c.placeBtn[c.place]}
 		}
 		if c.private { // a radio group is one tab stop: the checked radio
 			return []event.Tag{&c.privBtn}
@@ -156,8 +165,11 @@ func (c *CreateChannelModal) Dismiss() { c.modal.Dismiss() }
 
 // Step is "name" or "visibility".
 func (c *CreateChannelModal) Step() string {
-	if c.step == 1 {
+	switch c.step {
+	case 1:
 		return "visibility"
+	case stepPlace:
+		return "place"
 	}
 	return "name"
 }
@@ -199,7 +211,7 @@ func (c *CreateChannelModal) SetPrivate(p bool) { c.private = p; c.sync() }
 func (c *CreateChannelModal) CanNext() bool { return c.canNext() }
 
 func (c *CreateChannelModal) canNext() bool {
-	return c.step == 0 && !c.checking && c.code == "" && c.name != ""
+	return c.step == stepPlace || c.step == 0 && !c.checking && c.code == "" && c.name != ""
 }
 
 // Next leaves the name step.
@@ -207,14 +219,21 @@ func (c *CreateChannelModal) Next() {
 	if !c.canNext() {
 		return
 	}
-	c.step = 1
+	if c.step == 0 && c.asksPlace {
+		c.step = stepPlace
+	} else {
+		c.step = 1
+		c.fitPlace()
+	}
 	c.sync()
 }
 
 // Back returns to the name step.
 func (c *CreateChannelModal) Back() {
-	if c.step > 0 {
-		c.step--
+	if c.step == 1 && c.asksPlace {
+		c.step = stepPlace
+	} else {
+		c.step = 0
 	}
 	c.sync()
 }
@@ -227,6 +246,9 @@ func (c *CreateChannelModal) Create() {
 	}
 	c.creating = true
 	o := core.CreateChannelOpts{Name: c.name, Private: c.private, Section: c.o.Section}
+	if len(c.places) > 0 {
+		o.Place = c.places[c.place].ID
+	}
 	run(c.h, func(ctx context.Context) (core.Conv, error) {
 		a := c.h.Core()
 		if a == nil {
@@ -245,7 +267,9 @@ func (c *CreateChannelModal) Create() {
 		if c.OnCreated != nil {
 			c.OnCreated(v)
 		}
-		c.h.ShowOverlay(NewAddPeopleModal(c.h, v))
+		if len(c.places) == 0 { // a team's channel has the team's people
+			c.h.ShowOverlay(NewAddPeopleModal(c.h, v))
+		}
 	})
 	c.h.Invalidate()
 }
@@ -254,13 +278,20 @@ func (c *CreateChannelModal) Create() {
 func (c *CreateChannelModal) sync() {
 	o := &c.modal.o
 	o.Subtitle, o.SubtitleIcon = "", ""
+	total := 2
+	if c.asksPlace {
+		total = 3
+	}
 	switch {
 	case c.createErr != "":
 		o.Buttons, o.FooterNote = []*ModalButton{c.okay}, ""
 	case c.step == 0:
-		o.Buttons, o.FooterNote = []*ModalButton{c.next}, nsCreateCh.T("Step {currentStepIndex} of {totalSteps}", "currentStepIndex", 1, "totalSteps", 2)
+		o.Buttons, o.FooterNote = []*ModalButton{c.next}, nsCreateCh.T("Step {currentStepIndex} of {totalSteps}", "currentStepIndex", 1, "totalSteps", total)
+	case c.step == stepPlace:
+		o.Buttons, o.FooterNote = []*ModalButton{c.back, c.next}, nsCreateCh.T("Step {currentStepIndex} of {totalSteps}", "currentStepIndex", 2, "totalSteps", total)
+		o.Subtitle, o.SubtitleIcon = c.name, "hash"
 	default:
-		o.Buttons, o.FooterNote = []*ModalButton{c.back, c.create}, nsCreateCh.T("Step {currentStepIndex} of {totalSteps}", "currentStepIndex", 2, "totalSteps", 2)
+		o.Buttons, o.FooterNote = []*ModalButton{c.back, c.create}, nsCreateCh.T("Step {currentStepIndex} of {totalSteps}", "currentStepIndex", total, "totalSteps", total)
 		o.Subtitle, o.SubtitleIcon = c.name, "hash"
 		if c.private {
 			o.SubtitleIcon = "lock"
@@ -330,6 +361,11 @@ func (c *CreateChannelModal) events(gtx layout.Context) {
 			c.Next()
 		}
 	}
+	for i := range c.placeBtn {
+		if c.placeBtn[i].Clicked(gtx) {
+			c.place = i
+		}
+	}
 	if c.pubBtn.Clicked(gtx) {
 		c.private = false
 		c.sync()
@@ -349,8 +385,11 @@ func (c *CreateChannelModal) layout(gtx layout.Context) layout.Dimensions {
 		d := para(loose(gtx, image.Pt(w, 1<<20)), th, 15, 22, theme.Regular, cl.Fg, c.createErr, 0)
 		return layout.Dimensions{Size: image.Pt(w, d.Size.Y+dp(gtx, 4))}
 	}
-	if c.step == 1 {
+	switch c.step {
+	case 1:
 		return c.layoutVisibility(gtx, th, cl, w)
+	case stepPlace:
+		return c.layoutPlace(gtx, th, cl, w)
 	}
 	return c.layoutName(gtx, th, cl, w)
 }
@@ -471,35 +510,100 @@ func (c *CreateChannelModal) layoutVisibility(gtx layout.Context, th *theme.Them
 		})
 		y += d.Size.Y + dp(gtx, 12)
 	}
-	row(&c.pubBtn, !c.private, func(gtx layout.Context) layout.Dimensions {
-		// "Public — anyone in <b>{workspace}</b>" (create_channel_modal),
-		// its parts in the locale's order
-		gtx.Constraints = layout.Constraints{Max: image.Pt(w, lh)}
-		px := 0
-		for _, p := range nsCreateCh.RT("Public — anyone in <b>{workspace}</b>", "workspace", c.workspace) {
-			wt := theme.Regular
-			if p.Tag == "b" {
-				wt = theme.Bold
-			}
-			txt := p.Text
-			at(gtx, image.Pt(px, 0), func(gtx layout.Context) layout.Dimensions {
-				return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
-					return text(gtx, th, 15, wt, cl.Fg, txt)
+	public, private, where := true, true, c.workspace
+	if len(c.places) > 0 {
+		p := c.places[c.place]
+		public, private, where = p.Public, p.Private, p.Name
+	}
+	if public {
+		row(&c.pubBtn, !c.private, func(gtx layout.Context) layout.Dimensions {
+			// "Public — anyone in <b>{workspace}</b>" (create_channel_modal),
+			// its parts in the locale's order
+			gtx.Constraints = layout.Constraints{Max: image.Pt(w, lh)}
+			px := 0
+			for _, p := range nsCreateCh.RT("Public — anyone in <b>{workspace}</b>", "workspace", where) {
+				wt := theme.Regular
+				if p.Tag == "b" {
+					wt = theme.Bold
+				}
+				txt := p.Text
+				at(gtx, image.Pt(px, 0), func(gtx layout.Context) layout.Dimensions {
+					return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
+						return text(gtx, th, 15, wt, cl.Fg, txt)
+					})
 				})
+				px += textW(gtx, th, 15, wt, txt)
+			}
+			return layout.Dimensions{Size: image.Pt(w, lh)}
+		}, "")
+	}
+	if private {
+		row(&c.privBtn, c.private, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(w, lh)}
+			vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
+				return text(gtx, th, 15, theme.Regular, cl.Fg, nsCreateCh.T(ccPrivate))
 			})
-			px += textW(gtx, th, 15, wt, txt)
-		}
-		return layout.Dimensions{Size: image.Pt(w, lh)}
-	}, "")
-	row(&c.privBtn, c.private, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints = layout.Constraints{Max: image.Pt(w, lh)}
-		vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 15, theme.Regular, cl.Fg, nsCreateCh.T(ccPrivate))
-		})
-		return layout.Dimensions{Size: image.Pt(w, lh)}
-	}, nsCreateCh.T(ccPrivateSub))
+			return layout.Dimensions{Size: image.Pt(w, lh)}
+		}, nsCreateCh.T(ccPrivateSub))
+	}
 	y += dp(gtx, 8)
 	return layout.Dimensions{Size: image.Pt(w, y)}
+}
+
+// stepPlace is Tack's step between the two: which team the channel is in.
+const stepPlace = 2
+
+// pickPlaces reads where the channel may be. The section the modal was
+// opened from answers it, and so does having one place only.
+func (c *CreateChannelModal) pickPlaces() {
+	a := c.h.Core()
+	if a == nil {
+		return
+	}
+	c.places = a.ChannelPlaces()
+	c.placeBtn = make([]widget.Clickable, len(c.places))
+	c.asksPlace = len(c.places) > 1
+	for i, p := range c.places {
+		if p.ID == c.o.Section {
+			c.place, c.asksPlace = i, false
+		}
+	}
+}
+
+// SetPlace picks the i-th place.
+func (c *CreateChannelModal) SetPlace(i int) { c.place = i; c.sync() }
+
+// fitPlace keeps the visibility among those the place allows.
+func (c *CreateChannelModal) fitPlace() {
+	if len(c.places) == 0 {
+		return
+	}
+	p := c.places[c.place]
+	c.private = p.Private && (c.private || !p.Public)
+}
+
+func (c *CreateChannelModal) layoutPlace(gtx layout.Context, th *theme.Theme, cl *Colors, w int) layout.Dimensions {
+	lh, y := dp(gtx, 22), 0
+	line := func(x int, wt font.Weight, s string) {
+		at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(w-x, lh)}
+			return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions { return text(gtx, th, 15, wt, cl.Fg, s) })
+		})
+	}
+	line(0, theme.Bold, "Team")
+	y += lh + dp(gtx, 8)
+	for i, p := range c.places {
+		at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
+			return clickBox(gtx, &c.placeBtn[i], nil, func(gtx layout.Context) layout.Dimensions {
+				at(gtx, image.Pt(0, dp(gtx, 2)), func(gtx layout.Context) layout.Dimensions { return radio(gtx, cl, i == c.place) })
+				return layout.Dimensions{Size: image.Pt(w, lh)}
+			})
+		})
+		line(dp(gtx, 28), theme.Regular, p.Name)
+		y += lh + dp(gtx, 12)
+	}
+	return layout.Dimensions{Size: image.Pt(w, y+dp(gtx, 8))}
 }
 
 // ---- Add people (the channel invite modal, isFromCreate) ----

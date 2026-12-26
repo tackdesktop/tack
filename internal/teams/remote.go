@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"html"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
@@ -28,6 +30,8 @@ type Remote struct {
 		eval(ctx context.Context, expr string, out any) error
 	}
 	mt, csa, chat, ups, media string // the tenant's regional services
+	fabric                    string
+	gate                      chan struct{} // closed when the sign-in is confirmed; nil when it was from the start
 	me                        account
 	trouter, registrar        string // the realtime socket's services
 
@@ -151,6 +155,9 @@ func (r *Remote) ask(ctx context.Context, q request, out any) error {
 
 // run evaluates an expression that answers as fetch.js does.
 func (r *Remote) run(ctx context.Context, what, expr string, out any) error {
+	if err := r.wait(ctx); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	var res struct {
@@ -324,6 +331,7 @@ func (r *Remote) setRegions(gtms map[string]any) {
 	if v, _ := gtms["presenceUPS"].(string); upsRe.MatchString(v) {
 		r.ups = strings.TrimSuffix(v, "/")
 	}
+	r.setFabric(gtms)
 	r.media = ""
 	for _, k := range []string{"amsV2", "ams"} {
 		if v, _ := gtms[k].(string); r.media == "" {
@@ -429,7 +437,17 @@ type rawTeam struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
 	IsArchived  bool   `json:"isArchived"`
-	Site        struct {
+	IsDeleted   bool   `json:"isDeleted"`
+	Role        int    `json:"memberRole"` // 2 is an owner
+	OnlyChannel bool   `json:"channelOnlyMember"`
+	GeneralOn   *bool  `json:"isGeneralChannelFavorite"`
+	Settings    struct {
+		Create  bool `json:"createTopic"`
+		Private bool `json:"isPrivateChannelCreationEnabled"`
+		Update  bool `json:"updateTopic"`
+		Delete  bool `json:"deleteTopic"`
+	} `json:"teamSettings"`
+	Site struct {
 		Group string `json:"groupId"`
 	} `json:"teamSiteInformation"`
 	Channels []struct {
@@ -439,6 +457,8 @@ type rawTeam struct {
 		Membership  string                                `json:"membershipType"`
 		ChannelType int                                   `json:"channelType"`
 		IsArchived  bool                                  `json:"isArchived"`
+		IsDeleted   bool                                  `json:"isDeleted"`
+		Substrate   string                                `json:"substrateGroupId"`
 		IsGeneral   bool                                  `json:"isGeneral"`
 		IsFavorite  *bool                                 `json:"isFavorite"`
 		Last        rawMessage                            `json:"lastMessage"`
@@ -729,26 +749,19 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 			t.LastRead[conv] = int64(horizon)
 		}
 	}
-	for _, tm := range all.Teams {
-		if tm.IsArchived {
-			continue
-		}
-		team := Team{ID: tm.ID, Name: tm.DisplayName, Group: tm.Site.Group}
+	t.Teams = teamsOf(all.Teams)
+	hidden := map[string]bool{}
+	for _, tm := range t.Teams {
 		for _, c := range tm.Channels {
-			if c.IsArchived || (c.IsFavorite != nil && !*c.IsFavorite && !c.IsGeneral && c.ID != tm.ID) { // hidden in Teams' own list
-				continue
-			}
-			ch := Channel{ID: c.ID, Name: c.DisplayName, Description: c.Description, Members: []string{},
-				Private: strings.EqualFold(c.Membership, "private") || c.ChannelType == 1}
-			if ch.Name == "" {
-				ch.Name = "Geral"
-			}
-			team.Channels = append(team.Channels, ch)
-			id, _ := strconv.ParseInt(c.Last.ID, 10, 64)
-			last(c.ID, c.Last, c.Horizon.OriginalArrivalTime, id > int64(c.Horizon.OriginalArrivalTime) && mriOf(c.Last.From) != self)
+			hidden[c.ID] = c.Hidden
 		}
-		if len(team.Channels) > 0 {
-			t.Teams = append(t.Teams, team)
+	}
+	for _, tm := range all.Teams {
+		for _, c := range tm.Channels {
+			if h, ok := hidden[c.ID]; ok && !h {
+				id, _ := strconv.ParseInt(c.Last.ID, 10, 64)
+				last(c.ID, c.Last, c.Horizon.OriginalArrivalTime, id > int64(c.Horizon.OriginalArrivalTime) && mriOf(c.Last.From) != self)
+			}
 		}
 	}
 	sort.SliceStable(all.Chats, func(i, j int) bool { // ids are times of the same length
@@ -820,23 +833,46 @@ func (r *Remote) profiles(ctx context.Context, mris []string) (map[string]User, 
 			ask = append(ask, m)
 		}
 	}
+	var mu sync.Mutex
+	var all sync.WaitGroup
+	var failed error
 	for len(ask) > 0 {
 		n := min(len(ask), 100)
-		var res struct {
-			Value []struct{ MRI, DisplayName, JobTitle, Email, UserPrincipalName string }
-		}
-		q := "?isMailAddress=false&canBeSmtpAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true"
-		if err := r.do(ctx, "perfis", "POST", audSpaces, r.mt+"/beta/users/fetchShortProfile"+q, ask[:n], &res); err != nil {
-			return nil, err
-		}
-		for _, p := range res.Value {
-			u := User{MRI: p.MRI, Name: p.DisplayName, Title: p.JobTitle, Email: p.Email}
-			if u.Email == "" {
-				u.Email = p.UserPrincipalName
+		all.Add(1)
+		go func(ask []string) {
+			defer all.Done()
+			got, err := r.someProfiles(ctx, ask)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				failed = err
 			}
-			out[p.MRI] = u
-		}
+			maps.Copy(out, got)
+		}(ask[:n])
 		ask = ask[n:]
+	}
+	all.Wait()
+	if failed != nil {
+		return nil, failed
+	}
+	return out, nil
+}
+
+func (r *Remote) someProfiles(ctx context.Context, ask []string) (map[string]User, error) {
+	out := map[string]User{}
+	var res struct {
+		Value []struct{ MRI, DisplayName, JobTitle, Email, UserPrincipalName string }
+	}
+	q := "?isMailAddress=false&canBeSmtpAddress=false&enableGuest=true&includeIBBarredUsers=true&skypeTeamsInfo=true"
+	if err := r.do(ctx, "perfis", "POST", audSpaces, r.mt+"/beta/users/fetchShortProfile"+q, ask, &res); err != nil {
+		return nil, err
+	}
+	for _, p := range res.Value {
+		u := User{MRI: p.MRI, Name: p.DisplayName, Title: p.JobTitle, Email: p.Email}
+		if u.Email == "" {
+			u.Email = p.UserPrincipalName
+		}
+		out[p.MRI] = u
 	}
 	return out, nil
 }

@@ -302,7 +302,7 @@ func (w *World) searchChannels(f url.Values) any {
 	items := []any{}
 	w.mu.Lock()
 	for _, c := range w.convs {
-		if !c.IsChannel && !c.IsGroup && !(c.IsPrivate && !c.IsMPIM && !c.IsIM) {
+		if c.IsIM || c.IsMPIM || !c.IsChannel && !c.IsGroup && !c.IsPrivate {
 			continue
 		}
 		if q != "" && !strings.Contains(c.Name, q) {
@@ -313,7 +313,7 @@ func (w *World) searchChannels(f url.Values) any {
 			purpose = c.Purpose.Value
 		}
 		items = append(items, map[string]any{"id": c.ID, "name": c.Name, "iid": "I" + c.ID, "is_archived": c.IsArchived,
-			"member_count": w.memberCountLocked(c), "is_member": true, "context_team_id": TeamID, "is_private": c.IsPrivate,
+			"member_count": w.memberCountLocked(c), "is_member": c.IsMember, "context_team_id": TeamID, "is_private": c.IsPrivate,
 			"purpose": map[string]any{"value": purpose, "creator": "", "last_set": 0}, "timestamp": c.Created})
 	}
 	w.mu.Unlock()

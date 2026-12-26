@@ -31,6 +31,9 @@ type App struct {
 	C        *slack.Client
 	S        *store.Store
 	RTM      *slack.RTM
+	// Places, when set, are the parts of the workspace a channel can be
+	// made in (create.go). Set it before the first call.
+	Places func() []ChannelPlace
 
 	usersAsked usersAsked // ids users/info was asked for (lazy_users.go)
 	usersOut   usersOut   // the members users/info has out (members.go)

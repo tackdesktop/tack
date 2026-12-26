@@ -42,7 +42,7 @@ func allowedSettings(method string, u *url.URL) bool {
 	case "properties":
 		return method == "PUT" && u.RawQuery == "name=topic"
 	}
-	return method == "DELETE" && u.RawQuery == ""
+	return (method == "DELETE" || method == "PUT") && u.RawQuery == ""
 }
 
 // own is what the viewer chose here (Bridge.mu).
@@ -281,6 +281,9 @@ func (b *Bridge) Invite(ch string, users []string) error {
 }
 
 func (b *Bridge) Rename(ch, name string) error {
+	if strings.HasPrefix(ch, "C") {
+		return b.renameChannel(ch, name)
+	}
 	conv, err := b.group(ch)
 	if err != nil {
 		return err

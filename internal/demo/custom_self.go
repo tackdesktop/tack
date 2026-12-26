@@ -264,7 +264,9 @@ func (w *World) Rename(ch, name string) any {
 	if !ok {
 		return failMap("channel_not_found")
 	}
-	c.Name, c.Properties = name, json.RawMessage(`{"has_custom_mpdm_name":true}`)
+	if c.Name = name; c.IsMPIM {
+		c.Properties = json.RawMessage(`{"has_custom_mpdm_name":true}`)
+	}
 	return okMap("channel", w.convOutLocked(*c))
 }
 

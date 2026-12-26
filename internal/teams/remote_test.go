@@ -87,7 +87,7 @@ func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 	best := ""
 	for k := range p.answer { // "METHOD part of the URL", or a part alone for reads
 		method, part, ok := strings.Cut(k, " ")
-		if !ok || !strings.Contains("POST PUT DELETE", method) {
+		if !ok || !strings.Contains("POST PUT PATCH DELETE", method) {
 			if method, part = "GET", k; a.Requests[0].Method == "POST" && !strings.Contains(u, "/messages") {
 				method = "POST"
 			}
@@ -179,7 +179,7 @@ func texts(m map[string]any) []string {
 
 func TestRemote(t *testing.T) {
 	b, p, call := serveRemote(t)
-	if b.tenant.Name != "Contoso" || len(b.tenant.Teams[0].Channels) != 1 || len(b.tenant.Chats) != 3 {
+	if b.tenant.Name != "Contoso" || len(b.tenant.Teams[0].Channels) != 2 || len(b.tenant.Chats) != 3 {
 		t.Errorf("tenant %q, %d channels, %d chats", b.tenant.Name, len(b.tenant.Teams[0].Channels), len(b.tenant.Chats))
 	}
 	dm := b.byConv[chatID]

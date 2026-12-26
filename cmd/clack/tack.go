@@ -171,19 +171,26 @@ func startTack(st tackStart) (*tackRun, error) {
 
 func (t *tackRun) open() error {
 	var err error
+	later := false // the window comes before Teams answers
+	list := filepath.Join(t.start.dir, "list.json")
 	if t.start.made {
 		t.bridge = teams.New(teams.Fixture(time.Now()), func(string, string, any) {})
 	} else {
-		if t.browser, err = teams.OpenBrowser(filepath.Join(t.start.dir, "browser")); err != nil {
-			return err
-		}
-		// a signal here only has the sign-in to end; the window has its own
-		signIn, cancel := signal.NotifyContext(t.ctx, os.Interrupt, syscall.SIGTERM)
-		defer cancel()
-		signIn, late := context.WithTimeout(signIn, 10*time.Minute)
-		defer late()
-		if t.bridge, err = teams.Open(signIn, t.browser, !t.start.readOnly); err != nil {
-			return err
+		t.browser = teams.NewBrowser(filepath.Join(t.start.dir, "browser"))
+		if t.bridge = teams.Resume(list, t.browser, !t.start.readOnly); t.bridge == nil {
+			if err := t.browser.Start(); err != nil {
+				return err
+			}
+			// a signal here only has the sign-in to end; the window has its own
+			signIn, cancel := signal.NotifyContext(t.ctx, os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			signIn, late := context.WithTimeout(signIn, 10*time.Minute)
+			defer late()
+			if t.bridge, err = teams.Open(signIn, t.browser, !t.start.readOnly); err != nil {
+				return err
+			}
+		} else {
+			later = true
 		}
 	}
 	ln, err := teams.Listen()
@@ -213,21 +220,60 @@ func (t *tackRun) open() error {
 		b.Live(t.ctx)
 		return nil
 	}
+	b.SnapshotTo(list)
 	if t.start.claude {
 		if err := b.Agent(filepath.Join(t.start.dir, "agent")); err != nil {
 			log.Print(err)
 		}
 	}
-	go b.Follow(t.ctx)
-	go b.Realtime(t.ctx)
-	go func() { // what the window needs first goes first
-		select {
-		case <-t.ctx.Done():
-		case <-time.After(6 * time.Second):
-			b.Catchup(t.ctx)
+	if !later {
+		t.follow(6 * time.Second)
+		return nil
+	}
+	go func() {
+		err := t.browser.Start()
+		if err == nil {
+			err = b.Arrive(t.ctx, t.browser)
 		}
+		if err == nil {
+			t.follow(2 * time.Second)
+			return
+		}
+		if t.ctx.Err() != nil {
+			return
+		}
+		// another account, or addresses that no longer hold: start over
+		// without the list, where the sign-in and its errors are shown
+		log.Printf("teams: recomeçando sem a lista guardada: %v", err)
+		_ = os.Remove(list)
+		b.SnapshotTo("")
+		t.close()
+		again()
 	}()
 	return nil
+}
+
+// again replaces this process with a new one of the same command.
+func again() {
+	exe, err := os.Executable()
+	if err == nil {
+		err = syscall.Exec(exe, os.Args, os.Environ())
+	}
+	log.Fatal(err)
+}
+
+// follow keeps the workspace up to date; what the window needs first goes
+// first.
+func (t *tackRun) follow(rest time.Duration) {
+	go t.bridge.Follow(t.ctx)
+	go t.bridge.Realtime(t.ctx)
+	go func() {
+		select {
+		case <-t.ctx.Done():
+		case <-time.After(rest):
+			t.bridge.Catchup(t.ctx)
+		}
+	}()
 }
 
 func (t *tackRun) close() {
@@ -250,6 +296,12 @@ func (t *tackRun) session(cacheDir string) session {
 	svc := core.New(c, st)
 	svc.SetExperimentGroup("mpdm_naming", "on")       // group chats keep their Teams title
 	svc.SetExperimentGroup("session_channels", "off") // no code channels in Teams
+	svc.Places = func() (out []core.ChannelPlace) {
+		for _, p := range t.bridge.Places() {
+			out = append(out, core.ChannelPlace(p))
+		}
+		return out
+	}
 	return session{c: c, svc: svc, st: st, creds: t.creds, dir: dir}
 }
 

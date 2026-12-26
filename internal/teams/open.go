@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net"
-	"sync"
 	"time"
 )
 
@@ -14,7 +13,16 @@ import (
 // bridge refuses whatever would change something in Teams.
 func Open(ctx context.Context, br *Browser, write bool) (*Bridge, error) {
 	r := &Remote{page: br, write: write}
-	start := time.Now()
+	t, err := signIn(ctx, br, r)
+	if err != nil {
+		return nil, err
+	}
+	return attach(t, r, br), nil
+}
+
+func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
+	begun := time.Now()
+	start := begun
 	var t Tenant
 	told, loaded := br.first, br.first
 	if told {
@@ -30,7 +38,7 @@ func Open(ctx context.Context, br *Browser, write bool) (*Bridge, error) {
 			// in many ways; a service's refusal is an answer
 			var st statusError
 			if errors.As(err, &st) || br.gone() {
-				return nil, err
+				return t, err
 			}
 		}
 		if !loaded && errors.Is(err, errSignIn) && time.Since(start) > 3*time.Second {
@@ -47,31 +55,37 @@ func Open(ctx context.Context, br *Browser, write bool) (*Bridge, error) {
 		}
 		select {
 		case <-ctx.Done():
-			return nil, errors.New("o login do Teams não foi concluído a tempo")
-		case <-time.After(500 * time.Millisecond):
+			return t, errors.New("o login do Teams não foi concluído a tempo")
+		case <-time.After(pause(time.Since(begun))):
 		}
 	}
-	channels := 0
+	channels, hidden, places := 0, 0, 0
 	for _, tm := range t.Teams {
 		channels += len(tm.Channels)
-	}
-	log.Printf("teams: conectado, %d times, %d canais, %d chats, %d pessoas", len(t.Teams), channels, len(t.Chats), len(t.Users))
-	if err := br.Park(ctx); err != nil {
-		log.Printf("teams: minimizar o navegador: %v", err)
-	}
-	b := New(t, func(string, string, any) {})
-	b.remote = r
-	var mu sync.Mutex
-	var shown time.Time
-	b.onSignIn = func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if time.Since(shown) > 10*time.Minute {
-			shown = time.Now()
-			_ = br.Show(b.ctx)
+		for _, c := range tm.Channels {
+			if c.Hidden {
+				hidden++
+			}
+		}
+		if tm.Rights.Add {
+			places++
 		}
 	}
-	return b, nil
+	log.Printf("teams: conectado, %d times, %d canais (%d escondidos; cria em %d times), %d chats, %d pessoas, em %s", len(t.Teams), channels, hidden, places, len(t.Chats), len(t.Users), time.Since(begun).Round(time.Millisecond))
+	if told || loaded { // the page went to Teams web
+		if err := br.Park(ctx); err != nil {
+			log.Printf("teams: minimizar o navegador: %v", err)
+		}
+	}
+	return t, nil
+}
+
+// pause is short while the page is only starting.
+func pause(waited time.Duration) time.Duration {
+	if waited < 3*time.Second {
+		return 60 * time.Millisecond
+	}
+	return 500 * time.Millisecond
 }
 
 func (b *Browser) gone() bool {

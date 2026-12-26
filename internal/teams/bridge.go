@@ -7,7 +7,6 @@ import (
 	"html"
 	"log"
 	"net"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +27,8 @@ type Bridge struct {
 	convs      map[string]string // Slack id -> Teams conversation id
 	byConv     map[string]string // and back
 	members    map[string][]string
+	chans      map[string]channelInfo
+	chanMu     sync.Mutex        // one refreshChannels at a time
 	joins      map[string]string // Slack id -> its meeting's link
 	emojiByHex map[string]string
 	hexByEmoji map[string]string
@@ -45,6 +46,7 @@ type Bridge struct {
 	// reply lets the made-up tenant answer the viewer.
 	reply func(ch string, m slack.Message)
 
+	snapPath  string // the list for the next start
 	statePath string // where the viewer's settings are kept
 	saveMu    sync.Mutex
 	saved     []byte
@@ -83,7 +85,7 @@ const appID = "U0TEAMSAPP"
 
 // New bridges a tenant held in memory.
 func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
-	b := &Bridge{live: newLive(), lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
+	b := &Bridge{live: newLive(), lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
 		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, whole: map[string]bool{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u
@@ -125,6 +127,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 func (b *Bridge) Close() {
 	b.closeAgent()
 	b.save()
+	b.snap()
 	b.sess.Close()
 }
 
@@ -164,20 +167,9 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 	b.setAvatar(&app)
 	ws.Users = append(ws.Users, app)
 
-	seen := map[string]int{}
-	for _, t := range b.tenant.Teams {
+	names := channelNames(b.tenant.Teams)
+	for i, t := range b.tenant.Teams {
 		for _, c := range t.Channels {
-			seen[slug(c.Name)]++
-		}
-	}
-	for _, t := range b.tenant.Teams {
-		sec := demo.Section{ID: slackID("L", t.Name), Name: t.Name, Type: "standard"}
-		for _, c := range t.Channels {
-			name := slug(c.Name)
-			if seen[name] > 1 { // every team has a General
-				name = slug(t.Name) + "-" + name
-			}
-			id := slackID("C", c.ID)
 			members := everyone
 			if b.remote != nil {
 				members = []string{demo.SelfID} // until the channel is opened (loadMembers)
@@ -185,63 +177,82 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 			if c.Members != nil {
 				members = b.userIDs(c.Members)
 			}
-			ws.Convs = append(ws.Convs, slack.Conversation{ID: id, Name: name, IsChannel: true, IsMember: true, IsPrivate: c.Private,
-				Members: members, NumMembers: len(members), ContextTeamID: demo.TeamID, Created: ws.Now.AddDate(-1, 0, 0).Unix(),
-				Topic: &slack.Purpose{Value: c.Description}, Purpose: &slack.Purpose{Value: t.Name + " / " + c.Name}})
-			sec.Channels = append(sec.Channels, id)
-			b.link(id, c.ID, members)
-			if err := b.history(ws, id, c.ID); err != nil {
+			conv := b.channelConv(t, c, names[c.ID], members)
+			ws.Convs = append(ws.Convs, conv)
+			b.link(conv.ID, c.ID, members)
+			b.setChannel(conv.ID, func(info *channelInfo) { *info = channelInfo{c, i} })
+			if err := b.history(ws, conv.ID, c.ID); err != nil {
 				return nil, err
 			}
 		}
-		ws.Sections = append(ws.Sections, sec)
 	}
-	meetings := demo.Section{ID: "L0TEAMSMEETINGS", Name: "Reuniões", Type: "standard"}
 	for _, c := range b.tenant.Chats {
 		conv := b.conversation(c)
 		ws.Convs = append(ws.Convs, conv)
-		if c.Meeting {
-			meetings.Channels = append(meetings.Channels, conv.ID)
-		}
 		if err := b.history(ws, conv.ID, c.ID); err != nil {
 			return nil, err
 		}
 	}
-	// Slack lists the viewer's own sections first; with a section per team
-	// that would bury the DMs
-	first := []demo.Section{}
-	for _, f := range b.tenant.Folders {
-		sec := demo.Section{ID: slackID("L", f.ID), Name: f.Name, Type: "standard"}
-		if f.Favorites {
-			sec.ID, sec.Name, sec.Type = "L0TEAMSSTARS", "", "stars"
-		}
-		for _, c := range f.Convs {
-			id, ok := b.idOf(c)
-			if !ok {
-				continue
-			}
-			sec.Channels = append(sec.Channels, id)
-			for i := range ws.Sections { // a conversation is in one section
-				ws.Sections[i].Channels = slices.DeleteFunc(ws.Sections[i].Channels, func(x string) bool { return x == id })
-			}
-			meetings.Channels = slices.DeleteFunc(meetings.Channels, func(x string) bool { return x == id })
-		}
-		first = append(first, sec)
-	}
-	first = append(first, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
 	if b.remote != nil && b.WithAgent {
 		u, c := b.agentPeople()
 		ws.Users, ws.Convs = append(ws.Users, u), append(ws.Convs, c)
 		b.umu.Lock()
 		b.users[agentUser] = User{Name: "Claude"}
 		b.umu.Unlock()
+	}
+	ws.Sections = b.sections()
+	return ws, nil
+}
+
+// sections are the sidebar's: the viewer's own, the DMs, a team each and
+// the meetings. Slack lists the viewer's own first; with a section per team
+// that would bury the DMs.
+func (b *Bridge) sections() []demo.Section {
+	filed := map[string]bool{} // a conversation is in one section
+	var first, teams []demo.Section
+	for _, f := range b.tenant.Folders {
+		sec := demo.Section{ID: slackID("L", f.ID), Name: f.Name, Type: "standard"}
+		if f.Favorites {
+			sec.ID, sec.Name, sec.Type = "L0TEAMSSTARS", "", "stars"
+		}
+		for _, c := range f.Convs {
+			if id, ok := b.idOf(c); ok && !filed[id] {
+				sec.Channels, filed[id] = append(sec.Channels, id), true
+			}
+		}
+		first = append(first, sec)
+	}
+	first = append(first, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
+	if b.remote != nil && b.WithAgent {
 		first = append(first, demo.Section{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: []string{agentConv}})
 	}
-	ws.Sections = append(first, ws.Sections...)
-	if len(meetings.Channels) > 0 {
-		ws.Sections = append(ws.Sections, meetings)
+	rest := func(sec demo.Section, convs []string) {
+		for _, c := range convs {
+			if id, ok := b.idOf(c); ok && !filed[id] {
+				sec.Channels = append(sec.Channels, id)
+			}
+		}
+		if len(sec.Channels) > 0 {
+			teams = append(teams, sec)
+		}
 	}
-	return ws, nil
+	for i, t := range b.tenant.Teams {
+		var shown []string
+		for _, c := range t.Channels {
+			if !c.Hidden {
+				shown = append(shown, c.ID)
+			}
+		}
+		rest(demo.Section{ID: b.sectionOf(i), Name: t.Name, Type: "standard"}, shown)
+	}
+	var meetings []string
+	for _, c := range b.tenant.Chats {
+		if c.Meeting {
+			meetings = append(meetings, c.ID)
+		}
+	}
+	rest(demo.Section{ID: "L0TEAMSMEETINGS", Name: "Reuniões", Type: "standard"}, meetings)
+	return append(first, teams...)
 }
 
 // conversation is a chat as a DM or a group DM.

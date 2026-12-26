@@ -21,8 +21,10 @@ import (
 // profile of its own, and Clack drives it over a pipe only this process
 // holds: no debugging port is open to other programs.
 type Browser struct {
-	cmd *exec.Cmd
-	in  *os.File
+	dir     string
+	started chan struct{} // closed once cmd and in are set
+	cmd     *exec.Cmd
+	in      *os.File
 
 	mu        sync.Mutex
 	next      int
@@ -89,26 +91,66 @@ func browserPath() (string, error) {
 	return "", errors.New("preciso do Chrome, Edge, Brave ou Chromium instalado para o login do Teams")
 }
 
-// OpenBrowser starts the browser on Teams with its profile in dir.
+// NewBrowser is the browser with its profile in dir. It isn't running until
+// Start; what is asked of it before waits.
+func NewBrowser(dir string) *Browser {
+	_, err := os.Stat(filepath.Join(dir, "Default"))
+	return &Browser{dir: dir, first: errors.Is(err, os.ErrNotExist), pending: map[int]chan cdpReply{}, started: make(chan struct{}), ended: make(chan struct{})}
+}
+
+// OpenBrowser is NewBrowser, started.
 func OpenBrowser(dir string) (*Browser, error) {
+	b := NewBrowser(dir)
+	return b, b.Start()
+}
+
+// Start runs the browser.
+func (b *Browser) Start() error {
+	err := b.launch()
+	if err != nil {
+		b.mu.Lock()
+		b.dead = err
+		b.mu.Unlock()
+		close(b.ended)
+		close(b.started)
+		return err
+	}
+	close(b.started)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// a session that still holds needs neither a window nor Teams web, which
+	// takes seconds to load
+	page := obj{"url": parkURL, "newWindow": true, "background": true, "windowState": "minimized"}
+	if b.first {
+		page = obj{"url": teamsURL, "newWindow": true}
+	}
+	if err := b.call(ctx, "", "Target.createTarget", page, nil); err != nil {
+		if err := b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil); err != nil {
+			b.Close()
+			return fmt.Errorf("abrir o Teams no navegador: %w", err)
+		}
+	}
+	return nil
+}
+
+func (b *Browser) launch() error {
 	path, err := browserPath()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	_, err = os.Stat(filepath.Join(dir, "Default"))
-	first := errors.Is(err, os.ErrNotExist)
+	dir := b.dir
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+		return err
 	}
 	childIn, in, err := os.Pipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	out, childOut, err := os.Pipe()
 	if err != nil {
 		childIn.Close()
 		in.Close()
-		return nil, err
+		return err
 	}
 	cmd := exec.Command(path, "--remote-debugging-pipe", "--user-data-dir="+dir, "--no-first-run", "--no-default-browser-check",
 		"--disable-sync", "--window-size=1100,800",
@@ -124,25 +166,11 @@ func OpenBrowser(dir string) (*Browser, error) {
 	if err != nil {
 		in.Close()
 		out.Close()
-		return nil, fmt.Errorf("abrir o navegador: %w", err)
+		return fmt.Errorf("abrir o navegador: %w", err)
 	}
-	b := &Browser{cmd: cmd, in: in, pending: map[int]chan cdpReply{}, ended: make(chan struct{}), first: first}
+	b.cmd, b.in = cmd, in
 	go b.read(out)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	// a session that still holds needs neither a window nor Teams web, which
-	// takes seconds to load
-	page := obj{"url": parkURL, "newWindow": true, "background": true, "windowState": "minimized"}
-	if first {
-		page = obj{"url": teamsURL, "newWindow": true}
-	}
-	if err := b.call(ctx, "", "Target.createTarget", page, nil); err != nil {
-		if err := b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil); err != nil {
-			b.Close()
-			return nil, fmt.Errorf("abrir o Teams no navegador: %w", err)
-		}
-	}
-	return b, nil
+	return nil
 }
 
 func (b *Browser) read(out *os.File) {
@@ -228,7 +256,9 @@ func (b *Browser) listen(ctx context.Context, binding string, fn func(string)) e
 func (b *Browser) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	_ = b.call(ctx, "", "Browser.close", nil, nil)
+	if b.call(ctx, "", "Browser.close", nil, nil) != nil && b.in == nil {
+		return // never ran
+	}
 	b.in.Close() // the browser also ends when its pipe does
 	select {
 	case <-b.ended:
@@ -259,6 +289,11 @@ func (b *Browser) Reveal(ctx context.Context) error {
 }
 
 func (b *Browser) call(ctx context.Context, session, method string, params, out any) error {
+	select {
+	case <-b.started:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	b.mu.Lock()
 	if b.dead != nil {
 		b.mu.Unlock()

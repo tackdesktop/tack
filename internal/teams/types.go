@@ -67,12 +67,20 @@ type User struct {
 type Team struct {
 	ID, Name string
 	Group    string // its Microsoft 365 group
+	Rights   Rights
 	Channels []Channel
 }
+
+// Rights is what the viewer may do with a team's channels.
+type Rights struct{ Add, AddPrivate, Edit, Delete bool }
 
 type Channel struct {
 	ID, Name, Description string
 	Private               bool
+	Shared                bool     // with other teams
+	General               bool     // the team's first, which can't be renamed
+	Hidden                bool     // not in the viewer's list
+	Substrate             string   // where a private channel is managed
 	Members               []string // MRIs; nil is everyone
 }
 

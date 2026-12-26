@@ -172,8 +172,11 @@ func (w *World) ReceivePresence(user, presence string) { w.setPresence(user, pre
 // are about Quillfeather. handled is false for every other method.
 func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
-	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil)) {
+	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil)) {
 		return failMap("restricted_action"), true
+	}
+	if out, ok := w.channelAPI(method, f); ok {
+		return out, true
 	}
 	if out, ok := w.selfAPI(method, f); ok {
 		return out, true
@@ -595,6 +598,18 @@ func (w *World) AddConv(c slack.Conversation, lastRead string) {
 		typ = "mpim_joined"
 	}
 	w.fs.Push(map[string]any{"type": typ, "user": SelfID, "channel": cc})
+}
+
+// PutConv adds a conversation without telling the client: one the viewer
+// isn't in.
+func (w *World) PutConv(c slack.Conversation) {
+	c.IsMember = false
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, known := w.convLocked(c.ID); !known {
+		w.convs = append(w.convs, c)
+		w.lastRead[c.ID] = "0000000001.000000"
+	}
 }
 
 // OpenConv puts a closed DM back in the sidebar: it has a new message.

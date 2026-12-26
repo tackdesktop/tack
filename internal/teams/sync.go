@@ -38,6 +38,12 @@ func (b *Bridge) state(ch string) *loaded {
 
 // load brings a conversation's first page, or one page more.
 func (b *Bridge) load(ch string, older bool) (more bool, err error) {
+	b.mu.Lock()
+	b.open = ch
+	b.mu.Unlock()
+	if err := b.remote.wait(b.ctx); err != nil {
+		return false, err
+	}
 	conv, ok := b.convOf(ch)
 	if !ok {
 		return false, nil
@@ -45,9 +51,6 @@ func (b *Bridge) load(ch string, older bool) (more bool, err error) {
 	st := b.state(ch)
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	b.mu.Lock()
-	b.open = ch
-	b.mu.Unlock()
 	target := st.older
 	switch {
 	case !st.done:
@@ -242,9 +245,12 @@ func (b *Bridge) Focus(on bool) {
 // Follow keeps the workspace up to date until ctx ends: often on its own,
 // rarely while Realtime's socket is up.
 func (b *Bridge) Follow(ctx context.Context) {
+	b.mu.Lock()
 	b.focused = true
+	b.mu.Unlock()
 	failed := time.Duration(0)
 	var openAt, seenAt, beatAt time.Time
+	listedAt := time.Now()
 	for {
 		b.mu.Lock()
 		wait := 12 * time.Second
@@ -276,10 +282,15 @@ func (b *Bridge) Follow(ctx context.Context) {
 				seenAt = now.Add(10 * time.Minute) // not essential: try again much later
 			}
 		}
+		if err == nil && focused && now.Sub(listedAt) > 30*time.Minute { // names, and what was shown or hidden elsewhere
+			listedAt = now
+			b.refreshChannels(ctx)
+		}
 		if now.Sub(beatAt) > 4*time.Minute {
 			beatAt = now
 			b.sess.World.Beat()
 			b.save()
+			b.snap()
 		}
 		switch {
 		case err == nil:
@@ -376,7 +387,13 @@ func (b *Bridge) begin(ctx context.Context, conv string) (string, bool) {
 	b.skip[conv] = true
 	b.mu.Unlock()
 	if skip || strings.HasPrefix(conv, "48:") || !strings.HasSuffix(conv, "@thread.v2") && !strings.HasSuffix(conv, "@unq.gbl.spaces") {
-		return "", false // a channel, or a system thread
+		if !skip && threadConv.MatchString(conv) { // a channel's list says what it is
+			b.refreshChannels(ctx)
+			if ch, ok := b.idOf(conv); ok {
+				return ch, true
+			}
+		}
+		return "", false
 	}
 	raw, err := b.remote.oneChat(ctx, conv)
 	if err != nil {
@@ -394,6 +411,9 @@ func (b *Bridge) begin(ctx context.Context, conv string) (string, bool) {
 	if h := int64(raw.Horizon.OriginalArrivalTime); h > 0 {
 		read, _ = slackTS(strconv.FormatInt(h, 10))
 	}
+	b.umu.Lock()
+	b.tenant.Chats = append(b.tenant.Chats, chat) // for the next start
+	b.umu.Unlock()
 	b.sess.World.AddConv(c, read)
 	return c.ID, true
 }
@@ -417,6 +437,9 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 			if ch, ok = b.begin(ctx, c.ID); !ok {
 				continue
 			}
+		}
+		if b.hiddenChannel(ch) {
+			continue
 		}
 		st := b.state(ch)
 		st.mu.Lock()

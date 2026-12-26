@@ -29,6 +29,11 @@ func (w *World) edge(method string, body map[string]json.RawMessage) (any, bool)
 		sort.Strings(out)
 		return out
 	}
+	if method == "edge/permissions/info" && w.custom != nil && w.channels() != nil {
+		var asked []string
+		_ = json.Unmarshal(body["permissions"], &asked)
+		return w.mayPerms(str("channel_id"), asked), true
+	}
 	switch method {
 	case "edge/huddles/list":
 		return w.activeHuddles(), true

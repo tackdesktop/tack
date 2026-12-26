@@ -275,6 +275,9 @@ func (b *Bridge) refresh(ctx context.Context, conv string) error {
 			return nil
 		}
 	}
+	if b.hiddenChannel(ch) {
+		return nil
+	}
 	st := b.state(ch)
 	st.mu.Lock()
 	done, since := st.done, st.newest

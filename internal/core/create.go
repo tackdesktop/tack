@@ -137,6 +137,22 @@ func (a *App) ValidateChannelName(ctx context.Context, name string) (string, err
 	return res.ChannelName, nil
 }
 
+// ChannelPlace is a part of the workspace a channel is made in, where the
+// workspace has parts (Tack: a team in Teams). Its ID is a sidebar section's.
+type ChannelPlace struct {
+	ID, Name        string
+	Public, Private bool // what the viewer may make there
+}
+
+// ChannelPlaces are where the viewer may create a channel; none when the
+// workspace has no parts.
+func (a *App) ChannelPlaces() []ChannelPlace {
+	if a.Places == nil {
+		return nil
+	}
+	return a.Places()
+}
+
 // CreateChannelOpts is what the create modal collected.
 type CreateChannelOpts struct {
 	Name    string
@@ -144,6 +160,8 @@ type CreateChannelOpts struct {
 	// Section is the sidebar section the modal was opened from ("" for
 	// none): a custom section or Starred keeps the channel.
 	Section string
+	// Place is one of ChannelPlaces: its section keeps the channel.
+	Place string
 }
 
 // CreateChannel creates a channel (conversations.create), adds it to the
@@ -160,6 +178,12 @@ func (a *App) CreateChannel(ctx context.Context, o CreateChannelOpts) (Conv, err
 	}
 	if t := a.teamID(); t != "" {
 		p.Set("team_id", t)
+	}
+	if o.Place != "" {
+		p.Set("place", o.Place)
+		if o.Section == o.Place {
+			o.Section = "" // filed there by the server
+		}
 	}
 	var res struct {
 		Channel slack.Conversation `json:"channel"`
