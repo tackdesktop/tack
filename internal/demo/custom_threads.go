@@ -81,9 +81,18 @@ func (w *World) threadMarkCustom(f url.Values) any {
 	s.Read, s.At = ts, time.Now().UnixMicro()
 	w.subs[key] = s
 	refs := w.readUpToLocked(ch, root, ts)
+	if f.Get("read") == "0" { // the mentions in it are news again
+		for _, e := range w.activity {
+			if e.ch == ch && e.thread == root && e.Type != "message_reaction" && tsBefore(ts, e.ts) {
+				e.Unread = true
+				delete(w.actDone, e.id)
+			}
+		}
+	}
 	state := w.threadStateLocked()
 	w.mu.Unlock()
 	w.pushAll([]any{threadEvent("thread_marked", ch, root, ts), state})
+	w.TellBadges()
 	w.tellRead(refs)
 	return okMap()
 }
@@ -124,7 +133,8 @@ func threadEvent(kind, ch, root, read string) map[string]any {
 }
 
 func (w *World) threadStateLocked() map[string]any {
-	threads, mentions := w.threadUnreadsLocked()
+	threads, _ := w.threadUnreadsLocked()
+	_, mentions := w.mentionItemsLocked()
 	return map[string]any{"type": "update_thread_state", "org_wide": true, "has_unreads": threads > 0, "mention_count": mentions, "unread_count": threads}
 }
 

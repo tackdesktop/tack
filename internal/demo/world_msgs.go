@@ -119,9 +119,25 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 			"message": pm, "ts": m.TS, "event_ts": m.TS})
 		evs = append(evs, w.repliedLocked(ch, parent)...)
 	}
-	evs = append(evs, w.activityForPostLocked(ch, m, parent)...)
+	var refs []string
+	if w.custom != nil && m.User == SelfID { // answering reads what came before
+		thread := ""
+		if parent != nil {
+			thread = parent.TS
+		}
+		if refs = w.readUpToLocked(ch, thread, m.TS); len(refs) > 0 {
+			evs = append(evs, w.badgesLocked(), w.threadStateLocked())
+		}
+	}
+	if act := w.activityForPostLocked(ch, m, parent); len(act) > 0 {
+		evs = append(evs, act...)
+		if w.custom != nil {
+			evs = append(evs, w.badgesLocked())
+		}
+	}
 	w.mu.Unlock()
 	w.pushAll(evs)
+	w.tellRead(refs)
 	switch {
 	case m.User != SelfID:
 	case w.custom == nil:
@@ -256,6 +272,9 @@ func (w *World) remove(ch, ts string) bool {
 		}
 	}
 	w.dropActivityLocked(ch, ts)
+	if w.custom != nil { // it may have been a mention
+		evs = append(evs, w.badgesLocked(), w.threadStateLocked())
+	}
 	w.mu.Unlock()
 	w.pushAll(evs)
 	return true

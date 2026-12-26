@@ -282,7 +282,12 @@ func (w *World) activityFeed(f url.Values) any {
 func (w *World) activityWrite(method string, f url.Values) any {
 	w.mu.Lock()
 	var refs []string
-	defer func() { w.tellRead(refs) }()
+	defer func() {
+		w.tellRead(refs)
+		if w.custom != nil {
+			w.TellBadges()
+		}
+	}()
 	defer w.mu.Unlock()
 	keys := map[string]bool{}
 	if k := f.Get("key"); k != "" {

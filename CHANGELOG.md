@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.15
+
+- The number on Activity is of what its list shows unread. It also counted mentions already read in Teams, and then nothing there was new.
+- A mention in a thread read in Teams is read in Threads too.
+
 ## 0.7.14
 
 - Activity: what you read stays read the next time Tack opens, in Teams too, and Teams' own "mark all as read" counts here. Reading a thread or a channel reads its mentions.

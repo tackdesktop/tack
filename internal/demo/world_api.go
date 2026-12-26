@@ -568,6 +568,9 @@ func (w *World) mark(ch, ts string) any {
 	w.tellRead(refs)
 	w.fs.Push(map[string]any{"type": typ, "channel": ch, "ts": ts, "unread_count": unread, "unread_count_display": unread,
 		"mention_count": ment, "mention_count_display": ment, "event_ts": ts})
+	if w.custom != nil {
+		w.TellBadges()
+	}
 	return okMap()
 }
 
@@ -630,6 +633,9 @@ func (w *World) counts() any {
 	}
 	for _, e := range append(ims[:len(ims):len(ims)], mpims...) {
 		dmMent += e.MentionCount
+	}
+	if w.custom != nil {
+		chMent, tm = w.mentionItemsLocked()
 	}
 	return okMap("channels", nz(chans), "ims", nz(ims), "mpims", nz(mpims),
 		"threads", map[string]any{"has_unreads": tu > 0, "mention_count": tm, "unread_count": tu},
@@ -737,6 +743,9 @@ func (w *World) threadsView(f url.Values) any {
 		}
 	}
 	tu, tm := w.threadUnreadsLocked()
+	if w.custom != nil {
+		_, tm = w.mentionItemsLocked()
+	}
 	w.mu.Unlock()
 	sort.Slice(all, func(i, j int) bool { return tsBefore(all[j].latest, all[i].latest) })
 	total := 0

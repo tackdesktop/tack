@@ -25,8 +25,11 @@ func (w *World) AddActivity(typ, ch, ts, thread, actor, reaction, ref string, un
 	id := activityID(typ, ch, ts, reaction)
 	var refs []string
 	w.mu.Lock()
-	if unread && w.activityReadLocked(id, typ, ch, ts, thread) {
+	switch {
+	case unread && w.activityReadLocked(id, typ, ch, ts, thread):
 		unread, refs = false, []string{ref} // the service doesn't know
+	case !unread && thread != "" && thread != ts && typ != "message_reaction":
+		w.readThereLocked(ch, thread, ts)
 	}
 	bundle := ""
 	if typ == "thread_v2" {
@@ -55,6 +58,53 @@ func (w *World) AddActivity(typ, ch, ts, thread, actor, reaction, ref string, un
 	w.tellRead(refs)
 }
 
+// readThereLocked takes that the viewer read a reply at the service: its
+// thread is read up to it, unless they marked the thread here since.
+func (w *World) readThereLocked(ch, thread, ts string) {
+	key := ch + "/" + thread
+	if s := w.subs[key]; tsMicros(ts) > s.At && tsBefore(w.threadReadLocked(ch, thread), ts) {
+		s.Read = ts
+		w.subs[key] = s
+	}
+}
+
+// mentionItemsLocked counts the unread mentions in the Activity list, of
+// channels and of threads: the numbers on its tab and on Threads. Counted
+// from the messages they could tell of one the list shows as read.
+func (w *World) mentionItemsLocked() (channels, threads int) {
+	for _, e := range w.activity {
+		if !e.Unread || e.Archived || e.Type != "at_user" && e.Type != "at_channel" && e.Type != "at_user_group" {
+			continue
+		}
+		if e.thread != "" {
+			threads++
+		} else {
+			channels++
+		}
+	}
+	return channels, threads
+}
+
+// TellBadges tells the client of the numbers as they are now.
+func (w *World) TellBadges() {
+	w.mu.Lock()
+	evs := []any{w.badgesLocked(), w.threadStateLocked()}
+	w.mu.Unlock()
+	w.pushAll(evs)
+}
+
+func (w *World) badgesLocked() map[string]any {
+	channels, mentions := w.mentionItemsLocked()
+	threads, _ := w.threadUnreadsLocked()
+	rest := -channels - mentions // with every number at 0 the client takes the whole list as read
+	for _, e := range w.activity {
+		if e.Unread && !e.Archived {
+			rest++
+		}
+	}
+	return map[string]any{"type": "badge_counts_updated", "counts": map[string]any{"channels": channels, "thread_mentions": mentions, "thread_unreads": threads, "dms": rest}}
+}
+
 func (w *World) activityReadLocked(id, typ, ch, ts, thread string) bool {
 	if _, done := w.actDone[id]; done {
 		return true
@@ -79,7 +129,9 @@ func (w *World) readActivityLocked(match func(*actEntry) bool) (refs []string) {
 		e.Unread = false
 		if w.custom != nil {
 			w.actDone[e.id] = time.Now().UnixMicro()
-			refs = append(refs, e.refs...)
+			if refs = append(refs, e.refs...); len(e.refs) == 0 {
+				refs = append(refs, "") // read, with nothing to tell the service
+			}
 		}
 	}
 	return refs

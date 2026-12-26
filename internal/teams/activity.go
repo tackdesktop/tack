@@ -48,6 +48,7 @@ func (b *Bridge) Catchup(ctx context.Context) {
 	if err != nil { // what is read shows as new, no more
 		log.Printf("teams: atividade: %v", err)
 	}
+	defer b.sess.World.TellBadges()
 	left := 30 // requests this may make
 	for _, raw := range p.messages {
 		var a struct {
@@ -135,11 +136,12 @@ func (r *Remote) feedBookmark(ctx context.Context) (int64, error) {
 	if err := r.do(ctx, "atividade lida", http.MethodGet, audIC3, r.conversation(feedConv, "")+"?view=msnp24Equivalent", nil, &c); err != nil {
 		return 0, err
 	}
-	parts := strings.Split(c.Properties.Bookmark, ";")
-	if len(parts) < 2 {
-		return 0, nil
+	for _, part := range strings.SplitN(c.Properties.Bookmark, ";", 3) { // a message, or else a moment
+		if at, _ := strconv.ParseInt(strings.TrimSpace(part), 10, 64); at > 0 {
+			return at, nil
+		}
 	}
-	return strconv.ParseInt(parts[1], 10, 64)
+	return 0, nil
 }
 
 // activityRead tells Teams which items of its feed were read here.

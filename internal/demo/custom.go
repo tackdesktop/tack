@@ -464,11 +464,16 @@ func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]sla
 				evs = append(evs, changedEvent(ch, copyMsg(*p), &old))
 			}
 		}
-		if t, m := w.threadUnreadsLocked(); t != threads || m != mentions {
-			evs = append(evs, w.threadStateLocked())
+		var refs []string
+		for root := range replies { // the viewer may have answered elsewhere
+			refs = append(refs, w.readUpToLocked(ch, root, w.threadReadLocked(ch, root))...)
+		}
+		if t, m := w.threadUnreadsLocked(); t != threads || m != mentions || len(refs) > 0 {
+			evs = append(evs, w.threadStateLocked(), w.badgesLocked())
 		}
 		w.mu.Unlock()
 		w.pushAll(evs)
+		w.tellRead(refs)
 	}()
 	put := func(list []slack.Message, m slack.Message) []slack.Message {
 		for i := range list {
