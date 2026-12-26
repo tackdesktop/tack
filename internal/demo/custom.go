@@ -679,6 +679,18 @@ func (w *World) reaches(ch, ts string) bool {
 	return len(h) > 0 && !tsBefore(ts, h[len(h)-1].TS)
 }
 
+// uploads are the files the viewer uploaded as ids.
+func (w *World) uploads(ids []string) (files []Upload, ok bool) {
+	for _, id := range ids {
+		up, ok := w.fs.File(id)
+		if !ok {
+			return nil, false
+		}
+		files = append(files, Upload{Name: orStr(up.Title, up.Name), Data: up.Data(), Width: up.W, Height: up.H})
+	}
+	return files, true
+}
+
 // share is files.share: the uploads go to the service, and the message it
 // made is stored.
 func (w *World) share(f url.Values) any {
@@ -687,13 +699,9 @@ func (w *World) share(f url.Values) any {
 	if b := f.Get("blocks"); json.Valid([]byte(b)) {
 		m.Blocks = json.RawMessage(b)
 	}
-	var files []Upload
-	for _, id := range strings.Split(f.Get("files"), ",") {
-		up, ok := w.fs.File(id)
-		if !ok {
-			return failMap("file_not_found")
-		}
-		files = append(files, Upload{Name: orStr(up.Title, up.Name), Data: up.Data(), Width: up.W, Height: up.H})
+	files, ok := w.uploads(strings.Split(f.Get("files"), ","))
+	if !ok {
+		return failMap("file_not_found")
 	}
 	ts, stored, err := w.custom.Remote.Share(ch, m, files)
 	if err != nil {

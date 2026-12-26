@@ -29,7 +29,7 @@ go run ./cmd/clack teams --demo
 
 ## Your data
 
-You sign in on Microsoft's own page, in a browser profile only Tack uses. The token stays in that browser: Tack asks the page to make each request. There is no server of ours and no telemetry. The message cache is erased when the app opens and closes; only names and your unsent drafts stay. [How it works](docs/TEAMS.md) (Portuguese).
+You sign in on Microsoft's own page, in a browser profile only Tack uses. The token stays in that browser: Tack asks the page to make each request. There is no server of ours in the middle. Tack asks once whether it may report crashes and start times to its makers, never messages, names or links; until you say yes, it sends nothing. The message cache is erased when the app opens and closes; only names and your unsent drafts stay. [How it works](docs/TEAMS.md) (Portuguese).
 
 ## Contributing
 

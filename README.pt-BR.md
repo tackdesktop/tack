@@ -29,7 +29,7 @@ go run ./cmd/clack teams --demo
 
 ## Seus dados
 
-O login é na página da própria Microsoft, num perfil de navegador só do Tack. O token fica nesse navegador: o Tack pede que a página faça cada requisição. Não há servidor nosso nem telemetria. O cache de mensagens é apagado ao abrir e ao fechar; ficam só os nomes e os seus rascunhos. [Como funciona](docs/TEAMS.md).
+O login é na página da própria Microsoft, num perfil de navegador só do Tack. O token fica nesse navegador: o Tack pede que a página faça cada requisição. Não há servidor nosso no meio. O Tack pergunta uma vez se pode avisar quem o desenvolve sobre quebras e tempo de abertura, nunca mensagens, nomes ou links; até você aceitar, não envia nada. O cache de mensagens é apagado ao abrir e ao fechar; ficam só os nomes e os seus rascunhos. [Como funciona](docs/TEAMS.md).
 
 ## Contribuir
 

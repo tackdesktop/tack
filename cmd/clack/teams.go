@@ -21,6 +21,7 @@ import (
 	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/desktop"
+	"github.com/some-du6e/clack/internal/report"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui"
 )
@@ -76,6 +77,10 @@ func teamsUpdate(fail func(error) int) int {
 	return 0
 }
 
+// reportDSN is where error reports go, set by the release build
+// (packaging/macos/build-tack.sh); without it there are none.
+var reportDSN string
+
 // teamsMain is `clack teams`: Clack showing the viewer's Microsoft Teams.
 // internal/teams reads Teams through a browser page the viewer signed in to
 // and serves it to the client as a Slack workspace, all in this process.
@@ -123,12 +128,17 @@ func teamsMain(args []string, stderr io.Writer) int {
 	if os.Getenv("CLACK_LOG_DIR") == "" {
 		os.Setenv("CLACK_LOG_DIR", filepath.Join(dir, "logs"))
 	}
+	var rep *report.Reporter
+	if !*made {
+		rep = report.New(reportDSN, "tack@"+version, dir)
+		rep.Crash(filepath.Join(os.Getenv("CLACK_LOG_DIR"), applog.CrashFileName)) // before it starts afresh
+	}
 	logs := applog.Start(stderr)
 	applog.StartTimeline(started)
 	if note := captureCrashes(logs.CaptureCrashes, nil, fmt.Sprintf("tack %s %s/%s pid %d, started %s", version, runtime.GOOS, runtime.GOARCH, os.Getpid(), time.Now().Format(time.RFC3339))); note != "" {
 		log.Print(note)
 	}
-	t, err := startTack(tackStart{dir: dir, made: *made, readOnly: *readOnly, claude: *claude})
+	t, err := startTack(tackStart{dir: dir, made: *made, readOnly: *readOnly, claude: *claude, report: rep})
 	if err != nil {
 		logs.Exit("Teams didn't open", time.Second)
 		return fail(err)

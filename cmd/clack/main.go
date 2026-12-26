@@ -156,6 +156,7 @@ func migrateLegacyCache(cfg, acct, userID string) {
 }
 
 func main() {
+	desktop.RunApart()
 	// A URL handler's launch ("Clack.exe" "%1" on Windows, clack.desktop's
 	// clack %u) is the program and the link. Whatever follows the link
 	// came out of it (a quote in a link splits the command line), so it is

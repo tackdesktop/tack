@@ -20,6 +20,7 @@ import (
 	tackicon "github.com/some-du6e/clack/assets/tackicon"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/desktop"
+	"github.com/some-du6e/clack/internal/report"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/slack/tlsfp"
 	"github.com/some-du6e/clack/internal/store"
@@ -45,6 +46,7 @@ type tackRun struct {
 }
 
 type tackStart struct {
+	report                 *report.Reporter
 	dir                    string
 	made, readOnly, claude bool
 }
@@ -234,7 +236,11 @@ func (t *tackRun) open() error {
 	go func() {
 		err := t.browser.Start()
 		for try := 1; err == nil; try++ {
-			if err = b.Arrive(t.ctx, t.browser); err == nil || errors.Is(err, teams.ErrOtherAccount) || t.browser.Gone() || try == 4 {
+			begun := time.Now()
+			if err = b.Arrive(t.ctx, t.browser); err == nil {
+				t.start.report.Took("connect", begun, time.Since(begun))
+			}
+			if err == nil || errors.Is(err, teams.ErrOtherAccount) || t.browser.Gone() || try == 4 {
 				break
 			}
 			// Teams answered with an error: it may be a bad moment
@@ -254,6 +260,7 @@ func (t *tackRun) open() error {
 		if t.ctx.Err() != nil {
 			return
 		}
+		t.start.report.Error("connect", err)
 		// another account, or addresses that no longer hold: start over
 		// without the list, where the sign-in and its errors are shown
 		log.Printf("teams: recomeçando sem a lista guardada: %v", err)
@@ -326,6 +333,14 @@ func (t *tackRun) fetch(ctx context.Context, raw string) ([]byte, error) {
 	return t.bridge.Session().Fetch(ctx, raw)
 }
 
+// reports is a Reporter as the interface asks for it.
+type reports struct{ r *report.Reporter }
+
+func (s reports) Asked() bool       { return s.r.Answer() != report.Unasked }
+func (s reports) On() bool          { return s.r.Answer() == report.Yes }
+func (s reports) Set(on bool) error { return s.r.Allow(on) }
+func (s reports) Host() string      { return s.r.Host() }
+
 // options makes the window Tack's.
 func (t *tackRun) options(o *ui.Options) error {
 	switch {
@@ -333,6 +348,11 @@ func (t *tackRun) options(o *ui.Options) error {
 		o.DemoTitle, o.Demo = "Demonstração", "Empresa e pessoas inventadas, sem conexão com o Teams."
 	case t.start.readOnly:
 		o.DemoTitle, o.Demo = "Só leitura", "O que você escrever aqui não é enviado ao Teams."
+	}
+	if r := t.start.report; r != nil {
+		o.Reports = reports{r}
+		o.Opened = func(d time.Duration) { r.Took("open", time.Now().Add(-d), d) }
+		teams.Failed = func(err error) { r.Error("teams", err) }
 	}
 	desktop.StayResponsive()
 	o.QuickMenus = true

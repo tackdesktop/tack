@@ -47,11 +47,20 @@ func (w *webNoteSys) SetHandler(on func(desktop.UserNotificationEvent)) {
 
 func (w *webNoteSys) Request(done func(bool, error)) {
 	w.macNoteSys.Request(func(granted bool, err error) {
-		if err != nil {
-			w.refuse(err)
-			granted, err = true, nil
+		if err == nil {
+			done(granted, nil)
+			return
 		}
-		done(granted, err)
+		// macOS answers with the same error when the person said no
+		w.macNoteSys.Status(func(st desktop.UserNotificationAuth, _ error) {
+			if st == desktop.AuthDenied {
+				log.Print("notify: notifications are off for this app in System Settings, Notifications")
+				done(false, nil)
+				return
+			}
+			w.refuse(err)
+			done(true, nil)
+		})
 	})
 }
 

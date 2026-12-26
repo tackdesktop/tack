@@ -1,6 +1,7 @@
 package teams
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
@@ -155,11 +156,11 @@ func TestForward(t *testing.T) {
 	call("conversations.history", "channel", dm)
 	link := "https://" + b.tenant.Domain + ".slack.com/archives/" + dm + "/p1700000002000000"
 	content, _ := toTeams(nil, "veja isso\n<"+link+">", b.who, emojiText)
-	got := b.forwarded(content)
+	got, _, _ := b.forwarded(context.Background(), chatID, content)
 	if strings.Contains(got, "slack.com") || !strings.Contains(got, "<strong>Ana Modelo</strong>") || !strings.Contains(got, "oi") || !strings.Contains(got, "veja isso") {
 		t.Errorf("%s", got)
 	}
-	if got := b.forwarded("<p>https://outra.slack.com/archives/C1/p1700000002000000</p>"); !strings.Contains(got, "outra.slack.com") {
+	if got, _, _ := b.forwarded(context.Background(), chatID, "<p>https://outra.slack.com/archives/C1/p1700000002000000</p>"); !strings.Contains(got, "outra.slack.com") {
 		t.Errorf("touched a real Slack link: %s", got)
 	}
 }

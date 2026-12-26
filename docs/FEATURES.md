@@ -15,8 +15,8 @@
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
 | Edit a message that has a file or a title | ⬜ refused, because it would lose them |
-| Forward, with a note | 🧪 text only |
-| Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text only, not in your own notes |
+| Forward, with a note, pictures and documents | 🧪 a document goes as a link, with the access it already has |
+| Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |
 | Search on the server | ✅ |
 | "Is typing" | 🧪 |
@@ -40,7 +40,7 @@
 | Mute a chat, on every device | 🧪 |
 | What of a channel notifies (all, mentions, nothing), the same in Teams | 🧪 reading it is checked |
 | Mute a channel | 🧪 silent in Teams too; its level comes back with the sound |
-| Notifications | 🟡 through the browser where macOS refuses an unsigned app |
+| Notifications | 🟡 through macOS; through the browser if macOS cannot ask you. Turned off in System Settings, they stay off |
 | Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |
 | Start with the computer (Preferences, Advanced) | 🧪 |
 | Unread count on the Dock icon | ✅ |
@@ -103,7 +103,8 @@
 | | |
 |---|---|
 | macOS, Apple silicon and Intel | ✅ |
-| Opens in under half a second, before Teams answers | ✅ from the second time on |
+| Opens before Teams answers | ✅ in about a second, two on a busy Mac; the first time after an update takes longer |
+| Error reports and start times, only after you say yes | ✅ |
 | Signed updates | 🟡 checked from the command line |
 | Real Slack workspaces next to Teams, in the same switcher | 🧪 |
 | Notifications from the workspace that isn't open | 🧪 |

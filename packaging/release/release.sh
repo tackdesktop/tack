@@ -16,8 +16,13 @@ if [ "${DRY:-}" != 1 ]; then
   [ "$(gh repo view "$REPO" --json visibility -q .visibility)" = PUBLIC ] || { echo "$REPO isn't public" >&2; exit 1; }
   ! gh release view "v$version" --repo "$REPO" >/dev/null 2>&1 || { echo "v$version is out already" >&2; exit 1; }
 fi
-nice go test ./internal/teams ./internal/demo ./internal/desktop ./cmd/clack
+nice go test ./internal/teams ./internal/demo ./internal/desktop ./internal/report ./cmd/clack
 out="dist/release-$version"; rm -rf "$out"; mkdir -p "$out"
+# where error reports go (docs: internal/report): from the keychain, never from
+# the repository. A fork without one has no reports.
+REPORT_DSN="${REPORT_DSN:-$(security find-generic-password -s tack-report -a dsn -w 2>/dev/null || true)}"
+[ -n "$REPORT_DSN" ] || echo "no REPORT_DSN: this version sends no error reports" >&2
+export REPORT_DSN
 ARCHS="${ARCHS:-arm64 amd64}" REPO="$REPO" packaging/macos/build-tack.sh "$version"
 mv dist/Tack-"$version"-macos-*.zip "$out/"
 sed "s|@REPO@|$REPO|g" packaging/release/install.sh > "$out/install.sh"

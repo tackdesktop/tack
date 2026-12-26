@@ -249,6 +249,47 @@ func (r *Remote) upload(ctx context.Context, conv, name string, data []byte) (st
 	return src, nil
 }
 
+// enclose uploads files for a message in conv: the pictures as what its text
+// ends with, the documents as sendDocuments returns them.
+func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Upload) (pictures, documents string, err error) {
+	var docs, pics []demo.Upload
+	for _, f := range files {
+		switch {
+		case len(f.Data) == 0:
+			return "", "", errNotHere
+		case f.Width == 0 || len(f.Data) > 20<<20: // these live in OneDrive
+			docs = append(docs, f)
+		default:
+			pics = append(pics, f)
+		}
+	}
+	if len(docs) > 0 {
+		if documents, err = b.sendDocuments(ctx, ch, conv, docs); err != nil {
+			return "", "", err
+		}
+	}
+	for _, f := range pics {
+		src, err := b.remote.upload(ctx, conv, f.Name, f.Data)
+		if err != nil {
+			return "", "", err
+		}
+		w, h := f.Width, f.Height
+		if w > 640 {
+			w, h = 640, h*640/w
+		}
+		pictures += `<p><img src="` + html.EscapeString(src) + `" itemscope="" itemtype="http://schema.skype.com/AMSImage" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(max(h, 1)) + `" alt="imagem"></p>`
+	}
+	return pictures, documents, nil
+}
+
+// joinFiles puts two messages' documents together.
+func joinFiles(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return strings.TrimSuffix(a, "]") + "," + strings.TrimPrefix(b, "[")
+}
+
 // Share sends pictures, with what was written along.
 func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string, []slack.File, error) {
 	conv, ok := b.convOf(ch)
@@ -262,39 +303,20 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 		return "", nil, logged(err)
 	}
 	defer b.hold(conv)()
-	var docs, pics []demo.Upload
-	for _, f := range files {
-		switch {
-		case len(f.Data) == 0:
-			return "", nil, logged(errNotHere)
-		case f.Width == 0 || len(f.Data) > 20<<20: // these live in OneDrive
-			docs = append(docs, f)
-		default:
-			pics = append(pics, f)
-		}
-	}
-	attached := ""
-	if len(docs) > 0 {
-		if attached, err = b.sendDocuments(ctx, ch, conv, docs); err != nil {
-			return "", nil, logged(err)
-		}
-	}
 	content := ""
 	var ms []Mention
 	if m.Text != "" || len(m.Blocks) > 0 {
 		content, ms = toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
 	}
-	for _, f := range pics {
-		src, err := b.remote.upload(ctx, conv, f.Name, f.Data)
-		if err != nil {
-			return "", nil, logged(err)
-		}
-		w, h := f.Width, f.Height
-		if w > 640 {
-			w, h = 640, h*640/w
-		}
-		content += `<p><img src="` + html.EscapeString(src) + `" itemscope="" itemtype="http://schema.skype.com/AMSImage" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(max(h, 1)) + `" alt="imagem"></p>`
+	content, attached, err := b.forwarded(ctx, conv, content)
+	if err != nil {
+		return "", nil, logged(err)
 	}
+	pics, docs, err := b.enclose(ctx, ch, conv, files)
+	if err != nil {
+		return "", nil, logged(err)
+	}
+	content, attached = content+pics, joinFiles(attached, docs)
 	thread := ""
 	if m.ThreadTS != "" && strings.HasPrefix(ch, "C") {
 		thread = teamsID(m.ThreadTS)

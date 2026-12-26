@@ -1,8 +1,12 @@
 package teams
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"html"
+	"image"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -307,21 +311,65 @@ func (b *Bridge) Rename(ch, name string) error {
 	return logged(b.remote.thread(ctx, "renomear", "PUT", conv, "/properties?name=topic", obj{"topic": name}))
 }
 
-var spans = regexp.MustCompile(`</?span[^>]*>`)
+var (
+	spans = regexp.MustCompile(`</?span[^>]*>`)
+	// where a picture was, in the text of a message made from Teams' own
+	pictureLink = regexp.MustCompile(`(?:<br ?/?>)?<a [^>]*href="https://[^"]*/v1/objects/[^"]*"[^>]*>[^<]*</a>`)
+)
 
 // forwarded puts the message a forward links to in the text itself: the
-// link is this app's own, and would lead nobody anywhere.
-func (b *Bridge) forwarded(content string) string {
+// link is this app's own, and would lead nobody anywhere. Its pictures are
+// copied for conv's people, who couldn't see the first ones; its documents
+// (what sendWith takes) stay where they are, with the access they have.
+func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, files string, err error) {
 	link := regexp.MustCompile(`(?:<a [^>]*href=")?https://` + regexp.QuoteMeta(b.tenant.Domain) + `\.slack\.com/archives/([A-Z0-9]+)/p([0-9]{10})([0-9]{6})[^"<\s]*(?:"[^>]*>.*?</a>)?`)
-	return link.ReplaceAllStringFunc(content, func(s string) string {
+	var docs []obj
+	pics := ""
+	text = link.ReplaceAllStringFunc(content, func(s string) string {
 		p := link.FindStringSubmatch(s)
 		m, ok := b.sess.World.Message(p[1], p[2]+"."+p[3])
 		if !ok {
 			return "(mensagem que não foi possível encaminhar)"
 		}
+		for _, f := range m.Files {
+			key, picture := strings.CutPrefix(f.URLPrivate, b.base+"img/teams/media/")
+			switch {
+			case err != nil:
+			case picture:
+				var html string
+				if html, err = b.copyPicture(ctx, conv, key, f.Name); err == nil {
+					pics += html
+				}
+			case safeURL(f.URLPrivate):
+				docs = append(docs, document{Name: f.Name, URL: f.URLPrivate, UID: uuid()}.property())
+			}
+		}
 		text, _ := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
-		return `<blockquote><p><strong>` + html.EscapeString(b.nameOf(m.User)) + `</strong></p>` + spans.ReplaceAllString(text, "") + `</blockquote>`
+		text = pictureLink.ReplaceAllString(spans.ReplaceAllString(text, ""), "")
+		return `<blockquote><p><strong>` + html.EscapeString(b.nameOf(m.User)) + `</strong></p>` + text + `</blockquote>`
 	})
+	if err != nil {
+		return "", "", err
+	}
+	if len(docs) > 0 {
+		raw, _ := json.Marshal(docs)
+		files = string(raw)
+	}
+	return text + pics, files, nil
+}
+
+// copyPicture sends a picture a message showed to another conversation.
+func (b *Bridge) copyPicture(ctx context.Context, conv, key, name string) (string, error) {
+	data, _, ok := b.media(key)
+	if !ok {
+		return "", errors.New("teams: a imagem da mensagem encaminhada não carregou")
+	}
+	c, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	pics, _, err := b.enclose(ctx, "", conv, []demo.Upload{{Name: name, Data: data, Width: c.Width, Height: c.Height}})
+	return pics, err
 }
 
 // settled brings what the viewer muted or left unread on another device.

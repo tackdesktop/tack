@@ -15,7 +15,7 @@ import (
 type Later interface {
 	// Schedule has the service send a draft's message at a time, or changes
 	// the one it already has for that draft.
-	Schedule(draft, ch, thread string, m slack.Message, at time.Time) error
+	Schedule(draft, ch, thread string, m slack.Message, files []Upload, at time.Time) error
 	// Unschedule takes the draft's message back.
 	Unschedule(draft string) error
 	Scheduled(draft string) bool
@@ -83,14 +83,18 @@ func (w *World) laterAPI(method string, f url.Values) (out any, handled bool) {
 		var files []string
 		_ = json.Unmarshal([]byte(orStr(f.Get("file_ids"), "[]")), &files)
 		var to []draftDest
-		if json.Unmarshal(d.Destinations, &to) != nil || len(to) != 1 || len(files) > 0 || at <= time.Now().Unix() {
+		if json.Unmarshal(d.Destinations, &to) != nil || len(to) != 1 || at <= time.Now().Unix() {
 			return failMap("restricted_action"), true
+		}
+		ups, ok := w.uploads(files)
+		if !ok {
+			return failMap("file_not_found"), true
 		}
 		ch := to[0].Channel
 		if ch == "" && w.custom.Start != nil {
 			ch, _ = w.custom.Start(to[0].Users)
 		}
-		if ch == "" || l.Schedule(id, ch, to[0].Thread, slack.Message{Blocks: d.Blocks}, time.Unix(at, 0)) != nil {
+		if ch == "" || l.Schedule(id, ch, to[0].Thread, slack.Message{Blocks: d.Blocks}, ups, time.Unix(at, 0)) != nil {
 			return failMap("restricted_action"), true
 		}
 	case "drafts.delete":

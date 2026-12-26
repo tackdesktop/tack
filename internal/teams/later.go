@@ -3,7 +3,10 @@ package teams
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"math/big"
 	"net/url"
@@ -52,6 +55,19 @@ func allowedLater(method string, u *url.URL) bool {
 type booked struct {
 	id, client string // Teams' id for it, and the one it was made with
 	at         time.Time
+
+	sum, pics, docs string // its files, and what the message says of them
+}
+
+// sumOf tells one set of files for conv from another.
+func sumOf(conv string, files []demo.Upload) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%q", conv)
+	for _, f := range files {
+		fmt.Fprintf(h, "%q %d ", f.Name, len(f.Data))
+		h.Write(f.Data)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 type rawDraft struct {
@@ -99,19 +115,35 @@ func (b *Bridge) Scheduled(draft string) bool {
 	return ok
 }
 
-func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Time) error {
+func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []demo.Upload, at time.Time) error {
 	conv, ok := b.convOf(ch)
 	if !ok || ch == agentConv || ch == calConv {
 		return logged(errNotHere)
 	}
 	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
-	content = b.forwarded(content)
-	ctx, cancel := b.writing()
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Minute) // files take their time
 	defer cancel()
 	conv, err := b.born(ctx, ch, conv)
 	if err != nil {
 		return logged(err)
 	}
+	content, attached, err := b.forwarded(ctx, conv, content)
+	if err != nil {
+		return logged(err)
+	}
+	sum := sumOf(conv, files)
+	b.mu.Lock()
+	was, again := b.booked[draft]
+	b.mu.Unlock()
+	pics, docs := was.pics, was.docs
+	if len(files) > 0 && (!again || was.sum != sum) { // changing the time doesn't send them again
+		if pics, docs, err = b.enclose(ctx, ch, conv, files); err != nil {
+			return logged(err)
+		}
+	} else if len(files) == 0 {
+		pics, docs = "", ""
+	}
+	content, attached = content+pics, joinFiles(attached, docs)
 	if thread != "" {
 		if strings.HasPrefix(ch, "C") {
 			conv += ";messageid=" + teamsID(thread)
@@ -119,9 +151,6 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Tim
 			content = b.quoted(ch, thread) + content
 		}
 	}
-	b.mu.Lock()
-	was, again := b.booked[draft]
-	b.mu.Unlock()
 	client := was.client
 	if !again {
 		n, err := rand.Int(rand.Reader, big.NewInt(9e18))
@@ -135,6 +164,9 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Tim
 		raw, _ := json.Marshal(ms)
 		props["mentions"] = string(raw)
 	}
+	if attached != "" {
+		props["files"] = attached
+	}
 	msg := obj{"clientmessageid": client, "content": content, "messagetype": "RichText/Html", "contenttype": "text",
 		"imdisplayname": b.nameOf(b.userID(b.tenant.Self)), "amsreferences": []string{}, "properties": props}
 	body := obj{"draftDetails": obj{"sendAt": strconv.FormatInt(at.UnixMilli(), 10)}, "draftType": "ScheduledDraft", "innerThreadId": conv, "message": msg}
@@ -144,7 +176,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Tim
 		if err := b.remote.do(ctx, "agendar", "PUT", audIC3, base+"/"+url.PathEscape(was.id), body, nil); err != nil {
 			return logged(err)
 		}
-		b.book(draft, booked{was.id, client, at})
+		b.book(draft, booked{id: was.id, client: client, at: at, sum: sum, pics: pics, docs: docs})
 		return nil
 	}
 	for i := 0; ; i++ {
@@ -165,7 +197,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Tim
 		}
 		for _, d := range all {
 			if string(d.Client) == client {
-				b.book(draft, booked{d.ID, client, at})
+				b.book(draft, booked{id: d.ID, client: client, at: at, sum: sum, pics: pics, docs: docs})
 				return nil
 			}
 		}
@@ -174,7 +206,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, at time.Tim
 		}
 	}
 	// it is there, and will be sent: known by its other id until it is seen
-	b.book(draft, booked{"", client, at})
+	b.book(draft, booked{client: client, at: at, sum: sum, pics: pics, docs: docs})
 	return nil
 }
 
@@ -273,7 +305,7 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			thread, _ = slackTS(root)
 		}
 		at := time.UnixMilli(int64(d.Details.SendAt))
-		b.book(b.sess.World.AddScheduled(ch, thread, m, at), booked{d.ID, client, at})
+		b.book(b.sess.World.AddScheduled(ch, thread, m, at), booked{id: d.ID, client: client, at: at})
 	}
 }
 

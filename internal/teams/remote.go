@@ -91,6 +91,9 @@ type statusError struct {
 
 func (e statusError) Error() string { return fmt.Sprintf("Teams: %s respondeu %d", e.what, e.status) }
 
+// Report is e for a report of the project's: what is a name in this code.
+func (e statusError) Report() string { return fmt.Sprintf("%s: %d", e.what, e.status) }
+
 // request is one request the page makes.
 type request struct {
 	what        string // for error messages: never an address or content

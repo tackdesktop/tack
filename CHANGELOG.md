@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+- macOS no longer says Tack "was prevented from modifying apps on your Mac": the browser behind it, which touches its own files as it starts, now answers for itself.
+- Pictures and documents go along when you forward a message. Before, only the text did, without a word.
+- Messages can be scheduled with files.
+- Error reports, only if you say yes: Tack asks once, and Preferences, Advanced changes the answer. They hold the version, the system, where in the code it broke and how long opening took; never messages, names, links or files.
+- Turning Tack's notifications off in System Settings is respected; before, they came through the browser.
+
 ## 0.7.0
 
 - Camera and screen sharing inside the app, in a call straight to one person. Teams' service accepted both in a test call; a call between two people hasn't been tried yet. In groups and meetings they stay in the Teams web window.

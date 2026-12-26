@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/some-du6e/clack/internal/desktop"
 )
 
 // Browser is the browser window the viewer signs in to Teams with. It has a
@@ -160,6 +162,9 @@ func (b *Browser) launch() error {
 		"--disable-features=Translate,OptimizationHints,MediaRouter,SpareRendererForSitePerProcess")
 	cmd.WaitDelay = 5 * time.Second
 	cmd.ExtraFiles = []*os.File{childIn, childOut} // fds 3 and 4, where the pipe mode looks
+	// Chrome touches its own bundle as it starts; in Tack's name, macOS warns
+	// that Tack was "prevented from modifying apps on your Mac"
+	desktop.Apart(cmd)
 	err = cmd.Start()
 	childIn.Close()
 	childOut.Close()

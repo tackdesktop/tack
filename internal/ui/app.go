@@ -104,6 +104,10 @@ type Options struct {
 	// QuickMenus is the macOS menu bar icon and the Dock icon's menu
 	// (quickmenu.go).
 	QuickMenus bool
+	// Reports asks about, and keeps, sending error reports (report_ask.go).
+	Reports Reports
+	// Opened is told how long the window took to show the client.
+	Opened func(d time.Duration)
 	// CheckUpdate asks whether a newer release exists (cmd/clack: GitHub
 	// Releases). Called off the UI goroutine while Preferences > Advanced >
 	// "Check for updates" is on; ok=true starts the update's download
@@ -422,6 +426,7 @@ type App struct {
 	bbm           bbmState         // Simplified layout mode's panel (bbm.go)
 	bbmListBase   color.NRGBA      // its list surface, opaque (bbm_views.go)
 	teamIconShown string           // the last workspace icon URL that drew (kept while a new one loads)
+	reportsShown  bool             // the question about reports was shown in this run
 	quick         quickMenus       // the menu bar icon and the Dock menu (quickmenu.go)
 	mbar          menuBar          // the macOS menu bar's state (macmenu.go)
 
@@ -897,6 +902,9 @@ func (a *App) Run() error {
 			applog.Mark("first-frame", "")
 			if !a.firstPaint {
 				a.firstPaint = true
+				if a.opts.Opened != nil {
+					go a.opts.Opened(time.Since(a.opts.Started))
+				}
 				log.Printf("ui: first frame painted %v after start (%d sidebar rows)", time.Since(a.opts.Started).Round(time.Millisecond), a.sidebar.rowCount)
 			}
 		}
@@ -1005,6 +1013,7 @@ func (a *App) frame(gtx layout.Context) {
 	a.focusFadeFrame(gtx) // focus mode's view transition (focus_fade.go)
 	a.syncMenuBar()
 	a.syncQuickMenus()
+	a.askReports()
 	if c := a.Core(); c != nil {
 		c.SetBBMMode(a.bbmOn()) // megaphone loads ask for the critical ones only (critical_only)
 	}

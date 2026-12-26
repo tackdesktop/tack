@@ -140,9 +140,15 @@ func (b *Bridge) writing() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(b.ctx, 30*time.Second)
 }
 
+// Failed is told of what Teams refused, for the project's reports.
+var Failed = func(error) {}
+
 func logged(err error) error {
 	if err != nil {
 		log.Printf("teams: %v", err)
+		if errors.As(err, new(statusError)) {
+			Failed(err)
+		}
 	}
 	return err
 }
@@ -156,7 +162,6 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 		return "", logged(errNotHere)
 	}
 	content, ms := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
-	content = b.forwarded(content)
 	thread := ""
 	if m.ThreadTS != "" {
 		if strings.HasPrefix(ch, "C") {
@@ -172,11 +177,21 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 		return "", logged(err)
 	}
 	defer b.hold(conv)()
-	id, err := b.remote.send(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms)
+	content, files, err := b.forwarded(ctx, conv, content)
 	if err != nil {
 		return "", logged(err)
 	}
-	return slackTS(id)
+	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files)
+	if err != nil {
+		return "", logged(err)
+	}
+	ts, err := slackTS(id)
+	if files != "" || strings.Contains(content, "/v1/objects/") {
+		b.media1.Lock()
+		b.whole[ts] = true
+		b.media1.Unlock()
+	}
+	return ts, err
 }
 
 // quoted is Teams' reply in a chat, which has no threads: the message being

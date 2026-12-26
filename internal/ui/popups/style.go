@@ -593,6 +593,11 @@ func text(gtx layout.Context, th *theme.Theme, size float32, w font.Weight, c co
 }
 
 // para draws wrapping text.
+// Para is a paragraph as this package's dialogs draw it.
+func Para(gtx layout.Context, th *theme.Theme, size, lh float32, w font.Weight, c color.NRGBA, s string, maxLines int) layout.Dimensions {
+	return para(gtx, th, size, lh, w, c, s, maxLines)
+}
+
 func para(gtx layout.Context, th *theme.Theme, size, lh float32, w font.Weight, c color.NRGBA, s string, maxLines int) layout.Dimensions {
 	gtx.Constraints.Min = image.Point{}
 	return TextBox(gtx, th, theme.TextStyle{Size: unit.Sp(size), Weight: w, Color: c, LineHeight: unit.Sp(lh), MaxLines: maxLines}, s)
