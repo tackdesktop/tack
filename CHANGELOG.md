@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Start with the computer: Preferences, Advanced, "Launch app on login".
+- macOS no longer slows Tack down while its window is hidden, so reminders and notifications come on time.
+
 ## 0.6.0
 
 - Calendar: an app in the sidebar with today's and tomorrow's meetings, who is coming, the button to join and the answer to the invitation. It writes to you before each meeting, with the lead time set in Outlook.

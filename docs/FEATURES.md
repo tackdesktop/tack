@@ -42,6 +42,7 @@
 | Mute a channel | 🧪 silent in Teams too; its level comes back with the sound |
 | Notifications | 🟡 through the browser where macOS refuses an unsigned app |
 | Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |
+| Start with the computer (Preferences, Advanced) | 🧪 |
 | Activity: mentions, replies, reactions | ✅ |
 | Saved messages, on every device | ✅ |
 | Drafts, reminders | 🟡 only in Tack |

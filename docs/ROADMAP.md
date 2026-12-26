@@ -5,7 +5,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Now
 
 - **Slack and Teams side by side.** Written: add a Slack workspace from the switcher. Needs use with real accounts, and one list of unread messages for both.
-- **Notifications you can trust.** Starting with the computer, so that nothing is missed.
+- **Notifications you can trust.** Through macOS itself, once the app is signed.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
 
 ## Next

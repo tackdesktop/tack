@@ -77,3 +77,5 @@ func RefreshLaunchOnLogin() error {
 	}
 	return k.SetStringValue("Clack", runValue(exe))
 }
+
+func setLaunchID(string) {}

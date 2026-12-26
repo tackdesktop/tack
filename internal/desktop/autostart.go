@@ -56,3 +56,7 @@ func autostartDir() (string, error) {
 
 // autostartFile is Clack's autostart entry.
 const autostartFile = "clack.desktop"
+
+// SetLaunchID is a fork's own name for its login item, where one is kept by
+// name (macOS). Call it before any of the others.
+func SetLaunchID(id string) { setLaunchID(id) }

@@ -1,4 +1,4 @@
-//go:build !linux && !windows
+//go:build !linux && !windows && !darwin
 
 package desktop
 
@@ -19,3 +19,5 @@ const StartupFlag = "--startup"
 
 // RefreshLaunchOnLogin is Windows' Run value upgrade: nothing to do here.
 func RefreshLaunchOnLogin() error { return nil }
+
+func setLaunchID(string) {}

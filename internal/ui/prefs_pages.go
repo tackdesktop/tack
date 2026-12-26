@@ -837,6 +837,8 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	if runtime.GOOS != "darwin" { // DesktopPref (prefs-dialog GpYL): Windows and Linux
 		p.launchOnLoginRow(f)
 		p.runFromTrayRow(f)
+	} else if p.a.opts.LaunchOnLogin != nil { // Slack leaves it to the Dock's menu
+		p.launchOnLoginRow(f)
 	}
 }
 

@@ -334,6 +334,15 @@ func (t *tackRun) options(o *ui.Options) error {
 	case t.start.readOnly:
 		o.DemoTitle, o.Demo = "Só leitura", "O que você escrever aqui não é enviado ao Teams."
 	}
+	desktop.StayResponsive()
+	if desktop.SetLaunchID("app.tack.desktop"); !t.start.made && desktop.LaunchOnLoginSupported() {
+		o.LaunchOnLogin, o.SetLaunchOnLogin = desktop.LaunchOnLogin, desktop.SetLaunchOnLogin
+		go func() {
+			if err := desktop.RefreshLaunchOnLogin(); err != nil {
+				log.Printf("desktop: launch on login: %v", err)
+			}
+		}()
+	}
 	png := [][]byte{tackicon.PNG32, tackicon.PNG64, tackicon.PNG128, tackicon.PNG512}
 	o.OnWindowEvent = func(e event.Event) {
 		desktop.SetWindowIcon(e, png...)

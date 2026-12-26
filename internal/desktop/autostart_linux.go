@@ -54,3 +54,5 @@ const StartupFlag = "--startup"
 
 // RefreshLaunchOnLogin is Windows' Run value upgrade: nothing to do here.
 func RefreshLaunchOnLogin() error { return nil }
+
+func setLaunchID(string) {}

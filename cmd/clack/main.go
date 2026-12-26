@@ -415,7 +415,7 @@ func runClient(run clientRun) {
 		opts.CheckUpdate, opts.DownloadUpdate, opts.InstallUpdate = u.check, u.download, u.install
 		opts.InstallUpdateOnQuit = u.installOnQuit
 	}
-	if tack == nil && desktop.LaunchOnLoginSupported() {
+	if tack == nil && runtime.GOOS != "darwin" && desktop.LaunchOnLoginSupported() {
 		opts.LaunchOnLogin, opts.SetLaunchOnLogin = desktop.LaunchOnLogin, desktop.SetLaunchOnLogin
 		go func() { // an older Clack's Run value, without --startup
 			if err := desktop.RefreshLaunchOnLogin(); err != nil {
