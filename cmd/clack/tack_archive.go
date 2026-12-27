@@ -112,7 +112,9 @@ var dropArchiveKey = func() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	err := exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", keyService, "-a", keyAccount).Run()
+	del := exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", keyService, "-a", keyAccount)
+	del.WaitDelay = time.Second
+	err := del.Run()
 	var ended *exec.ExitError
 	if errors.As(err, &ended) && ended.ExitCode() == 44 { // there was none
 		return nil
@@ -127,7 +129,9 @@ func archiveKey(ctx context.Context) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	read := func() ([]byte, error) {
-		out, err := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", keyService, "-a", keyAccount, "-w").Output()
+		find := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", keyService, "-a", keyAccount, "-w")
+		find.WaitDelay = time.Second
+		out, err := find.Output()
 		if err != nil {
 			return nil, err
 		}
@@ -148,6 +152,7 @@ func archiveKey(ctx context.Context) ([]byte, error) {
 	}
 	// by its input: arguments can be read by other programs
 	add := exec.CommandContext(ctx, "/usr/bin/security", "-i")
+	add.WaitDelay = time.Second
 	add.Stdin = strings.NewReader("add-generic-password -s " + keyService + " -a " + keyAccount + " -w " + hex.EncodeToString(k) + "\n")
 	if err := add.Run(); err != nil {
 		return nil, err

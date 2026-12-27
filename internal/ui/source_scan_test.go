@@ -998,6 +998,7 @@ var symbolsOutsideLato = map[rune]string{
 	'‣': "input only: composer's pasted-list bullets, never drawn",
 	'⁃': "input only: composer's pasted-list bullets, never drawn",
 	'■': "input only: composer's pasted-list bullets, never drawn",
+	'✓': "the system's own menus draw it", // quickmenu.go
 	'⧸': "input only: link_warning normalises it to /",
 }
 
