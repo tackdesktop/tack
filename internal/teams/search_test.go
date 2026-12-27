@@ -15,7 +15,7 @@ func searchSetup(t *testing.T) (*Bridge, *fakePage, func(q string, rest bool) (s
 		return `{"id":"` + id + `","messagetype":"RichText/Html","content":"` + text + `","from":"8:orgid:ana"}`
 	}
 	p.set("conversations/"+chatID+"/messages", `{"messages":[`+strings.Join([]string{
-		msg(day(time.Minute), "<p>Reunião às 10h</p>"),
+		msg(day(min(time.Minute, time.Since(dayStart(time.Now())))), "<p>Reunião às 10h</p>"),
 		msg(day(50*24*time.Hour), "<p>a reuniao antiga</p>"),
 		msg(day(51*24*time.Hour), "<p>veja <a href='https://contoso.example/x'>aqui</a> às dez</p>")}, ",")+`]}`)
 	if r := call("conversations.history", "channel", ch, "limit", "50"); r["ok"] != true {
