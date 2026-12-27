@@ -10,6 +10,7 @@
 **Calls (try it and tell us)**
 
 - Captions, on Apple silicon with macOS 26 or later: in the call's ⋯ menu, Show captions. They are made on your computer, and no sound leaves it. Tell the others when you turn them on.
+- An incoming call rings until you answer it, for up to a minute. It rang once.
 - When the call ends, its transcript is in the new Calls conversation, encrypted and only on your computer. Save it as text, delete it, or have Claude summarize it.
 
 **Claude and other agents**

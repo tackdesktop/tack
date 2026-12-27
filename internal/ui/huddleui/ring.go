@@ -266,10 +266,41 @@ func (c *Controller) playRing(tt *taut.Taut, file string, stop chan struct{}) {
 			return
 		default:
 		}
-		if err := huddle.PlaySound(pcm, stop, log.Printf); err != nil {
-			log.Printf("huddle: invite sound: %v", err)
+		rings := 1
+		if app := c.h.Core(); app != nil && app.NotSlack { // a phone call, not a huddle one may join later
+			rings = callRings
 		}
+		repeatRing(stop, rings, callPause, func() bool {
+			err := huddle.PlaySound(pcm, stop, log.Printf)
+			if err != nil {
+				log.Printf("huddle: invite sound: %v", err)
+			}
+			return err == nil
+		})
 	}()
+}
+
+// A call rings until it is answered, declined or given up by who calls, and
+// at most this often: about a minute.
+const (
+	callRings = 20
+	callPause = 1500 * time.Millisecond
+)
+
+// repeatRing plays up to n times, a pause between them, until stop.
+func repeatRing(stop <-chan struct{}, n int, pause time.Duration, play func() bool) {
+	for i := range n {
+		if i > 0 {
+			select {
+			case <-stop:
+				return
+			case <-time.After(pause):
+			}
+		}
+		if !play() {
+			return
+		}
+	}
 }
 
 // stopRing stops the invite sound (respondToHuddleInvite and a cleared
