@@ -402,7 +402,7 @@ type App struct {
 	updWake          chan struct{}                    // focus came back: is a check due? (cap 1)
 	updProgressEvery time.Duration                    // tests: the progress throttle (default updateProgressEvery)
 	hudLine          func(channel string) huddle.Line // SetHuddleLine
-	hudListen        func(channel string, hear func(huddle.Heard)) (huddle.Listener, error)
+	hudListen        func(channel string, hear func(huddle.Heard) string) (huddle.Listener, error)
 	hud              *huddleui.Controller      // the native huddle (huddle_wire.go)
 	hudOrigin        map[string]*originTracker // headers' huddle buttons by channel (caret menus)
 	ccStopping       map[string]bool           // code channels whose agent is being stopped (codechannel.go)

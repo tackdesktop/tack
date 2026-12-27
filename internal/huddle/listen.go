@@ -6,7 +6,8 @@ import "time"
 // it. The same ID comes again until it is no longer Partial.
 type Heard struct {
 	ID      string
-	User    string
+	User    string // "" for whoever of the others was speaking
+	Else    string // who to show when nobody knows
 	Text    string
 	Partial bool
 }
@@ -54,13 +55,104 @@ func (s *Session) listening() Listener {
 	return s.listener
 }
 
-func (s *Session) heard(h Heard) {
+// talk is a moment in which user could be heard.
+type talk struct {
+	at   time.Time
+	user string
+}
+
+const (
+	talkStep  = 100 * time.Millisecond
+	talkKeep  = 2 * time.Minute
+	talkLoud  = 0.02
+	talkDelay = 2 * time.Second // a text comes this long after its first words
+)
+
+// talkLocked notes who is in a packet of the call's mix: the mixer names its
+// sources in it. Callers hold mu.
+func (s *Session) talkLocked(sources []uint32, level float64, now time.Time) {
+	if level < talkLoud {
+		return
+	}
+	if len(sources) == 0 { // a call with one person has no mix
+		var only *Participant
+		for _, p := range s.people {
+			if p.Self || !p.InMedia {
+				continue
+			}
+			if only != nil {
+				return
+			}
+			only = p
+		}
+		if only != nil && s.line != nil {
+			only.SpokeAt = now
+		}
+		return
+	}
+	for _, c := range sources {
+		u := s.voices[c]
+		if u == "" {
+			continue
+		}
+		if p := s.people[u]; p != nil {
+			p.SpokeAt = now
+		}
+		recent := false
+		for i := len(s.talks) - 1; i >= 0 && now.Sub(s.talks[i].at) < talkStep; i-- {
+			recent = recent || s.talks[i].user == u
+		}
+		if !recent {
+			s.talks = append(s.talks, talk{now, u})
+		}
+	}
+	i := 0
+	for i < len(s.talks) && now.Sub(s.talks[i].at) > talkKeep {
+		i++
+	}
+	s.talks = s.talks[i:]
+}
+
+// spokeLocked is who was heard the most since from, "" when nobody was named.
+func (s *Session) spokeLocked(from time.Time) string {
+	n, best := map[string]int{}, ""
+	for _, t := range s.talks {
+		if t.at.Before(from) {
+			continue
+		}
+		if n[t.user]++; n[t.user] > n[best] {
+			best = t.user
+		}
+	}
+	return best
+}
+
+// heard shows h and returns whose words they are.
+func (s *Session) heard(h Heard) string {
 	s.mu.Lock()
+	if h.User == "" {
+		now := time.Now()
+		if s.began == nil {
+			s.began = map[string]time.Time{}
+		}
+		from, known := s.began[h.ID]
+		if !known {
+			from = now.Add(-talkDelay)
+			s.began[h.ID] = from
+		}
+		if !h.Partial {
+			delete(s.began, h.ID)
+		}
+		if h.User = s.spokeLocked(from); h.User == "" {
+			h.User = h.Else
+		}
+	}
 	if s.events {
 		s.captionLocked(Caption{ID: h.ID, UserID: h.User, Text: h.Text, Partial: h.Partial, At: time.Now()})
 	}
 	s.mu.Unlock()
 	s.changed()
+	return h.User
 }
 
 // captionLocked puts c in the log, over its earlier version. Callers hold mu.

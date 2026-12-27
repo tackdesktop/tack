@@ -42,6 +42,8 @@ type ICEServer = webrtc.ICEServer
 type LinePerson struct {
 	User  string
 	Muted bool
+	// Source is their sound's number in the mix the call sends, 0 unknown.
+	Source uint32
 }
 
 // Leg is the session's side of a Line.
@@ -245,7 +247,11 @@ func (l *Leg) People(who []LinePerson) {
 	s := l.s
 	s.mu.Lock()
 	in := map[string]bool{}
+	s.voices = map[uint32]string{}
 	for _, w := range who {
+		if w.Source != 0 {
+			s.voices[w.Source] = w.User
+		}
 		if w.User == s.o.SelfID {
 			continue
 		}

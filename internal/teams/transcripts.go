@@ -179,7 +179,7 @@ func (e *callEar) Close() {
 }
 
 // Hear transcribes the call in ch while the viewer wants it.
-func (b *Bridge) Hear(ch string, hear func(huddle.Heard)) (huddle.Listener, error) {
+func (b *Bridge) Hear(ch string, hear func(huddle.Heard) string) (huddle.Listener, error) {
 	c := b.callBegan(ch)
 	other := callsUser
 	if strings.HasPrefix(ch, "D") { // one person: it is them
@@ -220,8 +220,15 @@ func (b *Bridge) Hear(ch string, hear func(huddle.Heard)) (huddle.Listener, erro
 			if !x.Mine {
 				who = other
 			}
-			b.callHeard(c, spoken{ID: prefix + x.ID, At: time.Now().UnixMilli(), Who: names[x.Mine], Text: x.Text}, x.Final)
-			hear(huddle.Heard{ID: prefix + x.ID, User: who, Text: x.Text, Partial: !x.Final})
+			name := names[x.Mine]
+			if who == othersUser { // the session may know which of them
+				who = ""
+			}
+			h := huddle.Heard{ID: prefix + x.ID, User: who, Text: x.Text, Partial: !x.Final, Else: othersUser}
+			if who = hear(h); h.User == "" && who != othersUser {
+				name = b.nameOf(who)
+			}
+			b.callHeard(c, spoken{ID: h.ID, At: time.Now().UnixMilli(), Who: name, Text: x.Text}, x.Final)
 		},
 	})
 	if err == nil {

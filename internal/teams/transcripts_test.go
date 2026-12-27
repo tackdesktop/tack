@@ -42,7 +42,7 @@ func aDM(t *testing.T, b *Bridge) string {
 
 func hearCall(t *testing.T, b *Bridge, ch string) []huddle.Heard {
 	heard := make(chan huddle.Heard, 20)
-	l, err := b.Hear(ch, func(h huddle.Heard) { heard <- h })
+	l, err := b.Hear(ch, func(h huddle.Heard) string { heard <- h; return h.User })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,5 +192,34 @@ func TestClaudeSwitch(t *testing.T) {
 	}
 	if on, server := b.Claude(); on || server {
 		t.Error("still on")
+	}
+}
+
+func TestCallTranscriptOfAGroup(t *testing.T) {
+	b, _, _ := serveRemote(t)
+	b.ListenPath = fakeListener(t)
+	general, _ := b.idOf(generalConv)
+	ana := b.userID("8:orgid:ana")
+	done := make(chan bool, 20)
+	l, err := b.Hear(general, func(h huddle.Heard) string {
+		defer func() { done <- true }()
+		if h.User == "" && strings.Contains(h.Text, "sexta") {
+			return ana // the session heard her in the mix
+		}
+		if h.User == "" {
+			return h.Else
+		}
+		return h.User
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		<-done
+	}
+	l.Close()
+	got := strings.Join(b.records.all[0].text(""), "\n")
+	if !strings.Contains(got, b.nameOf(ana)+" (") || !strings.Contains(got, "Outros (") {
+		t.Error(got)
 	}
 }

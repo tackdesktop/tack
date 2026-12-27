@@ -7,7 +7,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 - **Slack and Teams side by side.** Both stay connected. Needs more use with real accounts.
 - **Notifications you can trust.** Through macOS itself, checked on Macs other than the maintainer's.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
-- **Help in calls.** Captions, the transcript and Claude: next is telling the voices of a group apart.
+- **Help in calls.** Captions, the transcript and Claude: they need trying in calls between people, and in groups.
 
 ## Next
 
@@ -20,7 +20,6 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 - Opening with only Slack workspaces, without a Teams account.
 - Windows, then Linux.
-- Translating a message.
 - Meetings: recording, polls, and the transcript Teams itself makes.
 - App cards: ratings, and app forms that are web pages.
 - Agents: tools for files, and work that runs on a schedule.

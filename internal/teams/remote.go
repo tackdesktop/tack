@@ -110,7 +110,7 @@ func allowed(method, raw string) bool {
 			}
 		}
 	case http.MethodPost:
-		return u.Path == authzPath || presencePath.MatchString(u.Path) || subscribePath.MatchString(u.Path) || (strings.HasPrefix(u.Path, "/api/mt/") && strings.HasSuffix(u.Path, "/beta/users/fetchShortProfile"))
+		return u.Path == authzPath || u.RawQuery == "" && translatePath.MatchString(u.EscapedPath()) || presencePath.MatchString(u.Path) || subscribePath.MatchString(u.Path) || (strings.HasPrefix(u.Path, "/api/mt/") && strings.HasSuffix(u.Path, "/beta/users/fetchShortProfile"))
 	}
 	return false
 }

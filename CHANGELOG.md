@@ -7,6 +7,15 @@
 - Claude can use the MCP servers of your Claude Code, the ones you choose in Preferences › Tack. Before each use it shows you the tool and exactly what it would send: allow it once, for the conversation, or not.
 - It reads your calendar: ask what you have tomorrow, or who is coming.
 
+**Messages**
+
+- Translate a message into your language, in its ⋯ menu. It uses Teams' own translation, and only you see the result.
+
+**Calls**
+
+- In a group, captions and the transcript say who spoke, when Teams tells which voices are in the sound.
+- The person speaking shows as speaking, also in a call with one person, and who is muted shows as muted.
+
 ## 0.7.19
 
 **In your language**

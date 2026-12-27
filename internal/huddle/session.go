@@ -178,7 +178,7 @@ type Options struct {
 	OnTranscription func(status string)
 	// Listen starts this computer's own transcription of a Line's call, for
 	// its captions; nil: there is none.
-	Listen func(channel string, hear func(Heard)) (Listener, error)
+	Listen func(channel string, hear func(Heard) (user string)) (Listener, error)
 	// OnEnd is called once when the session ends (err nil = you left).
 	OnEnd func(err error)
 	// Experiments are the Slack experiments the session follows
@@ -207,8 +207,11 @@ type Experiments struct {
 type Session struct {
 	o        Options
 	join     *joinInfo
-	line     Line     // nil for Chime
-	listener Listener // while captions are made here (listen.go); under mu
+	line     Line                 // nil for Chime
+	voices   map[uint32]string    // who each source in a call's mix is (listen.go); under mu
+	talks    []talk               // who spoke lately; under mu
+	began    map[string]time.Time // when a text not final yet began; under mu
+	listener Listener             // while captions are made here (listen.go); under mu
 
 	lineVideo  atomic.Bool // the Line's connection has video lines
 	lineNeg    sync.Mutex  // one change of what is sent at a time
@@ -1314,6 +1317,7 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, done <-chan struct{}) {
 		s.stats.audioIn++
 		audioIn := s.stats.audioIn
 		s.stats.inLevel = lv
+		s.talkLocked(pkt.CSRC, lv, time.Now())
 		s.mu.Unlock()
 		if debugLog && time.Since(logAt) > 3*time.Second {
 			s.logf("huddle: audio in: %d packets, peak level %.3f", audioIn, peak)

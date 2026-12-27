@@ -22,7 +22,7 @@ func (a *App) SetHuddleLine(f func(channel string) huddle.Line) { a.hudLine = f 
 
 // SetHuddleListen has the captions of those huddles made by f, on this
 // computer. Call it before the window opens.
-func (a *App) SetHuddleListen(f func(channel string, hear func(huddle.Heard)) (huddle.Listener, error)) {
+func (a *App) SetHuddleListen(f func(channel string, hear func(huddle.Heard) string) (huddle.Listener, error)) {
 	a.hudListen = f
 }
 

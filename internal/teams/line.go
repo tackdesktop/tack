@@ -821,7 +821,16 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		Endpoints map[string]struct {
 			State struct {
 				Muted bool `json:"isMuted"`
+				State struct {
+					Muted bool `json:"isMuted"`
+				} `json:"state"`
 			} `json:"endpointState"`
+			Call struct {
+				Streams []struct {
+					Type   string  `json:"type"`
+					Source flexInt `json:"sourceId"`
+				} `json:"mediaStreams"`
+			} `json:"call"`
 		} `json:"endpoints"`
 	}
 	var r struct {
@@ -855,7 +864,12 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		l.b.meet(mri, p.Details.Name)
 		who := huddle.LinePerson{User: l.b.userID(mri)}
 		for _, e := range p.Endpoints {
-			who.Muted = e.State.Muted
+			who.Muted = e.State.Muted || e.State.State.Muted
+			for _, s := range e.Call.Streams {
+				if s.Type == "audio" && s.Source > 0 {
+					who.Source = uint32(s.Source)
+				}
+			}
 		}
 		l.people[mri] = who
 	}

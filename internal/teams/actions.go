@@ -19,7 +19,8 @@ import (
 const actSeen = "tack_seen"
 
 func (b *Bridge) shortcuts() []demo.Shortcut {
-	return []demo.Shortcut{{ID: actSeen, Name: say("Seen by", "Visto por"), Text: say("Who has read this message", "Quem já leu esta mensagem"), OnMessage: true}}
+	return []demo.Shortcut{{ID: actSeen, Name: say("Seen by", "Visto por"), Text: say("Who has read this message", "Quem já leu esta mensagem"), OnMessage: true},
+		{ID: actTranslate, Name: say("Translate", "Traduzir"), Text: say("This message in your language", "Esta mensagem no seu idioma"), OnMessage: true}}
 }
 
 func (b *Bridge) commands() []demo.Command {
@@ -32,10 +33,11 @@ func (b *Bridge) commands() []demo.Command {
 
 // shortcut runs one of them on a message.
 func (b *Bridge) shortcut(id, ch, ts string) error {
-	if id != actSeen {
+	run := map[string]func(ch, ts string) (string, error){actSeen: b.seenBy, actTranslate: b.translated}[id]
+	if run == nil {
 		return errNotHere
 	}
-	text, err := b.seenBy(ch, ts)
+	text, err := run(ch, ts)
 	if err != nil {
 		return logged(err)
 	}
