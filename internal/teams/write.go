@@ -115,7 +115,8 @@ func (r *Remote) arrived(ctx context.Context, conv, thread, try string) (id stri
 // sendWith is send with documents, as sendDocuments returns them. try names
 // the send, when it may come again.
 func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files, try string) (string, error) {
-	props := obj{"importance": "", "subject": ""}
+	level, _ := ctx.Value(importanceKey{}).(string)
+	props := obj{"importance": level, "subject": ""}
 	if files != "" {
 		props["files"] = files
 	}
@@ -194,7 +195,12 @@ func logged(err error) error {
 	return err
 }
 
-func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
+func (b *Bridge) Send(ch string, m slack.Message) (string, error) { return b.send(ch, m, "") }
+
+type importanceKey struct{}
+
+// send is Send with Teams' importance: "", high or urgent.
+func (b *Bridge) send(ch string, m slack.Message, importance string) (string, error) {
 	if ch == agentConv {
 		return b.told(m)
 	}
@@ -213,6 +219,7 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
+	ctx = context.WithValue(ctx, importanceKey{}, importance)
 	conv, err := b.born(ctx, ch, conv)
 	if err != nil {
 		return "", logged(err)

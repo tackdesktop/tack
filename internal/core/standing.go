@@ -1,6 +1,10 @@
 package core
 
-import "time"
+import (
+	"time"
+
+	"github.com/some-du6e/clack/internal/i18n"
+)
 
 // Standing is what a viewer can choose where the service has more than
 // Slack's active and away (Tack's Teams).
@@ -16,15 +20,19 @@ type Standing struct {
 func StandingName(state string) string {
 	switch state {
 	case "DoNotDisturb":
-		return "Do not disturb"
+		return i18n.Own("Do not disturb", "Não incomodar")
 	case "BeRightBack":
-		return "Be right back"
+		return i18n.Own("Be right back", "Volto logo")
 	case "Away":
-		return "Appear away"
+		return i18n.Own("Appear away", "Aparecer ausente")
 	case "Offline":
-		return "Appear offline"
+		return i18n.Own("Appear offline", "Aparecer offline")
+	case "Available":
+		return i18n.Own("Available", "Disponível")
+	case "Busy":
+		return i18n.Own("Busy", "Ocupado")
 	case "":
-		return "Automatic"
+		return i18n.Own("Automatic", "Automático")
 	}
 	return state
 }
@@ -34,20 +42,20 @@ var StandingStates = []string{"Available", "Busy", "DoNotDisturb", "BeRightBack"
 
 // StandingSpan is how long a choice may last.
 type StandingSpan struct {
-	Name string
-	End  func(now time.Time) time.Time
+	Name, Portuguese string
+	End              func(now time.Time) time.Time
 }
 
 // StandingSpans are the lengths a menu offers.
 var StandingSpans = []StandingSpan{
-	{"30 minutes", func(t time.Time) time.Time { return t.Add(30 * time.Minute) }},
-	{"1 hour", func(t time.Time) time.Time { return t.Add(time.Hour) }},
-	{"2 hours", func(t time.Time) time.Time { return t.Add(2 * time.Hour) }},
-	{"Today", func(t time.Time) time.Time {
+	{"30 minutes", "30 minutos", func(t time.Time) time.Time { return t.Add(30 * time.Minute) }},
+	{"1 hour", "1 hora", func(t time.Time) time.Time { return t.Add(time.Hour) }},
+	{"2 hours", "2 horas", func(t time.Time) time.Time { return t.Add(2 * time.Hour) }},
+	{"Today", "Hoje", func(t time.Time) time.Time {
 		y, m, d := t.Date()
 		return time.Date(y, m, d, 23, 59, 59, 0, t.Location())
 	}},
-	{"This week", func(t time.Time) time.Time {
+	{"This week", "Esta semana", func(t time.Time) time.Time {
 		y, m, d := t.Date()
 		return time.Date(y, m, d+(7-int(t.Weekday()))%7, 23, 59, 59, 0, t.Location())
 	}},

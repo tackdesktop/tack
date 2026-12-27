@@ -627,6 +627,9 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
 	out.Attachments = append(out.Attachments, previews(m)...)
+	if a, ok := importanceOf(m); ok {
+		out.Attachments = append([]slack.Attachment{a}, out.Attachments...)
+	}
 	return out, false, true
 }
 

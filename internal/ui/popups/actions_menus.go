@@ -978,7 +978,7 @@ func standingItem(h Host, now core.Standing) MenuItem {
 	var sub []MenuItem
 	for _, s := range core.StandingStates {
 		name := core.StandingName(s)
-		sub = append(sub, MenuItem{Key: "standing-" + s, Label: name, Radio: true, Checked: now.State == s, Do: set(s, time.Time{}, "Status set: "+name)})
+		sub = append(sub, MenuItem{Key: "standing-" + s, Label: name, Radio: true, Checked: now.State == s, Do: set(s, time.Time{}, i18n.Own("Status set: ", "Status: ")+name)})
 	}
 	state := now.State
 	if state == "" {
@@ -986,16 +986,16 @@ func standingItem(h Host, now core.Standing) MenuItem {
 	}
 	var spans []MenuItem
 	for _, s := range core.StandingSpans {
-		spans = append(spans, MenuItem{Key: "standing-for-" + s.Name, Label: s.Name, Do: func() {
-			set(state, s.End(time.Now()), core.StandingName(state)+" for: "+strings.ToLower(s.Name))()
+		spans = append(spans, MenuItem{Key: "standing-for-" + s.Name, Label: i18n.Own(s.Name, s.Portuguese), Do: func() {
+			set(state, s.End(time.Now()), core.StandingName(state)+": "+strings.ToLower(i18n.Own(s.Name, s.Portuguese)))()
 		}})
 	}
-	sub = append(sub, Sep(), MenuItem{Key: "standing-for", Label: core.StandingName(state) + " for", Sub: spans})
+	sub = append(sub, Sep(), MenuItem{Key: "standing-for", Label: core.StandingName(state) + i18n.Own(" for", " por"), Sub: spans})
 	right := core.StandingName(now.State)
 	if now.State != "" {
-		sub = append(sub, MenuItem{Key: "standing-reset", Label: "Reset status", Do: set("", time.Time{}, "Your status is automatic again")})
+		sub = append(sub, MenuItem{Key: "standing-reset", Label: i18n.Own("Reset status", "Voltar ao automático"), Do: set("", time.Time{}, i18n.Own("Your status is automatic again", "O seu status voltou ao automático"))})
 	}
-	return MenuItem{Key: "standing", Label: "Availability", Right: right, Sub: sub}
+	return MenuItem{Key: "standing", Label: i18n.Own("Availability", "Disponibilidade"), Right: right, Sub: sub}
 }
 
 // workplaceItem is where the viewer works today, for the service that asks.
@@ -1005,17 +1005,17 @@ func workplaceItem(h Host) MenuItem {
 		return MenuItem{Key: noItem}
 	}
 	now := a.Standing().Place
-	right := "Not set"
+	right := i18n.Own("Not set", "Não informado")
 	var sub []MenuItem
-	for _, p := range []struct{ place, name string }{{"office", "Office"}, {"remote", "Remote"}, {"", "Not set"}} {
+	for _, p := range []struct{ place, name string }{{"office", i18n.Own("Office", "Escritório")}, {"remote", i18n.Own("Remote", "Remoto")}, {"", i18n.Own("Not set", "Não informado")}} {
 		if now == p.place {
 			right = p.name
 		}
 		sub = append(sub, MenuItem{Key: "place-" + p.place, Label: p.name, Radio: true, Checked: now == p.place, Do: func() {
-			actDo(h, "Work location: "+strings.ToLower(p.name), func(_ context.Context, a *core.App) error { return a.WorkFrom(p.place) })
+			actDo(h, i18n.Own("Work location: ", "Local de trabalho: ")+strings.ToLower(p.name), func(_ context.Context, a *core.App) error { return a.WorkFrom(p.place) })
 		}})
 	}
-	return MenuItem{Key: "workplace", Label: "Work location", Right: right, Sub: sub}
+	return MenuItem{Key: "workplace", Label: i18n.Own("Work location", "Local de trabalho"), Right: right, Sub: sub}
 }
 
 // actSnooze pauses notifications for n minutes (core.SetDND).

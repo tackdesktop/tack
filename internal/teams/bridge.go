@@ -144,6 +144,9 @@ func (b *Bridge) Serve(ln net.Listener) error {
 		c.FindPeople, c.Start = b.FindPeople, b.Start
 		c.Local, c.OnAction = func(ch string) bool { return ch == agentConv }, b.clicked
 		c.OnSubmit, c.OnForm = b.submitted, b.inForm
+		if b.remote.write {
+			c.Shortcuts, c.OnShortcut, c.Commands, c.OnCommand = b.shortcuts, b.shortcut, b.commands, b.command
+		}
 	} else {
 		c.Rewrite, c.OnPost, c.OnReact = b.rewrite, b.onPost, b.onReact
 	}

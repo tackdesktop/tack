@@ -75,6 +75,12 @@ type Custom struct {
 	OnAction func(ch, ts, action, value, token string)
 	// OnForm gets clicks inside a modal, with what is filled in so far.
 	OnForm func(view, action, value string, state json.RawMessage)
+	// Shortcuts and Commands are what the service adds to a message's menu
+	// and to the slash commands (custom_actions.go).
+	Shortcuts  func() []Shortcut
+	OnShortcut func(id, ch, ts string) error
+	Commands   func() []Command
+	OnCommand  func(name, ch string, m slack.Message) error
 	// OnSubmit gets a modal sent: what is wrong with it, by block, and
 	// whether the modal is known.
 	OnSubmit func(view string, state json.RawMessage) (wrong map[string]string, known bool)
@@ -199,6 +205,9 @@ func (w *World) ReceivePresence(user, presence string) { w.setPresence(user, pre
 // customAPI answers, for a custom workspace, the methods whose demo answers
 // are about Quillfeather. handled is false for every other method.
 func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
+	if out, ok := w.actionCall(method, f); ok {
+		return out, true
+	}
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
 	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil)) {
 		return failMap("restricted_action"), true
