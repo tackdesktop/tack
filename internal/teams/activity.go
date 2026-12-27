@@ -439,7 +439,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	} else if m.ThreadTS != "" {
 		content = b.quoted(ch, m.ThreadTS) + content
 	}
-	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached)
+	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached, "")
 	if err != nil {
 		return "", nil, logged(err)
 	}

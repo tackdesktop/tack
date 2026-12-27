@@ -3,6 +3,8 @@ package teams
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"html"
@@ -75,11 +77,44 @@ func (r *Remote) conversation(conv, thread string) string {
 }
 
 func (r *Remote) send(ctx context.Context, conv, thread, content, name string, mentions []Mention) (string, error) {
-	return r.sendWith(ctx, conv, thread, content, name, mentions, "")
+	return r.sendWith(ctx, conv, thread, content, name, mentions, "", "")
 }
 
-// sendWith is send with documents, as sendDocuments returns them.
-func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files string) (string, error) {
+// clientID is the number Teams knows a send by: the same for each try of
+// one, so what did arrive can be told from what didn't.
+func clientID(try string) (string, error) {
+	if try == "" {
+		id, err := rand.Int(rand.Reader, big.NewInt(9e18))
+		if err != nil {
+			return "", err
+		}
+		return id.String(), nil
+	}
+	h := sha256.Sum256([]byte(try))
+	return strconv.FormatUint(binary.BigEndian.Uint64(h[:8])%9e18, 10), nil
+}
+
+// arrived looks for an earlier try of a send among the last messages.
+func (r *Remote) arrived(ctx context.Context, conv, thread, try string) (id string, err error) {
+	want, err := clientID(try)
+	if err != nil {
+		return "", err
+	}
+	p, err := r.messages(ctx, r.messagesURL(conv, thread, 50))
+	if err != nil {
+		return "", err
+	}
+	for _, m := range p.messages {
+		if m.ClientID == want {
+			return m.ID, nil
+		}
+	}
+	return "", nil
+}
+
+// sendWith is send with documents, as sendDocuments returns them. try names
+// the send, when it may come again.
+func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files, try string) (string, error) {
 	props := obj{"importance": "", "subject": ""}
 	if files != "" {
 		props["files"] = files
@@ -88,7 +123,7 @@ func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name strin
 		raw, _ := json.Marshal(mentions)
 		props["mentions"] = string(raw)
 	}
-	id, err := rand.Int(rand.Reader, big.NewInt(9e18))
+	id, err := clientID(try)
 	if err != nil {
 		return "", err
 	}
@@ -96,7 +131,7 @@ func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name strin
 		Arrival flexInt `json:"OriginalArrivalTime"`
 		ID      flexInt `json:"id"`
 	}
-	err = r.do(ctx, "envio", "POST", audIC3, r.conversation(conv, thread)+"/messages", obj{"clientmessageid": id.String(), "content": content,
+	err = r.do(ctx, "envio", "POST", audIC3, r.conversation(conv, thread)+"/messages", obj{"clientmessageid": id, "content": content,
 		"messagetype": "RichText/Html", "contenttype": "text", "imdisplayname": name, "amsreferences": []string{}, "properties": props}, &res)
 	if err != nil {
 		return "", err
@@ -187,7 +222,26 @@ func (b *Bridge) Send(ch string, m slack.Message) (string, error) {
 	if err != nil {
 		return "", logged(err)
 	}
-	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files)
+	try := m.ClientMsgID
+	b.mu.Lock()
+	again := try != "" && b.doubt[try]
+	b.mu.Unlock()
+	if again { // the last try may have arrived with only its answer lost
+		id, err := b.remote.arrived(ctx, conv, thread, try)
+		if err != nil {
+			return "", logged(err)
+		}
+		if id != "" {
+			return slackTS(id)
+		}
+	}
+	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files, try)
+	var refused statusError
+	b.mu.Lock()
+	if b.doubt[try] = err != nil && !errors.As(err, &refused); !b.doubt[try] {
+		delete(b.doubt, try)
+	}
+	b.mu.Unlock()
 	if err != nil {
 		return "", logged(err)
 	}

@@ -512,6 +512,7 @@ func (n *flexInt) UnmarshalJSON(b []byte) error {
 // of case.
 type rawMessage struct {
 	ID               string                     `json:"id"`
+	ClientID         string                     `json:"clientmessageid,omitempty"`
 	From             string                     `json:"from"`
 	ConversationLink string                     `json:"conversationLink"`
 	MessageType      string                     `json:"messagetype"`

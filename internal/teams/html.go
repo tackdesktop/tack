@@ -33,6 +33,7 @@ func (s style) obj() obj {
 
 // blockWriter collects rich_text elements; cur is the open section.
 type blockWriter struct {
+	gap     int // empty lines since the last paragraph
 	out     []any
 	cur     []any
 	resolve func(itemid int, name string) string        // the mentioned Slack user, "" when unknown
@@ -148,9 +149,14 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 	case "br":
 		w.cur = append(w.cur, textEl("\n", style{}, ""))
 	case "p", "div", "h1", "h2", "h3", "h4":
-		if len(w.cur) > 0 {
-			w.cur = append(trimBreaks(w.cur), textEl("\n", style{}, ""))
+		if n.Data == "p" && blankLine(n) { // Teams' empty line
+			w.gap++
+			return
 		}
+		if len(w.cur) > 0 {
+			w.cur = append(trimBreaks(w.cur), textEl(strings.Repeat("\n", 1+w.gap), style{}, ""))
+		}
+		w.gap = 0
 		if n.Data[0] == 'h' {
 			st.bold = true
 		}
@@ -189,13 +195,7 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 			q.children(n, st, link)
 		}
 		q.flush()
-		var els []any
-		for _, s := range q.out {
-			if so, _ := s.(obj); so["type"] == "rich_text_section" {
-				els = append(els, so["elements"].([]any)...)
-			}
-		}
-		if len(els) > 0 {
+		if els := flat(q.out); len(els) > 0 {
 			w.out = append(w.out, obj{"type": "rich_text_quote", "elements": els})
 		}
 	case "span":
@@ -281,6 +281,54 @@ func (w *blockWriter) quote(n *html.Node) {
 	walk(n)
 }
 
+// blankLine reports whether a paragraph is there for its space only.
+func blankLine(n *html.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		switch {
+		case c.Type == html.TextNode && strings.TrimSpace(c.Data) == "":
+		case c.Data == "br":
+		default:
+			return false
+		}
+	}
+	return n.FirstChild != nil
+}
+
+// flat is what blocks say as the text of one, for a quote, which holds
+// nothing else.
+func flat(blocks []any) (els []any) {
+	add := func(more []any) {
+		if len(els) > 0 && len(more) > 0 {
+			els = append(els, textEl("\n", style{}, ""))
+		}
+		els = append(els, more...)
+	}
+	for _, b := range blocks {
+		o, _ := b.(obj)
+		in, _ := o["elements"].([]any)
+		switch o["type"] {
+		case "rich_text_list":
+			first, _ := o["offset"].(int)
+			deep, _ := o["indent"].(int)
+			for i, it := range in {
+				mark := "• "
+				if o["style"] == "ordered" {
+					mark = strconv.Itoa(first+i+1) + ". "
+				}
+				item, _ := it.(obj)
+				text, _ := item["elements"].([]any)
+				add(append([]any{textEl(strings.Repeat("    ", deep)+mark, style{}, "")}, text...))
+			}
+		case "rich_text_preformatted":
+			code, _ := in[0].(obj)["text"].(string)
+			add([]any{textEl(code, style{code: true}, "")})
+		default:
+			add(in)
+		}
+	}
+	return els
+}
+
 func (w *blockWriter) list(n *html.Node, indent int) {
 	w.flush()
 	kind := "bullet"
@@ -288,9 +336,18 @@ func (w *blockWriter) list(n *html.Node, indent int) {
 		kind = "ordered"
 	}
 	var items []any
+	count := 0 // of the items before these
+	if start, err := strconv.Atoi(attr(n, "start")); err == nil && start > 1 && kind == "ordered" {
+		count = start - 1
+	}
 	emit := func() {
 		if len(items) > 0 {
-			w.out = append(w.out, obj{"type": "rich_text_list", "style": kind, "indent": indent, "elements": items})
+			l := obj{"type": "rich_text_list", "style": kind, "indent": indent, "elements": items}
+			if kind == "ordered" && count > 0 {
+				l["offset"] = count
+			}
+			w.out = append(w.out, l)
+			count += len(items)
 			items = nil
 		}
 	}
@@ -307,9 +364,21 @@ func (w *blockWriter) list(n *html.Node, indent int) {
 			}
 			it.node(c, style{}, "")
 		}
-		it.cur = trimBreaks(it.cur)
-		if len(it.cur) > 0 { // an item may only hold a nested list
-			items = append(items, obj{"type": "rich_text_section", "elements": it.cur})
+		it.flush()
+		for i, e := range it.out { // code and quotes stand between the items: a list only holds text
+			o, _ := e.(obj)
+			switch o["type"] {
+			case "rich_text_section": // an item may only hold a nested list
+				if i == 0 {
+					items = append(items, o)
+					continue
+				}
+			case "rich_text_list":
+				in, _ := o["indent"].(int)
+				o["indent"] = in + indent + 1
+			}
+			emit()
+			w.out = append(w.out, o)
 		}
 		for _, c := range nested {
 			emit()
@@ -425,6 +494,7 @@ type slackEl struct {
 	Name     string          `json:"name"`
 	Unicode  string          `json:"unicode"`
 	Indent   int             `json:"indent"`
+	Offset   int             `json:"offset"`
 	Style    json.RawMessage `json:"style"` // an object, or a list's kind
 	Elements []slackEl       `json:"elements"`
 }
@@ -523,6 +593,9 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 					tag = "ol"
 				}
 				open, end := "<"+tag+">", "</"+tag+">"
+				if tag == "ol" && e.Offset > 0 {
+					open = `<ol start="` + strconv.Itoa(e.Offset+1) + `">`
+				}
 				for i := 0; i < e.Indent; i++ { // a nested list stands inside its own item
 					open, end = "<"+tag+"><li>"+open, end+"</li></"+tag+">"
 				}

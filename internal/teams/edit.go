@@ -31,6 +31,9 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	if len(cards(old)) > 0 {
 		return "", nil, errors.New("teams: mensagem com cartão não pode ser editada aqui")
 	}
+	if strings.Contains(old.Content, "<table") && old.MessageType != "Text" { // shown as lines, and would be saved as them
+		return "", nil, errors.New("teams: mensagem com tabela não pode ser editada aqui")
+	}
 	for _, k := range []string{"files", "importance"} {
 		if raw := old.Properties[k]; len(raw) > 0 && string(raw) != "null" {
 			props[k] = asText(raw)

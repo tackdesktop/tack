@@ -326,6 +326,9 @@ func (t *tackRun) session(cacheDir string) session {
 	if err != nil { // its address isn't the loopback: can't be
 		panic(err)
 	}
+	// the bridge has its own limits, a file's longer than a Slack request's:
+	// given up on earlier, one would arrive after it was said to have failed
+	c.HTTP.Timeout = 11 * time.Minute
 	st := store.New(dir)
 	svc := core.New(c, st)
 	svc.SetExperimentGroup("mpdm_naming", "on")                  // group chats keep their Teams title
