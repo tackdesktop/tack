@@ -153,6 +153,15 @@ func (a *App) ChannelPlaces() []ChannelPlace {
 	return a.Places()
 }
 
+// InviteTeam is the part of the workspace adding people to ch adds them to,
+// "" when it is only the channel, and whether the viewer may do that.
+func (a *App) InviteTeam(ch string) (team string, may bool) {
+	if a.TeamOf == nil {
+		return "", true
+	}
+	return a.TeamOf(ch)
+}
+
 // CreateChannelOpts is what the create modal collected.
 type CreateChannelOpts struct {
 	Name    string

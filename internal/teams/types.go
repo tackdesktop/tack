@@ -74,7 +74,7 @@ type Team struct {
 }
 
 // Rights is what the viewer may do with a team's channels.
-type Rights struct{ Add, AddPrivate, Edit, Delete bool }
+type Rights struct{ Add, AddPrivate, Edit, Delete, People bool }
 
 type Channel struct {
 	ID, Name, Description string

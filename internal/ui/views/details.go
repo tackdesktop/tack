@@ -2912,6 +2912,19 @@ func (d *ChannelDetails) invitePanel(gtx C, members []core.User) D {
 		in[u.ID] = true
 	}
 	res, loaded, err := d.inviteRes.get()
+	hint, lines := "Search for someone to add to this channel.", 2
+	team, may := "", true
+	if c := d.h.Core(); c != nil && cdGroup(d.kind) == "channel" {
+		team, may = c.InviteTeam(d.id)
+	}
+	switch {
+	case !may && team != "":
+		hint = "Only an owner of " + team + " can add people to it."
+	case !may:
+		hint = "People can’t be added to this channel from here."
+	case team != "":
+		hint, lines = "This channel is open to everyone in "+team+". Who you add joins the whole team, with all its open channels.", 3
+	}
 	return layout.Inset{Top: 4, Bottom: 8, Left: cdPadX, Right: cdPadX}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		ch := []layout.FlexChild{
@@ -2920,10 +2933,10 @@ func (d *ChannelDetails) invitePanel(gtx C, members []core.User) D {
 			}),
 		}
 		switch {
-		case d.inviteQ.text() == "":
+		case d.inviteQ.text() == "" || team != "" || !may: // said while choosing too
 			ch = append(ch, layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D {
-					return d.para(gtx, 13, 18, wReg, d.p.Muted, 2, "Search for someone to add to this channel.")
+					return d.para(gtx, 13, 18, wReg, d.p.Muted, lines, hint)
 				})
 			}))
 		case err != nil:
@@ -2936,6 +2949,9 @@ func (d *ChannelDetails) invitePanel(gtx C, members []core.User) D {
 			ch = append(ch, layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D { return d.para(gtx, 13, 18, wReg, d.p.Muted, 1, "No one found.") })
 			}))
+		}
+		if !may {
+			res = nil
 		}
 		for _, u := range res {
 			ch = append(ch, layout.Rigid(func(gtx C) D { return d.inviteRow(gtx, u, in[u.ID] || d.added[u.ID]) }))

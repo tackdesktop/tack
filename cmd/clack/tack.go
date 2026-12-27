@@ -326,6 +326,7 @@ func (t *tackRun) session(cacheDir string) session {
 	svc.SetExperimentGroup("mpdm_naming", "on")                  // group chats keep their Teams title
 	svc.SetExperimentGroup("session_channels", "off")            // no code channels in Teams
 	svc.SetExperimentGroup("huddles_missed_notification", "off") // the bridge tells of every missed call
+	svc.TeamOf = t.bridge.TeamOf
 	svc.Places = func() (out []core.ChannelPlace) {
 		for _, p := range t.bridge.Places() {
 			out = append(out, core.ChannelPlace(p))

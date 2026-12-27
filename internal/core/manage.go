@@ -329,7 +329,11 @@ func (a *App) Invite(ctx context.Context, ch string, users ...string) error {
 	if len(users) == 0 {
 		return errors.New("core: Invite needs users")
 	}
-	if err := a.C.Call(ctx, "conversations.invite", url.Values{"channel": {ch}, "users": {strings.Join(users, ",")}}, nil); err != nil {
+	p := url.Values{"channel": {ch}, "users": {strings.Join(users, ",")}}
+	if team, _ := a.InviteTeam(ch); team != "" {
+		p.Set("whole_team", "true") // the dialogs say so
+	}
+	if err := a.C.Call(ctx, "conversations.invite", p, nil); err != nil {
 		return err
 	}
 	a.mu.Lock()

@@ -40,7 +40,7 @@ func teamsOf(raw []rawTeam) []Team {
 		team := Team{ID: tm.ID, Name: tm.DisplayName, Group: tm.Site.Group}
 		if !tm.OnlyChannel {
 			s := tm.Settings
-			team.Rights = Rights{Add: owner || s.Create, AddPrivate: owner || s.Private, Edit: owner || s.Update, Delete: owner || s.Delete}
+			team.Rights = Rights{Add: owner || s.Create, AddPrivate: owner || s.Private, Edit: owner || s.Update, Delete: owner || s.Delete, People: owner}
 		}
 		for _, c := range tm.Channels {
 			if c.IsArchived || c.IsDeleted {
@@ -175,6 +175,7 @@ func (b *Bridge) May(ch string) []string {
 }
 
 var (
+	peoplePath   = regexp.MustCompile(`^/api/mt/[A-Za-z0-9/-]+/beta/teams/([^/]+)/bulkUpdateRoledMembers$`)
 	teamPath     = regexp.MustCompile(`^/api/mt/[A-Za-z0-9/-]+/beta/teams/([^/]+)/channels(?:/([^/]+))?$`)
 	fabricPath   = regexp.MustCompile(`^/fabric/[a-z0-9-]+/templates/api/teams/[0-9a-fA-F-]{36}/channels(/OID%3A[0-9a-fA-F-]{36}(@|%40)[0-9a-fA-F-]{36})?$`)
 	showPath     = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)/properties$`)
@@ -189,6 +190,9 @@ func allowedChannels(method string, u *url.URL) bool {
 		return err == nil && threadConv.MatchString(c)
 	}
 	path := u.EscapedPath()
+	if m := peoplePath.FindStringSubmatch(path); m != nil {
+		return method == "PUT" && u.RawQuery == "" && isConv(m[1])
+	}
 	if m := teamPath.FindStringSubmatch(path); m != nil {
 		if u.RawQuery != "" || !isConv(m[1]) {
 			return false
@@ -234,6 +238,71 @@ func (r *Remote) manage(ctx context.Context, what, method, aud, target string, b
 		return errors.New("Teams recusou: " + what + " (" + res.ErrorCode + ")")
 	}
 	return err
+}
+
+// TeamOf is the team people added to ch join, and whether the viewer may
+// add them. A private or shared channel has people of its own, which only
+// Teams changes.
+func (b *Bridge) TeamOf(ch string) (team string, may bool) {
+	c, t, ok := b.channel(ch)
+	if !ok {
+		return "", true // a chat
+	}
+	if c.Private || c.Shared {
+		return "", false
+	}
+	return t.Name, t.Rights.People && t.Group != "" && b.remote != nil
+}
+
+const (
+	addMost      = 25 // people in one request
+	teamMember   = 0  // the role; owners are made in Teams
+	alreadyThere = "UserAlreadyExists"
+)
+
+// addToTeam makes people members of ch's team.
+func (b *Bridge) addToTeam(ch string, users []string) error {
+	if _, may := b.TeamOf(ch); !may {
+		return logged(errNotAllowed)
+	}
+	_, t, ok := b.channel(ch)
+	if !ok {
+		return logged(errNotHere)
+	}
+	var people []obj
+	for _, id := range users {
+		u, ok := b.person(id)
+		if !ok || !strings.HasPrefix(u.MRI, "8:orgid:") {
+			return logged(errNotHere)
+		}
+		people = append(people, obj{"mri": u.MRI, "role": teamMember})
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	for part := range slices.Chunk(people, addMost) {
+		var res struct {
+			ErrorCode string `json:"errorCode"`
+			Value     struct {
+				Users []struct {
+					Result any    `json:"resultCode"`
+					Error  string `json:"errorType"`
+				} `json:"updatedUsers"`
+			} `json:"value"`
+		}
+		err := b.remote.do(ctx, "adicionar ao time", "PUT", audSpaces, b.remote.mt+"/beta/teams/"+url.PathEscape(t.ID)+"/bulkUpdateRoledMembers", obj{"users": part, "groupId": t.Group}, &res)
+		if err != nil {
+			return logged(err)
+		}
+		if res.ErrorCode != "" {
+			return logged(errors.New("Teams recusou: adicionar ao time (" + res.ErrorCode + ")"))
+		}
+		for _, u := range res.Value.Users { // some may be refused in a success
+			if (u.Result == "Error" || u.Result == float64(2)) && u.Error != alreadyThere {
+				return logged(errors.New("Teams não aceitou alguém no time (" + u.Error + ")"))
+			}
+		}
+	}
+	return nil
 }
 
 var errNotAllowed = errors.New("teams: o time não permite isso a você")

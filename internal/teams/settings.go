@@ -278,6 +278,9 @@ func (b *Bridge) drop(ch, mri, what string) error {
 // Invite adds people to a group chat. They don't get what was said before:
 // sharing the past is a choice the interface doesn't offer.
 func (b *Bridge) Invite(ch string, users []string) error {
+	if strings.HasPrefix(ch, "C") {
+		return b.addToTeam(ch, users)
+	}
 	conv, err := b.group(ch)
 	if err != nil {
 		return err

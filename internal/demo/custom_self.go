@@ -174,6 +174,8 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 			if s.Kick(ch, users[0]) != nil {
 				return refused()
 			}
+		} else if strings.HasPrefix(ch, "C") && f.Get("whole_team") != "true" { // nobody was told what it means
+			return refused()
 		} else if s.Invite(ch, users) != nil {
 			return refused()
 		}
@@ -266,6 +268,9 @@ func (w *World) people(ch string, change func([]string) []string) any {
 	c, ok := w.convLocked(ch)
 	if !ok {
 		return failMap("channel_not_found")
+	}
+	if strings.HasPrefix(ch, "C") && len(c.Members) == 0 {
+		return okMap("channel", w.convOutLocked(*c)) // its people weren't read yet
 	}
 	c.Members = change(slices.Clone(w.membersLocked(c)))
 	c.NumMembers = len(c.Members)

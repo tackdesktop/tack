@@ -136,6 +136,8 @@ func TestChannelRules(t *testing.T) {
 		"DELETE " + base + "/api/mt/amer/beta/teams/19%3At%40thread.tacv2/channels/19%3An%40thread.tacv2":                 true,
 		"DELETE " + base + "/api/mt/amer/beta/teams/19%3At%40thread.tacv2":                                                false,
 		"PUT " + base + "/api/mt/amer/beta/teams/19%3At%40thread.tacv2/members":                                           false,
+		"PUT " + base + "/api/mt/amer/beta/teams/19%3At%40thread.tacv2/bulkUpdateRoledMembers":                            true,
+		"DELETE " + base + "/api/mt/amer/beta/teams/19%3At%40thread.tacv2/bulkUpdateRoledMembers":                         false,
 		"POST " + base + "/fabric/amer/templates/api/teams/00000000-0000-0000-0000-000000000000/channels?forceSync=false": true,
 		"PATCH " + base + "/fabric/amer/templates/api/teams/00000000-0000-0000-0000-000000000000/channels/" + url.QueryEscape("OID:00000000-0000-0000-0000-000000000001@00000000-0000-0000-0000-000000000002") + "?forceSync=false": true,
 		"DELETE " + base + "/fabric/amer/templates/api/teams/00000000-0000-0000-0000-000000000000":                                                                                                                                  false,

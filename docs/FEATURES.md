@@ -72,6 +72,7 @@
 |---|---|
 | Your sections and favorites | ✅ |
 | A channel's people | ✅ |
+| Add people to a team, for its owners | 🧪 |
 | Start a chat with someone new | 🧪 |
 | Pin a message in a chat | 🧪 |
 | Rename a group, add and remove people, leave | 🧪 |

@@ -10,7 +10,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Next
 
-- **Channels:** add people to a team, and see who moderates.
+- **Channels:** see who moderates, and change who is in a private one.
 - **Calls:** camera and screen in groups.
 - **More of macOS:** Quick Look for attachments, sharing to Tack from other apps.
 
