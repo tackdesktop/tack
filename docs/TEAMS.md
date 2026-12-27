@@ -18,8 +18,9 @@ Teams roda no mesmo processo da interface. "Tack" é nome de trabalho e está em
 
 Cada versão sai nas releases do repositório. O app confere `SHA256SUMS` e a
 assinatura ed25519 dele (`SHA256SUMS.sig`) antes de trocar de versão. A chave privada fica no keychain de quem publica, no
-item `tack-release`: sem ela, nenhum app instalado aceita outra versão. A partir da versão seguinte à 0.7.19 assina a chave do
-item `tack-release-2`, que nenhum programa lê sem a pessoa permitir na tela.
+item `tack-release-2`, que nenhum programa lê sem a pessoa permitir na tela: sem ela, nenhum app instalado aceita outra versão.
+A 0.7.19 foi a última assinada pela chave antiga (`tack-release`) e a primeira a aceitar as duas. Quem está numa versão
+anterior precisa passar por ela, ou baixar a nova na página de versões.
 
 ## Como funciona
 

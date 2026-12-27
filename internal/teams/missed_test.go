@@ -58,10 +58,36 @@ func TestMissedMessages(t *testing.T) {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	big := false
 	for _, a := range p.asked {
 		if strings.Contains(a, "syncState=five") {
 			t.Error("read further back than what was known")
 		}
+		big = big || strings.Contains(a, "/messages?") && strings.HasSuffix(a, "pageSize=200")
+	}
+	if !big {
+		t.Error("many missed messages were asked for in small pages")
+	}
+}
+
+// A file that changes in a message already here changes here too.
+func TestFilesChange(t *testing.T) {
+	b, p, _ := serveRemote(t)
+	ch, _ := b.idOf(chatID)
+	msg := func(file string) string {
+		return `{"messages":[{"id":"1700000002000","messagetype":"Text","content":"oi","from":"8:orgid:ana","properties":{"files":"[{\"id\":\"1\",\"fileName\":\"` + file + `\",\"objectUrl\":\"https://contoso.example/` + file + `\"}]"}}]}`
+	}
+	p.set("conversations/"+chatID+"/messages", msg("a.pdf"))
+	if _, err := b.load(ch, false); err != nil {
+		t.Fatal(err)
+	}
+	p.set("conversations/"+chatID+"/messages", msg("b.pdf"))
+	if err := b.refresh(context.Background(), chatID); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := b.sess.World.Message(ch, "1700000002.000000")
+	if len(m.Files) != 1 || m.Files[0].Name != "b.pdf" {
+		t.Errorf("%+v", m.Files)
 	}
 }
 

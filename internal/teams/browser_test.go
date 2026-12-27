@@ -15,7 +15,7 @@ import (
 
 // fakeBrowserEnv makes this test binary, started as the browser, speak just
 // enough of its protocol: a page that answers with its process id, ends the
-// process on "die" and stops answering on "hang".
+// process on "die", stops answering on "hang" and leaves "slow" unanswered.
 const fakeBrowserEnv = "TACK_FAKE_BROWSER"
 
 func init() {
@@ -29,7 +29,7 @@ func init() {
 		URL  string `json:"url"`
 	}
 	var pages []target
-	hung := map[string]bool{}
+	hung, attached := map[string]bool{}, map[string]int{}
 	made := 0
 	for {
 		line, err := in.ReadBytes(0)
@@ -61,7 +61,11 @@ func init() {
 		case "Target.getTargets":
 			res = obj{"targetInfos": pages}
 		case "Target.attachToTarget":
-			res = obj{"sessionId": "S-" + m.Params.TargetID}
+			s := "S-" + m.Params.TargetID
+			if attached[s]++; attached[s] > 1 {
+				s += fmt.Sprint("#", attached[s])
+			}
+			res = obj{"sessionId": s}
 		case "Runtime.evaluate":
 			switch {
 			case m.Params.Expression == "die":
@@ -69,7 +73,7 @@ func init() {
 			case m.Params.Expression == "hang":
 				hung[m.SessionID] = true
 			}
-			if hung[m.SessionID] {
+			if hung[m.SessionID] || m.Params.Expression == "slow" {
 				continue
 			}
 			res = obj{"result": obj{"value": fmt.Sprint(os.Getpid(), m.SessionID)}}
@@ -162,6 +166,22 @@ func TestCrashedPageIsReplaced(t *testing.T) {
 	waitBack(t, back)
 	if got := whoAnswers(t, b); got != pid+"S-T2" {
 		t.Errorf("%s answers, want the new page of %s", got, pid)
+	}
+}
+
+// An answer that takes too long isn't a reason to attach to the page again.
+func TestSlowAnswerKeepsTheSession(t *testing.T) {
+	b, back, _ := fakeBrowser(t)
+	was := whoAnswers(t, b)
+	for range 3 {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		if err := b.eval(ctx, "slow", nil); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("eval: %v", err)
+		}
+		cancel()
+	}
+	if now := whoAnswers(t, b); now != was || len(back) != 0 {
+		t.Errorf("%s answers, was %s", now, was)
 	}
 }
 

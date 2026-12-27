@@ -180,12 +180,15 @@ func MessageShortcutItems(h Host, m core.Message) []popups.MenuItem {
 	var items []popups.MenuItem
 	if canUserRunAppAction(a) && canRunAppAction(a, &m) { // RS5d and N$ gate the shortcut rows only
 		for i, s := range acts {
-			if i == 3 {
+			if i == 3 && !a.NotSlack {
 				break
 			}
 			s := s
 			it := popups.MenuItem{Action: s.ActionID, Label: s.Name, Right: s.AppName, Frecency: core.MessageActionFrecencyPrefix + s.ActionID,
 				Do: func() { RunShortcut(h, s, m.Channel, m.TS) }}
+			if a.NotSlack { // the app itself does these
+				it.Right = ""
+			}
 			if s.ActionID != "" {
 				it.QA = "app_action_" + s.ActionID
 			}
@@ -206,7 +209,9 @@ func MessageShortcutItems(h Host, m core.Message) []popups.MenuItem {
 		u := strings.TrimSuffix(a.TeamURL(), "/") + "/" + appDirectoryShortcuts
 		browse.Do = func() { openURL(u) }
 	}
-	items = append(items, browse)
+	if !a.NotSlack { // there is no directory to go to
+		items = append(items, browse)
+	}
 	if !a.ClientOnline() { // e8: every row disabled offline (Pb isClientOnline)
 		for i := range items {
 			items[i].Disabled = true

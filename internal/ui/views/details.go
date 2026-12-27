@@ -336,6 +336,9 @@ func (d *ChannelDetails) setTabs() {
 			kinds = []int{cdAbout, cdMembers, cdTabs, cdAutomations}
 		}
 	}
+	if d.h.Core().NotSlack { // Slack's apps and workflows aren't there
+		kinds = slices.DeleteFunc(kinds, func(k int) bool { return k == cdApps || k == cdAutomations })
+	}
 	// BaseAboutChannelModal shows Settings when the settings sections
 	// (jf5b) aren't empty, never to guests
 	if d.settingsVisible() {
@@ -2395,6 +2398,9 @@ func (d *ChannelDetails) tabsItems() []W {
 		case err == nil:
 			tabRows = cdTabsRows(ts)
 		}
+	}
+	if c := d.h.Core(); c != nil && c.NotSlack { // it has no workflows
+		tabRows = slices.DeleteFunc(slices.Clone(tabRows), func(r cdTabRow) bool { return r.icon == "workflow" })
 	}
 	// Slack's "Manage tabs" card (C0CFT52NEGM, 2026-11-08): title, the
 	// description, a 46px row per tab (16px icon, 15px label, "Hidden" at

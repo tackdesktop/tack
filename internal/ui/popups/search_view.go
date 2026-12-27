@@ -2410,7 +2410,7 @@ func srResultItems(h Host, m core.Message) []MenuItem {
 	sa := SaveActionFor(h.Core(), &m)
 	// the rows are MessageActionsMenu's, as on every message: their
 	// frecencyIds (withFrecency) and Connect to apps' own rows
-	return withFrecency([]MenuItem{
+	items := []MenuItem{
 		MenuItem{Action: "later", Label: sa.Label, Icon: sa.Icon, Hint: shortcut.Format("Mod+Shift+S"), Keys: KeySaveTodos, Do: func() {
 			RunSaveAction(h, m)
 		}}.In(nsSaved),
@@ -2425,9 +2425,14 @@ func srResultItems(h Host, m core.Message) []MenuItem {
 			copyMessage(gtx, m)
 		}}.In(nsMessage),
 		Sep(),
-		MenuItem{Action: "connect_to_apps_actions_menu", Label: "Connect to apps", Sub: connectToApps(h, m),
-			SubLive: func() []MenuItem { return connectToApps(h, m) }}.In(nsMessage),
-	})
+	}
+	if own := ownShortcuts(h, m); len(own) > 0 {
+		items = append(items, own...)
+	} else {
+		items = append(items, MenuItem{Action: "connect_to_apps_actions_menu", Label: "Connect to apps", Sub: connectToApps(h, m),
+			SubLive: func() []MenuItem { return connectToApps(h, m) }}.In(nsMessage))
+	}
+	return withFrecency(items)
 }
 
 func (v *SearchView) replyChip(gtx layout.Context, th *theme.Theme, cl *Colors, c *widget.Clickable, n int) layout.Dimensions {

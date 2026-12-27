@@ -34,6 +34,9 @@ func (b *backend) startBlockkit(a *App) {
 		return
 	}
 	stopBK := blockkit.Start(a)
+	if b.core.NotSlack {
+		b.core.Interactive().CachedShortcuts() // they are rows of the message menu: there the first time it opens
+	}
 	stopWF := a.startWorkflowWatch(b.core) // workflows_wire.go: mentions' triggers, the run toasts
 	stop := func() { stopBK(); stopWF() }
 	blockkit.PickFiles = func(accept string, multiple bool) ([]core.UploadFile, error) {

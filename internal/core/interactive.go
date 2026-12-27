@@ -432,6 +432,11 @@ func (ix *Interactive) handle(ev slack.Event) {
 		ix.mu.Lock()
 		ix.actAt = time.Time{}
 		ix.mu.Unlock()
+		if a := ix.a; a.NotSlack { // its slash commands come and go with them
+			a.mu.Lock()
+			a.cmdAt = time.Time{}
+			a.mu.Unlock()
+		}
 		ix.emit(ViewEvent{Kind: "actions"})
 	}
 }

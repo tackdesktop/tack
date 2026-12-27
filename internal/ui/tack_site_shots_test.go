@@ -181,6 +181,8 @@ func (shotService) Connected() (bool, string)        { return true, "" }
 func (shotService) Clear() error                     { return nil }
 func (s shotService) Reminder() int                  { return s.b.Reminder() }
 func (s shotService) SetReminder(m int)              { s.b.SetReminder(m) }
+func (s shotService) Brief() string                  { return s.b.Brief() }
+func (s shotService) SetBrief(at string)             { s.b.SetBrief(at) }
 func (shotService) CallLanguage() string             { return "pt-BR" }
 func (shotService) SetCallLanguage(string)           {}
 func (shotService) Claude() (bool, bool)             { return true, true }

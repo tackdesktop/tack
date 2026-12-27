@@ -16,6 +16,7 @@
 | Attach a document | ✅ |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Translate a message, with Teams' own translation | ✅ |
+| GIFs: find one with `/giphy`, see it before sending; the ones that arrive move | ✅ |
 | Forward, with a note, pictures and documents | ✅ text and pictures; 🧪 documents, which go as a link with the access they already have |
 | Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |
@@ -78,6 +79,7 @@
 |---|---|
 | Your sections and favorites | ✅ reading them; 🧪 making, renaming, deleting and moving, kept in Teams |
 | A conversation's files and links | 🧪 as far back as you scroll |
+| A channel's folder in SharePoint, in its Files tab | ✅ the 200 changed last |
 | A channel's people | ✅ |
 | The apps and pages pinned to a channel, as bookmarks | ✅ reading them; opening one 🧪 |
 | Add people to a team, for its owners | 🧪 |
@@ -131,6 +133,8 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Ask about a call while it goes on, or have it summarized after | 🧪 needs captions on |
 | Messages it writes wait for you to send them | 🧪 |
 | Ask about your calendar | 🧪 |
+| Summarize a thread, or what you haven't read (`/summarize`), only for you | 🧪 checked with Claude Code and a made-up conversation |
+| Brief of the day: unread and today's meetings, at the time you choose or when you write `brief` | 🧪 checked in tests only |
 | The MCP servers of your Claude Code, each use approved by you | 🧪 the asking is checked with Claude Code and a made-up server |
 | Tack as an MCP server for the agents of this computer | 🧪 |
 

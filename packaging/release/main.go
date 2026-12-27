@@ -5,7 +5,8 @@
 //	go run ./packaging/release sign DIR       write DIR/SHA256SUMS and its signature
 //
 // The private key lives in this Mac's login keychain (service
-// "tack-release"); TACK_RELEASE_KEY (base64 seed) replaces it elsewhere.
+// "tack-release-2"), and reading it asks the person on the screen;
+// TACK_RELEASE_KEY (base64 seed) replaces it elsewhere.
 //
 // Changing the key takes two versions: the app has to accept the next one
 // (teamsKeys in cmd/clack) before anything is signed with it.
@@ -29,8 +30,8 @@ import (
 )
 
 const (
-	service = "tack-release"   // signs now
-	next    = "tack-release-2" // signs from the version after 0.7.19
+	service = "tack-release-2" // signs since the version after 0.7.19, the last of "tack-release"
+	next    = "tack-release-3"
 )
 
 func main() {

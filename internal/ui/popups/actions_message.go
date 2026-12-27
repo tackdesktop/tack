@@ -235,7 +235,9 @@ func actMessageItems(h Host, m core.Message, o MessageMenuOpts) []MenuItem {
 		if PinShown(app, &m) && !(app != nil && app.Experiment("system_messages_redesign_m1") == "on" && IsAutomatedSubtype(m.Subtype)) {
 			items = append(items, MenuItem{Action: "organize_actions_menu", Label: "Organize", Sub: []MenuItem{pin}}.In(nsMessage))
 		}
-		if connectToAppsShown(app, &m) {
+		if own := ownShortcuts(h, m); len(own) > 0 {
+			items = append(append(items, Sep()), own...)
+		} else if connectToAppsShown(app, &m) && !(app != nil && app.NotSlack) {
 			items = append(items,
 				MenuItem{Action: "connect_to_apps_actions_menu", Label: "Connect to apps", Sub: connectToApps(h, m),
 					SubLive: func() []MenuItem { return connectToApps(h, m) }}.In(nsMessage),
@@ -1085,6 +1087,15 @@ func connectToApps(h Host, m core.Message) []MenuItem {
 		}
 	}
 	return []MenuItem{{Label: "No apps", Disabled: true}}
+}
+
+// ownShortcuts are the shortcuts of a workspace that isn't Slack's: the app
+// offers them itself, so they are rows of the menu, not an app's submenu.
+func ownShortcuts(h Host, m core.Message) []MenuItem {
+	if a := h.Core(); a == nil || !a.NotSlack || MessageShortcuts == nil {
+		return nil
+	}
+	return MessageShortcuts(h, m)
 }
 
 // RemoveFileFromMessage is removeFileFromMessage (boot-shared QD+H): a

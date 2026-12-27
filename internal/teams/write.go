@@ -234,11 +234,19 @@ func (b *Bridge) send(ch string, m slack.Message, importance string) (string, er
 	if ch == agentConv {
 		return b.told(m)
 	}
+	if _, ok := b.convOf(ch); !ok {
+		return "", logged(errNotHere)
+	}
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+	return b.sendHTML(ch, m, content, ms, importance)
+}
+
+// sendHTML sends content as Teams has it, where m goes.
+func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Mention, importance string) (string, error) {
 	conv, ok := b.convOf(ch)
 	if !ok {
 		return "", logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	thread := ""
 	if m.ThreadTS != "" {
 		if strings.HasPrefix(ch, "C") {

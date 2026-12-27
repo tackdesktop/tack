@@ -849,13 +849,19 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	f.check("confirm_user_marked_away", "Ask if I want to toggle my away status when I log in after having set myself away", "", false, false)
 	// "Double-check this link" on a suspicious link (popups.MaybeWarnLink)
 	f.check("suppress_link_warning", "Warn me about potentially malicious links", "", false, true)
+	c := p.a.Core()
+	slacks := c == nil || !c.NotSlack
 	// the send-time Slack Connect speed bumps read these (boot-shared);
 	// Clack doesn't show those dialogs yet
-	f.check("hide_sc_files_sharing_speed_bump", "Warn me when sharing files with external organizations", "", false, true)
-	f.check("hide_external_members_canvas_sharing_speed_bump", "Warn me when sharing canvases with external organizations", "", false, true)
+	if slacks {
+		f.check("hide_sc_files_sharing_speed_bump", "Warn me when sharing files with external organizations", "", false, true)
+		f.check("hide_external_members_canvas_sharing_speed_bump", "Warn me when sharing canvases with external organizations", "", false, true)
+	}
 	f.subheading("Other options")
-	f.check("overloaded_message_enabled", "Send me occasional channel suggestions", "", true, false)
-	f.check("in_prod_surveys_enabled", "Send me occasional surveys", "We’re always working to make Slack better, and we’d love your thoughts.", true, false)
+	if slacks {
+		f.check("overloaded_message_enabled", "Send me occasional channel suggestions", "", true, false)
+		f.check("in_prod_surveys_enabled", "Send me occasional surveys", "We’re always working to make Slack better, and we’d love your thoughts.", true, false)
+	}
 	if runtime.GOOS != "darwin" { // DesktopPref (prefs-dialog GpYL): Windows and Linux
 		p.launchOnLoginRow(f)
 		p.runFromTrayRow(f)

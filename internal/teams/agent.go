@@ -128,6 +128,7 @@ func (b *Bridge) SetClaude(on bool) error {
 		}
 		b.closeAgent()
 		b.agentHere.Store(false)
+		b.actionsChanged()
 		b.sess.World.SetPrefs(map[string]any{claudePref: false})
 		b.sess.World.DropConv(agentConv)
 		b.sess.World.SetSections(b.sections())
@@ -140,6 +141,7 @@ func (b *Bridge) SetClaude(on bool) error {
 		return err
 	}
 	b.agentHere.Store(true)
+	b.actionsChanged()
 	b.sess.World.SetPrefs(map[string]any{claudePref: true})
 	u, c := b.agentPeople()
 	b.addApp(u, c, "")
@@ -262,8 +264,8 @@ func (b *Bridge) hear(text string) {
 	case "":
 		return
 	case "ajuda", "help", "?":
-		b.say(say("Ask about your conversations: _what haven't I read today?_, _summarize the deploys channel_, _tell Ana yes_, _what meetings do I have tomorrow?_ In a call with captions on, ask about it too. I read and propose, and only you send.\n• *new* starts another conversation with me\n• *stop* interrupts the answer\n• *mcp on* lets other agents on this computer use Tack; *mcp off* closes it",
-			"Pergunte sobre as suas conversas: _o que não li hoje?_, _resuma o canal deploys_, _responda à Ana que sim_, _que reuniões tenho amanhã?_ Numa ligação com legendas, pergunte sobre ela também. Eu leio e proponho, e só você envia.\n• *nova* começa outra conversa comigo\n• *parar* interrompe a resposta\n• *ligar mcp* deixa outros agentes deste computador usarem o Tack; *desligar mcp* fecha"), nil)
+		b.say(say("Ask about your conversations: _what haven't I read today?_, _summarize the deploys channel_, _tell Ana yes_, _what meetings do I have tomorrow?_ In a call with captions on, ask about it too. I read and propose, and only you send.\n• *brief* tells what you haven’t read and today’s meetings\n• *new* starts another conversation with me\n• *stop* interrupts the answer\n• *mcp on* lets other agents on this computer use Tack; *mcp off* closes it",
+			"Pergunte sobre as suas conversas: _o que não li hoje?_, _resuma o canal deploys_, _responda à Ana que sim_, _que reuniões tenho amanhã?_ Numa ligação com legendas, pergunte sobre ela também. Eu leio e proponho, e só você envia.\n• *resumo do dia* diz o que você não leu e as reuniões de hoje\n• *nova* começa outra conversa comigo\n• *parar* interrompe a resposta\n• *ligar mcp* deixa outros agentes deste computador usarem o Tack; *desligar mcp* fecha"), nil)
 		return
 	case "nova", "novo", "new":
 		a.mu.Lock()
@@ -280,6 +282,11 @@ func (b *Bridge) hear(text string) {
 			a.cancel()
 		}
 		a.mu.Unlock()
+		return
+	case "resumo do dia", "brief":
+		b.agentStatus(say("is reading…", "está lendo…"))
+		b.brief(b.ctx, time.Now(), true)
+		b.agentStatus("")
 		return
 	case "ligar mcp", "mcp on":
 		if err := b.openMCP(true); err != nil {
@@ -580,6 +587,10 @@ func (b *Bridge) clicked(ch, ts, action, value, token string) {
 	}
 	if ch == calConv && (action == calNew || action == calMove || action == calDrop) {
 		b.meetingForm(token, action, value)
+		return
+	}
+	if action == gifSend || action == gifNext || action == gifDrop {
+		b.gifClicked(action, value)
 		return
 	}
 	if action == recordingRead {

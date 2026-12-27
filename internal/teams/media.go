@@ -157,6 +157,9 @@ func (b *Bridge) pictures(msg, content string) []slack.File {
 			w, h := size(attr(n, "width"), 480), size(attr(n, "height"), 320)
 			f := slack.File{ID: slackID("F", msg+src), Name: "imagem.png", Title: "imagem.png", Mimetype: "image/png", Filetype: "png", PrettyType: "PNG",
 				Mode: "hosted", URLPrivate: at, URLPrivateDownload: at, OriginalW: w, OriginalH: h}
+			if isGiphy(attr(n, "src")) {
+				f.Name, f.Title, f.Mimetype, f.Filetype, f.PrettyType = "giphy.gif", orDefault(attr(n, "alt"), "GIF"), "image/gif", "gif", "GIF"
+			}
 			f.Thumb360, f.Thumb360W, f.Thumb360H = at, w, h
 			f.Thumb720, f.Thumb720W, f.Thumb720H = at, w, h
 			out = append(out, f)

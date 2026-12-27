@@ -599,7 +599,9 @@ func (b *Browser) eval(ctx context.Context, expr string, out any) error {
 	if err := b.call(ctx, s, "Runtime.evaluate", obj{"expression": expr, "awaitPromise": true, "returnByValue": true}, &r); err != nil {
 		b.mu.Lock()
 		target := b.target
-		b.session = "" // the page may have gone: attach again next time
+		if ctx.Err() == nil && b.session == s {
+			b.session = "" // the page may have gone: attach again next time
+		} // a slow answer keeps it: each session left behind repeats what the page tells
 		b.mu.Unlock()
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) || strings.Contains(err.Error(), "crashed") {
 			go b.checkPage(s, target)

@@ -86,6 +86,9 @@ type Custom struct {
 	OnSubmit func(view string, state json.RawMessage) (wrong map[string]string, known bool)
 	// Bookmarks, when set, are the links at the top of a conversation.
 	Bookmarks func(ch string) []Bookmark
+	// Shelf, when set, are the files kept for a conversation whether or not a
+	// message has them. It may take a while, and is asked without a lock.
+	Shelf func(ch string) []slack.File
 	// Members, when set, is asked for a conversation's people.
 	Members func(ch string) ([]string, bool)
 	// Load, when set, is called before a conversation's history is read;
@@ -596,6 +599,10 @@ func (w *World) Sync(ch string, m slack.Message) {
 			o.Text, o.Blocks, o.Edited, o.Attachments, o.PinnedInfo, o.PinnedTo = m.Text, m.Blocks, m.Edited, m.Attachments, m.PinnedInfo, m.PinnedTo
 		})
 	}
+	// the viewer's own keep the copy they were sent with
+	if old.User != SelfID && !slices.EqualFunc(old.Files, m.Files, func(x, y slack.File) bool { return x.ID == y.ID && x.Title == y.Title && x.URLPrivate == y.URLPrivate }) {
+		w.change(ch, m.TS, func(o *slack.Message) { o.Files = m.Files })
+	}
 	type key struct{ user, name string }
 	now, was := map[key]bool{}, map[key]bool{}
 	for _, r := range m.Reactions {
@@ -648,6 +655,13 @@ func (w *World) Latest(ch string, n int) []slack.Message {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return lastOf(w.hist[ch], n)
+}
+
+// ReadUpTo is the last message of ch the viewer read.
+func (w *World) ReadUpTo(ch string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.lastRead[ch]
 }
 
 // ThreadOf is a loaded post and its replies, oldest first.
@@ -720,12 +734,26 @@ func (w *World) SetMembers(ch string, ids []string) {
 
 // Whisper shows the viewer a note nobody else sees, from user.
 func (w *World) Whisper(ch, thread, user, text string) {
+	w.WhisperBlocks(ch, thread, user, text, nil)
+}
+
+// Unwhisper takes back what WhisperBlocks showed.
+func (w *World) Unwhisper(ch, ts string) {
+	w.fs.Push(map[string]any{"type": "message", "subtype": "message_deleted", "channel": ch, "hidden": true, "deleted_ts": ts, "ts": ts})
+}
+
+// WhisperBlocks is Whisper with blocks, and returns the note's ts.
+func (w *World) WhisperBlocks(ch, thread, user, text string, blocks json.RawMessage) string {
 	now := time.Now()
 	m := map[string]any{"type": "message", "channel": ch, "ts": fmt.Sprintf("%d.%06d", now.Unix(), now.Nanosecond()/1000), "user": user, "text": text, "is_ephemeral": true}
 	if thread != "" {
 		m["thread_ts"] = thread
 	}
+	if len(blocks) > 0 {
+		m["blocks"] = blocks
+	}
 	w.fs.Push(m)
+	return m["ts"].(string)
 }
 
 // OpenView opens a modal in the client that sent token.

@@ -6,10 +6,15 @@
 
 - Claude can use the MCP servers of your Claude Code, the ones you choose in Preferences › Tack. Before each use it shows you the tool and exactly what it would send: allow it once, for the conversation, or not.
 - It reads your calendar: ask what you have tomorrow, or who is coming.
+- **Summarize a thread** with Claude, or everything since a message, in the message's ⋯ menu; `/summarize` does it for what you haven't read in a conversation, and answers a question about it. Only you see the answer. Claude gets that text and no tool.
+- Translate, Seen by and Summarize are rows of the message menu, no longer inside "Connect to apps".
+- Brief of the day: at the time you choose, on working days, Claude tells in its conversation what waits for you, what you haven't read and today's meetings. Off until you turn it on in Preferences › Tack; write "brief" to have it now.
+- A channel's details no longer have the tabs of Slack's apps and workflows, nor Preferences › Advanced the choices only Slack has.
 
 **Messages**
 
 - Translate a message into your language, in its ⋯ menu. It uses Teams' own translation, and only you see the result.
+- `/giphy` finds a GIF and shows it only to you: send it, see another, or leave it. It is the search Teams itself uses.
 
 **Calls**
 
@@ -20,11 +25,15 @@
 **Channels**
 
 - The apps and pages pinned to a channel in Teams (Planner, a site, a notebook) show at its top, as bookmarks.
+- The Files tab of a channel shows what is in its folder in SharePoint, not only the files in the messages read so far.
 
 **Fixes**
 
 - Help opens Tack's own, no longer Slack's articles, in a Teams workspace. "Account settings" opens the Microsoft account, and a copied profile link opens in Teams.
 - Muting for an hour or until tomorrow outlives a restart. It is Tack's alone: on the phone the conversation goes on notifying.
+- Coming back after a night with hundreds of messages in a conversation, none of them is left out (up to 5,000).
+- A slow answer from Teams no longer leaves another connection to its page behind.
+- A file that changes in a message someone else edited changes here too.
 
 ## 0.7.19
 

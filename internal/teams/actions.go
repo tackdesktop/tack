@@ -19,20 +19,38 @@ import (
 const actSeen = "tack_seen"
 
 func (b *Bridge) shortcuts() []demo.Shortcut {
-	return []demo.Shortcut{{ID: actSeen, Name: say("Seen by", "Visto por"), Text: say("Who has read this message", "Quem já leu esta mensagem"), OnMessage: true},
+	list := []demo.Shortcut{{ID: actSeen, Name: say("Seen by", "Visto por"), Text: say("Who has read this message", "Quem já leu esta mensagem"), OnMessage: true},
 		{ID: actTranslate, Name: say("Translate", "Traduzir"), Text: say("This message in your language", "Esta mensagem no seu idioma"), OnMessage: true}}
+	if b.agentHere.Load() {
+		list = append(list, demo.Shortcut{ID: actRecap, Name: say("Summarize with Claude", "Resumir com o Claude"), Text: say("The thread, or everything since this message", "A thread, ou tudo a partir desta mensagem"), OnMessage: true})
+	}
+	return list
 }
 
 func (b *Bridge) commands() []demo.Command {
 	usage := say("[message]", "[mensagem]")
-	return []demo.Command{
+	list := []demo.Command{
 		{Name: "/important", Text: say("Send a message marked as important", "Enviar uma mensagem marcada como importante"), Usage: usage},
 		{Name: "/urgent", Text: say("Send a message marked as urgent: Teams reminds them for 20 minutes", "Enviar uma mensagem urgente: o Teams avisa a pessoa por 20 minutos"), Usage: usage},
+		{Name: gifCommand, Text: say("Find a GIF and see it before you send it", "Achar um GIF e ver antes de enviar"), Usage: say("[words]", "[palavras]")},
 	}
+	if b.agentHere.Load() {
+		list = append(list, demo.Command{Name: recapCommand, Text: say("Claude summarizes what you haven’t read here, or answers about it", "O Claude resume o que você não leu aqui, ou responde sobre isso"), Usage: say("[question]", "[pergunta]")})
+	}
+	return list
+}
+
+// actionsChanged has the client ask for the shortcuts and commands again.
+func (b *Bridge) actionsChanged() {
+	b.sess.World.Push(map[string]any{"type": "app_actions_updated"})
 }
 
 // shortcut runs one of them on a message.
 func (b *Bridge) shortcut(id, ch, ts string) error {
+	if id == actRecap && b.agentHere.Load() {
+		go b.recap(ch, ts, "")
+		return nil
+	}
 	run := map[string]func(ch, ts string) (string, error){actSeen: b.seenBy, actTranslate: b.translated}[id]
 	if run == nil {
 		return errNotHere
@@ -47,6 +65,13 @@ func (b *Bridge) shortcut(id, ch, ts string) error {
 
 // command runs a slash command.
 func (b *Bridge) command(name string, ch string, m slack.Message) error {
+	if _, ok := b.convOf(ch); name == gifCommand && ok && ch != agentConv && ch != calConv && ch != callsConv {
+		return b.giphy(ch, m)
+	}
+	if _, ok := b.convOf(ch); name == recapCommand && ok && b.agentHere.Load() && ch != agentConv {
+		go b.recap(ch, m.ThreadTS, strings.TrimSpace(plainText(m.Text)))
+		return nil
+	}
 	level := map[string]string{"/important": "high", "/urgent": "urgent"}[name]
 	conv, ok := b.convOf(ch)
 	if level == "" || !ok || ch == agentConv || ch == calConv {

@@ -78,7 +78,9 @@ type Bridge struct {
 	profiles map[string]profileSlot // Slack id -> full profile
 	notes    map[string]presence    // MRI -> status message
 	cal      calendar
-	muted    map[string]bool // conversation -> as Teams last said
+	muted    map[string]bool   // conversation -> as Teams last said
+	offers   []*gifOffer       // GIFs being chosen (gif.go)
+	shelves  map[string]*shelf // channel -> its folder's files (shelf.go)
 	loads    map[string]*loaded
 	archive  *Archive // nil: no messages on disk
 
@@ -139,7 +141,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 
 // Serve starts the workspace on ln, a loopback listener.
 func (b *Bridge) Serve(ln net.Listener) error {
-	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks}
+	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks, Shelf: b.onShelf}
 	if b.remote != nil {
 		c.ReadOnly, c.Load, c.LoadThread, c.Members = !b.remote.write, b.load, b.loadThread, b.loadMembers
 		c.Early, c.Unsearched = b.early, calConv

@@ -31,7 +31,7 @@ type document struct {
 var (
 	graphUpload = regexp.MustCompile(`^/v1\.0/(me/drive/root:/Microsoft%20Teams%20Chat%20Files|drives/[^/]+/items/[^/]+:)/[^/]+:/createUploadSession$`)
 	graphInvite = regexp.MustCompile(`^/v1\.0/drives/[^/]+/items/[^/]+/invite$`)
-	graphRead   = regexp.MustCompile(`^/v1\.0/(users|teams/[^/]+/channels/[^/]+/filesFolder)$`)
+	graphRead   = regexp.MustCompile(`^/v1\.0/(users|teams/[^/]+/channels/[^/]+/filesFolder|drives/[^/]+/items/[^/]+/children)$`)
 	uidRe       = regexp.MustCompile(`(?i)\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?`)
 )
 

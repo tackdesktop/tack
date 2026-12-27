@@ -91,6 +91,8 @@ func (s service) CallLanguage() string     { return s.t.bridge.CallLanguage() }
 func (s service) SetCallLanguage(l string) { s.t.bridge.SetCallLanguage(l) }
 
 func (s service) Claude() (on, server bool)           { return s.t.bridge.Claude() }
+func (s service) Brief() string                       { return s.t.bridge.Brief() }
+func (s service) SetBrief(at string)                  { s.t.bridge.SetBrief(at) }
 func (s service) SetClaude(on bool) error             { return s.t.bridge.SetClaude(on) }
 func (s service) ServeAgents(on bool) (string, error) { return s.t.bridge.ServeAgents(on) }
 func (s service) SetAgentServer(name string, on bool) error {

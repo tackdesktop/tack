@@ -38,8 +38,9 @@ type loaded struct {
 
 const (
 	pageSize    = 50
-	threadPages = 20 // of a thread the viewer opens
-	missedPages = 25 // of what came while the connection was down
+	threadPages = 20  // of a thread the viewer opens
+	missedPages = 25  // of what came while the connection was down
+	missedSize  = 200 // messages in each, once the first, a small one, wasn't enough
 )
 
 func (b *Bridge) state(ch string) *loaded {
@@ -754,6 +755,8 @@ func (b *Bridge) missed(ctx context.Context, conv, since string, size int) ([]ra
 				return out, nil
 			}
 		}
-		target = p.older
+		if target = p.older; n == 0 { // a night of alerts: bigger pages, from the start
+			target, out = b.remote.messagesURL(conv, "", missedSize), nil
+		}
 	}
 }

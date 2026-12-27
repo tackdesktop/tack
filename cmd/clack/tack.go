@@ -374,6 +374,7 @@ func (t *tackRun) follow(rest time.Duration) {
 			t.bridge.Catchup(t.ctx)
 			t.bridge.Tags(t.ctx)
 			t.bridge.Belongings(t.ctx)
+			go t.bridge.Briefs(t.ctx)
 			t.bridge.Calendar(t.ctx)
 		}
 	}()

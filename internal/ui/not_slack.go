@@ -47,6 +47,10 @@ type Service interface {
 	SetClaude(on bool) error
 	ServeAgents(on bool) (command string, err error)
 	ClaudeConv() string
+	// Brief is when, on working days, Claude tells what is unread and the
+	// day's meetings: "09:00", or "" never.
+	Brief() string
+	SetBrief(at string)
 	// AgentServers are the MCP servers of the viewer's Claude Code, and
 	// whether Claude may use each here.
 	AgentServers() []AgentServer
@@ -96,6 +100,18 @@ func (p *prefsModal) agentRows(f *prefsForm, s Service) {
 		quickText("It uses the Claude Code and the account of this computer: it reads conversations and calls to answer you, and only you send messages.", "Usa o Claude Code e a conta deste computador: ele lê conversas e ligações para responder a você, e só você envia mensagens."), on, false, func() {
 			go func() { told(s.SetClaude(!on), "") }()
 		})
+	if on {
+		f.para(quickText("Brief of the day: on working days, what you haven’t read and today’s meetings, in the conversation with Claude.", "Resumo do dia: nos dias úteis, o que você não leu e as reuniões de hoje, na conversa com o Claude."))
+		at, label := s.Brief(), quickText("Never", "Nunca")
+		times := []MenuItem{{Label: label, Radio: true, Checked: at == "", Do: func() { s.SetBrief(""); p.a.Invalidate() }}}
+		for _, h := range []string{"07:00", "08:00", "09:00", "10:00", "11:00"} {
+			if h == at {
+				label = h
+			}
+			times = append(times, MenuItem{Label: h, Radio: true, Checked: h == at, Do: func() { s.SetBrief(h); p.a.Invalidate() }})
+		}
+		f.selectBox("claude_brief", "", label, true, times)
+	}
 	if servers := s.AgentServers(); on && len(servers) > 0 {
 		f.para(quickText("Claude may also use these MCP servers of your Claude Code. It asks you before each use.", "O Claude também pode usar estes servidores MCP do seu Claude Code. Ele pergunta antes de cada uso."))
 		for _, v := range servers {

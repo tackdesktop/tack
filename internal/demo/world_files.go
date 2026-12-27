@@ -22,6 +22,7 @@ import (
 type sharedFile struct {
 	f      slack.File
 	ch, ts string
+	kept   bool // in the conversation's folder, in no message here
 }
 
 // filesLocked is every shared file, newest first, each once (where it
@@ -58,6 +59,29 @@ func (w *World) filesLocked() []sharedFile {
 	return out
 }
 
+// shelvedWith adds to the shared files the ones kept for ch no message here
+// has, by when they were last changed.
+func shelvedWith(shared []sharedFile, ch string, shelf []slack.File) []sharedFile {
+	if len(shelf) == 0 {
+		return shared
+	}
+	bare := func(link string) string { link, _, _ = strings.Cut(link, "?"); return strings.ToLower(link) }
+	seen := map[string]bool{}
+	for _, s := range shared {
+		if s.ch == ch {
+			seen[bare(s.f.URLPrivate)] = true
+		}
+	}
+	out := shared
+	for _, f := range shelf {
+		if !seen[bare(f.URLPrivate)] {
+			out = append(out, sharedFile{f: f, ch: ch, ts: strconv.FormatInt(f.Created, 10) + ".000000", kept: true})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return tsBefore(out[j].ts, out[i].ts) })
+	return out
+}
+
 // fileItemLocked is a file as search.modules.files and files.info carry
 // it: the file, with when and where it was shared.
 func (w *World) fileItemLocked(sf sharedFile) map[string]any {
@@ -80,6 +104,9 @@ func (w *World) fileItemLocked(sf sharedFile) map[string]any {
 	m[key] = []string{sf.ch}
 	m["shares"] = map[string]any{map[bool]string{true: "private", false: "public"}[key != "channels"]: map[string]any{
 		sf.ch: []any{map[string]any{"ts": sf.ts, "channel_name": w.convNameLocked(sf.ch), "reply_count": 0}}}}
+	if sf.kept {
+		m["shares"] = map[string]any{}
+	}
 	m["is_public"] = key == "channels"
 	m["file_access"] = "visible"
 	return m
@@ -182,9 +209,13 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		}
 		return n
 	})
+	var shelf []slack.File
+	if tab && w.custom != nil && w.custom.Shelf != nil && o.in != "" {
+		shelf = w.custom.Shelf(o.in)
+	}
 	w.mu.Lock()
 	var items []map[string]any
-	for _, sf := range w.filesLocked() {
+	for _, sf := range shelvedWith(w.filesLocked(), o.in, shelf) {
 		k := fileKind(sf.f)
 		if o.in != "" && sf.ch != o.in {
 			continue
