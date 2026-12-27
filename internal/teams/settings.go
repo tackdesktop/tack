@@ -23,7 +23,7 @@ import (
 var _ demo.Settings = (*Bridge)(nil)
 
 var (
-	mePath     = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/me/(forceavailability/|publishnote)$`)
+	mePath     = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/me/(forceavailability/|publishnote|workLocation/)$`)
 	threadPath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/threads/([^/]+)/(members|properties|members/8:[A-Za-z0-9:._-]+)$`)
 )
 
@@ -51,15 +51,17 @@ func allowedSettings(method string, u *url.URL) bool {
 
 // own is what the viewer chose here (Bridge.mu).
 type own struct {
-	away   bool
-	snooze time.Time
-	marks  map[string]string // conversation -> the unread mark last seen or written
+	Standing
+	under Standing          // what a pause covers, for when it ends
+	marks map[string]string // conversation -> the unread mark last seen or written
 }
 
 // presence is one person's, as Teams tells it.
 type presence struct {
 	State, Note string
-	Until       time.Time
+	Until       time.Time // the note's
+	Out         bool      // of office, by the calendar
+	Own         Standing  // what the person chose
 }
 
 // expiry reads a time Teams sent; none, or one it can't read, is never.
@@ -79,41 +81,6 @@ func (r *Remote) putMe(ctx context.Context, what, path string, body any) error {
 
 func upsHeaders() obj {
 	return obj{"x-ms-client-type": "web", "x-ms-client-version": "1415/1.0.0.2018090100", "x-ms-client-user-agent": "Teams-V2-Web"}
-}
-
-// force sends the availability the viewer's choices add up to; no body
-// gives it back to Teams.
-func (b *Bridge) force(away bool, snooze time.Time) error {
-	var body any
-	switch {
-	case time.Until(snooze) > 0:
-		body = obj{"availability": "DoNotDisturb", "desiredExpirationTime": snooze.UTC().Format(teamsTime)}
-	case away:
-		body = obj{"availability": "Away"}
-	}
-	ctx, cancel := b.writing()
-	defer cancel()
-	if err := logged(b.remote.putMe(ctx, "disponibilidade", "forceavailability/", body)); err != nil {
-		return err
-	}
-	b.mu.Lock()
-	b.own.away, b.own.snooze = away, snooze
-	b.mu.Unlock()
-	return nil
-}
-
-func (b *Bridge) Away(on bool) error {
-	b.mu.Lock()
-	snooze := b.own.snooze
-	b.mu.Unlock()
-	return b.force(on, snooze)
-}
-
-func (b *Bridge) Snooze(until time.Time) error {
-	b.mu.Lock()
-	away := b.own.away
-	b.mu.Unlock()
-	return b.force(away, until)
 }
 
 // Status writes the status message. Teams' has no emoji of its own: it goes
@@ -161,21 +128,25 @@ func noteStatus(note string) (text, icon string) {
 func (b *Bridge) setNote(mri string, p presence) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if p.Note == "" || !p.Until.IsZero() && time.Until(p.Until) <= 0 {
+	if !p.Out && p.Note == "" || !p.Until.IsZero() && time.Until(p.Until) <= 0 {
 		delete(b.notes, mri)
 		return
 	}
 	b.notes[mri] = p
 }
 
-func (b *Bridge) noteOf(mri string) string {
+// noteOf is what somebody's status message says, in Slack's two parts.
+func (b *Bridge) noteOf(mri string) (text, icon string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.notes[mri]
-	if !p.Until.IsZero() && time.Until(p.Until) <= 0 {
-		return ""
+	if p.Note != "" && (p.Until.IsZero() || time.Until(p.Until) > 0) {
+		return noteStatus(p.Note)
 	}
-	return p.Note
+	if p.Out {
+		return "Fora do escritório", ":palm_tree:"
+	}
+	return "", ""
 }
 
 func (r *Remote) property(ctx context.Context, what, conv, name, value string) error {

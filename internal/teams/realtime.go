@@ -234,6 +234,10 @@ func (b *Bridge) pushed(payload string) {
 	case "presence":
 		go func() {
 			for _, p := range e.Entries {
+				if p.MRI == b.tenant.Self { // more of it changed than this says
+					b.readOwn(b.ctx)
+					continue
+				}
 				b.setPresence(p.MRI, mergePresence(p.Availability, p.Activity))
 			}
 		}()
@@ -394,8 +398,8 @@ func mergePresence(availability, activity string) string {
 
 func (b *Bridge) setPresence(mri, p string) {
 	presence, text, emoji := presenceOf(p)
-	if note := b.noteOf(mri); note != "" {
-		text, emoji = noteStatus(note)
+	if note, icon := b.noteOf(mri); note != "" || icon != "" {
+		text, emoji = note, icon
 	} else if mri == b.tenant.Self && p == "DoNotDisturb" {
 		text, emoji = "", "" // the paused bell says it already
 	}

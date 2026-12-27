@@ -368,8 +368,12 @@ func (b *Bridge) user(u User) slack.User {
 // presenceOf is a Teams availability as Slack's dot and status.
 func presenceOf(p string) (presence, status, statusEmoji string) {
 	switch p {
-	case "Away", "BeRightBack", "Offline", "PresenceUnknown":
-		return "away", "", ""
+	case "Available", "AvailableIdle":
+		return "active", "", ""
+	case "Busy", "BusyIdle":
+		return "active", "Ocupado", ":red_circle:"
+	case "BeRightBack":
+		return "away", "Volto logo", ":hourglass_flowing_sand:"
 	case "InAMeeting", "InAConferenceCall":
 		return "active", "Em reunião", ":spiral_calendar_pad:"
 	case "InACall":
@@ -379,7 +383,7 @@ func presenceOf(p string) (presence, status, statusEmoji string) {
 	case "DoNotDisturb":
 		return "active", "Não incomodar", ":no_entry:"
 	}
-	return "active", "", ""
+	return "away", "", "" // away, offline, or nobody told
 }
 
 func (b *Bridge) setAvatar(u *slack.User) {

@@ -308,3 +308,19 @@ func (w *World) Muted(ch string) bool {
 	on, _ := w.fs.ChannelNotify(ch)["muted"].(bool)
 	return on
 }
+
+// Stand is the viewer being away, or not to be disturbed until quiet, as the
+// service has it: chosen here or on another device.
+func (w *World) Stand(away bool, quiet time.Time) {
+	w.mu.Lock()
+	moved, paused := w.away != away, !w.snooze.Equal(quiet)
+	w.away, w.snooze = away, quiet
+	w.mu.Unlock()
+	if moved {
+		w.fs.Push(map[string]any{"type": "manual_presence_change", "presence": map[bool]string{true: "away", false: "active"}[away]})
+		w.setPresence(SelfID, map[bool]string{true: "away", false: "active"}[away])
+	}
+	if paused {
+		w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": w.snoozeStatus()})
+	}
+}

@@ -382,9 +382,10 @@ func (b *Bridge) Follow(ctx context.Context) {
 // presences refreshes who is available, among the people of the DMs.
 func (b *Bridge) presences(ctx context.Context) error {
 	var ask []string
+	b.readOwn(ctx)
 	b.umu.RLock()
 	for _, u := range b.users {
-		if strings.HasPrefix(u.MRI, "8:orgid:") {
+		if strings.HasPrefix(u.MRI, "8:orgid:") && u.MRI != b.tenant.Self {
 			ask = append(ask, u.MRI)
 		}
 	}

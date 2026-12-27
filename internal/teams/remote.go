@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1036,6 +1037,16 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presen
 					Message string `json:"message"`
 					Expiry  string `json:"expiry"`
 				} `json:"note"`
+				Forced struct {
+					Availability string `json:"availability"`
+					Expiry       string `json:"expiry"`
+				} `json:"forcedAvailability"`
+				Calendar struct {
+					Out bool `json:"isOutOfOffice"`
+				} `json:"calendarData"`
+				Place struct {
+					Location string `json:"location"`
+				} `json:"workLocation"`
 			} `json:"presence"`
 		}
 		err := r.ask(ctx, request{what: "presença", method: "POST", aud: audUPS, url: r.ups + "/v1/presence/getpresence/", body: ask,
@@ -1044,7 +1055,13 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presen
 			return out, err
 		}
 		for _, p := range res {
-			out[p.MRI] = presence{mergePresence(p.Presence.Availability, p.Presence.Activity), noteText(p.Presence.Note.Message), expiry(p.Presence.Note.Expiry)}
+			q := p.Presence
+			one := presence{State: mergePresence(q.Availability, q.Activity), Note: noteText(q.Note.Message), Until: expiry(q.Note.Expiry), Out: q.Calendar.Out}
+			one.Own.Place = map[string]string{"Office": "office", "Remote": "remote"}[q.Place.Location]
+			if end := expiry(q.Forced.Expiry); slices.Contains(standings, q.Forced.Availability) && (end.IsZero() || time.Until(end) > 0) {
+				one.Own.State, one.Own.Until = q.Forced.Availability, end
+			}
+			out[p.MRI] = one
 		}
 	}
 	return out, nil

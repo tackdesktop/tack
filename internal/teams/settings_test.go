@@ -73,7 +73,7 @@ func TestNotes(t *testing.T) {
 	}
 	b := New(Tenant{}, nil)
 	b.setNote("x", presence{Note: "velho", Until: time.Now().Add(-time.Hour)})
-	if b.noteOf("x") != "" {
+	if first(b.noteOf("x")) != "" {
 		t.Error("an expired note is still there")
 	}
 	if !expiry("9999-12-31T23:59:59.999Z").IsZero() || !expiry("").IsZero() {
@@ -191,3 +191,5 @@ func TestAllowedSettings(t *testing.T) {
 		}
 	}
 }
+
+func first(s, _ string) string { return s }
