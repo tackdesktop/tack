@@ -18,6 +18,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 - Calendar: finding a time everybody is free.
 - Windows, then Linux.
+- The interface in Portuguese. Only some of the notices are today.
 - App cards: ratings, and app forms that are web pages.
 - An assistant and MCP tools. Off by default, and last on purpose.
 
