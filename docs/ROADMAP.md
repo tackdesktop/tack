@@ -17,6 +17,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Later
 
+- Opening with only Slack workspaces, without a Teams account.
 - Windows, then Linux.
 - Translating a message.
 - Meetings: transcript, summary, recording, polls and captions.

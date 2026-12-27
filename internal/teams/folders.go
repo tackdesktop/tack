@@ -180,10 +180,22 @@ func (r *Remote) writeFolders(ctx context.Context, plan func(folderList) (*folde
 		if err != nil {
 			return was, was, err
 		}
-		now, err = r.readFolders(ctx)
-		return was, now, err
+		for again := range 3 { // the change is made: only seeing it can fail
+			if again > 0 && !sleep(ctx, time.Duration(again)*rereadRest) {
+				break
+			}
+			if now, err = r.readFolders(ctx); err == nil {
+				return was, now, nil
+			}
+		}
+		return was, was, errUnseen
 	}
 }
+
+// errUnseen is a change that was made and couldn't be read back.
+var errUnseen = errors.New("teams: a seção mudou, mas não consegui reler as seções")
+
+var rereadRest = time.Second
 
 var errFolder = errors.New("teams: o Teams não guardou a mudança na seção")
 
@@ -194,6 +206,13 @@ func (b *Bridge) refile(plan func(folderList) (*folderWrite, error)) (was, now f
 	b.fileMu.Lock()
 	defer b.fileMu.Unlock()
 	was, now, err = b.remote.writeFolders(ctx, plan)
+	if errors.Is(err, errUnseen) {
+		go func() { // the sidebar follows when Teams answers
+			if sleep(b.ctx, 20*time.Second) {
+				b.refreshChannels(b.ctx)
+			}
+		}()
+	}
 	if err != nil {
 		log.Printf("teams: %v", err)
 		return was, now, err
@@ -258,6 +277,9 @@ func (b *Bridge) RenameSection(id, name, emoji string) error {
 		}
 		return &folderWrite{http.MethodPut, f.ID, obj{"folderName": name, "emojiMetadataId": ""}}, nil
 	})
+	if errors.Is(err, errUnseen) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -275,6 +297,9 @@ func (b *Bridge) DeleteSection(id string) error {
 		}
 		return &folderWrite{http.MethodDelete, f.ID, nil}, nil
 	})
+	if errors.Is(err, errUnseen) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -316,6 +341,9 @@ func (b *Bridge) File(ch, section string, in bool) error {
 		}
 		return &folderWrite{http.MethodPost, "", obj{"actions": acts}}, nil
 	})
+	if errors.Is(err, errUnseen) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -331,5 +359,11 @@ func (b *Bridge) homeOf(ch string) string {
 	if c, _, ok := b.channel(ch); ok {
 		return b.sectionOf(c.team)
 	}
-	return meetingsID
+	conv, _ := b.convOf(ch)
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	if slices.ContainsFunc(b.tenant.Chats, func(c Chat) bool { return c.ID == conv && c.Meeting }) {
+		return meetingsID
+	}
+	return ""
 }

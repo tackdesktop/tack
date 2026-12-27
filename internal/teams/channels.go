@@ -486,6 +486,8 @@ func (b *Bridge) DeleteChannel(ch string) error {
 func (b *Bridge) refreshChannels(ctx context.Context) {
 	b.chanMu.Lock()
 	defer b.chanMu.Unlock()
+	b.fileMu.Lock() // a list read before a change of the sections would undo it here
+	defer b.fileMu.Unlock()
 	var all struct {
 		Teams   []rawTeam       `json:"teams"`
 		Folders json.RawMessage `json:"conversationFolders"`

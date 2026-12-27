@@ -19,10 +19,12 @@ func (r *Remote) one(ctx context.Context, conv, id string) (rawMessage, error) {
 	var m rawMessage
 	err := r.do(ctx, "mensagem", http.MethodGet, audIC3, r.conversation(conv, "")+"/messages/"+url.PathEscape(id)+"?view=msnp24Equivalent", nil, &m)
 	if err == nil && m.ID != id {
-		err = errors.New("teams: a mensagem a editar não veio")
+		err = errNotThatOne
 	}
 	return m, err
 }
+
+var errNotThatOne = errors.New("teams: a mensagem a editar não veio")
 
 // edited is what to send so that old reads as content, with the parts of old
 // the editor doesn't show. was is what it showed.

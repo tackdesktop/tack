@@ -249,7 +249,7 @@ func (t *tackRun) open() error {
 	}
 	go func() {
 		err := t.browser.Start()
-		if err == nil {
+		if err == nil { // from here on it comes back by itself
 			t.browser.KeepOpen(b.Reconnected, b.Lost)
 		}
 		for try := 1; err == nil; try++ {
@@ -257,12 +257,16 @@ func (t *tackRun) open() error {
 			if err = b.Arrive(t.ctx, t.browser); err == nil {
 				t.start.report.Took("connect", begun, time.Since(begun))
 			}
-			if err == nil || errors.Is(err, teams.ErrOtherAccount) || t.browser.Gone() || try > 2 && teams.Moved(err) {
+			if err == nil || errors.Is(err, teams.ErrOtherAccount) || try > 2 && teams.Moved(err) {
 				break
 			}
 			// no network yet, or Teams having a bad moment: what is kept
 			// stays on the screen for as long as it takes
 			rest := min(time.Duration(5*try)*time.Second, 2*time.Minute)
+			if errors.Is(err, teams.ErrShut) {
+				rest = 10 * time.Minute
+				b.SignInLater()
+			}
 			log.Printf("teams: %v (nova tentativa em %s)", err, rest)
 			select {
 			case <-t.ctx.Done():
@@ -307,8 +311,10 @@ func (t *tackRun) signOut() error {
 	if err := os.WriteFile(filepath.Join(t.start.dir, signedOut), nil, 0o600); err != nil {
 		return err
 	}
-	t.close()
-	again()
+	go func() { // the browser takes seconds to end, and this is the window's own goroutine
+		t.close()
+		again()
+	}()
 	return nil
 }
 
@@ -319,7 +325,12 @@ func finishSignOut(dir string) error {
 	if _, err := os.Stat(mark); err != nil {
 		return nil
 	}
-	for _, name := range []string{"browser", "messages", "agent", "cache", "list.json", "state.json"} {
+	names := []string{"browser", "messages", "agent", "cache", "list.json", "state.json"}
+	aside, _ := filepath.Glob(filepath.Join(dir, "state-*.json")) // of accounts that were here before
+	for _, f := range aside {
+		names = append(names, filepath.Base(f))
+	}
+	for _, name := range names {
 		var err error
 		for range 10 { // the browser may be writing its last files
 			if err = os.RemoveAll(filepath.Join(dir, name)); err == nil {
@@ -331,7 +342,9 @@ func finishSignOut(dir string) error {
 			return err
 		}
 	}
-	dropArchiveKey()
+	if err := dropArchiveKey(); err != nil {
+		return err
+	}
 	return os.Remove(mark)
 }
 

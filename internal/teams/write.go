@@ -10,6 +10,7 @@ import (
 	"html"
 	"log"
 	"math/big"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -197,6 +198,35 @@ func logged(err error) error {
 
 func (b *Bridge) Send(ch string, m slack.Message) (string, error) { return b.send(ch, m, "") }
 
+// unsure reports whether a send that failed may have arrived all the same: its
+// answer was lost, or a server on the way gave up waiting for it.
+func unsure(err error) bool {
+	var st statusError
+	return err != nil && (!errors.As(err, &st) || st.status >= 500 || st.status == http.StatusRequestTimeout)
+}
+
+// tryOf names a send the client doesn't name: the same as last time when that
+// one may have arrived, which again tells.
+func (b *Bridge) tryOf(parts ...string) (key, try string, again bool) {
+	h := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	key = string(h[:])
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if try, again = b.retry[key]; !again {
+		try = "tack-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return key, try, again
+}
+
+// keepTry has the next send of key be the same try, or a new one when "".
+func (b *Bridge) keepTry(key, try string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if delete(b.retry, key); try != "" {
+		b.retry[key] = try
+	}
+}
+
 type importanceKey struct{}
 
 // send is Send with Teams' importance: "", high or urgent.
@@ -243,9 +273,8 @@ func (b *Bridge) send(ch string, m slack.Message, importance string) (string, er
 		}
 	}
 	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files, try)
-	var refused statusError
 	b.mu.Lock()
-	if b.doubt[try] = err != nil && !errors.As(err, &refused); !b.doubt[try] {
+	if b.doubt[try] = unsure(err); !b.doubt[try] {
 		delete(b.doubt, try)
 	}
 	b.mu.Unlock()
@@ -356,7 +385,8 @@ func (b *Bridge) Read(ch, ts string) {
 	if ahead {
 		b.readTo[ch] = until
 	}
-	_, back := marked(b.own.marks[ch])
+	mark := b.own.marks[ch]
+	_, back := marked(mark)
 	back = back && ahead
 	clear := "0;" + strconv.FormatInt(time.Now().UnixMilli(), 10) + ";0"
 	if back {
@@ -368,6 +398,7 @@ func (b *Bridge) Read(ch, ts string) {
 	}
 	go func() {
 		var err error
+		told := false
 		for try := range readTries {
 			if try > 0 && !sleep(b.ctx, time.Duration(try*try)*readRest) {
 				return
@@ -379,7 +410,13 @@ func (b *Bridge) Read(ch, ts string) {
 				return
 			}
 			ctx, cancel := b.writing()
-			err = logged(b.remote.read(ctx, conv, until))
+			if !told {
+				err = logged(b.remote.read(ctx, conv, until))
+				told = err == nil
+			}
+			if told && back { // it was left unread on purpose, and now is read
+				err = logged(b.remote.property(ctx, "leitura", conv, bookmark, clear))
+			}
 			cancel()
 			if err == nil || isStatus(err, 403) || isStatus(err, 404) {
 				break
@@ -389,14 +426,11 @@ func (b *Bridge) Read(ch, ts string) {
 			b.mu.Lock()
 			if b.readTo[ch] == until {
 				b.readTo[ch] = before
+				if back {
+					b.own.marks[ch] = mark
+				}
 			}
 			b.mu.Unlock()
-			return
-		}
-		ctx, cancel := b.writing()
-		defer cancel()
-		if back { // it was left unread on purpose, and now is read
-			_ = logged(b.remote.property(ctx, "leitura", conv, bookmark, clear))
 		}
 	}()
 }

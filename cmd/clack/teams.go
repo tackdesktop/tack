@@ -23,6 +23,7 @@ import (
 	"github.com/some-du6e/clack/internal/desktop"
 	"github.com/some-du6e/clack/internal/report"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/teams"
 	"github.com/some-du6e/clack/internal/ui"
 )
 
@@ -143,6 +144,10 @@ func teamsMain(args []string, stderr io.Writer) int {
 		startTrim()
 	}
 	t, err := startTack(tackStart{dir: dir, made: *made, readOnly: *readOnly, claude: *claude, report: rep})
+	if errors.Is(err, teams.ErrShut) { // closed instead of signing in: that is quitting
+		logs.Exit("the sign-in window was closed", time.Second)
+		return 0
+	}
 	if err != nil {
 		logs.Exit("Teams didn't open", time.Second)
 		return fail(err)

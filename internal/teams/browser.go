@@ -45,6 +45,7 @@ type Browser struct {
 	quit      chan struct{} // closed by Close
 	closing   bool
 	signing   bool // the window is up for the viewer to sign in
+	shut      bool // and the viewer closed it
 
 	// what KeepOpen was given, and how the reopening goes
 	back     func()
@@ -139,15 +140,17 @@ func (b *Browser) Start() error {
 	page := parked()
 	if b.first {
 		page = obj{"url": teamsURL, "newWindow": true}
-		b.mu.Lock()
-		b.signing = true
-		b.mu.Unlock()
 	}
 	if err := b.call(ctx, "", "Target.createTarget", page, nil); err != nil {
 		if err := b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil); err != nil {
 			b.Close()
 			return fmt.Errorf("abrir o Teams no navegador: %w", err)
 		}
+	}
+	if b.first {
+		b.mu.Lock()
+		b.signing = true
+		b.mu.Unlock()
 	}
 	return nil
 }
@@ -259,6 +262,9 @@ func (b *Browser) revive() {
 		}
 		b.mu.Lock()
 		closing := b.closing
+		if err == nil && b.dead != nil && !closing { // it fell again already, when revive was still here
+			err = b.dead
+		}
 		if err == nil || closing {
 			b.reviving = false
 		}
@@ -424,11 +430,24 @@ func (b *Browser) Close() {
 	}
 }
 
-// Reveal shows the window, for the viewer to sign in.
-func (b *Browser) Reveal(ctx context.Context) error {
+// Shut reports, once, whether the viewer closed the sign-in window.
+func (b *Browser) Shut() bool {
 	b.mu.Lock()
-	b.signing = true
-	b.mu.Unlock()
+	defer b.mu.Unlock()
+	was := b.shut
+	b.shut = false
+	return was
+}
+
+// Reveal shows the window, for the viewer to sign in.
+func (b *Browser) Reveal(ctx context.Context) (err error) {
+	defer func() {
+		if err == nil { // only once it is there: page takes no window for a closed one
+			b.mu.Lock()
+			b.signing, b.shut = true, false
+			b.mu.Unlock()
+		}
+	}()
 	var ts struct {
 		TargetInfos []struct {
 			TargetID string `json:"targetId"`
@@ -536,11 +555,12 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 		}
 	}
 	if pages == 0 { // the window was closed but the browser still runs
-		arg := parked()
-		if signing {
-			arg = obj{"url": teamsURL}
+		if signing { // the viewer won't sign in now: it comes up again when asked for
+			b.mu.Lock()
+			b.signing, b.shut = false, true
+			b.mu.Unlock()
 		}
-		if err := b.call(ctx, "", "Target.createTarget", arg, nil); err != nil {
+		if err := b.call(ctx, "", "Target.createTarget", parked(), nil); err != nil {
 			return "", err
 		}
 	}
@@ -620,17 +640,10 @@ func (b *Browser) Load(ctx context.Context) error {
 
 // Show brings Teams web back for the viewer to sign in again.
 func (b *Browser) Show(ctx context.Context) error {
-	b.mu.Lock()
-	b.signing = true
-	b.mu.Unlock()
-	s, err := b.page(ctx)
-	if err != nil {
+	if err := b.Load(ctx); err != nil && !errors.Is(err, errNoPage) { // no page of Teams: it is at the sign-in already
 		return err
 	}
-	if err := b.call(ctx, s, "Page.navigate", obj{"url": teamsURL}, nil); err != nil {
-		return err
-	}
-	return b.window(ctx, "normal")
+	return b.Reveal(ctx)
 }
 
 func (b *Browser) window(ctx context.Context, state string) error {

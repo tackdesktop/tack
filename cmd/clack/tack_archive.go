@@ -106,13 +106,18 @@ func fetchLanguage(ctx context.Context, u string) ([]byte, error) {
 }
 
 // dropArchiveKey forgets the key: what it opened can't be read again.
-var dropArchiveKey = func() {
+var dropArchiveKey = func() error {
 	if runtime.GOOS != "darwin" {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_ = exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", keyService, "-a", keyAccount).Run()
+	err := exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", keyService, "-a", keyAccount).Run()
+	var ended *exec.ExitError
+	if errors.As(err, &ended) && ended.ExitCode() == 44 { // there was none
+		return nil
+	}
+	return err
 }
 
 func archiveKey(ctx context.Context) ([]byte, error) {

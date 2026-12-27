@@ -73,13 +73,22 @@ func (b *Bridge) Reconnected() {
 
 // Lost tells the viewer that what is on screen may be old.
 func (b *Bridge) Lost() {
+	b.notice(tr("Perdi a conexão com o Teams e sigo tentando voltar. O que você vê pode estar desatualizado."))
+}
+
+// SignInLater says that the sign-in window, which was closed, comes back.
+func (b *Bridge) SignInLater() {
+	b.notice(tr("O Teams pede que você entre de novo. A janela de login volta em 10 minutos, ou quando você abrir o Tack outra vez."))
+}
+
+func (b *Bridge) notice(text string) {
 	ch, ok := b.idOf(notesID)
 	if !ok {
 		return
 	}
 	ts := fmt.Sprintf("%d.000000", time.Now().Unix())
 	b.sess.World.Push(map[string]any{"type": "desktop_notification", "title": "Tack", "subtitle": "",
-		"content": tr("Perdi a conexão com o Teams e sigo tentando voltar. O que você vê pode estar desatualizado."),
+		"content": text,
 		"msg":     ts, "ts": ts, "channel": ch, "user": b.userID(b.tenant.Self), "is_channel_invite": true})
 }
 
@@ -351,12 +360,15 @@ func (b *Bridge) refresh(ctx context.Context, conv string) (failed error) {
 	if err := b.bring(ctx, ch, conv, nil); err != nil {
 		return err
 	}
-	return b.changed(ctx, ch, conv, edits)
+	edits, failed = b.changed(ctx, ch, conv, edits)
+	return failed
 }
 
 // changed reads the messages with these ids that bring didn't: an edit, a
 // reaction or a removal can be of any message, however old.
-func (b *Bridge) changed(ctx context.Context, ch, conv string, ids []string) error {
+//
+// left are those to ask for again; one Teams refuses doesn't hold the others.
+func (b *Bridge) changed(ctx context.Context, ch, conv string, ids []string) (left []string, failed error) {
 	st := b.state(ch)
 	for _, id := range ids {
 		ts, err := slackTS(id)
@@ -370,24 +382,27 @@ func (b *Bridge) changed(ctx context.Context, ch, conv string, ids []string) err
 			continue
 		}
 		m, err := b.remote.one(ctx, conv, id)
-		switch {
-		case isStatus(err, 404):
+		if isStatus(err, 404) {
 			b.sess.World.Remove(ch, ts)
 			continue
-		case err != nil:
-			return err
 		}
-		st.turn.Lock()
-		err = b.sync(ch, []rawMessage{m})
 		if err == nil {
-			b.archive.add(conv, []rawMessage{m}, false)
+			st.turn.Lock()
+			if err = b.sync(ch, []rawMessage{m}); err == nil {
+				b.archive.add(conv, []rawMessage{m}, false)
+			}
+			st.turn.Unlock()
 		}
-		st.turn.Unlock()
-		if err != nil {
-			return err
+		var st statusError
+		switch {
+		case err == nil:
+		case errors.Is(err, errNotThatOne), errors.As(err, &st) && st.status < 500 && st.status != 401 && st.status != 408 && st.status != 429:
+			log.Printf("teams: %v", err) // an answer: asking again brings the same
+		default:
+			left, failed = append(left, id), err
 		}
 	}
-	return nil
+	return left, failed
 }
 
 // hold keeps pushes for conv waiting while the viewer's message is stored.

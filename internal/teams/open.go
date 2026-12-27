@@ -20,6 +20,9 @@ func Open(ctx context.Context, br *Browser, write bool) (*Bridge, error) {
 	return attach(t, r, br), nil
 }
 
+// ErrShut is a sign-in window closed without signing in.
+var ErrShut = errors.New("teams: a janela de login foi fechada")
+
 func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
 	begun := time.Now()
 	start := begun
@@ -32,6 +35,10 @@ func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
 		var err error
 		if t, err = r.tenant(ctx); err == nil {
 			break
+		}
+		if br.Shut() {
+			br.first = false // the next time shows the window again
+			return t, ErrShut
 		}
 		if !errors.Is(err, errSignIn) && !errors.Is(err, errNoPage) {
 			// a page that is still loading or moving to the sign-in fails

@@ -7,8 +7,8 @@ Please update: this version closes a security hole and stops three ways of losin
 **Security**
 
 - Opening or copying the address of a picture could give a web page the key to the server Tack runs on your computer. Every request needs a second key now, and the address never leaves the app.
-- You can sign out of Teams, in your own menu. It deletes the sign-in, the kept messages and their key. It always failed before.
-- Another account that signs in doesn't get the drafts and settings of the one before.
+- You can sign out of Teams, in your own menu. It deletes the sign-in, the kept messages and their key, and asks for a sign-in again. It always failed before.
+- Another account that signs in doesn't get the drafts and settings of the one before, which wait for it.
 - A web page can't close Tack with a `slack://` link.
 
 **Nothing lost**
@@ -25,6 +25,7 @@ Please update: this version closes a security hole and stops three ways of losin
 - What you read here is read on the phone even when the first try fails.
 - Tack opens with what it has and waits for the network, for as long as it takes. It gave up after 30 seconds.
 - Opening the workspace switcher while an account connects doesn't freeze the window.
+- Closing the sign-in window closes it. It came back at once.
 - If the hidden browser stops, it comes back by itself, and Tack tells you when it can't.
 
 **You**

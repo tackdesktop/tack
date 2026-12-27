@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -282,8 +283,12 @@ func (w *World) activityFeed(f url.Values) any {
 func (w *World) activityWrite(method string, f url.Values) any {
 	w.mu.Lock()
 	var refs []string
+	undo := false
 	defer func() {
 		w.tellRead(refs)
+		if undo { // the client offers to take it back
+			w.fs.Push(map[string]any{"type": "activity_clear_all_completed", "undo_key": "tack-" + strconv.FormatInt(time.Now().UnixNano(), 36)})
+		}
 		if w.custom != nil {
 			w.TellBadges()
 		}
@@ -344,6 +349,7 @@ func (w *World) activityWrite(method string, f url.Values) any {
 			w.clearLocked(e, true)
 			w.undoClear = append(w.undoClear, e)
 		}
+		undo = method == "activity.clearAll" && len(w.undoClear) > 0
 		return okMap()
 	}
 	for _, e := range w.activity {

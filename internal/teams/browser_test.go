@@ -206,3 +206,52 @@ func TestSignInWindow(t *testing.T) {
 		}
 	}
 }
+
+// The sign-in window stays closed when the viewer closes it, and comes up when
+// asked for.
+func TestSignInWindowIsClosed(t *testing.T) {
+	b, _, _ := fakeBrowser(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	whoAnswers(t, b)
+	if b.Shut() {
+		t.Error("closed before it was up")
+	}
+	if err := b.Show(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pages := func() (urls []string) {
+		var ts struct {
+			TargetInfos []struct {
+				ID  string `json:"targetId"`
+				URL string `json:"url"`
+			} `json:"targetInfos"`
+		}
+		if err := b.call(ctx, "", "Target.getTargets", nil, &ts); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ts.TargetInfos {
+			urls = append(urls, p.ID+" "+p.URL)
+		}
+		return urls
+	}
+	id, _, _ := strings.Cut(pages()[0], " ")
+	if err := b.call(ctx, "", "Target.closeTarget", obj{"targetId": id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.page(ctx); !errors.Is(err, errNoPage) {
+		t.Errorf("page: %v", err)
+	}
+	if got := pages(); len(got) != 1 || !strings.HasSuffix(got[0], parkURL) {
+		t.Errorf("after it was closed: %v", got)
+	}
+	if !b.Shut() || b.Shut() {
+		t.Error("told other than once")
+	}
+	if err := b.Show(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if b.Shut() || !b.signing {
+		t.Error("asked for, it isn't up")
+	}
+}

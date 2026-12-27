@@ -56,7 +56,17 @@ func (b *Bridge) command(name string, ch string, m slack.Message) error {
 	if strings.TrimSpace(m.Text) == "" && len(m.Blocks) == 0 {
 		return errors.New("teams: sem texto")
 	}
-	if _, err := b.send(ch, m, level); err != nil {
+	key, try, _ := b.tryOf(name, ch, m.ThreadTS, m.Text, string(m.Blocks))
+	m.ClientMsgID = try
+	_, err := b.send(ch, m, level)
+	b.mu.Lock()
+	doubt := b.doubt[try]
+	b.mu.Unlock()
+	if !doubt {
+		try = ""
+	}
+	b.keepTry(key, try)
+	if err != nil {
 		return err
 	}
 	go func() { // it shows as it arrived

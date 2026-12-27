@@ -9,7 +9,7 @@ import (
 // Signing out of Teams takes everything of the account and nothing else.
 func TestSignOutOfTeams(t *testing.T) {
 	was, dropped := dropArchiveKey, 0
-	dropArchiveKey = func() { dropped++ }
+	dropArchiveKey = func() error { dropped++; return nil }
 	defer func() { dropArchiveKey = was }()
 	dir := t.TempDir()
 	put := func(names ...string) {
@@ -23,7 +23,7 @@ func TestSignOutOfTeams(t *testing.T) {
 			}
 		}
 	}
-	gone := []string{"browser/Default/Cookies", "messages/a", "agent/agent.json", "list.json", "state.json"}
+	gone := []string{"browser/Default/Cookies", "messages/a", "agent/agent.json", "list.json", "state.json", "state-0a1b.json"}
 	stay := []string{"slack/a", "workspaces.json", "ui.json", "report.json"}
 	put(append(gone, stay...)...)
 	there := func(n string) bool { _, err := os.Stat(filepath.Join(dir, n)); return err == nil }

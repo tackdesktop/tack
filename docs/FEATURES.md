@@ -122,7 +122,7 @@
 | Opens before Teams answers | ✅ in about a second, two on a busy Mac; the first time after an update takes longer |
 | Error reports and start times, only after you say yes | ✅ |
 | Signed updates | ✅ from 0.7.16 on; an older one is updated by hand once |
-| Sign out of Teams, deleting all it left | 🧪 |
+| Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
 | Other languages; the bridge's own texts in English and Portuguese | 🧪 |
 | Choose the microphone and the speakers | 🧪 |
 | Come back by itself when the network or the hidden browser fails | 🧪 |

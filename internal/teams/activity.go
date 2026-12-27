@@ -3,6 +3,7 @@ package teams
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -419,6 +420,31 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 		return "", nil, logged(err)
 	}
 	defer b.hold(conv)()
+	thread := ""
+	if m.ThreadTS != "" && strings.HasPrefix(ch, "C") {
+		thread = teamsID(m.ThreadTS)
+	}
+	said := []string{ch, m.ThreadTS, m.Text, string(m.Blocks)}
+	for _, f := range files {
+		h := sha256.Sum256(f.Data)
+		said = append(said, f.Name, string(h[:]))
+	}
+	key, try, again := b.tryOf(said...)
+	if again { // the last try may have arrived with only its answer lost
+		id, err := b.remote.arrived(ctx, conv, thread, try)
+		if err != nil {
+			return "", nil, logged(err)
+		}
+		if id != "" {
+			b.keepTry(key, "")
+			ts, err := slackTS(id)
+			var stored []slack.File
+			if raw, err := b.remote.one(ctx, conv, id); logged(err) == nil {
+				stored = append(b.pictures(id, raw.Content), filesOf(raw)...)
+			}
+			return ts, stored, err
+		}
+	}
 	content := ""
 	var ms []Mention
 	if m.Text != "" || len(m.Blocks) > 0 {
@@ -433,13 +459,15 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 		return "", nil, logged(err)
 	}
 	content, attached = content+pics, joinFiles(attached, docs)
-	thread := ""
-	if m.ThreadTS != "" && strings.HasPrefix(ch, "C") {
-		thread = teamsID(m.ThreadTS)
-	} else if m.ThreadTS != "" {
+	if m.ThreadTS != "" && thread == "" {
 		content = b.quoted(ch, m.ThreadTS) + content
 	}
-	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached, "")
+	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached, try)
+	if unsure(err) {
+		b.keepTry(key, try)
+	} else {
+		b.keepTry(key, "")
+	}
 	if err != nil {
 		return "", nil, logged(err)
 	}

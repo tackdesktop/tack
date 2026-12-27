@@ -3,6 +3,8 @@ package teams
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -264,21 +266,39 @@ func (b *Bridge) Keep(path string) (others bool) {
 	w := b.sess.World
 	w.SetPrefs(map[string]any{"time24": true, "tz": tz, "tz_offset": off, "dnd_enabled": false, "frecency": "", "emoji_use": ""})
 	b.statePath = path
+	mine := OwnState(path, b.tenant.Self) // set aside when another account signed in
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		var of struct{ Owner string }
-		if err = json.Unmarshal(raw, &of); err == nil && of.Owner != "" && of.Owner != b.tenant.Self {
-			return true
+		if json.Unmarshal(raw, &of) == nil && of.Owner != "" && of.Owner != b.tenant.Self {
+			others = true
+			if err := os.Rename(path, OwnState(path, of.Owner)); err != nil {
+				log.Printf("teams: preferências: %v", err)
+				b.statePath = mine // never over the other's
+			}
 		}
-		if err == nil {
-			err = w.Restore(raw)
+	}
+	if others || errors.Is(err, os.ErrNotExist) {
+		if raw, err = os.ReadFile(mine); err == nil && b.statePath != mine {
+			if err := os.Rename(mine, path); err != nil {
+				b.statePath = mine
+			}
 		}
+	}
+	if err == nil {
+		err = w.Restore(raw)
 		b.saved = raw
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("teams: preferências: %v", err)
 	}
-	return false
+	return others
+}
+
+// OwnState is where the settings of path wait while another account is in.
+func OwnState(path, owner string) string {
+	h := sha256.Sum256([]byte(owner))
+	return strings.TrimSuffix(path, ".json") + "-" + hex.EncodeToString(h[:6]) + ".json"
 }
 
 // save writes the settings when they changed.
@@ -383,7 +403,8 @@ func (b *Bridge) Follow(ctx context.Context) {
 		default:
 			failed = min(max(failed*2, 8*time.Second), 2*time.Minute)
 			log.Printf("teams: %v (nova tentativa em %s)", err, failed)
-			if errors.Is(err, errSignIn) && b.onSignIn != nil {
+			// once Teams web moved to the sign-in, there is no page of Teams
+			if (errors.Is(err, errSignIn) || errors.Is(err, errNoPage)) && b.onSignIn != nil {
 				b.onSignIn()
 			}
 		}
@@ -586,6 +607,17 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 			return err
 		}
 	}
+	b.live.mu.Lock() // changes that couldn't be read when they were told
+	for conv, ids := range b.live.edits {
+		if len(ids) > 0 {
+			b.live.changed[conv] = true
+		}
+	}
+	waiting := len(b.live.changed) > 0
+	b.live.mu.Unlock()
+	if waiting {
+		b.live.poke()
+	}
 	return failed
 }
 
@@ -640,6 +672,7 @@ func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) e
 	defer st.turn.Unlock()
 	st.mu.Lock()
 	done, since := st.done, st.newest
+	st.just = nil // what this read brings, for changed
 	st.mu.Unlock()
 	if last != nil && last.ID <= since {
 		return nil // came while this one waited
@@ -681,7 +714,6 @@ func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) e
 	}
 	st.mu.Lock()
 	st.newest = max(st.newest, newest)
-	st.just = st.just[:0]
 	for _, m := range raws {
 		st.just = append(st.just, m.ID)
 	}

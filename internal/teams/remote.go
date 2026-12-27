@@ -43,22 +43,39 @@ type Remote struct {
 	only  string
 
 	renewMu sync.Mutex
-	renewed map[string]time.Time // audience -> when Teams last refused its token
+	renewed map[string]*renewal // audience -> its last new token
 }
 
-// renew reports whether to ask for a new token of aud after a 401: once in a
-// while, as some accounts are refused with any.
-func (r *Remote) renew(aud string) bool {
+type renewal struct {
+	at   time.Time
+	done chan struct{} // closed when the request that asked for it ended
+}
+
+// renew is what to do about a 401 for a request that began at begun: go again
+// with a new token, once in a while, as some accounts are refused with any;
+// or, when another request got one meanwhile, with that.
+func (r *Remote) renew(ctx context.Context, aud string, begun time.Time) (again bool, mine *renewal) {
 	r.renewMu.Lock()
+	last := r.renewed[aud]
+	if last != nil && !last.at.Before(begun) {
+		r.renewMu.Unlock()
+		select {
+		case <-last.done:
+			return true, nil
+		case <-ctx.Done():
+			return false, nil
+		}
+	}
 	defer r.renewMu.Unlock()
-	if time.Since(r.renewed[aud]) < 5*time.Minute {
-		return false
+	if last != nil && time.Since(last.at) < 5*time.Minute {
+		return false, nil
 	}
 	if r.renewed == nil {
-		r.renewed = map[string]time.Time{}
+		r.renewed = map[string]*renewal{}
 	}
-	r.renewed[aud] = time.Now()
-	return true
+	mine = &renewal{time.Now(), make(chan struct{})}
+	r.renewed[aud] = mine
+	return true, mine
 }
 
 // Token audiences.
@@ -167,9 +184,15 @@ func (r *Remote) ask(ctx context.Context, q request, out any) error {
 	if q.userToken {
 		req["bodyTokens"] = []any{obj{"placeholder": userToken, "resource": audSpaces, "scope": ".default"}}
 	}
+	begun := time.Now()
 	err := r.fetch(ctx, q, req, false, out)
-	if isStatus(err, http.StatusUnauthorized) && r.renew(q.aud) { // refused before doing anything: a write too can go again
-		err = r.fetch(ctx, q, req, true, out)
+	if isStatus(err, http.StatusUnauthorized) { // refused before doing anything: a write too can go again
+		if again, mine := r.renew(ctx, q.aud, begun); again {
+			if mine != nil {
+				defer close(mine.done)
+			}
+			err = r.fetch(ctx, q, req, mine != nil, out)
+		}
 	}
 	return err
 }
