@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.7.18
+
+Please update: this version closes a security hole and stops three ways of losing text.
+
+**Security**
+
+- Opening or copying the address of a picture could give a web page the key to the server Tack runs on your computer. Every request needs a second key now, and the address never leaves the app.
+- You can sign out of Teams, in your own menu. It deletes the sign-in, the kept messages and their key. It always failed before.
+- Another account that signs in doesn't get the drafts and settings of the one before.
+- A web page can't close Tack with a `slack://` link.
+
+**Nothing lost**
+
+- "Send reply to this channel" emptied your message, and "Remove reply" deleted it. Both are gone: Teams has neither.
+- Code and quotes inside a list show, and editing the message keeps them. Tables show, and a message with one isn't edited here.
+- Sending again after the network fails doesn't send twice.
+- A draft with a file keeps its text the next time Tack opens.
+
+**Messages**
+
+- An answer that mentions you in an older thread notifies you, and so does what arrives while Tack opens. A new chat shows at once.
+- Edits, reactions and removals of old messages show as they happen.
+- What you read here is read on the phone even when the first try fails.
+- Tack opens with what it has and waits for the network, for as long as it takes. It gave up after 30 seconds.
+- If the hidden browser stops, it comes back by itself, and Tack tells you when it can't.
+
+**You**
+
+- All of Teams' states: available, busy, do not disturb, be right back, away and offline, for as long as you choose. Where you work today, too.
+- People who are out of the office, or busy, show it.
+- Quiet hours (Preferences, Availability) silence notifications. They did nothing before.
+
+**New**
+
+- `/important` and `/urgent` send a marked message, and marked messages show it.
+- "Seen by", in a message's menu, for chats.
+- Sections and favorites made here are kept in Teams.
+- The microphone and the speakers of calls, when meetings remind you, and the state of the connection, in Preferences.
+- The interface in Portuguese and ten more languages (Preferences, Language & region).
+- Sounds of its own, without a Slack account.
+- A conversation's files and links go back in its history as you scroll.
+
+**Honest**
+
+- What Teams can't do is no longer offered, and an action that nobody carried out says so.
+- A channel shows all its people. Dates and local times that Tack made up are gone.
+
 ## 0.7.17
 
 - A meeting's form finds times when everybody is free, within your working hours. Choosing one fills in the day and the time.

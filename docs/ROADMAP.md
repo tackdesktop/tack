@@ -11,13 +11,15 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Next
 
 - **Channels:** see who moderates, and change who is in a private one.
-- **Calls:** camera and screen in groups.
+- **Calls:** camera and screen in groups, and choosing the camera.
+- **Other organizations:** switching to one where you are a guest.
 - **More of macOS:** Quick Look for attachments, sharing to Tack from other apps.
 
 ## Later
 
 - Windows, then Linux.
-- The interface in Portuguese. Only some of the notices are today.
+- Translating a message.
+- Meetings: transcript, summary, recording, polls and captions.
 - App cards: ratings, and app forms that are web pages.
 - An assistant and MCP tools. Off by default, and last on purpose.
 

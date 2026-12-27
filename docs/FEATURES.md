@@ -21,6 +21,8 @@
 | Copy a link that opens in Tack (`tack://`) | 🧪 |
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
 | @channel, @everyone, @here (as @channel) and #channel | 🧪 |
+| Important and urgent messages: `/important`, `/urgent`, and marked when they arrive | 🧪 |
+| Who has seen a message, in chats | 🧪 |
 | Search on the server | ✅ |
 | Search by date, person and channel, up to 200 messages | ✅ dates and people checked, channels 🧪 |
 | "Is typing" | 🧪 |
@@ -53,6 +55,7 @@
 | Activity: mentions, replies, reactions | ✅ |
 | Saved messages, on every device | ✅ |
 | Drafts, reminders | 🟡 only in Tack |
+| Quiet hours | 🧪 they silence Tack; Teams has its own on the phone |
 
 ## You and other people
 
@@ -61,7 +64,8 @@
 | Who is available, busy, in a call | ✅ |
 | Status messages of other people | ✅ |
 | Set a status message, with an end time | ✅ |
-| Set yourself away | 🧪 |
+| Choose any of Teams' states, and for how long | 🧪 |
+| Say where you work today (office or remote) | 🧪 |
 | Pause notifications (Do not disturb) | 🧪 |
 | Profile: picture, name, title, e-mail | ✅ |
 | Manager, direct reports, department, phone | ✅ |
@@ -70,7 +74,8 @@
 
 | | |
 |---|---|
-| Your sections and favorites | ✅ |
+| Your sections and favorites | ✅ reading them; 🧪 making, renaming, deleting and moving, kept in Teams |
+| A conversation's files and links | 🧪 as far back as you scroll |
 | A channel's people | ✅ |
 | Add people to a team, for its owners | 🧪 |
 | Start a chat with someone new | 🧪 |
@@ -116,7 +121,11 @@
 | macOS, Apple silicon and Intel | ✅ |
 | Opens before Teams answers | ✅ in about a second, two on a busy Mac; the first time after an update takes longer |
 | Error reports and start times, only after you say yes | ✅ |
-| Signed updates | 🟡 checked from the command line |
+| Signed updates | ✅ from 0.7.16 on; an older one is updated by hand once |
+| Sign out of Teams, deleting all it left | 🧪 |
+| Other languages; the bridge's own texts in English and Portuguese | 🧪 |
+| Choose the microphone and the speakers | 🧪 |
+| Come back by itself when the network or the hidden browser fails | 🧪 |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
 | Notifications from the workspace that isn't open | 🧪 |
 | Windows, Linux | ⬜ |

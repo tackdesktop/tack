@@ -70,7 +70,10 @@ func (p *prefsModal) notificationsPage(f *prefsForm) {
 		ovr = *p.mobileOvr
 	}
 	f.subheading("How to notify you")
-	f.para("These appear as a banner on your desktop or mobile device.")
+	phone := a.Core() == nil || !a.Core().NotSlack // the phone's app is the service's own, with its own settings
+	if phone {
+		f.para("These appear as a banner on your desktop or mobile device.")
+	}
 	// global_desktop_push_enabled turns Clack's desktop notifications off
 	// too (notify.go); a.prefs.Notifications is the old local switch.
 	push := p.notifyBool("global_desktop_push_enabled", true) && a.notifyOn()
@@ -80,19 +83,25 @@ func (p *prefsModal) notificationsPage(f *prefsForm) {
 		}
 		p.setNotify("global_desktop_push_enabled", !push)
 	})
-	f.option("notify.mobile", "Mobile notifications", "", mobileOn, false, func() {
-		v := "nothing"
-		if !mobileOn {
-			v = desktop
-			if v == "" || v == "nothing" {
-				v = "mentions_dms"
+	mobileOn = mobileOn && phone
+	phoneRow := func() {
+		f.option("notify.mobile", "Mobile notifications", "", mobileOn, false, func() {
+			v := "nothing"
+			if !mobileOn {
+				v = desktop
+				if v == "" || v == "nothing" {
+					v = "mentions_dms"
+				}
+			} else {
+				off := false
+				p.mobileOvr = &off
 			}
-		} else {
-			off := false
-			p.mobileOvr = &off
-		}
-		p.setNotify("global_mobile", v)
-	})
+			p.setNotify("global_mobile", v)
+		})
+	}
+	if phone {
+		phoneRow()
+	}
 	f.gap()
 
 	f.subheading("What to notify you about")
@@ -121,13 +130,15 @@ func (p *prefsModal) notificationsPage(f *prefsForm) {
 	if !inbox {
 		f.check("activity_include_threads_in_badge_count", "Include thread replies in badge counts on Activity", "", false, false)
 	}
-	f.optionAt("mobile_overrides", "Set up mobile overrides", "", ovr, false, mobileOn, func() {
-		v := !ovr
-		p.mobileOvr = &v
-		if !v { // back in sync: mobile takes the desktop level
-			p.setNotify("global_mobile", desktop)
-		}
-	})
+	if phone {
+		f.optionAt("mobile_overrides", "Set up mobile overrides", "", ovr, false, mobileOn, func() {
+			v := !ovr
+			p.mobileOvr = &v
+			if !v { // back in sync: mobile takes the desktop level
+				p.setNotify("global_mobile", desktop)
+			}
+		})
+	}
 	if ovr && mobileOn {
 		var mitems []MenuItem
 		for _, l := range notifyLevels {
@@ -161,18 +172,20 @@ func (p *prefsModal) notificationsPage(f *prefsForm) {
 	p.reminderTimePref(f) // prefs_a.go
 	f.muted("Reminders you set for a specific day (like “tomorrow”) will be sent at the time you select.", false)
 	f.gap()
-	f.subheading("When you’re not active on desktop…")
-	f.para("Send notifications to my mobile devices:")
-	var idle []MenuItem
-	for _, v := range pushIdleWaits {
-		v := v
-		idle = append(idle, MenuItem{Label: pushIdleLabel(v), Do: func() { p.setNotify("push_idle_wait", v) }})
+	if phone {
+		f.subheading("When you’re not active on desktop…")
+		f.para("Send notifications to my mobile devices:")
+		var idle []MenuItem
+		for _, v := range pushIdleWaits {
+			v := v
+			idle = append(idle, MenuItem{Label: pushIdleLabel(v), Do: func() { p.setNotify("push_idle_wait", v) }})
+		}
+		f.selectBox("push_idle_wait", "", pushIdleLabel(p.notifyStr("push_idle_wait")), true, idle)
+		f.check("inactive_user_summary_notification", "If I’m not active for more than 2 weeks, send me a mobile notification, summarizing activity I’ve missed", "", false, false)
+		f.para("Set email notifications, including for when you’re not active on desktop, in your account settings")
+		f.button("email_notifications", "Set Email Notifications", true, func() { prefsOpenURL(p.a.teamURL("/account/notifications")) })
+		f.hr()
 	}
-	f.selectBox("push_idle_wait", "", pushIdleLabel(p.notifyStr("push_idle_wait")), true, idle)
-	f.check("inactive_user_summary_notification", "If I’m not active for more than 2 weeks, send me a mobile notification, summarizing activity I’ve missed", "", false, false)
-	f.para("Set email notifications, including for when you’re not active on desktop, in your account settings")
-	f.button("email_notifications", "Set Email Notifications", true, func() { prefsOpenURL(p.a.teamURL("/account/notifications")) })
-	f.hr()
 
 	f.headingLink("Sounds & appearance", "Get help", slackHelp("360001559367"))
 	prev := !p.notifyBool("no_text_in_notifications", false)

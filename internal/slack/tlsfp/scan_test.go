@@ -22,6 +22,10 @@ var scanAllow = map[string]map[string]string{
 	// the screen share's content attendee: the same Chime signalling host
 	// with the "#content" join token
 	"internal/huddle/content.go": {"websocket.Dial without HTTPClient": "Chime, not Slack"},
+	// Tack's: one public translation file, asked for by name and with nothing
+	// of an account, and its own error reports
+	"cmd/clack/tack_archive.go": {"uses http.DefaultClient": "a public file, no account"},
+	"internal/report/report.go": {"builds an http.Transport": "the project's reports, not Slack"},
 }
 
 // Every connection that can reach Slack is made by this package: no other
