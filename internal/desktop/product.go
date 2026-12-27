@@ -38,9 +38,17 @@ func SetProduct(p Product) {
 	product = p
 	ReleasesURL = "https://api.github.com/repos/" + p.Repo + "/releases/latest"
 	ReleaseListURL = "https://api.github.com/repos/" + p.Repo + "/releases?per_page=20"
-	updateHTTP = &http.Client{Transport: UpdateTransport(), CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	updateHTTP = &http.Client{Transport: UpdateTransport(), CheckRedirect: sameHost}
+}
+
+// sameHost follows a redirect only within the host that was asked: GitHub
+// answers with one once a repository is renamed or changes owners. The
+// release's signature is checked all the same.
+func sameHost(r *http.Request, via []*http.Request) error {
+	if len(via) > 3 || r.URL.Scheme != via[0].URL.Scheme || r.URL.Host != via[0].URL.Host {
 		return http.ErrUseLastResponse
-	}}
+	}
+	return nil
 }
 
 // UpdateTransport reaches the hosts releases come from, and loopback.
