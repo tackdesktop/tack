@@ -1,10 +1,14 @@
 // Command release signs Tack's releases.
 //
-//	go run ./packaging/release key            make the key (once) and print its public half
+//	go run ./packaging/release key            print the public half of the key that signs
+//	go run ./packaging/release newkey         make the next key (once) and print its public half
 //	go run ./packaging/release sign DIR       write DIR/SHA256SUMS and its signature
 //
 // The private key lives in this Mac's login keychain (service
 // "tack-release"); TACK_RELEASE_KEY (base64 seed) replaces it elsewhere.
+//
+// Changing the key takes two versions: the app has to accept the next one
+// (teamsKeys in cmd/clack) before anything is signed with it.
 package main
 
 import (
@@ -24,7 +28,10 @@ import (
 	"time"
 )
 
-const service = "tack-release"
+const (
+	service = "tack-release"   // signs now
+	next    = "tack-release-2" // signs from the version after 0.7.19
+)
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -38,20 +45,26 @@ func run(args []string) error {
 	case len(args) == 1 && args[0] == "key":
 		k, err := key()
 		if err != nil {
-			if k, err = create(); err != nil {
-				return err
-			}
+			return err
 		}
-		fmt.Println(base64.StdEncoding.EncodeToString(k.Public().(ed25519.PublicKey)))
+		fmt.Println(public(k))
+		return nil
+	case len(args) == 1 && args[0] == "newkey":
+		k, err := create(next)
+		if err != nil {
+			return err
+		}
+		fmt.Println(public(k))
 		return nil
 	case len(args) == 2 && args[0] == "sign":
 		k, err := key()
 		if err != nil {
 			return err
 		}
+		fmt.Println(public(k)) // release.sh looks for it among the app's
 		return sign(k, args[1])
 	}
-	return errors.New("usage: release key | release sign DIR")
+	return errors.New("usage: release key | release newkey | release sign DIR")
 }
 
 func key() (ed25519.PrivateKey, error) {
@@ -72,7 +85,17 @@ func key() (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 
-func create() (ed25519.PrivateKey, error) {
+func public(k ed25519.PrivateKey) string {
+	return base64.StdEncoding.EncodeToString(k.Public().(ed25519.PublicKey))
+}
+
+func create(service string) (ed25519.PrivateKey, error) {
+	// asking for the item, not for what it holds, needs nobody's leave
+	find := exec.Command("security", "find-generic-password", "-s", service)
+	find.WaitDelay = time.Second
+	if find.Run() == nil {
+		return nil, errors.New("the keychain has " + service + " already")
+	}
 	_, k, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
@@ -85,7 +108,12 @@ func create() (ed25519.PrivateKey, error) {
 	if out, err := c.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("keychain: %w: %s", err, bytes.TrimSpace(out))
 	}
-	return key()
+	made := exec.Command("security", "find-generic-password", "-s", service) // security -i says yes to anything
+	made.WaitDelay = time.Second
+	if err := made.Run(); err != nil {
+		return nil, errors.New("the keychain didn't take the key")
+	}
+	return k, nil
 }
 
 func sign(k ed25519.PrivateKey, dir string) error {

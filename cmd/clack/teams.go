@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
 	"flag"
@@ -40,9 +41,24 @@ const teamsName = "Tack"
 // script sets it with -X main.teamsRepo=owner/name.
 var teamsRepo string
 
-// teamsKey is the public half of the key that signs those versions
-// (packaging/release).
-const teamsKey = "7jDwbAQLi+TMP1yvlJVeYYPHTDvFag3h41nQU2zKnZQ="
+// teamsKeys are the public halves of the keys that may sign those versions
+// (packaging/release): the one that does, and the one that takes its place.
+var teamsKeys = []string{
+	"7jDwbAQLi+TMP1yvlJVeYYPHTDvFag3h41nQU2zKnZQ=", // until 0.7.19
+	"w9fVTxRp2GKkOvGSsSqFJ3vszVYXX1CkrPbG5mBfS6k=",
+}
+
+func releaseKeys() ([]ed25519.PublicKey, error) {
+	var out []ed25519.PublicKey
+	for _, s := range teamsKeys {
+		k, err := base64.StdEncoding.DecodeString(s)
+		if err != nil || len(k) != ed25519.PublicKeySize {
+			return nil, errors.New("a chave das versões está errada neste build")
+		}
+		out = append(out, k)
+	}
+	return out, nil
+}
 
 // teamsArgs are the arguments after "teams", and whether this run is
 // `clack teams` (or the Teams build).
@@ -58,11 +74,11 @@ func teamsUpdate(fail func(error) int) int {
 	if teamsRepo == "" {
 		return fail(errors.New("esta compilação não tem um canal de atualização"))
 	}
-	key, err := base64.StdEncoding.DecodeString(teamsKey)
+	keys, err := releaseKeys()
 	if err != nil {
 		return fail(err)
 	}
-	desktop.SetProduct(desktop.Product{Name: teamsName, Exe: "tack", Repo: teamsRepo, Key: key})
+	desktop.SetProduct(desktop.Product{Name: teamsName, Exe: "tack", Repo: teamsRepo, Keys: keys})
 	dir, err := teamsDir(false)
 	if err != nil {
 		return fail(err)

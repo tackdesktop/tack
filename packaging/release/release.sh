@@ -26,7 +26,8 @@ export REPORT_DSN
 ARCHS="${ARCHS:-arm64 amd64}" REPO="$REPO" packaging/macos/build-tack.sh "$version"
 mv dist/Tack-"$version"-macos-*.zip "$out/"
 sed "s|@REPO@|$REPO|g" packaging/release/install.sh > "$out/install.sh"
-go run ./packaging/release sign "$out"
+key=$(go run ./packaging/release sign "$out")
+grep -qF "\"$key\"" cmd/clack/teams.go || { echo "the app doesn't accept this key" >&2; exit 1; }
 # the package is what people will run: ask it, not the build
 "dist/$(go env GOHOSTARCH)/Tack.app/Contents/MacOS/tack" --version | grep -qx "v$version"
 ls -l "$out"

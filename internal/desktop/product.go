@@ -20,10 +20,11 @@ type Product struct {
 	Name string // files are Name-<ver>-<os>-<arch>…, the app Name.app
 	Exe  string // the program inside the app
 	Repo string // owner/name on GitHub that publishes the releases
-	// Key signs every release: SHA256SUMS.sig is its signature of
+	// One of Keys signs every release: SHA256SUMS.sig is its signature of
 	// SHA256SUMS. A release without a good one is refused, so taking over
-	// the repository isn't enough to ship code.
-	Key ed25519.PublicKey
+	// the repository isn't enough to ship code. There are two while the
+	// publisher changes keys.
+	Keys []ed25519.PublicKey
 }
 
 var product = Product{Name: "Clack", Exe: "clack"}
@@ -70,18 +71,23 @@ func UpdateTransport() http.RoundTripper {
 	}
 }
 
-// ErrSignature: the release's checksums aren't signed with the product's key.
+// ErrSignature: the release's checksums aren't signed with a key of the product's.
 var ErrSignature = errors.New("update: the release isn't signed by its publisher")
 
 const sigName = "SHA256SUMS.sig"
 
 // checkSignature verifies sums against the base64 signature sig.
-func checkSignature(key ed25519.PublicKey, sums, sig []byte) error {
+func checkSignature(keys []ed25519.PublicKey, sums, sig []byte) error {
 	raw, err := base64.StdEncoding.DecodeString(string(trimSpace(sig)))
-	if err != nil || len(raw) != ed25519.SignatureSize || !ed25519.Verify(key, sums, raw) {
+	if err != nil || len(raw) != ed25519.SignatureSize {
 		return ErrSignature
 	}
-	return nil
+	for _, k := range keys {
+		if len(k) == ed25519.PublicKeySize && ed25519.Verify(k, sums, raw) {
+			return nil
+		}
+	}
+	return ErrSignature
 }
 
 func trimSpace(b []byte) []byte {

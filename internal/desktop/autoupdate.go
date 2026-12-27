@@ -490,7 +490,7 @@ func (u *Updater) download(ctx context.Context, r Release, a Asset) (string, str
 	if err != nil {
 		return "", "", fmt.Errorf("update: SHA256SUMS: %w", err)
 	}
-	if product.Key != nil {
+	if product.Keys != nil {
 		var sig []byte
 		for _, x := range r.Assets {
 			if x.Name == sigName {
@@ -499,7 +499,7 @@ func (u *Updater) download(ctx context.Context, r Release, a Asset) (string, str
 				}
 			}
 		}
-		if err := checkSignature(product.Key, sumsBody, sig); err != nil {
+		if err := checkSignature(product.Keys, sumsBody, sig); err != nil {
 			return "", "", err
 		}
 	}
