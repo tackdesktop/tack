@@ -39,6 +39,7 @@ type groupMixer struct {
 	told   []string // what the viewer said they send
 	asked  []string
 	offers int
+	placed map[string]any    // the body that placed the call
 	calls  map[string]string // our callback addresses, by name
 }
 
@@ -71,6 +72,7 @@ func (m *groupMixer) hook(method, u, body string, _ bool) (int, string) {
 		m.offers++
 		m.mu.Unlock()
 		if u == callService {
+			_ = json.Unmarshal([]byte(body), &m.placed)
 			go m.answer(o.Call.Media.Blob, o.Call.Links["acceptance"], "callAcceptance")
 		} else {
 			go m.answer(o.Again.Media.Blob, o.Again.Links["mediaAnswer"], "mediaAnswer")

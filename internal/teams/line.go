@@ -82,6 +82,7 @@ type line struct {
 	in    *incoming
 	echo  bool
 	video bool // a test call with video lines too
+	meet  *meetingAt
 
 	from   obj
 	leg    string // the media leg
@@ -130,7 +131,11 @@ func (b *Bridge) Line(ch string) huddle.Line {
 	if rings != nil {
 		return rings
 	}
-	return b.newLine(ch)
+	l := b.newLine(ch)
+	if m, ok := b.meeting(ch); ok {
+		l.meet = &m
+	}
+	return l
 }
 
 func (b *Bridge) newLine(ch string) *line {
@@ -173,7 +178,7 @@ func (l *line) content(sdp string) obj {
 
 func (l *line) conversationRequest() obj {
 	return obj{
-		"conversationType": nil, "subject": nil, "suppressDialout": l.echo,
+		"conversationType": nil, "subject": nil, "suppressDialout": l.echo || l.meet != nil,
 		"roster":     obj{"type": "Delta", "rosterUpdate": l.callback("conversation", "rosterUpdate")},
 		"properties": obj{"allowConversationWithoutHost": true, "enableGroupCallEventMessages": true, "enableGroupCallUpgradeMessage": false, "enableGroupCallMeetupGeneration": false},
 		"links": l.callbacks("conversation", "conversationEnd", "conversationUpdate", "localParticipantUpdate", "addParticipantSuccess", "addParticipantFailure",
@@ -286,7 +291,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 							Blob  string `json:"blob"`
 							Mixer bool   `json:"fromMixer"`
 						} `json:"mediaContent"`
-						By struct{ ID, DisplayName string } `json:"acceptedBy"`
+						By         struct{ ID, DisplayName string } `json:"acceptedBy"`
+						Controller string                           `json:"controllerName"`
 					} `json:"callAcceptance"`
 				}
 				if err := json.Unmarshal(e.body, &a); err != nil {
@@ -321,6 +327,10 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				}
 				accepted = true
 				l.logf("atendida (grupo: %v)", a.A.Media.Mixer)
+				if a.A.Controller == "lobby" {
+					l.logf("na sala de espera")
+					l.b.notice(tr("Você está na sala de espera. Alguém da reunião precisa deixar você entrar."))
+				}
 				l.connected(leg, a.A.By.ID)
 				if l.echo {
 					if err := l.addEcho(ctx); err != nil {
@@ -477,12 +487,12 @@ func (l *line) others() (to []obj, conv string) {
 
 func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
 	to, conv := l.others()
-	if l.echo {
+	if l.echo || l.meet != nil { // nobody is rung
 		to = []obj{}
 	} else if len(to) == 0 {
 		return errors.New("teams: ninguém para chamar aqui")
 	}
-	direct := !l.echo && len(to) == 1 && strings.HasPrefix(l.ch, "D")
+	direct := len(to) == 1 && strings.HasPrefix(l.ch, "D")
 	seats := mixerSeats
 	if l.echo && !l.video {
 		seats = 0
@@ -496,13 +506,16 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	if err != nil {
 		return err
 	}
-	media, group := l.content(sdp), any(nil)
+	media, group, info := l.content(sdp), any(nil), any(nil)
 	switch {
 	case direct:
 		media["requiredFeatures"] = "nonByPass"
 	default:
 		media["mediaDescriptions"] = obj{"descriptions": []any{}, "requestId": 1}
-		if !l.echo {
+		if l.meet != nil {
+			group = obj{"threadId": l.meet.thread, "messageId": l.meet.message}
+			info = obj{"tenantId": l.meet.tenant, "organizerId": l.meet.organizer}
+		} else if !l.echo {
 			group = obj{"threadId": conv, "messageId": nil}
 		}
 	}
@@ -514,7 +527,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	err = l.post(ctx, "ligar", "POST", callService, obj{
 		"conversationRequest": req, "contentSharing": nil, "participants": obj{"from": l.from, "to": to},
 		"capabilities": nil, "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826, "endpointMetadata": obj{"holographicCapabilities": 3},
-		"groupContext": nil, "groupChat": group, "meetingInfo": nil, "meetingData": nil, "endpointState": endpointState(2, leg.Muted()),
+		"groupContext": nil, "groupChat": group, "meetingInfo": info, "meetingData": nil, "endpointState": endpointState(2, leg.Muted()),
 		"callInvitation": obj{"callModalities": []string{"Audio"}, "replaces": nil, "transferor": nil, "clientTransferContext": nil, "customContext": nil,
 			"links":                           l.callbacks("call", "progress", "mediaAnswer", "acceptance", "redirection", "end"),
 			"clientContentForMediaController": l.mediaControl(), "pstnContent": obj{"emergencyCallCountry": "", "platformName": callPlatform, "publicApiCall": false},
@@ -878,7 +891,8 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 					Muted bool `json:"isMuted"`
 				} `json:"state"`
 			} `json:"endpointState"`
-			Call struct {
+			Lobby json.RawMessage `json:"lobby"`
+			Call  struct {
 				Streams []struct {
 					Type      string  `json:"type"`
 					Label     string  `json:"label"`
@@ -915,6 +929,15 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 				delete(l.people, mri)
 				delete(l.pics, mri)
 			}
+			continue
+		}
+		waits := false // in the lobby, and not in the call
+		for _, e := range p.Endpoints {
+			waits = waits || len(e.Lobby) > 0 && string(e.Lobby) != "null" && len(e.Call.Streams) == 0
+		}
+		if waits {
+			delete(l.people, mri)
+			delete(l.pics, mri)
 			continue
 		}
 		l.b.meet(mri, p.Details.Name)
@@ -973,7 +996,7 @@ func (l *line) show(event string, ended bool) {
 	}
 	up := l.up
 	l.mu.Unlock()
-	if !up {
+	if !up && l.meet == nil {
 		to, _ := l.others()
 		for _, p := range to {
 			invites[l.b.userID(p["id"].(string))] = "pending"
@@ -992,8 +1015,8 @@ func roomOf(ch string, start time.Time) obj {
 		"channels": []string{ch}, "is_dm_call": strings.HasPrefix(ch, "D"), "media_backend_type": "free_willy", "participant_history": []string{demo.SelfID}}
 }
 
-// callable reports a conversation whose call can stay in the app: a chat. A
-// meeting opens on Teams web, with its cameras and shared screens.
+// callable reports a conversation whose call can stay in the app: a chat, or a
+// meeting for who chose so. Another meeting opens on Teams web.
 func (b *Bridge) callable(ch string) bool {
 	b.ringing.mu.Lock()
 	ringing, line := b.ringing.ch == ch, b.ringing.line
@@ -1004,6 +1027,9 @@ func (b *Bridge) callable(ch string) bool {
 	b.lines.mu.Lock()
 	up := b.lines.base != ""
 	b.lines.mu.Unlock()
+	if _, ok := b.meeting(ch); ok {
+		return up && b.remote.write
+	}
 	b.umu.RLock()
 	defer b.umu.RUnlock()
 	n := len(b.members[ch])
@@ -1022,7 +1048,7 @@ func (b *Bridge) join(ch string) map[string]any {
 	b.ringing.mu.Lock()
 	answering := b.ringing.ch == ch
 	b.ringing.mu.Unlock()
-	if !answering {
+	if _, meets := b.meeting(ch); !answering && !meets {
 		to, _ := (&line{b: b, ch: ch}).others()
 		invites := map[string]string{}
 		for _, p := range to {

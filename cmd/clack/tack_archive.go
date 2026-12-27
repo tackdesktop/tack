@@ -90,6 +90,9 @@ func (s service) SetReminder(m int) { s.t.bridge.SetReminder(m) }
 func (s service) CallLanguage() string     { return s.t.bridge.CallLanguage() }
 func (s service) SetCallLanguage(l string) { s.t.bridge.SetCallLanguage(l) }
 
+func (s service) MeetingsHere() bool      { return s.t.bridge.MeetingsHere() }
+func (s service) SetMeetingsHere(on bool) { s.t.bridge.SetMeetingsHere(on) }
+
 func (s service) Claude() (on, server bool)           { return s.t.bridge.Claude() }
 func (s service) Brief() string                       { return s.t.bridge.Brief() }
 func (s service) SetBrief(at string)                  { s.t.bridge.SetBrief(at) }

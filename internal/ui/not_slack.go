@@ -40,6 +40,9 @@ type Service interface {
 	// CallLanguage is what is spoken in calls, for their captions.
 	CallLanguage() string
 	SetCallLanguage(l string)
+	// MeetingsHere is whether a meeting's call opens in the app.
+	MeetingsHere() bool
+	SetMeetingsHere(on bool)
 	// Claude is whether the conversation with the viewer's own Claude Code is
 	// on, and the server for other agents. ServeAgents returns the command
 	// that connects one; ClaudeConv is the conversation, "" while off.
@@ -167,6 +170,13 @@ func (p *prefsModal) serviceRows(f *prefsForm) {
 		items = append(items, MenuItem{Label: n.name, Radio: true, Checked: n.m == now, Do: func() { s.SetReminder(n.m); p.a.Invalidate() }})
 	}
 	f.selectBox("meeting_reminder", "", label, true, items)
+	f.hr()
+	here := s.MeetingsHere()
+	f.option("meetings_here", quickText("Join meetings in Tack (being tested)", "Entrar nas reuniões pelo Tack (em teste)"),
+		quickText("With this off, a meeting opens in the Teams web window. Meetings with a code always open there.", "Desligado, a reunião abre na janela do Teams web. Reunião com código sempre abre lá."), here, false, func() {
+			s.SetMeetingsHere(!here)
+			p.a.Invalidate()
+		})
 	f.hr()
 	p.agentRows(f, s)
 	if k := p.a.opts.Keeping; k != nil && k.On() {

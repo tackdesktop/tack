@@ -185,6 +185,8 @@ func (s shotService) Brief() string                  { return s.b.Brief() }
 func (s shotService) SetBrief(at string)             { s.b.SetBrief(at) }
 func (shotService) CallLanguage() string             { return "pt-BR" }
 func (shotService) SetCallLanguage(string)           {}
+func (shotService) MeetingsHere() bool               { return false }
+func (shotService) SetMeetingsHere(bool)             {}
 func (shotService) Claude() (bool, bool)             { return true, true }
 func (shotService) SetClaude(bool) error             { return nil }
 func (shotService) ServeAgents(bool) (string, error) { return "", nil }
