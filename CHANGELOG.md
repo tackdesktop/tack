@@ -9,6 +9,7 @@
 - **Summarize a thread** with Claude, or everything since a message, in the message's ⋯ menu; `/summarize` does it for what you haven't read in a conversation, and answers a question about it. Only you see the answer. Claude gets that text and no tool.
 - Translate, Seen by and Summarize are rows of the message menu, no longer inside "Connect to apps".
 - Brief of the day: at the time you choose, on working days, Claude tells in its conversation what waits for you, what you haven't read and today's meetings. Off until you turn it on in Preferences › Tack; write "brief" to have it now.
+- Claude, and other agents you connect, can read a document attached to a message: text, Word, Excel, PowerPoint and PDF. Nothing is written on the disk.
 - A channel's details no longer have the tabs of Slack's apps and workflows, nor Preferences › Advanced the choices only Slack has.
 
 **Messages**
@@ -32,6 +33,7 @@
 - Help opens Tack's own, no longer Slack's articles, in a Teams workspace. "Account settings" opens the Microsoft account, and a copied profile link opens in Teams.
 - Muting for an hour or until tomorrow outlives a restart. It is Tack's alone: on the phone the conversation goes on notifying.
 - Coming back after a night with hundreds of messages in a conversation, none of them is left out (up to 5,000).
+- Deleting a transcript right after saving it no longer leaves "Saved in…" alone in the conversation.
 - A slow answer from Teams no longer leaves another connection to its page behind.
 - A file that changes in a message someone else edited changes here too.
 

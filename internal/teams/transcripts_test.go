@@ -134,6 +134,10 @@ func TestCallTranscript(t *testing.T) {
 	eventually(t, "not saved twice", func() bool { f, _ := os.ReadDir(b.records.dir); return len(f) == 2 })
 	press(callDrop)
 	eventually(t, "not deleted", func() bool { c, _ := cardsOf(b); return len(c) == 0 })
+	b.callSay(id, "tarde")
+	if c, _ := cardsOf(b); len(c) != 0 {
+		t.Error("an answer to a deleted transcript is left alone in the conversation")
+	}
 	eventually(t, "still on the disk", func() bool { f, _ := os.ReadDir(dir); return len(f) == 0 })
 	if _, err := b.readCall(id); err == nil {
 		t.Error("an agent still reads it")

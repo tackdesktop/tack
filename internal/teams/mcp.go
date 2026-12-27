@@ -138,6 +138,8 @@ var (
 			"inputSchema": schema([]string{"conversation"}, obj{"conversation": convArg, "limit": limitArg})},
 		{"name": "read_thread", "description": "Lê um post de canal e as respostas.", "annotations": readOnly,
 			"inputSchema": schema([]string{"conversation", "ts"}, obj{"conversation": convArg, "ts": obj{"type": "string", "description": "ts do post"}})},
+		{"name": "read_file", "description": "Lê o texto de um documento anexado a uma mensagem: texto, Word, Excel, PowerPoint ou PDF. As mensagens mostram os anexos como [arquivo: nome].", "annotations": readOnly,
+			"inputSchema": schema([]string{"conversation", "ts"}, obj{"conversation": convArg, "ts": obj{"type": "string", "description": "ts da mensagem"}, "name": obj{"type": "string", "description": "nome do arquivo, quando há mais de um"}})},
 		{"name": "search_messages", "description": "Busca mensagens em todo o Teams da pessoa.", "annotations": readOnly,
 			"inputSchema": schema([]string{"query"}, obj{"query": obj{"type": "string"}})},
 		{"name": "find_people", "description": "Procura pessoas da empresa pelo nome ou e-mail.", "annotations": readOnly,
@@ -157,6 +159,7 @@ var (
 func (b *Bridge) tool(name string, raw json.RawMessage) (string, error) {
 	var a struct {
 		Conversation, Person, Query, Text, TS string
+		Name                                  string
 		ID, Date                              string
 		Days                                  int
 		Thread                                string `json:"thread_ts"`
@@ -224,6 +227,11 @@ func (b *Bridge) tool(name string, raw json.RawMessage) (string, error) {
 			return "", errors.New("não consegui ler a thread agora")
 		}
 		return b.transcript(w.ThreadOf(a.Conversation, a.TS)), nil
+	case "read_file":
+		if a.Conversation == "" || a.TS == "" {
+			return "", errors.New("faltam conversation e ts")
+		}
+		return b.readFile(a.Conversation, a.TS, a.Name)
 	case "search_messages":
 		if strings.TrimSpace(a.Query) == "" {
 			return "", errors.New("falta query")

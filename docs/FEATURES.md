@@ -135,6 +135,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Ask about your calendar | 🧪 |
 | Summarize a thread, or what you haven't read (`/summarize`), only for you | 🧪 checked with Claude Code and a made-up conversation |
 | Brief of the day: unread and today's meetings, at the time you choose or when you write `brief` | 🧪 checked in tests only |
+| Ask about a document attached to a message (text, Word, Excel, PowerPoint, PDF) | 🧪 reading them is checked |
 | The MCP servers of your Claude Code, each use approved by you | 🧪 the asking is checked with Claude Code and a made-up server |
 | Tack as an MCP server for the agents of this computer | 🧪 |
 

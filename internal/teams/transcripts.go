@@ -511,10 +511,15 @@ func (b *Bridge) callClicked(action, id string) {
 	}
 }
 
+// callSay answers under a transcript's card, while it is there: a click on
+// Delete may have come right after the one that says this.
 func (b *Bridge) callSay(id, text string) {
 	b.records.mu.Lock()
+	defer b.records.mu.Unlock()
 	ts := b.records.cards[id]
-	b.records.mu.Unlock()
+	if ts == "" {
+		return
+	}
 	b.sess.World.Receive(callsConv, slack.Message{User: callsUser, BotID: "B0TACKCALLS", AppID: "A0TACKCALLS", ThreadTS: ts, Text: text})
 }
 

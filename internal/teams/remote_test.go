@@ -76,6 +76,7 @@ func TestFetchScript(t *testing.T) {
 
 // fakePage answers the requests a Teams page would make.
 type fakePage struct {
+	files  map[string][]byte // what an address of a file answers
 	mu     sync.Mutex
 	answer map[string]string // a part of the URL -> body
 	asked  []string
@@ -88,6 +89,17 @@ var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
 
 func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 	m := argsRe.FindStringSubmatch(expr)
+	if m == nil && strings.Contains(expr, "credentials: 'omit'") { // a file's own address
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for at, data := range p.files {
+			if strings.Contains(expr, at) {
+				raw, _ := json.Marshal(data)
+				return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"contentType":""}}]}`), out)
+			}
+		}
+		return json.Unmarshal([]byte(`{"results":[{"status":404,"body":null}]}`), out)
+	}
 	if m == nil {
 		return json.Unmarshal([]byte(`{"OID":"me","Name":"Alex Exemplo","Email":"alex@contoso.example"}`), out)
 	}

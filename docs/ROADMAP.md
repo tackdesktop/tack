@@ -22,7 +22,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 - Windows, then Linux.
 - Meetings: starting a recording, and polls.
 - App cards: ratings, and app forms that are web pages.
-- Agents: tools for files, and work that runs on a schedule.
+- Agents: tools to make files, and other work that runs on a schedule than the brief of the day.
 
 ## Not planned
 

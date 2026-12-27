@@ -369,6 +369,8 @@ func toolSays(name string) string {
 		return say("is reading a conversation…", "está lendo uma conversa…")
 	case "read_thread":
 		return say("is reading a thread…", "está lendo uma thread…")
+	case "read_file":
+		return say("is reading a document…", "está lendo um documento…")
 	case "search_messages":
 		return say("is searching messages…", "está buscando mensagens…")
 	case "find_people":
