@@ -7,7 +7,12 @@
 - Camera and screen in a group call, inside the app: turn yours on, and see up to nine cameras and the screen someone shows. With more cameras than that, the ones who spoke last show. Each is asked for in the size it needs, and one nobody sees costs nothing.
 - When someone joins a call between two, your camera stays on.
 - Choose the camera, in the call's Video settings or in Preferences › Audio & video. During a call it switches at once.
-- Being tested, and off until you turn it on in Preferences › Tack: join a meeting inside the app, with the huddle button of its conversation. In the lobby, a notice says so.
+- Being tested, and off until you turn it on in Preferences › Tack: join a meeting inside the app, with the huddle button of its conversation or its link. In the lobby, a notice says so.
+
+**Files**
+
+- On macOS, a PDF opens in Quick Look when you click it, and any other document has Quick Look in its menu.
+- Download saves a document kept in SharePoint or OneDrive to your download folder. It did nothing before.
 
 ## 0.8.0
 

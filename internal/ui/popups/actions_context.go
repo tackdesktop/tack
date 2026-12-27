@@ -476,6 +476,7 @@ func NewFileMenu(h Host, at image.Point, m core.Message, f *richtext.File) *Menu
 		group(open)
 		group(del)
 	default:
+		group(lookItem(h, f))
 		group(share, copyLink, download, later)
 	}
 	return NewMenuOpts(h, items, MenuOpts{Anchor: pointRect(at), Width: 240})
@@ -564,6 +565,9 @@ func NewFileActionsMenu(h Host, btn image.Rectangle, m core.Message, f *richtext
 			copyImg = MenuItem{Label: "Copy image", Do: func() { copyFileImage(h, f, nsFile.T("Image copied to clipboard")) }}.In(nsFile)
 		}
 	}
+	if !f.IsImage && !f.IsVideo && !f.IsAudio {
+		group(lookItem(h, f))
+	}
 	group(later, open, copyLink, copyImg)
 	if gallery && f.URL != "" && f.Permalink != "" && openOrig {
 		group(MenuItem{Label: "Open in", Sub: []MenuItem{browser, window}}.In(nsFile))
@@ -633,7 +637,13 @@ func ConfirmDeleteFile(h Host, f *richtext.File) {
 // url_private_download, never url_private or an audio file's aac
 // rendition (richtext.File.MediaURL); a file without one downloads
 // nothing ("No download URL").
-func DownloadFile(h Host, f *richtext.File) { StartDownload(h, f) }
+func DownloadFile(h Host, f *richtext.File) {
+	if linked(h, f) {
+		saveLinked(h, f)
+		return
+	}
+	StartDownload(h, f)
+}
 
 // saveDownload fetches an image that isn't a Slack file (an attachment's
 // or an image block's, a pending upload's) into the download folder and

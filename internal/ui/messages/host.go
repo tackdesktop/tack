@@ -456,7 +456,10 @@ func openFileAction(h Host, f *richtext.File) {
 		if ph, ok := h.(popups.Host); ok {
 			downloadFile(ph, f)
 		}
-	}, nil) // the viewers above had their turn
+	}, func(f *richtext.File) bool { // the viewers above had their turn
+		ph, ok := h.(popups.Host)
+		return ok && popups.LookAt(ph, f)
+	})
 }
 
 // OpenAudioClipMenu is the audio player's More actions

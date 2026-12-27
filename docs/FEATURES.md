@@ -14,6 +14,7 @@
 | Formatting, code, lists, mentions, emoji | ✅ |
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
+| Quick Look (macOS) and download of a document | 🧪 |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Translate a message, with Teams' own translation | ✅ |
 | GIFs: find one with `/giphy`, see it before sending; the ones that arrive move | ✅ |
@@ -99,7 +100,7 @@
 | Voice call inside the app | 🟡 checked with Teams' echo service, not between people |
 | Receive and decline a call | 🧪 |
 | A notice of every missed call | 🧪 reading the call log is checked |
-| Join a meeting | ✅ in a Teams web window; 🧪 inside the app, from its conversation, when turned on in Preferences › Tack |
+| Join a meeting | ✅ in a Teams web window; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |
 | Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a call between people |
 | The transcript of a call with captions, kept only here | 🧪 |
 | Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |

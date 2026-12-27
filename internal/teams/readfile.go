@@ -109,6 +109,14 @@ func allowedDownload(raw, host string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Host == host && strings.HasSuffix(host, ".sharepoint.com") && downloadPath.MatchString(u.EscapedPath())
 }
 
+// Document is the content of a file kept in SharePoint or OneDrive.
+func (b *Bridge) Document(ctx context.Context, link string) ([]byte, error) {
+	if b.remote == nil {
+		return nil, errFile
+	}
+	return b.remote.attached(ctx, link)
+}
+
 // attached is the content of the document link leads to.
 func (r *Remote) attached(ctx context.Context, link string) ([]byte, error) {
 	u, err := url.Parse(link)

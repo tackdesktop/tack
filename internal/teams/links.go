@@ -114,7 +114,7 @@ func (b *Bridge) LinkIn(s string) (own string, handled bool) {
 		if b.OpenCall == nil {
 			return s, false
 		}
-		go b.OpenCall(s)
+		go b.openMeeting(s)
 		return s, true
 	}
 	p := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/"), "/")

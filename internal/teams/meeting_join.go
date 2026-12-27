@@ -53,3 +53,16 @@ func (b *Bridge) meeting(ch string) (meetingAt, bool) {
 	}
 	return meetingOf(link)
 }
+
+// openMeeting opens the meeting link leads to: here when it is of a
+// conversation of the viewer's and they chose so, else on Teams web.
+func (b *Bridge) openMeeting(link string) {
+	web := func() { b.OpenCall(link) }
+	at, _ := meetingOf(link)
+	ch, known := b.idOf(at.thread)
+	if _, here := b.meeting(ch); known && here && b.StartCall != nil && b.callable(ch) {
+		b.StartCall(ch, web)
+		return
+	}
+	web()
+}

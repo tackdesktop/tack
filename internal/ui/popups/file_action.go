@@ -76,6 +76,8 @@ func OpenFileCard(h Host, f *richtext.File, open func(string)) {
 // can't.
 func ViewFile(h Host, f *richtext.File) bool {
 	switch {
+	case fileIsPDF(f):
+		return LookAt(h, f)
 	case f.IsImage && f.Thumb != nil:
 		img := *f.Thumb
 		if f.URL != "" {
@@ -107,6 +109,9 @@ func ViewFile(h Host, f *richtext.File) bool {
 //   - "open", "remote", "external": the page, or the file's own link.
 func OpenFileCardWith(f *richtext.File, open func(string), download func(*richtext.File), view func(*richtext.File) bool) {
 	if f == nil {
+		return
+	}
+	if fileIsPDF(f) && view != nil && view(f) { // Quick Look, where there is one
 		return
 	}
 	switch FileAction(f) {

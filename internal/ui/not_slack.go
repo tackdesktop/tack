@@ -2,12 +2,14 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"log"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
+	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // An app whose workspace isn't Slack's: its texts carry the app's name, and
@@ -42,6 +44,8 @@ type Service interface {
 	SetCallLanguage(l string)
 	// MeetingsHere is whether a meeting's call opens in the app.
 	MeetingsHere() bool
+	// Document reads a file kept in the company's storage, by its link.
+	Document(ctx context.Context, link string) ([]byte, error)
 	SetMeetingsHere(on bool)
 	// Claude is whether the conversation with the viewer's own Claude Code is
 	// on, and the server for other agents. ServeAgents returns the command
@@ -202,6 +206,8 @@ func (a *App) useAudioDevices() {
 	if a.opts.Service == nil {
 		return
 	}
+	popups.Document = a.opts.Service.Document
+	popups.ForgetPreviews()
 	huddle.SelectAudioDevices(a.prefs.Microphone, a.prefs.Speaker)
 	huddle.OnSelectAudio = func() { a.Post(a.keepAudioDevices) }
 	huddle.SelectCamera(a.prefs.Camera)

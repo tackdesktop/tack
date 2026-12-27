@@ -26,6 +26,18 @@ func (a *App) SetHuddleListen(f func(channel string, hear func(huddle.Heard) str
 	a.hudListen = f
 }
 
+// CallHere starts channel's huddle, of the workspace that isn't Slack's;
+// otherwise runs when another workspace is the one showing. Any goroutine.
+func (a *App) CallHere(channel string, otherwise func()) {
+	a.Post(func() {
+		if c := a.Core(); c == nil || !c.NotSlack {
+			go otherwise()
+			return
+		}
+		a.huddles().Start(channel)
+	})
+}
+
 // huddles is the native huddle controller (internal/ui/huddleui): the
 // sidebar huddle bar, the header's huddle button and the huddle window.
 func (a *App) huddles() *huddleui.Controller {

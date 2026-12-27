@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"maps"
@@ -177,16 +179,19 @@ func TestTackSiteShots(t *testing.T) {
 // shotService has what Preferences shows of Teams, all of it on.
 type shotService struct{ b *teams.Bridge }
 
-func (shotService) Connected() (bool, string)        { return true, "" }
-func (shotService) Clear() error                     { return nil }
-func (s shotService) Reminder() int                  { return s.b.Reminder() }
-func (s shotService) SetReminder(m int)              { s.b.SetReminder(m) }
-func (s shotService) Brief() string                  { return s.b.Brief() }
-func (s shotService) SetBrief(at string)             { s.b.SetBrief(at) }
-func (shotService) CallLanguage() string             { return "pt-BR" }
-func (shotService) SetCallLanguage(string)           {}
-func (shotService) MeetingsHere() bool               { return false }
-func (shotService) SetMeetingsHere(bool)             {}
+func (shotService) Connected() (bool, string) { return true, "" }
+func (shotService) Clear() error              { return nil }
+func (s shotService) Reminder() int           { return s.b.Reminder() }
+func (s shotService) SetReminder(m int)       { s.b.SetReminder(m) }
+func (s shotService) Brief() string           { return s.b.Brief() }
+func (s shotService) SetBrief(at string)      { s.b.SetBrief(at) }
+func (shotService) CallLanguage() string      { return "pt-BR" }
+func (shotService) SetCallLanguage(string)    {}
+func (shotService) MeetingsHere() bool        { return false }
+func (shotService) SetMeetingsHere(bool)      {}
+func (shotService) Document(context.Context, string) ([]byte, error) {
+	return nil, errors.New("made up")
+}
 func (shotService) Claude() (bool, bool)             { return true, true }
 func (shotService) SetClaude(bool) error             { return nil }
 func (shotService) ServeAgents(bool) (string, error) { return "", nil }

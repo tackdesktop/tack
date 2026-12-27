@@ -47,9 +47,12 @@ type Bridge struct {
 	// OpenCall opens a call or a meeting ("" is Teams web, where one is
 	// ringing); WarmCall loads Teams web before it is needed.
 	OpenCall func(string)
-	WarmCall func()
-	ringing  ringing
-	lines    lines
+	// StartCall starts conversation ch's call in the app's window, or does
+	// otherwise when that isn't possible now.
+	StartCall func(ch string, otherwise func())
+	WarmCall  func()
+	ringing   ringing
+	lines     lines
 	// Outgoing gets every request the bridge would send to Teams.
 	outgoing func(method, path string, body any)
 	// reply lets the made-up tenant answer the viewer.

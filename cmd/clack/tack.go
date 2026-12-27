@@ -538,4 +538,5 @@ func (t *tackRun) signedIn() {
 func (t *tackRun) ready(a *ui.App) {
 	a.SetHuddleLine(t.bridge.Line)
 	a.SetHuddleListen(t.bridge.Hear)
+	t.bridge.StartCall = a.CallHere
 }

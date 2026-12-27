@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,7 +57,22 @@ func TestMeetingHere(t *testing.T) {
 	if u := <-opened; u != planJoin {
 		t.Errorf("opened %q", u)
 	}
+	b.umu.Lock()
+	b.byConv["19:meeting_plan@thread.v2"] = ch
+	b.umu.Unlock()
+	started := make(chan string, 4)
+	b.StartCall = func(ch string, _ func()) { started <- ch }
+	b.LinkIn(planJoin)
+	if u := <-opened; u != planJoin {
+		t.Errorf("opened %q", u)
+	}
 	b.SetMeetingsHere(true)
+	b.LinkIn(planJoin)
+	other := strings.Replace(planJoin, "plan", "else", 1)
+	b.LinkIn(other) // not a conversation of the viewer's
+	if u, c := <-opened, <-started; u != other || c != ch {
+		t.Errorf("opened %q, started %q", u, c)
+	}
 	r := call("rooms.join", "channel_id", ch)
 	if room, _ := r["room"].(map[string]any); r["ok"] != true || room["last_invite_status_by_user"] != nil {
 		t.Fatalf("%v", r)

@@ -93,6 +93,10 @@ func (s service) SetCallLanguage(l string) { s.t.bridge.SetCallLanguage(l) }
 func (s service) MeetingsHere() bool      { return s.t.bridge.MeetingsHere() }
 func (s service) SetMeetingsHere(on bool) { s.t.bridge.SetMeetingsHere(on) }
 
+func (s service) Document(ctx context.Context, link string) ([]byte, error) {
+	return s.t.bridge.Document(ctx, link)
+}
+
 func (s service) Claude() (on, server bool)           { return s.t.bridge.Claude() }
 func (s service) Brief() string                       { return s.t.bridge.Brief() }
 func (s service) SetBrief(at string)                  { s.t.bridge.SetBrief(at) }
