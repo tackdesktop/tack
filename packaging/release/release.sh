@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 version=${1:?version}; notes=${2:-}
-REPO=${REPO:-RabahZeineddine/tack}
+REPO=${REPO:-tackdesktop/tack}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be x.y.z" >&2; exit 2; }
 if [ "${DRY:-}" != 1 ]; then
   [ -z "$(git status --porcelain)" ] || { echo "commit first" >&2; exit 1; }

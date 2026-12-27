@@ -1,6 +1,6 @@
 # Security
 
-Report a problem [privately](https://github.com/RabahZeineddine/tack/security/advisories/new), not as an issue. Please leave out real tokens and messages. Only the newest version gets fixes.
+Report a problem [privately](https://github.com/tackdesktop/tack/security/advisories/new), not as an issue. Please leave out real tokens and messages. Only the newest version gets fixes.
 
 ## What Tack protects
 

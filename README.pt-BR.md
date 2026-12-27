@@ -14,10 +14,10 @@ Canais, chats, threads, reações, busca, imagens e arquivos, cartões de app, p
 
 ## Instalar
 
-Num Mac, com Chrome, Edge ou Brave ([mais no site](https://rabahzeineddine.github.io/tack/)):
+Num Mac, com Chrome, Edge ou Brave ([mais no site](https://tackdesktop.github.io/)):
 
 ```bash
-curl -fsSL https://github.com/RabahZeineddine/tack/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/tackdesktop/tack/releases/latest/download/install.sh | bash
 ```
 
 Ele vai para `~/Applications` e se atualiza sozinho. Para compilar, com Go:
