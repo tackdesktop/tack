@@ -23,6 +23,17 @@ type WorkspaceEntry struct {
 	Shortcut               string
 	Disabled               bool
 	Do                     func()
+	// Unread are its conversations with something new, the first of them;
+	// More is how many others there are. Slack doesn't list them.
+	Unread []WorkspaceConv
+	More   int
+}
+
+// WorkspaceConv is a conversation with something new, under its workspace.
+type WorkspaceConv struct {
+	ID, Name, Icon string
+	Mentions       int
+	Do             func()
 }
 
 // wsFallbackColors are Slack-toned workspace tile colors used when a workspace
@@ -84,6 +95,29 @@ func WorkspaceSwitcherItems(h Host, entries []WorkspaceEntry, add func()) []Menu
 				return layoutWorkspaceRow(gtx, h, entry, hl)
 			},
 		})
+		for _, c := range entry.Unread {
+			items = append(items, MenuItem{
+				Key:        "workspace-" + entry.ID + "-" + c.ID,
+				Label:      c.Name,
+				BadgeCount: c.Mentions,
+				Do:         c.Do,
+				Widget: func(gtx layout.Context, hl bool) layout.Dimensions {
+					return layoutWorkspaceConv(gtx, h, c, hl)
+				},
+			})
+		}
+		if entry.More > 0 {
+			c := WorkspaceConv{Name: strconv.Itoa(entry.More) + " more unread", Do: entry.Do}
+			items = append(items, MenuItem{
+				Key:      "workspace-" + entry.ID + "-more",
+				Label:    c.Name,
+				Do:       c.Do,
+				Disabled: entry.Current,
+				Widget: func(gtx layout.Context, hl bool) layout.Dimensions {
+					return layoutWorkspaceConv(gtx, h, c, hl)
+				},
+			})
+		}
 	}
 	if add != nil {
 		if len(items) > 0 {
@@ -214,6 +248,53 @@ func layoutWorkspaceRow(gtx layout.Context, h Host, e WorkspaceEntry, hl bool) l
 			})
 		})
 	}
+	return layout.Dimensions{Size: sz}
+}
+
+// layoutWorkspaceConv is a conversation's row, under its workspace's name.
+func layoutWorkspaceConv(gtx layout.Context, h Host, c WorkspaceConv, hl bool) layout.Dimensions {
+	th := h.Theme()
+	cl := colorsOf(th)
+	sz := image.Pt(gtx.Constraints.Max.X, dp(gtx, 30))
+	fg, ic, weight := cl.Fg, cl.Muted, theme.Bold
+	if c.Icon == "" {
+		fg, weight = cl.Muted, theme.Regular
+	}
+	if hl {
+		fill(gtx, image.Rectangle{Max: sz}, cl.Highlight)
+		fg, ic = cl.HighText, cl.HighText
+	}
+	x, right := dp(gtx, 64), sz.X-dp(gtx, 16)
+	if c.Icon != "" {
+		s := dp(gtx, 15)
+		at(gtx, image.Pt(x, (sz.Y-s)/2), func(gtx layout.Context) layout.Dimensions { return icon(gtx, c.Icon, 15, ic) })
+		x += dp(gtx, 22)
+	}
+	if c.Mentions > 0 {
+		txt := strconv.Itoa(c.Mentions)
+		if c.Mentions > 99 {
+			txt = "99+"
+		}
+		bh, tw := dp(gtx, 18), textW(gtx, th, 11, theme.Bold, txt)
+		bw := maxInt(bh, tw+2*dp(gtx, 6))
+		right -= bw
+		bg, bfg := cl.Badge, cl.BadgeText
+		if hl {
+			bg, bfg = cl.HighText, cl.Highlight
+		}
+		by := (sz.Y - bh) / 2
+		rrect(gtx, image.Rect(right, by, right+bw, by+bh), bh/2, bg)
+		at(gtx, image.Pt(right+(bw-tw)/2, by), func(gtx layout.Context) layout.Dimensions {
+			return vcenter(gtx, bh, func(gtx layout.Context) layout.Dimensions { return text(gtx, th, 11, theme.Bold, bfg, txt) })
+		})
+		right -= dp(gtx, 8)
+	}
+	at(gtx, image.Pt(x, 0), func(gtx layout.Context) layout.Dimensions {
+		return vcenter(gtx, sz.Y, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, right-x), dp(gtx, 21))}
+			return text(gtx, th, 14, weight, fg, c.Name)
+		})
+	})
 	return layout.Dimensions{Size: sz}
 }
 

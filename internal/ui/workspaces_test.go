@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -109,6 +110,7 @@ func wsWait(t *testing.T, a *App, what string, ok func() bool) {
 
 func TestWorkspaces(t *testing.T) {
 	t.Run("WorkspaceMenuRows", testWorkspaceMenuRows)
+	t.Run("WorkspaceUnreadRows", testWorkspaceUnreadRows)
 	t.Run("WorkspaceMenuRowsWithoutHandlers", testWorkspaceMenuRowsWithoutHandlers)
 	t.Run("WorkspacePickAsksCaller", testWorkspacePickAsksCaller)
 	t.Run("CurrentWorkspaceIDFromMain", testCurrentWorkspaceIDFromMain)
@@ -120,6 +122,49 @@ func TestWorkspaces(t *testing.T) {
 	t.Run("SwitchingCardRefusesSignIn", testSwitchingCardRefusesSignIn)
 	t.Run("SwitchWorkspaceCallsSwitchAccount", testSwitchWorkspaceCallsSwitchAccount)
 	t.Run("SwitchFailureSurvivesRestore", testSwitchFailureSurvivesRestore)
+}
+
+// Each workspace lists its conversations with something new, mentions first,
+// and a click opens one there.
+func testWorkspaceUnreadRows(t *testing.T) {
+	a := loginApp(t, func(slack.SignInInput) error { return nil })
+	a.login = nil
+	h := &wsHandlers{}
+	h.wire(a, twoWorkspaces)
+	a.SetCurrentWorkspaceID(func() string { return "T111/U1" })
+	convs := []core.UnreadConv{
+		{ID: "C1", Name: "general", Kind: "channel", Unread: true, HomeUnread: true},
+		{ID: "C2", Name: "quiet", Kind: "channel"},
+		{ID: "C3", Name: "muted", Kind: "channel", Unread: true, Muted: true},
+		{ID: "D1", Name: "Ana", Kind: "im", DM: true, Unread: true, DMUnread: true, Highlights: 2},
+		{ID: "D2", Name: "Robot", Kind: "im", DM: true, BotDM: true, Unread: true, DMUnread: true},
+		{ID: "C4", Name: "help", Kind: "private", Unread: true, HomeUnread: true, Mentions: 1},
+		{ID: "C5", Name: "alpha", Kind: "channel", Unread: true, HomeUnread: true},
+		{ID: "C6", Name: "zeta", Kind: "channel", Unread: true, HomeUnread: true},
+	}
+	a.SetBackgroundUnread("T222/U1", core.UnreadSummary{Convs: convs, HomeUnread: true})
+	e := a.workspaceEntriesFor("T111/U1")[1]
+	var got []string
+	for _, c := range e.Unread {
+		got = append(got, fmt.Sprintf("%s %d %s", c.Name, c.Mentions, c.Icon))
+	}
+	if want := "help 1 lock, Ana 2 dms, alpha 0 hash, general 0 hash, zeta 0 hash"; strings.Join(got, ", ") != want || e.More != 1 {
+		t.Errorf("%s and %d more, want %s and 1", strings.Join(got, ", "), e.More, want)
+	}
+	rows := a.workspaceRowsFor("T111/U1")[0].Sub
+	if r, ok := menuRow(rows, "workspace-T222/U1-more"); !ok || r.Disabled {
+		t.Errorf("more: %+v %v", r, ok)
+	}
+	r, ok := menuRow(rows, "workspace-T222/U1-D1")
+	if !ok {
+		t.Fatal("no row for the DM")
+	}
+	r.Do()
+	a.drain()
+	if n := a.bgs.pendingNav; n == nil || n.act.Channel != "D1" || n.act.Account != "T222/U1" {
+		t.Errorf("a click goes to %+v", n)
+	}
+	a.bgs.pendingNav = nil
 }
 
 // The team menu's switcher: a "Switch workspaces" submenu holding rich Slack

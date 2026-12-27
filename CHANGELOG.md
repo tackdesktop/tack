@@ -3,6 +3,7 @@
 ## 0.7.17
 
 - A meeting's form finds times when everybody is free, within your working hours. Choosing one fills in the day and the time.
+- The workspace switcher lists what is unread in each account, Teams and Slack together, mentions first. A click opens the conversation in its account.
 
 ## 0.7.16
 

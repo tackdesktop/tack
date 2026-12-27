@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"cmp"
 	"image"
+	"slices"
+	"strings"
 	"time"
 
 	"gioui.org/widget"
 	"github.com/some-du6e/clack/internal/slack"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 )
@@ -280,11 +284,53 @@ func (a *App) workspaceEntriesFor(cur string) []popups.WorkspaceEntry {
 			if s, ok := a.backgroundUnread(w.ID); ok {
 				entry.Mentions = s.Desktop.Count
 				entry.HasUnread = s.Desktop.HasUnreads || s.HomeUnread || s.DMUnread
+				entry.Unread, entry.More = a.unreadConvs(w.ID, s)
 			}
+		} else if len(list) > 1 && a.data != nil && a.data.core != nil {
+			entry.Unread, entry.More = a.unreadConvs(w.ID, a.data.core.UnreadSummary(""))
 		}
 		out = append(out, entry)
 	}
 	return out
+}
+
+// switcherUnreads is how many conversations each workspace lists.
+const switcherUnreads = 5
+
+// unreadConvs are account's conversations with something new, as the
+// switcher lists them: mentions first, then DMs, then channels.
+func (a *App) unreadConvs(account string, s core.UnreadSummary) (out []popups.WorkspaceConv, more int) {
+	var all []core.UnreadConv
+	for _, c := range s.Convs {
+		if !c.Muted && c.Name != "" && (c.DMUnread || c.HomeUnread || c.Mentions > 0) {
+			all = append(all, c)
+		}
+	}
+	rank := func(c core.UnreadConv) int {
+		switch {
+		case !c.DM && c.Mentions > 0:
+			return 0
+		case c.DM && !c.BotDM:
+			return 1
+		case !c.DM:
+			return 2
+		}
+		return 3 // apps
+	}
+	slices.SortStableFunc(all, func(x, y core.UnreadConv) int {
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(y.Mentions, x.Mentions), cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)))
+	})
+	for _, c := range all[:min(len(all), switcherUnreads)] {
+		n := c.Mentions
+		if c.DMUnread && !c.BotDM {
+			n = c.Highlights
+		}
+		out = append(out, popups.WorkspaceConv{ID: c.ID, Name: c.Name, Icon: convIcon(&convInfo{Kind: c.Kind}), Mentions: n, Do: func() {
+			a.closeWorkspaceSwitcher()
+			a.OpenBackgroundNotification(BGActivation{Account: account, Channel: c.ID})
+		}})
+	}
+	return out, len(all) - len(out)
 }
 
 // workspaceMenuRows are the team menu's switcher rows, above Invite people:

@@ -4,7 +4,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Now
 
-- **Slack and Teams side by side.** Both stay connected. Needs more use with real accounts, and one list of unread messages for both.
+- **Slack and Teams side by side.** Both stay connected. Needs more use with real accounts.
 - **Notifications you can trust.** Through macOS itself, checked on Macs other than the maintainer's.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
 

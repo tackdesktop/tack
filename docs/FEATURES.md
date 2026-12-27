@@ -48,6 +48,7 @@
 | Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |
 | Start with the computer (Preferences, Advanced) | 🧪 |
 | Unread count on the Dock icon | ✅ |
+| What is unread in every account, Teams and Slack, in one list (the workspace switcher) | 🧪 |
 | Menu bar icon and Dock menu: unread, presence, pause (macOS) | 🧪 |
 | Activity: mentions, replies, reactions | ✅ |
 | Saved messages, on every device | ✅ |
