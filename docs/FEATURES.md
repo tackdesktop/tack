@@ -93,6 +93,7 @@
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
+| Find a time when all the guests are free, from the meeting's form | 🧪 |
 | Create, move or cancel a meeting | ✅ create; 🧪 move and cancel |
 
 ## Apps

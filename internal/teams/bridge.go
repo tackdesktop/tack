@@ -130,7 +130,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start
 		c.Local, c.OnAction = func(ch string) bool { return ch == agentConv }, b.clicked
-		c.OnSubmit = b.submitted
+		c.OnSubmit, c.OnForm = b.submitted, b.inForm
 	} else {
 		c.Rewrite, c.OnPost, c.OnReact = b.rewrite, b.onPost, b.onReact
 	}

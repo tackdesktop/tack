@@ -52,7 +52,7 @@ func TestFormInClient(t *testing.T) {
 	}
 	raw, _ := json.Marshal(v.Blocks)
 	var blocks []map[string]any
-	if err := json.Unmarshal(raw, &blocks); err != nil || len(blocks) != 7 || v.Title == nil || v.Submit == nil {
+	if err := json.Unmarshal(raw, &blocks); err != nil || len(blocks) != 8 || v.Title == nil || v.Submit == nil {
 		t.Fatalf("%v: %d blocks, title %v", err, len(blocks), v.Title)
 	}
 	res, err := ix.SubmitView(ctx, v.ID, json.RawMessage(`{"title":{"v":{"type":"plain_text_input","value":""}}}`))

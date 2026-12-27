@@ -352,6 +352,7 @@ type openedForm struct {
 	act    cardAct
 	send   func(formState) (wrong map[string]string) // not a card's: what it does
 	back   string                                    // the button that leaves it
+	time   *timeForm                                 // it can look for a time
 	at     time.Time
 }
 
@@ -386,8 +387,16 @@ func (b *Bridge) show(token, title, send string, blocks []any, f openedForm) {
 	}
 	b.forms[id] = f
 	b.media1.Unlock()
-	b.sess.World.OpenView(token, obj{"id": id, "root_view_id": id, "type": "modal", "app_id": "", "bot_id": "", "team_id": demo.TeamID, "hash": id, "callback_id": "tack_form",
-		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt(or(f.back, "Cancelar"), 24), "blocks": blocks, "state": obj{"values": obj{}}})
+	b.sess.World.OpenView(token, b.view(id, title, send, blocks, f))
+}
+
+func (b *Bridge) view(id, title, send string, blocks []any, f openedForm) obj {
+	bot := ""
+	if f.ch == calConv {
+		bot = "B0TACKCALEN" // the client sends clicks only of an app's form
+	}
+	return obj{"id": id, "root_view_id": id, "type": "modal", "app_id": "", "bot_id": bot, "team_id": demo.TeamID, "hash": strconv.FormatInt(time.Now().UnixNano(), 36), "callback_id": "tack_form",
+		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt(or(f.back, "Cancelar"), 24), "blocks": blocks, "state": obj{"values": obj{}}}
 }
 
 // taskForm shows a form the app answered with; false for one that is a page.
@@ -607,6 +616,14 @@ func (b *Bridge) submitted(view string, state json.RawMessage) (wrong map[string
 		s.read(state)
 		wrong = f.send(s)
 		b.media1.Lock()
+		if f.time != nil && f.time.turn > 0 { // where the form has them now
+			for _, id := range []string{"day", "time"} {
+				if w, ok := wrong[id]; ok {
+					delete(wrong, id)
+					wrong[turned(id, f.time.turn)] = w
+				}
+			}
+		}
 		if delete(b.pressed, view); len(wrong) == 0 {
 			delete(b.forms, view)
 		}

@@ -30,7 +30,7 @@ var calItem = regexp.MustCompile(`^/v1\.0/me/events/[^/]+$`)
 
 // allowedCalendar is the rule for what the viewer writes in their calendar.
 func allowedCalendar(method, path string) bool {
-	return method == http.MethodPost && (path == "/v1.0/me/events" || calAnswer.MatchString(path)) || method == http.MethodPatch && calItem.MatchString(path)
+	return method == http.MethodPost && (path == "/v1.0/me/events" || path == "/v1.0/me/calendar/getSchedule" || calAnswer.MatchString(path)) || method == http.MethodPatch && calItem.MatchString(path)
 }
 
 // movable are the meetings the viewer made that haven't ended.
@@ -64,8 +64,9 @@ func field(id, label string, needed bool, el obj) obj {
 
 var lengths = []int{15, 30, 45, 60, 90, 120, 180, 240}
 
-// whenFields ask for a day, a time and a length.
-func whenFields(at time.Time, length int) []any {
+// whenFields ask for a day, a time and a length. turn is new each time at is
+// (timeForm).
+func whenFields(turn int, at time.Time, length int) []any {
 	var opts []any
 	var first obj
 	for _, m := range lengths {
@@ -83,8 +84,8 @@ func whenFields(at time.Time, length int) []any {
 		long["initial_option"] = first
 	}
 	return []any{
-		field("day", "Dia", true, obj{"type": "datepicker", "initial_date": at.Format("2006-01-02")}),
-		field("time", "Começa às", true, obj{"type": "timepicker", "initial_time": at.Format("15:04")}),
+		field(turned("day", turn), "Dia", true, obj{"type": "datepicker", "initial_date": at.Format("2006-01-02")}),
+		field(turned("time", turn), "Começa às", true, obj{"type": "timepicker", "initial_time": at.Format("15:04")}),
 		field("length", "Duração", true, long)}
 }
 
@@ -99,12 +100,30 @@ func (b *Bridge) meetingForm(token, action, of string) {
 	now := time.Now()
 	if action == calNew {
 		teams := obj{"text": pt("Reunião do Teams, com link", 75), "value": "on"}
-		blocks := []any{field("title", "Título", true, obj{"type": "plain_text_input", "max_length": 250})}
-		blocks = append(append(blocks, whenFields(nextHalfHour(now), 30)...),
-			field("guests", "Convidados", false, obj{"type": "multi_users_select", "placeholder": pt("Escolha as pessoas", 150)}),
-			field("online", "Onde", false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
-			field("text", "Descrição", false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
-		b.show(token, "Nova reunião", "Criar", blocks, openedForm{ch: calConv, send: b.makeMeeting})
+		f := &timeForm{title: "Nova reunião", send: "Criar", at: nextHalfHour(now), blocks: func(turn int, at time.Time) []any {
+			return append(append([]any{field("title", "Título", true, obj{"type": "plain_text_input", "max_length": 250}),
+				field("guests", "Convidados", false, obj{"type": "multi_users_select", "placeholder": pt("Escolha as pessoas", 150)})},
+				append(whenFields(turn, at, 30), freeButton())...),
+				field("online", "Onde", false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
+				field("text", "Descrição", false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
+		}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
+			guests, missing := b.addresses(ctx, s["guests"]["v"].Users)
+			if missing != "" {
+				return nil, nil, "O Teams não informou o e-mail de " + escape(missing) + "."
+			}
+			if len(guests) == 0 {
+				return nil, nil, "Escolha os convidados primeiro."
+			}
+			mails := []string{b.ownMail(ctx)}
+			for _, g := range guests {
+				mails = append(mails, g.(obj)["emailAddress"].(obj)["address"].(string))
+			}
+			return mails, nil, ""
+		}, length: func(s formState) time.Duration {
+			n, _ := s.number("length")
+			return time.Duration(n) * time.Minute
+		}}
+		b.show(token, f.title, f.send, f.blocks(0, f.at), openedForm{ch: calConv, send: b.makeMeeting, time: f})
 		return
 	}
 	b.cal.mu.Lock()
@@ -139,10 +158,39 @@ func (b *Bridge) meetingForm(token, action, of string) {
 			openedForm{ch: calConv, back: "Voltar", send: func(s formState) map[string]string { return b.dropMeeting(s, mine) }})
 		return
 	}
-	blocks := append([]any{which}, whenFields(from, 0)...)
-	blocks[3].(obj)["optional"] = true
-	blocks[3].(obj)["hint"] = pt("Vazia, continua a mesma.", 100)
-	b.show(token, "Mudar horário", "Mudar", blocks, openedForm{ch: calConv, send: func(s formState) map[string]string { return b.moveMeeting(s, mine) }})
+	chosen := func(s formState) *calEvent {
+		if i, ok := s.number("which"); ok && i >= 0 && i < len(mine) {
+			return &mine[i]
+		}
+		return nil
+	}
+	f := &timeForm{title: "Mudar horário", send: "Mudar", at: from, blocks: func(turn int, at time.Time) []any {
+		when := whenFields(turn, at, 0)
+		when[2].(obj)["optional"] = true
+		when[2].(obj)["hint"] = pt("Vazia, continua a mesma.", 100)
+		return append(append([]any{which}, when...), freeButton())
+	}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
+		e := chosen(s)
+		if e == nil {
+			return nil, nil, "Escolha a reunião primeiro."
+		}
+		mails := []string{b.ownMail(ctx)}
+		for _, g := range e.Guests {
+			if a := g.Email.Address; a != "" && g.Type != "resource" && !slices.ContainsFunc(mails, func(m string) bool { return strings.EqualFold(m, a) }) {
+				mails = append(mails, a)
+			}
+		}
+		return mails, e, ""
+	}, length: func(s formState) time.Duration {
+		if n, ok := s.number("length"); ok && n > 0 {
+			return time.Duration(n) * time.Minute
+		}
+		if e := chosen(s); e != nil {
+			return e.End.at().Sub(e.Start.at())
+		}
+		return 0
+	}}
+	b.show(token, f.title, f.send, f.blocks(0, from), openedForm{ch: calConv, time: f, send: func(s formState) map[string]string { return b.moveMeeting(s, mine) }})
 }
 
 // formState is what a modal has in it, by block.
@@ -399,7 +447,16 @@ func (s *formState) read(raw json.RawMessage) {
 	var v struct {
 		Values formState `json:"values"`
 	}
-	if err := json.Unmarshal(raw, &v); err == nil {
-		*s = v.Values
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return
+	}
+	*s = formState{}
+	latest := map[string]int{}
+	for id, in := range v.Values {
+		id, turn, _ := strings.Cut(id, "~") // turned
+		n, _ := strconv.Atoi(turn)
+		if old, ok := latest[id]; !ok || n > old {
+			latest[id], (*s)[id] = n, in
+		}
 	}
 }

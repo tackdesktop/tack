@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.17
+
+- A meeting's form finds times when everybody is free, within your working hours. Choosing one fills in the day and the time.
+
 ## 0.7.16
 
 - The first public version. Tack lives at [tackdesktop](https://github.com/tackdesktop/tack), and looks for new versions there.

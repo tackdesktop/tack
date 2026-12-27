@@ -71,6 +71,8 @@ type Custom struct {
 	Local func(ch string) bool
 	// token is for OpenView, when the answer is a modal.
 	OnAction func(ch, ts, action, value, token string)
+	// OnForm gets clicks inside a modal, with what is filled in so far.
+	OnForm func(view, action, value string, state json.RawMessage)
 	// OnSubmit gets a modal sent: what is wrong with it, by block, and
 	// whether the modal is known.
 	OnSubmit func(view string, state json.RawMessage) (wrong map[string]string, known bool)
@@ -220,10 +222,13 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		var at struct {
 			Channel string `json:"channel_id"`
 			TS      string `json:"message_ts"`
+			View    string `json:"view_id"`
 		}
 		_ = json.Unmarshal([]byte(f.Get("actions")), &acts)
 		_ = json.Unmarshal([]byte(f.Get("container")), &at)
-		if w.custom.OnAction != nil && len(acts) > 0 {
+		if at.View != "" && w.custom.OnForm != nil && len(acts) > 0 {
+			go w.custom.OnForm(at.View, acts[0].ID, acts[0].Value, json.RawMessage(f.Get("state")))
+		} else if w.custom.OnAction != nil && len(acts) > 0 {
 			go w.custom.OnAction(at.Channel, at.TS, acts[0].ID, acts[0].Value, f.Get("client_token"))
 		}
 		return okMap(), true
@@ -678,6 +683,12 @@ func (w *World) Whisper(ch, thread, user, text string) {
 // OpenView opens a modal in the client that sent token.
 func (w *World) OpenView(token string, view map[string]any) {
 	w.fs.Push(map[string]any{"type": "view_opened", "view_id": view["id"], "view_type": "modal", "client_token": token, "timeout_range": 30000, "app_id": view["app_id"], "view": view})
+}
+
+// UpdateView draws an open modal again; the client keeps what was typed in the
+// blocks that stay.
+func (w *World) UpdateView(view map[string]any) {
+	w.fs.Push(map[string]any{"type": "view_updated", "view_id": view["id"], "view_type": "modal", "app_id": view["app_id"], "view": view})
 }
 
 // SetUsergroups replaces the user groups and tells the client what changed.
