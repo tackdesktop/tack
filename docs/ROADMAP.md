@@ -13,12 +13,12 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 - **Channels:** see who moderates, and change who is in a private one.
 - **Calls:** camera and screen in groups, and choosing the camera.
-- **Other organizations:** switching to one where you are a guest.
 - **More of macOS:** Quick Look for attachments, sharing to Tack from other apps.
 
 ## Later
 
 - Opening with only Slack workspaces, without a Teams account.
+- Switching to an organization where you are a guest: it needs somebody who has one to try it.
 - Windows, then Linux.
 - Meetings: starting a recording, and polls.
 - App cards: ratings, and app forms that are web pages.
