@@ -3,6 +3,7 @@ package huddle
 import (
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -44,9 +45,45 @@ type VideoDevice struct{ ID, Name string }
 // it; nil without a backend).
 var listCameras func() []VideoDevice
 
-// CameraDevices lists the cameras SetCamera can open: the system's default
-// camera (Clack opens only that one), or the test pattern under
-// CLACK_HUDDLE_TESTCAM. Empty where there is no camera.
+var camSel struct {
+	sync.Mutex
+	id string
+}
+
+// OnSelectCamera, when set before any pick, runs after each one.
+var OnSelectCamera func()
+
+// SelectCamera picks the camera opened from now on (VideoDevice.ID; "" is
+// the system's default, and so is one that isn't connected).
+func SelectCamera(id string) {
+	camSel.Lock()
+	camSel.id = id
+	camSel.Unlock()
+	if OnSelectCamera != nil {
+		OnSelectCamera()
+	}
+}
+
+// SelectedCamera reports it.
+func SelectedCamera() string {
+	camSel.Lock()
+	defer camSel.Unlock()
+	return camSel.id
+}
+
+// CameraInUse is which of ds opens: the picked one, or the default, which
+// comes first. -1 with no camera.
+func CameraInUse(ds []VideoDevice) int {
+	if len(ds) == 0 {
+		return -1
+	}
+	id := SelectedCamera()
+	return max(0, slices.IndexFunc(ds, func(d VideoDevice) bool { return d.ID == id }))
+}
+
+// CameraDevices lists the cameras SetCamera can open, the system's default
+// first, or the test pattern under CLACK_HUDDLE_TESTCAM. Empty where there
+// is no camera.
 func CameraDevices() []VideoDevice {
 	if testCamEnv() {
 		return []VideoDevice{{ID: "clack-test-camera", Name: "Test pattern"}}

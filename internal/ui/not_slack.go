@@ -194,6 +194,15 @@ func (a *App) useAudioDevices() {
 	}
 	huddle.SelectAudioDevices(a.prefs.Microphone, a.prefs.Speaker)
 	huddle.OnSelectAudio = func() { a.Post(a.keepAudioDevices) }
+	huddle.SelectCamera(a.prefs.Camera)
+	huddle.OnSelectCamera = func() {
+		a.Post(func() {
+			if id := huddle.SelectedCamera(); id != a.prefs.Camera {
+				a.prefs.Camera = id
+				a.savePrefsSoon()
+			}
+		})
+	}
 }
 
 // keepAudioDevices stores the pick, made here or in a call's menu.
@@ -206,6 +215,7 @@ func (a *App) keepAudioDevices() {
 }
 
 func (p *prefsModal) audioDevices(f *prefsForm) {
+	p.cameraDevice(f)
 	mic, out := huddle.SelectedAudioDevices()
 	box := func(key, label, sel string, capture bool, pick func(id string)) {
 		value := "Default"
@@ -229,6 +239,35 @@ func (p *prefsModal) audioDevices(f *prefsForm) {
 	}
 	box("microphone", "Microphone", mic, true, func(id string) { set(id, out, false) })
 	box("speaker", "Speaker", out, false, func(id string) { set(mic, id, true) })
+}
+
+// cameraDevice is the camera's box, where there is one to choose.
+func (p *prefsModal) cameraDevice(f *prefsForm) {
+	if !p.cameras.asked {
+		p.cameras.asked = true
+		go func() {
+			ds := huddle.CameraDevices()
+			p.a.Post(func() { p.cameras.list = ds; p.a.Invalidate() })
+		}()
+	}
+	ds := p.cameras.list
+	used := huddle.CameraInUse(ds)
+	if used < 0 {
+		return
+	}
+	var items []MenuItem
+	for i, d := range ds {
+		items = append(items, MenuItem{Label: d.Name, Radio: true, Checked: i == used, Do: func() {
+			huddle.SelectCamera(d.ID)
+			if p.a.hud != nil {
+				if s := p.a.hud.Session(); s != nil {
+					s.SwitchCamera()
+				}
+			}
+			p.a.Invalidate()
+		}})
+	}
+	f.selectBox("camera", "Camera", ds[used].Name, true, items)
 }
 
 // devices lists them once while Preferences is open: the system takes a

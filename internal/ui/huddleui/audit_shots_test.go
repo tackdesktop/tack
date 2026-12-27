@@ -1180,6 +1180,22 @@ func TestVideoMenuLikeSlack(t *testing.T) {
 	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | FaceTime HD Camera* | --- | Audio & video preferences"; got != want {
 		t.Errorf("one camera:\n got %s\nwant %s", got, want)
 	}
+	// a pick is the one in use from then on; gone, the default is again
+	two := []huddle.VideoDevice{{ID: "cam-1", Name: "FaceTime HD Camera"}, {ID: "cam-2", Name: "Desk"}}
+	listCameras = func() []huddle.VideoDevice { return two }
+	t.Cleanup(func() { huddle.SelectCamera("") })
+	for _, it := range e.c.videoMenu(nil) {
+		if it.Label == "Desk" {
+			it.Do()
+		}
+	}
+	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | FaceTime HD Camera | Desk* | --- | Audio & video preferences"; got != want {
+		t.Errorf("the second camera:\n got %s\nwant %s", got, want)
+	}
+	two = two[:1]
+	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | FaceTime HD Camera* | --- | Audio & video preferences"; got != want {
+		t.Errorf("unplugged:\n got %s\nwant %s", got, want)
+	}
 	listCameras = func() []huddle.VideoDevice { return nil }
 	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | No cameras found | --- | Audio & video preferences"; got != want {
 		t.Errorf("no camera:\n got %s\nwant %s", got, want)

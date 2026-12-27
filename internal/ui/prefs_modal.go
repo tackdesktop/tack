@@ -26,6 +26,10 @@ import (
 // prefs_sections.go and prefs_appearance.go). Changes apply immediately,
 // like Slack.
 type prefsModal struct {
+	cameras struct { // not_slack.go
+		asked bool
+		list  []huddle.VideoDevice
+	}
 	audio [2]struct { // speakers, microphones (not_slack.go)
 		asked bool
 		list  []huddle.AudioDevice

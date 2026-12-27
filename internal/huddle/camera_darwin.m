@@ -46,27 +46,53 @@ typedef struct {
 
 static char *dupErr(NSString *s) { return strdup(s.UTF8String ? s.UTF8String : "camera error"); }
 
-// clack_cam_default_name is the default camera's localizedName (and its
-// uniqueID in *uid), malloc'd, or NULL with no camera. It doesn't open
-// the device, so it never asks for access.
-char *clack_cam_default_name(char **uid) {
+// clack_cam_list is the cameras, the system's default first: a line for each
+// one's uniqueID and one for its localizedName, malloc'd. It doesn't open
+// them, so it never asks for access.
+char *clack_cam_list(void) {
 	@autoreleasepool {
-		AVCaptureDevice *dev = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-		if (dev == nil) {
-			*uid = NULL;
-			return NULL;
+		NSMutableArray<AVCaptureDevice *> *all = [NSMutableArray array];
+		AVCaptureDevice *first = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+		if (first != nil) {
+			[all addObject:first];
 		}
-		*uid = strdup(dev.uniqueID.UTF8String ? dev.uniqueID.UTF8String : "");
-		return strdup(dev.localizedName.UTF8String ? dev.localizedName.UTF8String : "");
+		NSMutableArray<AVCaptureDeviceType> *types = [NSMutableArray arrayWithObject:AVCaptureDeviceTypeBuiltInWideAngleCamera];
+		if (@available(macOS 14.0, *)) {
+			[types addObject:AVCaptureDeviceTypeExternal];
+			[types addObject:AVCaptureDeviceTypeContinuityCamera];
+		} else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+			[types addObject:AVCaptureDeviceTypeExternalUnknown];
+#pragma clang diagnostic pop
+		}
+		AVCaptureDeviceDiscoverySession *found = [AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
+		                                                                                                mediaType:AVMediaTypeVideo
+		                                                                                                 position:AVCaptureDevicePositionUnspecified];
+		for (AVCaptureDevice *dev in found.devices) {
+			if (![dev.uniqueID isEqualToString:first.uniqueID]) {
+				[all addObject:dev];
+			}
+		}
+		NSMutableString *out = [NSMutableString string];
+		for (AVCaptureDevice *dev in all) {
+			NSString *name = [dev.localizedName stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+			[out appendFormat:@"%@\n%@\n", dev.uniqueID, name];
+		}
+		return strdup(out.UTF8String ? out.UTF8String : "");
 	}
 }
 
-// clack_cam_open starts the default camera at about 960x540 (Chime's
+// clack_cam_open starts camera uid, or the default one when it is "" or not
+// connected, at about 960x540 (Chime's
 // default camera size), 15 fps. It blocks while the session starts, so Go
 // calls it off the main thread and the UI goroutine. NULL + *err on failure.
-void *clack_cam_open(uintptr_t h, char **err) {
+void *clack_cam_open(uintptr_t h, const char *uid, char **err) {
 	@autoreleasepool {
-		AVCaptureDevice *dev = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+		AVCaptureDevice *dev = *uid ? [AVCaptureDevice deviceWithUniqueID:@(uid)] : nil;
+		if (dev == nil) {
+			dev = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+		}
 		if (dev == nil) {
 			*err = dupErr(@"no camera found");
 			return NULL;

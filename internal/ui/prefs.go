@@ -98,9 +98,10 @@ type prefs struct {
 	HuddleAGC *bool `json:"huddle_agc,omitempty"`
 	// Microphone and Speaker are the devices picked for calls ("": the
 	// system's).
+	Camera     string `json:"camera,omitempty"`
 	Microphone string `json:"microphone,omitempty"`
 	Speaker    string `json:"speaker,omitempty"`
-	HuddleNS  bool  `json:"huddle_noise_suppression,omitempty"`
+	HuddleNS   bool   `json:"huddle_noise_suppression,omitempty"`
 	// HuddleVideoEffect is the camera's background effect (Slack's
 	// localStorage prefs.video.effect: "" none, "blur"; huddle_av.go).
 	HuddleVideoEffect string `json:"huddle_video_effect,omitempty"`

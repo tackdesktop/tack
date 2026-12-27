@@ -69,11 +69,11 @@ func (w *window) cameraClick(s *huddle.Session, st huddle.State) {
 //	────
 //	Audio & video preferences   (yBJd; hidden for an external guest, cB5s U)
 //
-// Clack lists the camera it opens (AVFoundation's default device; the test
-// pattern under CLACK_HUDDLE_TESTCAM): it can't switch cameras. Video
+// Clack lists AVFoundation's cameras (the test pattern under
+// CLACK_HUDDLE_TESTCAM), and a pick switches at once. Video
 // preview (a camera preview with a Camera source picker, NfdB) and Video
 // background (HuddleBackgroundPickerDialog's images, or the older
-// ChangeVideoBackgroundDialog) aren't drawn: Clack has no camera switch,
+// ChangeVideoBackgroundDialog) aren't drawn: Clack has
 // no live preview in a menu and no background images (only blur, in
 // Preferences › Audio & video). docs/HUDDLES-AUDIT.md "Camera button".
 
@@ -148,9 +148,17 @@ func (c *Controller) videoMenu(s *huddle.Session) []popups.MenuItem {
 			// useCameraSettingsMenuItems' case 2 (KI/8 q: no devices)
 			items = append(items, popups.MenuItem{Key: "no-cameras", Label: nsHuddles.T("No cameras found"), Radio: true})
 		}
+		used := huddle.CameraInUse(cams)
 		for i, d := range cams {
-			items = append(items, popups.MenuItem{Key: "av-camera-device-menu-item_" + d.Name, Label: d.Name, Radio: true,
-				Checked: i == 0, Do: func() {}}) // the one Clack opens
+			items = append(items, popups.MenuItem{Key: "av-camera-device-menu-item_" + d.Name, Label: d.Name, Radio: true, Checked: i == used, Do: func() {
+				if i == used {
+					return
+				}
+				huddle.SelectCamera(d.ID)
+				if s != nil {
+					s.SwitchCamera()
+				}
+			}})
 		}
 		items = append(items, popups.Sep())
 	}

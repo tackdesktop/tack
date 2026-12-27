@@ -326,8 +326,13 @@ func TestGroupVideo(t *testing.T) {
 	defer cancel()
 	go m.play(ctx, clip)
 	s, err := huddle.Join(ctx, huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: huddle.NewToneDevice(440),
-		Line:       func(string) huddle.Line { return b.newLine(ch) },
-		OpenCamera: func(func(string, ...any)) (huddle.Camera, error) { return huddle.NewTestCamera(160, 90, 15), nil },
+		Line: func(string) huddle.Line { return b.newLine(ch) },
+		OpenCamera: func(func(string, ...any)) (huddle.Camera, error) {
+			if huddle.SelectedCamera() == "other" {
+				return huddle.NewTestCamera(192, 108, 15), nil
+			}
+			return huddle.NewTestCamera(160, 90, 15), nil
+		},
 		OpenShare: func(huddle.ShareSource, bool, func(string, ...any)) (huddle.ScreenCapture, error) {
 			return huddle.NewTestScreen(640, 360, 10, false), nil
 		},
@@ -387,6 +392,14 @@ func TestGroupVideo(t *testing.T) {
 	m.roster(obj{"8:orgid:bia": inCall("Bia", 627, 628, 0)})
 	until("Bia doesn't show", shows(bia, false, 160))
 	until("Ana went with it", shows(ana, false, 320))
+	huddle.SelectCamera("other")
+	t.Cleanup(func() { huddle.SelectCamera("") })
+	s.SwitchCamera()
+	until("the other camera doesn't show", func() bool {
+		f := s.Frame("line:" + bia)
+		return f.Img != nil && f.Img.Rect.Dx() == 192
+	})
+	until("its picture stopped", shows(bia, false, 192))
 	m.roster(obj{"8:orgid:ana": obj{"state": "active", "endpoints": obj{"e": obj{"endpointState": obj{"isMuted": true}}}}})
 	until("muting took Ana's picture", shows(ana, false, 320))
 

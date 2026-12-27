@@ -6,6 +6,7 @@
 
 - Camera and screen in a group call, inside the app: turn yours on, and see up to nine cameras and the screen someone shows. With more cameras than that, the ones who spoke last show. Each is asked for in the size it needs, and one nobody sees costs nothing.
 - When someone joins a call between two, your camera stays on.
+- Choose the camera, in the call's Video settings or in Preferences › Audio & video. During a call it switches at once.
 
 ## 0.8.0
 

@@ -150,7 +150,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Signed updates | ✅ from 0.7.16 on; an older one is updated by hand once |
 | Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
 | The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |
-| Choose the microphone and the speakers | 🧪 |
+| Choose the microphone, the speakers and the camera | 🧪 |
 | Come back by itself when the network or the hidden browser fails | 🧪 |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
 | Notifications from the workspace that isn't open | 🧪 |

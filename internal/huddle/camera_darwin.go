@@ -7,15 +7,16 @@ package huddle
 #cgo LDFLAGS: -framework AVFoundation -framework CoreMedia -framework CoreVideo -framework Foundation
 #include <stdint.h>
 #include <stdlib.h>
-void *clack_cam_open(uintptr_t h, char **err);
+void *clack_cam_open(uintptr_t h, const char *uid, char **err);
 void clack_cam_close(void *c);
-char *clack_cam_default_name(char **uid);
+char *clack_cam_list(void);
 */
 import "C"
 
 import (
 	"errors"
 	"runtime/cgo"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -28,21 +29,18 @@ func init() {
 	listCameras = avCameras
 }
 
-// avCameras is the camera Clack opens, AVFoundation's default video
-// device, with its localizedName and uniqueID (none when there isn't one).
-func avCameras() []VideoDevice {
-	var uid *C.char
-	name := C.clack_cam_default_name(&uid)
-	if name == nil {
-		return nil
+// avCameras are the cameras AVFoundation knows, its default first.
+func avCameras() (ds []VideoDevice) {
+	s := C.clack_cam_list()
+	l := strings.Split(C.GoString(s), "\n")
+	C.free(unsafe.Pointer(s))
+	for i := 0; i+1 < len(l); i += 2 {
+		ds = append(ds, VideoDevice{ID: l[i], Name: l[i+1]})
 	}
-	d := VideoDevice{Name: C.GoString(name), ID: C.GoString(uid)}
-	C.free(unsafe.Pointer(name))
-	C.free(unsafe.Pointer(uid))
-	return []VideoDevice{d}
+	return ds
 }
 
-// avCamera is the default camera through AVFoundation: an AVCaptureSession
+// avCamera is the camera SelectCamera picked, through AVFoundation: an AVCaptureSession
 // with an AVCaptureVideoDataOutput delivering NV12 on its own serial
 // dispatch queue (camera_darwin.m). The queue's callback copies the planes
 // into a fresh CameraFrame and offers it to a buffered channel without
@@ -68,7 +66,9 @@ func openAVCamera(logf func(string, ...any)) (Camera, error) {
 func (c *avCamera) Start(onFrame func(*CameraFrame)) error {
 	c.h = cgo.NewHandle(c)
 	var cerr *C.char
-	p := C.clack_cam_open(C.uintptr_t(c.h), &cerr)
+	uid := C.CString(SelectedCamera())
+	p := C.clack_cam_open(C.uintptr_t(c.h), uid, &cerr)
+	C.free(unsafe.Pointer(uid))
 	if p == nil {
 		c.h.Delete()
 		msg := "camera: can't start capture"

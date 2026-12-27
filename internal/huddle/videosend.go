@@ -179,6 +179,44 @@ func (s *Session) applyCamera(gen uint64) {
 	}
 }
 
+// SwitchCamera goes on with the camera SelectCamera picked, when yours is on.
+// The others see the picture change and nothing else. It returns at once.
+func (s *Session) SwitchCamera() {
+	go func() {
+		c := &s.cam
+		c.opMu.Lock()
+		defer c.opMu.Unlock()
+		c.mu.Lock()
+		old, gen := c.cam, c.gen
+		c.mu.Unlock()
+		if old == nil || s.ctx.Err() != nil {
+			return // the next one turned on is the new one
+		}
+		old.Close()
+		c.closeEncoder() // the new one's pictures may have another size
+		cam, err := s.openCamera()
+		if err == nil {
+			c.mu.Lock()
+			c.cam = cam
+			c.mu.Unlock()
+			c.keyReq.Store(true)
+			err = cam.Start(s.onCameraFrame)
+		}
+		if err == nil {
+			s.logf("huddle: camera switched")
+			return
+		}
+		s.logf("huddle: camera: %v", err)
+		s.cameraOff()
+		c.mu.Lock()
+		if gen == c.gen {
+			c.want = false
+		}
+		c.mu.Unlock()
+		s.setCamStatus(gen, CameraStatus{State: CameraFailed, Err: err.Error()})
+	}()
+}
+
 var errCameraDenied = errors.New("camera access denied")
 
 func (s *Session) cameraOn(gen uint64) error {
