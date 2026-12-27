@@ -257,6 +257,17 @@ func (d sdpText) find(l shapeLine) (sdpLine, bool) {
 	return sdpLine{}, false
 }
 
+// refused reports a line of ours that their answer turned down.
+func (s callShape) refused(answer, mid string) bool {
+	media := readSDP(answer).media
+	for i, l := range s {
+		if l.mid == mid {
+			return i >= len(media) || media[i].kind != l.kind || media[i].port() == "0" || media[i].h264() == ""
+		}
+	}
+	return true
+}
+
 // both is what is left of our direction when theirs is known.
 func both(ours, theirs string) string {
 	send := (ours == "sendrecv" || ours == "sendonly") && (theirs == "sendrecv" || theirs == "recvonly")
@@ -443,7 +454,8 @@ func plainSDP(teams string, shape callShape, answer bool, before ...shapeLine) (
 			pt = t.h264()
 		}
 		if t.port() == "0" || pt == "" {
-			lines = append(lines, "m=video 0 UDP/TLS/RTP/SAVPF 106", "c=IN IP4 0.0.0.0", "a=inactive", "a=mid:"+l.mid)
+			lines = append(lines, "m=video 0 UDP/TLS/RTP/SAVPF 106", "c=IN IP4 0.0.0.0", "a=inactive", "a=mid:"+l.mid,
+				"a=rtpmap:106 H264/90000", "a=fmtp:106 "+videoFormat) // the library refuses it all when a line's codec isn't described
 			continue
 		}
 		bundle = append(bundle, l.mid)

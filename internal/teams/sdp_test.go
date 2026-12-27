@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/pion/webrtc/v4"
 	"time"
 
 	"github.com/some-du6e/clack/internal/huddle"
@@ -259,5 +261,40 @@ func TestForeignLines(t *testing.T) {
 	}
 	if m := shapeOf(one, false).mids(); m.Camera != "" {
 		t.Error("took video from the mixer")
+	}
+}
+
+// An answer that turns lines down is one the library takes, in a call
+// between two as through the mixer.
+func TestRefusedLines(t *testing.T) {
+	for _, direct := range []bool{true, false} {
+		pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shape := callShape{{mid: "0", kind: "audio", label: labelAudio, ours: true}, {mid: "1", kind: "video", label: labelCamera, ours: true, mixer: !direct}, {mid: "2", kind: "video", label: labelScreen, ours: true, mixer: !direct}}
+		_, _ = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeAudio)
+		_, _ = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly})
+		_, _ = pc.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly})
+		o, err := pc.CreateOffer(nil)
+		if err == nil {
+			err = pc.SetLocalDescription(o)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs := "v=0\r\nm=audio 3480 RTP/SAVP 111\r\na=setup:passive\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\na=fingerprint:sha-256 " +
+			strings.TrimSuffix(strings.Repeat("AB:", 32), ":") + "\r\na=rtpmap:111 OPUS/48000/2\r\nm=video 0 RTP/SAVP 34\r\nc=IN IP4 0.0.0.0\r\na=inactive\r\n"
+		plain, err := plainSDP(theirs, shape, true)
+		if err == nil {
+			err = pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: plain})
+		}
+		if err != nil {
+			t.Errorf("direct %v: %v", direct, err)
+		}
+		if !shape.refused(theirs, "1") || !shape.refused(theirs, "2") {
+			t.Error("a refused line isn't seen as one")
+		}
+		_ = pc.Close()
 	}
 }

@@ -265,8 +265,11 @@ func (l *line) reseat(ctx context.Context, leg *huddle.Leg, seq *int) (later tim
 func (l *line) tellMixer(ctx context.Context, leg *huddle.Leg) error {
 	camera, screen := leg.Sends()
 	m := l.shape.mids()
-	if m.Camera == "" || m.Screen == "" {
+	if m.Camera == "" || m.Screen == "" || camera && l.shape.refused(l.theirs, m.Camera) || screen && l.shape.refused(l.theirs, m.Screen) {
 		return errVideoRefused()
+	}
+	if l.shape.refused(l.theirs, m.Camera) {
+		return nil // nothing to tell
 	}
 	l.mu.Lock()
 	first, camWas, screenWas := !l.told.once, l.told.camera, l.told.screen

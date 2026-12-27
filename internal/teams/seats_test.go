@@ -31,6 +31,7 @@ type groupMixer struct {
 	b      *Bridge
 	pc     *webrtc.PeerConnection
 	refuse map[int]int // source: times it is refused
+	sound  bool        // it takes no video line
 
 	mu     sync.Mutex
 	lines  map[string]*webrtc.TrackLocalStaticRTP // by mid
@@ -233,6 +234,10 @@ func (m *groupMixer) dialect(plain string, offer sdpText) string {
 	d := readSDP(plain)
 	out := append([]string{}, d.session...)
 	for i, l := range d.media {
+		if m.sound && l.kind == "video" {
+			out = append(out, "m=video 0 RTP/SAVP 34", "c=IN IP4 0.0.0.0", "a=inactive")
+			continue
+		}
 		f := strings.Fields(l.head)
 		out = append(out, strings.Join(append([]string{f[0], f[1], "RTP/SAVP"}, f[3:]...), " "), fmt.Sprintf("a=x-source-streamid:%d", 201+i), "a=label:"+offer.media[i].all("label")[0])
 		out = append(out, l.attrs...)
@@ -434,6 +439,51 @@ func TestGroupVideo(t *testing.T) {
 	defer m.mu.Unlock()
 	if m.offers != 1 {
 		t.Errorf("%d descriptions for changes that need none", m.offers)
+	}
+}
+
+// A mixer that turns the video lines down still carries the call, and the
+// camera says that it can't go.
+func TestGroupWithoutVideo(t *testing.T) {
+	b, page, _ := serveRemoteAs(t, true)
+	m := &groupMixer{t: t, b: b, refuse: map[int]int{}, sound: true}
+	page.mu.Lock()
+	page.hook = m.hook
+	page.mu.Unlock()
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	const ch = "GGROUP"
+	b.meet("8:orgid:ana", "Ana")
+	b.meet("8:orgid:bia", "Bia")
+	ana, bia := b.userID("8:orgid:ana"), b.userID("8:orgid:bia")
+	b.umu.Lock()
+	b.members[ch], b.convs[ch] = []string{demo.SelfID, ana, bia}, "19:g@thread.v2"
+	b.umu.Unlock()
+	s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: huddle.NewToneDevice(440),
+		Line:       func(string) huddle.Line { return b.newLine(ch) },
+		OpenCamera: func(func(string, ...any)) (huddle.Camera, error) { return huddle.NewTestCamera(160, 90, 15), nil },
+		Logf:       func(f string, a ...any) { log.Printf(f, a...) }}, ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Leave)
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: %+v", what, s.State())
+			}
+		}
+	}
+	until("never connected", func() bool { return s.State().Phase == huddle.Connected })
+	s.SetCamera(true)
+	until("the camera didn't say", func() bool { return s.State().Camera.State == huddle.CameraFailed })
+	if st := s.State(); st.Phase != huddle.Connected || !strings.Contains(st.Camera.Err, errVideoRefused().Error()) {
+		t.Errorf("%v, camera %q", st.Phase, st.Camera.Err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.told) > 0 {
+		t.Errorf("told of lines that aren't there: %v", m.told)
 	}
 }
 
