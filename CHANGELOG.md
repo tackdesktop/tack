@@ -24,6 +24,7 @@ Please update: this version closes a security hole and stops three ways of losin
 - Edits, reactions and removals of old messages show as they happen.
 - What you read here is read on the phone even when the first try fails.
 - Tack opens with what it has and waits for the network, for as long as it takes. It gave up after 30 seconds.
+- Opening the workspace switcher while an account connects doesn't freeze the window.
 - If the hidden browser stops, it comes back by itself, and Tack tells you when it can't.
 
 **You**

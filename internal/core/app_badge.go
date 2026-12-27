@@ -141,8 +141,13 @@ type UnreadSummary struct {
 // stays in recount's list, as the UI keeps it. Headless callers pass "".
 // Snapshot can queue a user lookup for an unknown IM partner (it never
 // makes a network call here).
-func (a *App) UnreadSummary(open string) UnreadSummary {
-	s := a.Snapshot()
+func (a *App) UnreadSummary(open string) UnreadSummary { return a.summaryOf(a.Snapshot(), open) }
+
+// UnreadSummaryNow is UnreadSummary without waiting for boot, for the UI
+// goroutine: what is known by now.
+func (a *App) UnreadSummaryNow(open string) UnreadSummary { return a.summaryOf(a.SnapshotNow(), open) }
+
+func (a *App) summaryOf(s Snapshot, open string) UnreadSummary {
 	out := unreadOf(s.Convs, s.Counts, open)
 	out.ActivityCount = a.ActivityBadgeCount()
 	out.ActivityDot = a.ActivityDot()

@@ -287,7 +287,7 @@ func (a *App) workspaceEntriesFor(cur string) []popups.WorkspaceEntry {
 				entry.Unread, entry.More = a.unreadConvs(w.ID, s)
 			}
 		} else if len(list) > 1 && a.data != nil && a.data.core != nil {
-			entry.Unread, entry.More = a.unreadConvs(w.ID, a.data.core.UnreadSummary(""))
+			entry.Unread, entry.More = a.unreadConvs(w.ID, a.data.core.UnreadSummaryNow(""))
 		}
 		out = append(out, entry)
 	}
