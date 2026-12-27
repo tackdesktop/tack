@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+**Claude and other agents**
+
+- Claude can use the MCP servers of your Claude Code, the ones you choose in Preferences › Tack. Before each use it shows you the tool and exactly what it would send: allow it once, for the conversation, or not.
+- It reads your calendar: ask what you have tomorrow, or who is coming.
+
 ## 0.7.19
 
 **In your language**

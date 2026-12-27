@@ -125,6 +125,8 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Ask about your conversations, in a conversation only you see | 🧪 |
 | Ask about a call while it goes on, or have it summarized after | 🧪 needs captions on |
 | Messages it writes wait for you to send them | 🧪 |
+| Ask about your calendar | 🧪 |
+| The MCP servers of your Claude Code, each use approved by you | 🧪 the asking is checked with Claude Code and a made-up server |
 | Tack as an MCP server for the agents of this computer | 🧪 |
 
 ## The app

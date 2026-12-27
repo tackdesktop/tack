@@ -23,7 +23,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 - Translating a message.
 - Meetings: recording, polls, and the transcript Teams itself makes.
 - App cards: ratings, and app forms that are web pages.
-- Agents: other MCP servers for Claude inside Tack, and more tools (calendar, files).
+- Agents: tools for files, and work that runs on a schedule.
 
 ## Not planned
 
