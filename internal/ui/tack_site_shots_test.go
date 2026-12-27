@@ -187,3 +187,7 @@ func (shotService) Claude() (bool, bool)             { return true, true }
 func (shotService) SetClaude(bool) error             { return nil }
 func (shotService) ServeAgents(bool) (string, error) { return "", nil }
 func (shotService) ClaudeConv() string               { return "" }
+func (shotService) AgentServers() []AgentServer {
+	return []AgentServer{{"chamados", "chamados.contoso.example", true}, {"documentos", "docs-mcp", false}}
+}
+func (shotService) SetAgentServer(string, bool) error { return nil }

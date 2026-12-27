@@ -17,6 +17,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/teams"
+	"github.com/some-du6e/clack/internal/ui"
 )
 
 // keepMessages lets the last messages of opened conversations stay for the
@@ -92,7 +93,19 @@ func (s service) SetCallLanguage(l string) { s.t.bridge.SetCallLanguage(l) }
 func (s service) Claude() (on, server bool)           { return s.t.bridge.Claude() }
 func (s service) SetClaude(on bool) error             { return s.t.bridge.SetClaude(on) }
 func (s service) ServeAgents(on bool) (string, error) { return s.t.bridge.ServeAgents(on) }
-func (s service) ClaudeConv() string                  { return s.t.bridge.ClaudeConv() }
+func (s service) SetAgentServer(name string, on bool) error {
+	return s.t.bridge.SetAgentServer(name, on)
+}
+
+func (s service) AgentServers() []ui.AgentServer {
+	var out []ui.AgentServer
+	for _, v := range s.t.bridge.AgentServers() {
+		out = append(out, ui.AgentServer(v))
+	}
+	return out
+}
+
+func (s service) ClaudeConv() string { return s.t.bridge.ClaudeConv() }
 
 // fetchLanguage gets one of the interface's translations, and nothing else.
 func fetchLanguage(ctx context.Context, u string) ([]byte, error) {

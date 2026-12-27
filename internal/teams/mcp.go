@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ type mcpServer struct {
 	ln    net.Listener
 	srv   *http.Server
 	token string
+	asks  bool // it also carries Claude Code's questions (agent_tools.go)
 }
 
 func newToken() string {
@@ -99,8 +101,16 @@ func (s *mcpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "ping":
 		res["result"] = obj{}
 	case "tools/list":
-		res["result"] = obj{"tools": mcpTools}
+		tools := mcpTools
+		if s.asks {
+			tools = append(slices.Clone(tools), obj{"name": askTool, "description": "Pergunta à pessoa se uma ferramenta pode ser usada.", "inputSchema": obj{"type": "object"}})
+		}
+		res["result"] = obj{"tools": tools}
 	case "tools/call":
+		if s.asks && q.Params.Name == askTool {
+			res["result"] = obj{"content": []obj{{"type": "text", "text": s.b.approve(r.Context(), q.Params.Arguments)}}}
+			break
+		}
 		text, err := s.b.tool(q.Params.Name, q.Params.Arguments)
 		if err != nil {
 			text = err.Error()

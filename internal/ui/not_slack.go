@@ -54,6 +54,16 @@ type Service interface {
 	SetClaude(on bool) error
 	ServeAgents(on bool) (command string, err error)
 	ClaudeConv() string
+	// AgentServers are the MCP servers of the viewer's Claude Code, and
+	// whether Claude may use each here.
+	AgentServers() []AgentServer
+	SetAgentServer(name string, on bool) error
+}
+
+// AgentServer is one of those servers: Where is its address or program.
+type AgentServer struct {
+	Name, Where string
+	On          bool
 }
 
 // callLanguages are those the system's transcription knows.
@@ -93,6 +103,14 @@ func (p *prefsModal) agentRows(f *prefsForm, s Service) {
 		quickText("It uses the Claude Code and the account of this computer: it reads conversations and calls to answer you, and only you send messages.", "Usa o Claude Code e a conta deste computador: ele lê conversas e ligações para responder a você, e só você envia mensagens."), on, false, func() {
 			go func() { told(s.SetClaude(!on), "") }()
 		})
+	if servers := s.AgentServers(); on && len(servers) > 0 {
+		f.para(quickText("Claude may also use these MCP servers of your Claude Code. It asks you before each use.", "O Claude também pode usar estes servidores MCP do seu Claude Code. Ele pergunta antes de cada uso."))
+		for _, v := range servers {
+			f.option("agent_server."+v.Name, v.Name, v.Where, v.On, false, func() {
+				go func() { told(s.SetAgentServer(v.Name, !v.On), "") }()
+			})
+		}
+	}
 	f.option("agents_server", quickText("Let other agents on this computer use Tack (MCP)", "Deixar outros agentes deste computador usarem o Tack (MCP)"),
 		quickText("Who has the command below can read your conversations while Tack is open.", "Quem tiver o comando abaixo consegue ler as suas conversas enquanto o Tack estiver aberto."), server, false, func() {
 			go func() { _, err := s.ServeAgents(!server); told(err, "") }()
