@@ -14,6 +14,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // bbmRow is one ListViewer row: "named-tab" (a tab: its icon on a
@@ -180,6 +182,7 @@ func (a *App) bbmMainHeader(gtx layout.Context) int {
 // 13px 38px, gap 12px): the back button (caret-left-full 18, padding 8px,
 // radius 4, "Back") and the title at 22px black. Back goes to BBMMain.
 func (a *App) bbmSecondaryHeader(gtx layout.Context, title string) int {
+	title = i18n.L(title)
 	k := a.bbmColors()
 	bs := gtx.Dp(34)
 	org := image.Pt(gtx.Dp(38), gtx.Dp(13))

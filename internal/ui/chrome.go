@@ -704,6 +704,7 @@ func (a *App) railLabelLines(gtx layout.Context, t railTab) []string {
 // railWrap breaks label into lines of at most w px, as many chunks to a
 // line as fit (a chunk wider than w gets a line of its own).
 func (a *App) railWrap(gtx layout.Context, label string, w int) []string {
+	label = i18n.L(label)
 	var lines []string
 	cur := ""
 	for _, word := range strings.Fields(label) {

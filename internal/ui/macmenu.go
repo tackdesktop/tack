@@ -11,6 +11,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/menubar"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/views"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The macOS menu bar: Slack desktop's (4.53.276), whose menus come from two
@@ -235,6 +237,22 @@ type menuBar struct {
 	last menuKey
 }
 
+// inLanguage has the menus say it in the interface's language.
+func inLanguage(menus []menubar.Menu) []menubar.Menu {
+	var items func(list []menubar.Item)
+	items = func(list []menubar.Item) {
+		for i := range list {
+			list[i].Title = i18n.L(list[i].Title)
+			items(list[i].Sub)
+		}
+	}
+	for i := range menus {
+		menus[i].Title = i18n.L(menus[i].Title)
+		items(menus[i].Items)
+	}
+	return menus
+}
+
 // startMenuBar replaces Gio's app menu with macMenus (macOS).
 func (a *App) startMenuBar() {
 	if runtime.GOOS != "darwin" {
@@ -245,7 +263,17 @@ func (a *App) startMenuBar() {
 		at := time.Now()
 		go applog.MarkAt("menu-bar", at, "in "+took.Round(100*time.Microsecond).String())
 	})
-	menubar.Install(a.macMenus(), func(route string) { a.Post(func() { a.Navigate(route) }) })
+	install := func() {
+		menubar.Install(inLanguage(a.macMenus()), func(route string) { a.Post(func() { a.Navigate(route) }) })
+	}
+	install()
+	a.unhookAtRelease(i18n.OnChange(func() {
+		a.Post(func() {
+			install()
+			a.mbar.last = menuKey{}
+			a.syncMenuBar()
+		})
+	}))
 	a.syncMenuBar()
 }
 

@@ -606,6 +606,7 @@ func (v *Huddles) artifactButton(gtx C, c *widget.Clickable, icon string, count 
 // surf-sec, radius 5) under 640 wide and renderLargeAiSummaryButton (28px,
 // padding 0 11, the icon and the label in 13px bold) from 640.
 func (v *Huddles) notesButton(gtx C, c *widget.Clickable, label string, large bool) D {
+	label = i18n.L(label)
 	fg := v.tok("dt_color-content-pry")
 	d := c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)

@@ -7,6 +7,8 @@ import (
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/richtext"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The mini player: Slack's MediaPlayerPipContainer and VideoPipContent
@@ -288,6 +290,7 @@ type tipID struct {
 
 // tip draws a control's tooltip through the host.
 func (c *Controller) tip(gtx layout.Context, id tipID, hovered bool, r image.Rectangle, below bool, delay time.Duration, label string) {
+	label = i18n.L(label)
 	if c.env.Tooltip != nil {
 		c.env.Tooltip(gtx, id, hovered, r, below, delay, label)
 	}

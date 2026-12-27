@@ -402,6 +402,7 @@ func cnAlert(gtx layout.Context, th *theme.Theme, cl *Colors, errLevel bool, run
 // subtext) with the switch at its right: .label padding 8 0 4, the whole
 // row clickable.
 func (m *ChannelNotifyModal) switchRow(gtx layout.Context, th *theme.Theme, cl *Colors, key, label string, sub []cnRun, w int) int {
+	label = i18n.L(label)
 	on := m.On(key)
 	c := m.click(key)
 	for c.Clicked(gtx) {

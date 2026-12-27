@@ -21,6 +21,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 type codeHTMLView struct {
@@ -120,6 +122,7 @@ func (v *codeHTMLView) Layout(gtx layout.Context) layout.Dimensions {
 // 1px otl-sec, 13px bold, a 16px icon 4px before the label. With pos.X <
 // 0 it ends at right. It reports a click.
 func (v *codeHTMLView) outlineButton(gtx layout.Context, key, icon, label string, pos image.Point, right int) bool {
+	label = i18n.L(label)
 	a := v.a
 	dark := a.th.Dark
 	ck := v.clicks.get(key)

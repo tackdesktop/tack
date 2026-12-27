@@ -52,6 +52,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // actSlotN is the default views' slots (actTabIDs: all, dms, mentions,
@@ -1166,6 +1168,7 @@ func (v *Activity) settingsSections() []layout.FlexChild {
 // 16px check at x 8 when checked, the 15px label at x 24, link blue while
 // checked.
 func (v *Activity) radioRow(gtx C, c *widget.Clickable, label string, on bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		w, h := gtx.Constraints.Max.X, gtx.Dp(28)
@@ -1245,6 +1248,7 @@ func (v *Activity) filterActions(gtx C) D {
 // primarySmall is a small primary c-button (28px, 13px bold), full width,
 // with a 16px caret for "Save as …"; disabled is base-ter under content-sec.
 func (v *Activity) primarySmall(gtx C, c *widget.Clickable, label string, caret, on bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		w, h := gtx.Constraints.Max.X, gtx.Dp(28)
 		bg, fg := v.p.Green, rgb(0xffffff)
@@ -1975,6 +1979,7 @@ func (m *actViewModal) layoutCards(gtx C) D {
 
 // radio is a c-input_radio row (16px, 12px before the 15px label).
 func (m *actViewModal) radio(gtx C, c *widget.Clickable, label string, on bool) D {
+	label = i18n.L(label)
 	v := m.v
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)

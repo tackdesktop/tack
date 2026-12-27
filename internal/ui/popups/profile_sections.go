@@ -15,6 +15,8 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The full profile below the buttons: Slack's RimetoProfileSections
@@ -299,6 +301,7 @@ func (v *ProfileView) sectionRows(s core.ProfileSection, self bool) []pfRow {
 
 // pfField draws a 13/700 field label at 70% over the value.
 func pfField(gtx layout.Context, th *theme.Theme, label string, value layout.Widget) layout.Dimensions {
+	label = i18n.L(label)
 	w := gtx.Constraints.Max.X
 	y := 0
 	if label != "" {

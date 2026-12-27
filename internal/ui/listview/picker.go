@@ -935,6 +935,7 @@ func viewIcon(v lists.View) string {
 // selectBox is a Slack select button: 36px, 1px otl-sec, radius 8, the
 // option's icon and label, a caret on the right.
 func selectBox(gtx layout.Context, th *theme.Theme, cl *popups.Colors, ic, label string, hovered bool) layout.Dimensions {
+	label = i18n.L(label)
 	sz := gtx.Constraints.Max
 	r := image.Rectangle{Max: sz}
 	bg := th.C.Bg
@@ -963,6 +964,7 @@ func selectBox(gtx layout.Context, th *theme.Theme, cl *popups.Colors, ic, label
 
 // sheetButton is a medium (36px) outline or primary button.
 func sheetButton(gtx layout.Context, th *theme.Theme, cl *popups.Colors, clk *widget.Clickable, label string, primary bool, w int) {
+	label = i18n.L(label)
 	h := gtx.Dp(36)
 	g := gtx
 	g.Constraints = layout.Exact(image.Pt(w, h))

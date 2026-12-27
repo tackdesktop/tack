@@ -11,6 +11,8 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Dialogs Slack shows behind a "Don’t …again" checkbox that writes a
@@ -21,6 +23,7 @@ import (
 // prefCheckRow is the dialog's checkbox row: on reads the box, toggle
 // flips it.
 func prefCheckRow(h Host, btn *widget.Clickable, label string, on func() bool) layout.Widget {
+	label = i18n.L(label)
 	return func(gtx layout.Context) layout.Dimensions {
 		th := h.Theme()
 		cl := colorsOf(th)

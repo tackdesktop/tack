@@ -1096,6 +1096,7 @@ func (f *Files) applyFilters(nf popups.FilesFilters, count int) {
 // segButton: h 28, padding 0 11px, radius 4, 13px bold. Active: #1264a3
 // fill, white text. Inactive: white with a 1px #1d1c1d@.3 border.
 func (f *Files) segButton(gtx C, c *widget.Clickable, active bool, icon, label string, caret bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		fg := f.p.Text
@@ -1283,6 +1284,7 @@ func (f *Files) filesEmpty(gtx C, title, desc string, btn *widget.Clickable, ico
 // c-empty_state__primary_action_text_with_icon's 20px icon 4px before the
 // label.
 func (f *Files) emptyButton(gtx C, c *widget.Clickable, icon, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		tw := f.th.Measure(gtx, 15, wBold, label)

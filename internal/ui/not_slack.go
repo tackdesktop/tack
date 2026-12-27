@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"log"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
@@ -43,6 +44,71 @@ type Service interface {
 	// meeting says, 0 never.
 	Reminder() int
 	SetReminder(minutes int)
+	// CallLanguage is what is spoken in calls, for their captions.
+	CallLanguage() string
+	SetCallLanguage(l string)
+	// Claude is whether the conversation with the viewer's own Claude Code is
+	// on, and the server for other agents. ServeAgents returns the command
+	// that connects one; ClaudeConv is the conversation, "" while off.
+	Claude() (on, server bool)
+	SetClaude(on bool) error
+	ServeAgents(on bool) (command string, err error)
+	ClaudeConv() string
+}
+
+// callLanguages are those the system's transcription knows.
+var callLanguages = [][2]string{{"pt-BR", "Português (Brasil)"}, {"en-US", "English (US)"}, {"en-GB", "English (UK)"}, {"es-ES", "Español (España)"}, {"es-MX", "Español (México)"},
+	{"fr-FR", "Français"}, {"de-DE", "Deutsch"}, {"it-IT", "Italiano"}, {"ja-JP", "日本語"}, {"ko-KR", "한국어"}, {"zh-CN", "中文（简体）"}}
+
+// agentRows are the settings of calls' captions, of Claude and of other agents.
+func (p *prefsModal) agentRows(f *prefsForm, s Service) {
+	f.subheading(quickText("Captions in calls", "Legendas nas ligações"))
+	f.para(quickText("Made on this computer, in the language spoken in the call. No sound leaves it. Tell the others when you turn them on.", "Feitas neste computador, no idioma falado na ligação. Nenhum som sai daqui. Avise as outras pessoas quando ligar."))
+	now := s.CallLanguage()
+	label := now
+	var items []MenuItem
+	for _, l := range callLanguages {
+		if l[0] == now {
+			label = l[1]
+		}
+		items = append(items, MenuItem{Label: l[1], Radio: true, Checked: l[0] == now, Do: func() { s.SetCallLanguage(l[0]); p.a.Invalidate() }})
+	}
+	f.selectBox("call_language", "", label, true, items)
+	f.hr()
+	f.subheading("Claude")
+	on, server := s.Claude()
+	told := func(err error, ok string) {
+		p.a.Post(func() {
+			switch {
+			case err != nil:
+				log.Printf("preferences: %v", err)
+				p.a.Toast(quickText("That didn’t work. Try again.", "Não deu certo. Tente de novo."))
+			case ok != "":
+				p.a.Toast(ok)
+			}
+			p.a.Invalidate()
+		})
+	}
+	f.option("claude", quickText("Show the conversation with Claude", "Mostrar a conversa com o Claude"),
+		quickText("It uses the Claude Code and the account of this computer: it reads conversations and calls to answer you, and only you send messages.", "Usa o Claude Code e a conta deste computador: ele lê conversas e ligações para responder a você, e só você envia mensagens."), on, false, func() {
+			go func() { told(s.SetClaude(!on), "") }()
+		})
+	f.option("agents_server", quickText("Let other agents on this computer use Tack (MCP)", "Deixar outros agentes deste computador usarem o Tack (MCP)"),
+		quickText("Who has the command below can read your conversations while Tack is open.", "Quem tiver o comando abaixo consegue ler as suas conversas enquanto o Tack estiver aberto."), server, false, func() {
+			go func() { _, err := s.ServeAgents(!server); told(err, "") }()
+		})
+	if server {
+		f.button("agents_command", quickText("Copy the command for Claude Code", "Copiar o comando para o Claude Code"), true, func() {
+			go func() {
+				c, err := s.ServeAgents(true)
+				if err == nil {
+					p.a.Post(func() { p.a.clipboard = c })
+				}
+				told(err, quickText("Copied", "Copiado"))
+			}()
+		})
+	}
+	f.hr()
 }
 
 func (p *prefsModal) serviceRows(f *prefsForm) {
@@ -74,8 +140,9 @@ func (p *prefsModal) serviceRows(f *prefsForm) {
 		items = append(items, MenuItem{Label: n.name, Radio: true, Checked: n.m == now, Do: func() { s.SetReminder(n.m); p.a.Invalidate() }})
 	}
 	f.selectBox("meeting_reminder", "", label, true, items)
+	f.hr()
+	p.agentRows(f, s)
 	if k := p.a.opts.Keeping; k != nil && k.On() {
-		f.hr()
 		f.button("clear_kept", quickText("Delete the messages kept on this computer", "Apagar as mensagens guardadas neste computador"), true, func() {
 			go func() {
 				err := s.Clear()

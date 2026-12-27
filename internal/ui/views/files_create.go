@@ -36,6 +36,8 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // plusMenuItems is the "+" menu (eK).
@@ -119,12 +121,14 @@ func (f *Files) openMenuAt(items []popups.MenuItem, btn image.Rectangle, pos str
 // theme-content-inv-sec, theme-content-inv-pry on theme-surf-inv-ter
 // under the pointer.
 func (f *Files) headerButton(gtx C, c *widget.Clickable, tip *popups.TipState, icon, label string, sc sbColors) D {
+	label = i18n.L(label)
 	return f.sidebarIconButton(gtx, c, tip, icon, label, 20, sc.text, sc)
 }
 
 // sidebarIconButton is a 28px themed IconButton with an iconSize icon in
 // fg (theme-content-inv-pry under the pointer) and its tooltip below.
 func (f *Files) sidebarIconButton(gtx C, c *widget.Clickable, tip *popups.TipState, icon, label string, iconSize unit.Dp, fg0 color.NRGBA, sc sbColors) D {
+	label = i18n.L(label)
 	d := c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		s := gtx.Dp(28)

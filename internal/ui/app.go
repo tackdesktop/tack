@@ -87,7 +87,7 @@ type Options struct {
 	// Clack, and Service what is behind its workspace (not_slack.go).
 	HelpURL, ReleasesURL string
 	Service              Service
-	ConfigDir string
+	ConfigDir            string
 	// Notes shows notifications when macOS refuses the app's (notify_web.go).
 	Notes NoteService
 	Dark  bool
@@ -402,22 +402,23 @@ type App struct {
 	updWake          chan struct{}                    // focus came back: is a check due? (cap 1)
 	updProgressEvery time.Duration                    // tests: the progress throttle (default updateProgressEvery)
 	hudLine          func(channel string) huddle.Line // SetHuddleLine
-	hud              *huddleui.Controller             // the native huddle (huddle_wire.go)
-	hudOrigin        map[string]*originTracker        // headers' huddle buttons by channel (caret menus)
-	ccStopping       map[string]bool                  // code channels whose agent is being stopped (codechannel.go)
-	ccPending        map[string]bool                  // context bar actions in flight, "channel:key"
-	starOrigin       map[string]*originTracker        // headers' star buttons by channel (the Move to… menu)
-	skipBody         int                              // tests: frames drawViewBody leaves the body out
-	skipAt           time.Time                        // tests: the frame being skipped
-	noKeepBody       bool                             // tests: no keepBody (KeepFocus alone)
-	body             bodyDraw                         // the primary body's last live draw (keepBody)
-	standIn          bool                             // keepBody's draw is running
-	standIns         int                              // keepBody draws so far
-	missedFrameLog   focusLog                         // the missed-frame log line (focus_log.go)
-	shownConvos      shownConvos                      // the conversations the last frame showed (composer_release.go)
-	sw               startupWatch                     // the startup timeline (startup.go)
-	rv               revealState                      // the cover until the window is ready (reveal.go)
-	panelOrigin      image.Point                      // the primary panel's window origin this frame
+	hudListen        func(channel string, hear func(huddle.Heard)) (huddle.Listener, error)
+	hud              *huddleui.Controller      // the native huddle (huddle_wire.go)
+	hudOrigin        map[string]*originTracker // headers' huddle buttons by channel (caret menus)
+	ccStopping       map[string]bool           // code channels whose agent is being stopped (codechannel.go)
+	ccPending        map[string]bool           // context bar actions in flight, "channel:key"
+	starOrigin       map[string]*originTracker // headers' star buttons by channel (the Move to… menu)
+	skipBody         int                       // tests: frames drawViewBody leaves the body out
+	skipAt           time.Time                 // tests: the frame being skipped
+	noKeepBody       bool                      // tests: no keepBody (KeepFocus alone)
+	body             bodyDraw                  // the primary body's last live draw (keepBody)
+	standIn          bool                      // keepBody's draw is running
+	standIns         int                       // keepBody draws so far
+	missedFrameLog   focusLog                  // the missed-frame log line (focus_log.go)
+	shownConvos      shownConvos               // the conversations the last frame showed (composer_release.go)
+	sw               startupWatch              // the startup timeline (startup.go)
+	rv               revealState               // the cover until the window is ready (reveal.go)
+	panelOrigin      image.Point               // the primary panel's window origin this frame
 
 	// quiet frames (quiet.go): an Invalidate since the last frame (layout
 	// to do), an animation repaint since then, what the last full frame
@@ -1509,7 +1510,7 @@ func (a *App) toastGone() {
 // Toast shows a short message at the bottom of the window.
 func (a *App) Toast(text string) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: text, until: time.Now().Add(3500 * time.Millisecond)}
+	a.toast = toastState{text: i18n.L(text), until: time.Now().Add(3500 * time.Millisecond)}
 	a.Invalidate()
 }
 
@@ -1517,7 +1518,7 @@ func (a *App) Toast(text string) {
 // conversations muted or marked read); undo runs once, on click.
 func (a *App) ToastUndo(text string, undo func()) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: text, until: time.Now().Add(6 * time.Second), undo: undo, btn: new(widget.Clickable)}
+	a.toast = toastState{text: i18n.L(text), until: time.Now().Add(6 * time.Second), undo: undo, btn: new(widget.Clickable)}
 	a.Invalidate()
 }
 
@@ -1525,7 +1526,7 @@ func (a *App) ToastUndo(text string, undo func()) {
 // "{title} restored." with View); do runs once, on click.
 func (a *App) ToastAction(text, label string, do func()) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: text, until: time.Now().Add(6 * time.Second), undo: do, btn: new(widget.Clickable), label: label}
+	a.toast = toastState{text: i18n.L(text), until: time.Now().Add(6 * time.Second), undo: do, btn: new(widget.Clickable), label: label}
 	a.Invalidate()
 }
 

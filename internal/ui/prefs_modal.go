@@ -17,6 +17,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // prefsModal is the one Preferences dialog: Slack's left nav with its
@@ -543,6 +545,7 @@ func (p *prefsModal) selectTab(target string) {
 // navItem draws one tab button at y; label is a string, or lel a plugin's
 // label element. Reports a click.
 func (p *prefsModal) navItem(gtx layout.Context, y, navW int, id, label string, lel *slackc.Element, icon string, cur bool) bool {
+	label = i18n.L(label)
 	a := p.a
 	label = pt(label)
 	b := p.btn("nav." + id)

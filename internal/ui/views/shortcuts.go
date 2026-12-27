@@ -17,6 +17,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // KeyboardShortcuts is Slack's Keyboard Shortcuts pane
@@ -345,6 +347,7 @@ func foldIndex(s, q string) (from, to int) {
 // titleText draws a row's title, the search term in bold (d8TK H) while
 // searching.
 func (v *KeyboardShortcuts) titleText(gtx C, title string) D {
+	title = i18n.L(title)
 	at, end := foldIndex(title, v.query)
 	if at < 0 {
 		return v.para(gtx, 15, 22, wReg, v.p.Text, 0, title)
@@ -395,6 +398,7 @@ func opRecordKeys(gtx C, v *KeyboardShortcuts, keys []string) recordedKeys {
 
 // keyChip is KeyboardKey: Cmd and the arrows as icons, else the label.
 func (v *KeyboardShortcuts) keyChip(gtx C, label string, slim bool) D {
+	label = i18n.L(label)
 	icon := map[string]string{"Cmd": "command", "↑": "caret-up-filled", "↓": "caret-down-filled",
 		"←": "caret-left-filled", "→": "caret-right-filled"}[label]
 	h, minW, padX := unit.Dp(28), unit.Dp(28), unit.Dp(8)

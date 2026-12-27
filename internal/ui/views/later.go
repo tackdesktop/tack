@@ -778,6 +778,7 @@ func (s *savedBase) savedChip(gtx C, it *core.SavedItem) D {
 // 64px accent check, 24px gap, 18/24 black title, 8px, 15/22 text, 8px,
 // and an optional medium outline button.
 func (s *savedBase) savedEmpty(gtx C, title, body string, btn *widget.Clickable, label string) D {
+	label = i18n.L(label)
 	return layout.Center.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))
 		gtx.Constraints.Min = image.Point{}
@@ -1616,6 +1617,7 @@ func (s *Saved) savedKeys(gtx C, items []core.SavedItem) {
 // border bc, optional 16px icon, bold label and 16px caret (gap 4, or 2
 // for icon + caret only).
 func (b *base) todoOutline(gtx C, c *widget.Clickable, icon, label string, hgt, padX unit.Dp, size unit.Sp, bc color.NRGBA, caret bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		gtx.Constraints.Min = image.Point{}
@@ -1688,6 +1690,7 @@ func (b *base) todoPopover(gtx C, at image.Point, w unit.Dp, tag *int, content W
 // menuRow: 28px row, padding 0 16, optional leading widget (12px gap),
 // 15px label, optional trailing widget; hover fill.
 func (b *base) menuRowTodo(gtx C, c *widget.Clickable, lead W, label string, trail W) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		w, h := gtx.Constraints.Max.X, gtx.Dp(28)
@@ -1721,6 +1724,7 @@ func (b *base) menuRowTodo(gtx C, c *widget.Clickable, lead W, label string, tra
 }
 
 func (l *Later) menuRow(gtx C, c *widget.Clickable, lead W, label string, trail W) D {
+	label = i18n.L(label)
 	return l.menuRowTodo(gtx, c, lead, label, trail)
 }
 

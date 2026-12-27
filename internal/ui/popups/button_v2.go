@@ -10,12 +10,15 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // buttonV2 draws Slack Kit's v2 Button (theme/button.go) for kind:
 // BtnPrimary is "primary", BtnOutline "secondary", BtnDanger "danger" and
 // BtnDisabled "disabled". ring draws the :focus-visible ring.
 func buttonV2(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind BtnKind, size theme.ButtonV2Size, label, iconName string, ring bool) layout.Dimensions {
+	label = i18n.L(label)
 	return buttonV2Grp(gtx, th, c, kind, size, label, iconName, ring, grpNone)
 }
 
@@ -23,6 +26,7 @@ func buttonV2(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind Btn
 // _first / _last corners, the primary's divider, the last icon-only
 // button's narrower width.
 func buttonV2Grp(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind BtnKind, size theme.ButtonV2Size, label, iconName string, ring bool, grp grpSide) layout.Dimensions {
+	label = i18n.L(label)
 	variation := "primary"
 	switch kind {
 	case BtnOutline:

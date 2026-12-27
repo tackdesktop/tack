@@ -583,6 +583,7 @@ func (v *Huddles) truncatedNames(ids []string) string {
 // linkText is a 13px link button (c-link--button) that underlines on
 // hover.
 func (v *Huddles) linkText(gtx C, c *widget.Clickable, size unit.Sp, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		fg := v.tok("dt_color-content-hgl-1")
@@ -806,6 +807,7 @@ func oneSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
 // outlineFace draws a c-button--outline face (no click of its own):
 // height 28 at 13px, 36 at 15px, radius 7 (.p-huddles_suggested_tile__button).
 func (v *Huddles) outlineFace(gtx C, label string, small bool, size unit.Sp) D {
+	label = i18n.L(label)
 	tw := v.th.Measure(gtx, size, wBold, label)
 	hgt := gtx.Dp(36)
 	if small {

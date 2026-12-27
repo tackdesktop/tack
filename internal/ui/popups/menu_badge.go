@@ -8,6 +8,8 @@ import (
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // A menu row's tag and badge, as Slack Kit's MenuItem draws them (client-
@@ -146,6 +148,7 @@ func badgeText(n int) (s string, capped bool) {
 
 // menuTagWidth is a micro Tag's width for label.
 func menuTagWidth(gtx layout.Context, th *theme.Theme, label string) int {
+	label = i18n.L(label)
 	return textW(gtx, th, 12, theme.Regular, label) + 2*dp(gtx, 4)
 }
 
@@ -175,6 +178,7 @@ func drawMenuTag(gtx layout.Context, th *theme.Theme, t *MenuTag, hl bool, right
 // MicroTagWidth is a micro Tag's width for label (recipe jF6I isMicro:
 // 12px regular, padding-inline 4px).
 func MicroTagWidth(gtx layout.Context, th *theme.Theme, label string) int {
+	label = i18n.L(label)
 	return menuTagWidth(gtx, th, label)
 }
 

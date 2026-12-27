@@ -17,6 +17,8 @@ import (
 	"github.com/some-du6e/clack/internal/expandable"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/uipref"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 func fixedPx(px int) fixed.Int26_6 { return fixed.I(px) }
@@ -444,6 +446,7 @@ func (l *lay) addSpansPlain(spans []richtext.Span, fs *flowStyle) {
 
 // iconRow draws an optional icon and a bold one-line label; returns height.
 func (l *lay) iconRow(icon, label string, x, y, w, iconPx int, weight font.Weight, size float32, col color.NRGBA, tg int16) int {
+	label = i18n.L(label)
 	lh := l.dp(22)
 	cx := x
 	if icon != "" {

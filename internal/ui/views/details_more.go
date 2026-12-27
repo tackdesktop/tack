@@ -40,6 +40,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Settings sections (jf5b), in Slack's order.
@@ -1011,6 +1013,7 @@ func (d *ChannelDetails) updateCopy(gtx C) {
 // 22/30 black, the 36px close button), the content (padding 0 28px) and
 // the footer (84px, padding 24px 28px, buttons at the right 12px apart).
 func (d *ChannelDetails) skModal(gtx C, full image.Point, title string, closeBtn bool, body []W, footer []W) {
+	title = i18n.L(title)
 	dl := &d.x.dlg
 	scrim := theme.LinearAlpha(argb(0x991d1c1d), d.p.Bg)
 	dl.scrim.Layout(gtx, func(gtx C) D {
@@ -1180,6 +1183,7 @@ func cdSpace(v unit.Dp) W { return func(gtx C) D { return D{Size: image.Pt(0, gt
 // cdDlgButton is a footer button; busy shows Slack's loading state (the
 // label kept, the click ignored) and disabled c-button--disabled.
 func (d *ChannelDetails) cdDlgButton(c *widget.Clickable, kind btnKind, label string, disabled bool) W {
+	label = i18n.L(label)
 	return func(gtx C) D {
 		if !disabled {
 			return d.button(gtx, c, kind, false, label)
@@ -1360,6 +1364,7 @@ func (d *ChannelDetails) hideLinkLine() W {
 // cdHelpLink is HelpLink's BaseLink: the link blue, underlined on hover,
 // or always with underline (underlineStyle "underline").
 func cdHelpLink(b *base, gtx C, c *widget.Clickable, size unit.Sp, label string, underline bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		dims := b.para(gtx, size, 22, wReg, b.p.Link, 1, label)
@@ -1826,6 +1831,7 @@ func (d *ChannelDetails) updateHeaderDM(gtx C, inf core.ChannelDetails) {
 // cdHeaderBtn is the details header's outline small button with a leading
 // 16px icon (VIP: user-add, or user-hide once a VIP; Hide: user-hide).
 func (d *ChannelDetails) cdHeaderBtn(gtx C, c *widget.Clickable, icon, label string) D {
+	label = i18n.L(label)
 	return cdBtn(&d.base, gtx, c, icon, label, false, 0)
 }
 

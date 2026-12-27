@@ -21,6 +21,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The introduction: what Clack shows on its first launch before the
@@ -1162,6 +1164,7 @@ func (in *intro) drawBar(f *introFrame) {
 // key), its right-centre at rc (or centred on rc when !right). It presses
 // in on a spring.
 func (in *intro) pillButton(f *introFrame, b *widget.Clickable, pa *pressAnim, label string, rc image.Point, right bool) {
+	label = i18n.L(label)
 	ink := introInk
 	lw := f.measure(15, theme.Bold, label)
 	h := f.d(42)

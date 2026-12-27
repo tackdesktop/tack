@@ -107,6 +107,14 @@ func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []p
 		{Header: nsHuddles.T("Display as…")},
 		{Key: "closed-captions", Label: nsHuddles.T("Closed captions"), Checked: on, Do: func() { c.ToggleClosedCaptions(s) }},
 	}})
+	if ask := c.Assistant; ask != nil && s.Local() && on {
+		if conv := ask(); conv != "" {
+			h := c.h
+			items = append(items, popups.MenuItem{Key: "ask-assistant", Label: nsHuddles.T("Ask Claude about this call"), Do: func() {
+				c.post(func() { h.Navigate("c/" + conv); h.Invalidate() })
+			}})
+		}
+	}
 	// useHideSelfMenuItem: only with someone else in the huddle
 	if len(st.Participants) > 1 {
 		hide := c.hideSelf.Load()

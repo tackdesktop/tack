@@ -518,10 +518,12 @@ func (p *prefsModal) languagePage(f *prefsForm) {
 	p.localePref(f) // locale_wire.go
 	f.hr()
 	f.subheading("Time zone")
-	p.timezonePref(f) // prefs_a.go
-	f.muted("Slack uses your time zone to send summary and notification emails, for times in your activity feeds, and for reminders.", false)
-	f.hr()
-	f.selectBox("keyboard_layout", "Keyboard layout", pt("English (US)"), false, nil)
+	p.timezonePref(f)                             // prefs_a.go
+	if c := p.a.Core(); c == nil || !c.NotSlack { // Slack's e-mails, and a choice Slack greys out
+		f.muted("Slack uses your time zone to send summary and notification emails, for times in your activity feeds, and for reminders.", false)
+		f.hr()
+		f.selectBox("keyboard_layout", "Keyboard layout", pt("English (US)"), false, nil)
+	}
 	f.hr()
 	p.spellcheckPrefs(f) // prefs_spell.go
 }
@@ -712,7 +714,7 @@ func (p *prefsModal) audioVideoPage(f *prefsForm) {
 	// HuddleBackgroundPref: Mod+Shift+Space while in a huddle
 	// (huddleui/avprefs.go, globalkey)
 	f.subheading("When Slack is in the background:")
-	f.check("huddles_global_mute", "Allow keyboard shortcut to mute", "Use "+shortcut.Format("Mod+Shift+Space")+" to mute or unmute your mic.", false, false)
+	f.check("huddles_global_mute", "Allow keyboard shortcut to mute", prefsChain.T("Use {key} to mute or unmute your mic.", "key", shortcut.Format("Mod+Shift+Space")), false, false)
 	// HuddleLockPref: leave when the screen locks (screenlock)
 	f.subheading("When your screen saver starts or computer locks…")
 	f.check("huddles_disconnect_on_lock", "Automatically leave huddles", "", false, false)
@@ -827,7 +829,7 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	f.subheading("When writing a message, press Enter to…")
 	// msg_input_send_btn: the composer sends on Mod+Enter (editor_keys.go)
 	f.radio2("msg_input_send_btn", false, "Send the message", "")
-	f.radio2("msg_input_send_btn", true, "Start a new line (use "+shortcut.Format("Mod+Enter")+" to send)", "")
+	f.radio2("msg_input_send_btn", true, prefsChain.T("Start a new line (use {key} to send)", "key", shortcut.Format("Mod+Enter")), "")
 	f.hr()
 	f.subheading("Search options")
 	// search_exclude_channels: the In suggestions drop them (core/search.go)
@@ -842,7 +844,7 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	p.downloadLocationRows(f) // downloads.go
 	f.subheading("Confirmations and warnings")
 	// Mod+Z in the empty composer unsends (unsend.go, popups.ConfirmUnsend)
-	f.check("should_show_unsend_message_confirmation", "Show me a confirmation when I use "+shortcut.Format("Mod+Z")+" to unsend a message I just sent", "", true, false)
+	f.check("should_show_unsend_message_confirmation", prefsChain.T("Show me a confirmation when I use {key} to unsend a message I just sent", "key", shortcut.Format("Mod+Z")), "", true, false)
 	// the "Set yourself to active?" prompt after connecting (backend.maybePresencePrompt)
 	f.check("confirm_user_marked_away", "Ask if I want to toggle my away status when I log in after having set myself away", "", false, false)
 	// "Double-check this link" on a suspicious link (popups.MaybeWarnLink)

@@ -1024,6 +1024,7 @@ func (v *AgentTasks) skeletonRow(gtx C, i int, first, last bool) D {
 // (200 tall, centred), EmptyState's title (18px/24 Black), description
 // (15/22) and its button (Retry).
 func (v *AgentTasks) emptyRow(gtx C, title, desc string, btn *widget.Clickable, label string) D {
+	label = i18n.L(label)
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(200)
 	dirAt(gtx, image.Point{}, func(gtx C) D {

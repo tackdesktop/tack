@@ -11,6 +11,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Preferences modal (workhours.png): 800x700, radius 8, header 76 with a
@@ -510,7 +512,7 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 	return off + dp(gtx, 580)
 }
 
-// avWorkingPara is the Working hours paragraph; its last word, "VIPs", is
+// i18n.L(avWorkingPara) is the Working hours paragraph; its last word, "VIPs", is
 // the link (LegendSubtext with vipsLink).
 const avWorkingPara = "You’ll only receive notifications in the hours you choose. Outside of those times, notifications will be paused except for "
 
@@ -539,7 +541,7 @@ func avWrap(words []string, w int, fits func(s string) int) []string {
 // vipPara draws the paragraph (15/22) with "VIPs" as a link to the VIP
 // section: link colour, underlined on hover.
 func (p *avPrefs) vipPara(gtx layout.Context, th *theme.Theme, cl *Colors, col color.NRGBA, x, y, w int) {
-	words := append(strings.Fields(avWorkingPara), "VIPs.")
+	words := append(strings.Fields(i18n.L(avWorkingPara)), "VIPs.")
 	measure := func(s string) int { return textW(gtx, th, 15, theme.Regular, s) }
 	lines := avWrap(words, w, measure)
 	lh := dp(gtx, 22)

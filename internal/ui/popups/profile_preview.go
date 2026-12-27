@@ -9,6 +9,8 @@ import (
 	"gioui.org/op/clip"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // "View as" on your own full profile, from Slack's web client (boot-shared,
@@ -86,6 +88,7 @@ func (v *ProfileView) previewItems() []MenuItem {
 // pfPreviewRow draws one ProfilePreviewMenu item: the radio check, the
 // 24px icon (margin-top 2) and the label.
 func pfPreviewRow(gtx layout.Context, h Host, label string, mode int, checked, hl bool) layout.Dimensions {
+	label = i18n.L(label)
 	th := h.Theme()
 	cl := colorsOf(th)
 	w := gtx.Constraints.Max.X

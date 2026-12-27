@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"slices"
 	"strings"
 
 	"github.com/some-du6e/clack/internal/i18n"
@@ -116,6 +117,10 @@ func (p *prefsModal) localePref(f *prefsForm) {
 	}
 	online := p.a.online()
 	opts := i18n.Options()
+	if !online { // those that come with the app need no download
+		own := i18n.Embedded()
+		opts = slices.DeleteFunc(slices.Clone(opts), func(o i18n.Option) bool { return !slices.Contains(own, o.Code) })
+	}
 	labels := make([]string, len(opts))
 	sel := -1
 	for i, o := range opts {
@@ -125,7 +130,7 @@ func (p *prefsModal) localePref(f *prefsForm) {
 		}
 	}
 	f.subheading("Language")
-	p.selectList(f, "locale", i18n.Label(loc), online, func(anchor image.Rectangle) {
+	p.selectList(f, "locale", i18n.Label(loc), len(opts) > 1, func(anchor image.Rectangle) {
 		p.a.ShowOverlay(popups.NewOptionList(p.a, anchor, labels, sel, func(i int) {
 			if opts[i].Code != loc {
 				p.setLocale(opts[i].Code)

@@ -18,6 +18,8 @@ import (
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // peekPal is the card's tokens.
@@ -144,6 +146,7 @@ func peekPalOf(th *theme.Theme) peekPal {
 // content-pry, the switch theme-base-imp with a theme-content-imp border
 // and handle, translated 10px.
 func (b *base) peekToggle(gtx C, t *toggle, label string) D {
+	label = i18n.L(label)
 	pp := peekPalOf(b.th)
 	return t.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)

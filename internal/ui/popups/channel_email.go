@@ -836,6 +836,7 @@ func (u *ceUpdate) layout(gtx layout.Context) layout.Dimensions {
 
 // ceSelectBox is the medium Select's box: the label, a caret.
 func ceSelectBox(gtx layout.Context, th *theme.Theme, cl *Colors, c *widget.Clickable, label string, w, h int, ring bool) layout.Dimensions {
+	label = i18n.L(label)
 	r := image.Rect(0, 0, w, h)
 	rad := dp(gtx, 8)
 	if ring {

@@ -627,6 +627,7 @@ func (d *ChannelDetails) agentsRosterList(gtx C, keys []cdRosterKey, searching, 
 // 13px bold foreground_max_solid, padding 0 20 0 28; "Not in this
 // channel" adds a top hairline, foreground_min_solid and 16px above.
 func (d *ChannelDetails) rosterHeading(gtx C, label string, out bool) D {
+	label = i18n.L(label)
 	top := unit.Dp(8)
 	if out {
 		top = 16

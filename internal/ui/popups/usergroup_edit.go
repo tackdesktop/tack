@@ -884,6 +884,7 @@ func (e *UserGroupEditModal) layout(gtx layout.Context) layout.Dimensions {
 // hint under it, and the 20px gap Slack's form rows keep.
 func (e *UserGroupEditModal) field(gtx layout.Context, th *theme.Theme, cl *Colors, y, w int, label, opt string, ed *widget.Editor,
 	ph, ic, errText string, disabled bool, h float32) layout.Dimensions {
+	label = i18n.L(label)
 	return at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		yy := 0
 		lh := dp(gtx, 22)

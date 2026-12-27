@@ -476,6 +476,7 @@ func (v *Activity) markCompleteButton(gtx C, r *actRow) D {
 // 56px, radius 8, a 13px bold label after an optional 16px icon (4px gap,
 // margin_right_25).
 func (v *Activity) smallButton(gtx C, c *widget.Clickable, kind btnKind, icon, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		tw := v.th.Measure(gtx, 13, wBold, label)

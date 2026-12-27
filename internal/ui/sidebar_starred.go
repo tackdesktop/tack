@@ -140,6 +140,7 @@ func (a *App) layoutStarredBanner(gtx layout.Context, r *sbRow, w, pad int) layo
 // normal, no word breaking): the words that fit the first line, and the
 // rest for the second, which the two-line clamp ellipsizes.
 func (a *App) sbBannerLines(gtx layout.Context, label string, w int) (first, rest string) {
+	label = i18n.L(label)
 	words := strings.Fields(label)
 	for i, wd := range words {
 		try := wd

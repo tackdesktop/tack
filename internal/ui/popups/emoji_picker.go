@@ -20,6 +20,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Emoji picker, measured from app.slack.com (2026-11): card 361×518,
@@ -1309,6 +1311,7 @@ func (p *EmojiPicker) searchGifsInstead(gtx layout.Context) {
 // Black) over the subtext (15px), centred in the picker's text colour,
 // and the medium outline button when btn is set.
 func (p *EmojiPicker) noResults(gtx layout.Context, th *theme.Theme, cl *Colors, w, h int, header, sub string, btn *widget.Clickable, label string) {
+	label = i18n.L(label)
 	gap, isz, lh := dp(gtx, 16), dp(gtx, 22), dp(gtx, 22)
 	var bcall op.CallOp
 	var bd layout.Dimensions

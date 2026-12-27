@@ -103,6 +103,7 @@ func (p *prefsModal) connectedRow(f *prefsForm, ap core.WorkflowAppAuth) {
 // popupsButtonWidth is a medium c-button's width for label: 12px padding
 // each side, 80px at least.
 func popupsButtonWidth(gtx layout.Context, th *theme.Theme, label string) int {
+	label = i18n.L(label)
 	return max(gtx.Dp(80), th.Measure(gtx, 15, theme.Bold, label)+gtx.Dp(24)+2)
 }
 

@@ -62,6 +62,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 const (
@@ -300,7 +302,7 @@ func (a *App) focusButton(gtx layout.Context, org image.Point, cs int) {
 		ts.Pop()
 		if !active {
 			popups.Tooltip(gtx, a.th, &f.tip, hov, d.Size, popups.Right,
-				"Turn on focus mode\nPause notifications and reduce badging and bolding.", "")
+				i18n.L("Turn on focus mode\nPause notifications and reduce badging and bolding."), "")
 			return d
 		}
 		popups.Tooltip(gtx, a.th, &f.tip, false, d.Size, popups.Right, "", "")

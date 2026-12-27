@@ -1316,6 +1316,7 @@ func (d *Drafts) moreMenu(gtx C) D {
 // dangerItem is a 32px menu row in Slack's danger red (hover: red fill,
 // white text).
 func (d *Drafts) dangerItem(gtx C, c *widget.Clickable, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		w, h := gtx.Constraints.Max.X, gtx.Dp(32)

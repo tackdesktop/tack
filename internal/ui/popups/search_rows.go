@@ -1181,6 +1181,7 @@ func (v *SearchView) personCard(gtx layout.Context, th *theme.Theme, cl *Colors,
 // 8); light: sk_foreground_min .04 (deactivated: sk_foreground_low .13 and
 // .7 text), dark: sk_foreground_low_solid.
 func srBanner(gtx layout.Context, th *theme.Theme, label string, deact bool, w int, base color.NRGBA) layout.Dimensions {
+	label = i18n.L(label)
 	fg := srTokFgPry.of(th)
 	bg := chipTok{"rgba(var(--sk_foreground_min),0.04)", rgba8(0x1d1c1d, 0x0a), rgba8(0xe8e8e8, 0x0a)}.of(th)
 	if deact {

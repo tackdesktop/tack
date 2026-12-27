@@ -407,6 +407,7 @@ func (v *Activity) moreItems(last, cur int) []popups.MenuItem {
 // name; without layout revisions a default view's count follows it
 // (the badge span keeps no margin out of the tab strip).
 func (v *Activity) moreItemLabel(gtx C, slot int, label string, fg color.NRGBA, count int, xi bool) D {
+	label = i18n.L(label)
 	h := gtx.Dp(28)
 	g := gtx
 	g.Constraints.Min.Y = h

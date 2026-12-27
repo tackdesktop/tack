@@ -25,6 +25,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Colors are the popup tokens measured from the 2026 Slack client
@@ -684,22 +686,26 @@ const (
 // It carries .c-button (--primary/--outline/--danger/--disabled, --small/
 // --medium, --icon for icon-only buttons) for plugin CSS.
 func Button(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind BtnKind, size BtnSize, label, iconName string, minW float32) layout.Dimensions {
+	label = i18n.L(label)
 	return button(gtx, th, c, kind, size, label, iconName, minW, false)
 }
 
 // FocusButton is Button with Slack's keyboard focus ring when ring is set
 // (.c-button--focus-visible:focus), for dialogs that run their own focus.
 func FocusButton(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind BtnKind, size BtnSize, label, iconName string, minW float32, ring bool) layout.Dimensions {
+	label = i18n.L(label)
 	return button(gtx, th, c, kind, size, label, iconName, minW, ring)
 }
 
 func button(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind BtnKind, size BtnSize, label, iconName string, minW float32, ring bool) layout.Dimensions {
+	label = i18n.L(label)
 	return buttonGrp(gtx, th, c, kind, size, label, iconName, minW, ring, grpNone)
 }
 
 // buttonGrp is button as the first of a joined pair or the last
 // (button_group.go): the inner corners square.
 func buttonGrp(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind BtnKind, size BtnSize, label, iconName string, minW float32, ring bool, grp grpSide) layout.Dimensions {
+	label = i18n.L(label)
 	var mods uint64 = 1 << kind // BtnOutline … BtnDisabled
 	if size == BtnMedium {
 		mods |= 1 << 5
@@ -756,6 +762,7 @@ func FocusRingColors(gtx layout.Context, solid, halo color.NRGBA, r image.Rectan
 }
 
 func buttonNative(gtx layout.Context, th *theme.Theme, st slackc.Styled, c *widget.Clickable, kind BtnKind, size BtnSize, label, iconName string, minW float32, ring bool, grp grpSide) layout.Dimensions {
+	label = i18n.L(label)
 	cl := colorsOf(th)
 	h, fs, rad, pad, isz := float32(28), float32(13), float32(4), float32(12), float32(16)
 	if size == BtnMedium {
@@ -863,6 +870,7 @@ func buttonNative(gtx layout.Context, th *theme.Theme, st slackc.Styled, c *widg
 
 // kbd draws a shortcut chip; dark chips sit on tooltips, light ones on white.
 func kbd(gtx layout.Context, th *theme.Theme, label string, dark bool) layout.Dimensions {
+	label = i18n.L(label)
 	cl := colorsOf(th)
 	bg, fg := cl.KbdLight, cl.Fg
 	if dark {

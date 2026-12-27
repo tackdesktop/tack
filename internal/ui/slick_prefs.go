@@ -35,6 +35,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/theme"
 
 	"github.com/some-du6e/clack/internal/slack/tlsfp"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Slick's settings UI, drawn natively from slick.Settings and matched to
@@ -253,6 +255,7 @@ func dashedBorder(gtx layout.Context, r image.Rectangle, rad, w int, c color.NRG
 
 // badge is Slick's pill (20 tall, 11/700); warn uses the important color.
 func (p *slickPage) badge(gtx layout.Context, label, icon string, warn bool) layout.Dimensions {
+	label = i18n.L(label)
 	cl := p.colors()
 	fg := cl.sec
 	if warn {
@@ -305,6 +308,7 @@ func (p *slickPage) sw(gtx layout.Context, k string, on, disabled bool) (layout.
 
 // btn is a Slack button (outline/primary/danger, small 28 / medium 36).
 func (p *slickPage) btn(gtx layout.Context, k, label string, kind popups.BtnKind, size popups.BtnSize, disabled bool) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	b := p.k.btn(k)
 	if disabled {
 		kind = popups.BtnDisabled
@@ -316,6 +320,7 @@ func (p *slickPage) btn(gtx layout.Context, k, label string, kind popups.BtnKind
 
 // ghost is Slack's small ghost button: text only, hover fill.
 func (p *slickPage) ghost(gtx layout.Context, k, label string, w, h int) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	cl := p.colors()
 	b := p.k.btn(k)
 	tw := p.a.th.Measure(gtx, 13, theme.Bold, label)
@@ -452,6 +457,7 @@ func (p *slickPage) card(f *flow, title, icon string, action func(gtx layout.Con
 // cardTitle is a card's title row, w wide: its icon, its title in 15px
 // Bold and the action at the right.
 func (p *slickPage) cardTitle(gtx layout.Context, w int, title, icon string, action func(gtx layout.Context) layout.Dimensions) layout.Dimensions {
+	title = i18n.L(title)
 	cl := p.colors()
 	x0, tw := gtx.Dp(2), w-gtx.Dp(4)
 	h := gtx.Dp(28)
@@ -546,6 +552,7 @@ func (p *slickPage) cardBox(gtx layout.Context, w int, rows []func(gtx layout.Co
 // field is a card row: label (+ warn badge) and description on the left,
 // the control on the right (inline) or below (stacked).
 func (p *slickPage) field(gtx layout.Context, w int, label, desc, warn string, stacked bool, control func(gtx layout.Context, maxW int) layout.Dimensions) layout.Dimensions {
+	label = i18n.L(label)
 	cl := p.colors()
 	padX, padY := gtx.Dp(16), gtx.Dp(14)
 	inner := w - 2*padX
@@ -613,6 +620,7 @@ func (p *slickPage) field(gtx layout.Context, w int, label, desc, warn string, s
 
 // link is an inline text link (Credits); opens url.
 func (p *slickPage) link(gtx layout.Context, k, label, url string, size unit.Sp) layout.Dimensions {
+	label = i18n.L(label)
 	cl := p.colors()
 	b := p.k.btn(k)
 	d := clickArea(gtx, b, nil, func(gtx layout.Context) layout.Dimensions {

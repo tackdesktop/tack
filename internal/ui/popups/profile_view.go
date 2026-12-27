@@ -16,6 +16,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/videoplayer"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Measured from app.slack.com (2026-11, full profile in the secondary
@@ -486,6 +488,7 @@ func pfFieldLabel(th *theme.Theme) color.NRGBA {
 
 // pfLinkRow draws "+ label" in link color, vertically centered in h.
 func pfLinkRow(gtx layout.Context, th *theme.Theme, cl *Colors, c *widget.Clickable, label string, h int) layout.Dimensions {
+	label = i18n.L(label)
 	return clickBox(gtx, c, nil, func(gtx layout.Context) layout.Dimensions {
 		at(gtx, image.Pt(0, (h-dp(gtx, 18))/2), func(gtx layout.Context) layout.Dimensions {
 			return icon(gtx, "plus", 18, cl.Link)

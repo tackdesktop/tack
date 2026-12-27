@@ -20,6 +20,12 @@ var _ huddleui.InspectHost = (*App)(nil)
 // (huddle/line.go). Call it before the window opens.
 func (a *App) SetHuddleLine(f func(channel string) huddle.Line) { a.hudLine = f }
 
+// SetHuddleListen has the captions of those huddles made by f, on this
+// computer. Call it before the window opens.
+func (a *App) SetHuddleListen(f func(channel string, hear func(huddle.Heard)) (huddle.Listener, error)) {
+	a.hudListen = f
+}
+
 // huddles is the native huddle controller (internal/ui/huddleui): the
 // sidebar huddle bar, the header's huddle button and the huddle window.
 func (a *App) huddles() *huddleui.Controller {
@@ -27,7 +33,10 @@ func (a *App) huddles() *huddleui.Controller {
 		huddleui.AppName = AppName
 		a.hud = huddleui.New(a)
 		if f := a.hudLine; f != nil {
-			a.hud.Tweak = func(o *huddle.Options) { o.Line = f }
+			a.hud.Tweak = func(o *huddle.Options) { o.Line, o.Listen = f, a.hudListen }
+		}
+		if s := a.opts.Service; s != nil {
+			a.hud.Assistant = s.ClaudeConv
 		}
 		a.hudLive.Store(a.hud)
 	}

@@ -25,6 +25,8 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"github.com/some-du6e/clack/assets/fonts"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Typeface is the UI font: Family (the embedded Lato, or the font chosen
@@ -360,6 +362,7 @@ type TextStyle struct {
 
 // Layout draws txt with style s.
 func (t *Theme) Layout(gtx layout.Context, s TextStyle, txt string) layout.Dimensions {
+	txt = i18n.Phrase(txt)
 	f := Font(s.Weight)
 	if s.Italic {
 		f.Style = font.Italic
@@ -379,6 +382,7 @@ func (t *Theme) Para(gtx layout.Context, size, lineHeight unit.Sp, weight font.W
 
 // Measure returns the pixel width of single-line txt without drawing it.
 func (t *Theme) Measure(gtx layout.Context, size unit.Sp, weight font.Weight, txt string) int {
+	txt = i18n.Phrase(txt)
 	m := op.Record(gtx.Ops)
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}

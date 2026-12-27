@@ -528,6 +528,7 @@ func (e *scExternal) layout(gtx C) D {
 // section is the section-label row: 13px bold content-sec, padding 16px 0
 // 8px (none above the first).
 func (e *scExternal) section(gtx C, title string, first bool) D {
+	title = i18n.L(title)
 	top := unit.Dp(16)
 	if first {
 		top = 0
@@ -826,6 +827,7 @@ func (e *scExternal) ctas(gtx C, hub core.SCHub) D {
 // scButton is a medium c-button, drawn disabled (base-ter fill, content-ter
 // text, no pointer) when off; its clicks still report hover for the tip.
 func scButton(b *base, gtx C, c *widget.Clickable, kind btnKind, disabled bool, label string) D {
+	label = i18n.L(label)
 	if !disabled {
 		return b.button(gtx, c, kind, false, label)
 	}

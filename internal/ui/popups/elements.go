@@ -18,6 +18,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // ColorsOf returns popups' palette (Slack 2026 tokens) for th.
@@ -145,6 +147,7 @@ func Toggle(gtx layout.Context, th *theme.Theme, on, disabled bool) layout.Dimen
 // optional 16dp icon, 13/700 label, optional chevron; active pills are
 // link-blue. c may be nil (drawn without input).
 func Pill(gtx layout.Context, th *theme.Theme, c *widget.Clickable, iconName, label string, chevron, active bool) layout.Dimensions {
+	label = i18n.L(label)
 	cl := colorsOf(th)
 	h := dp(gtx, 28)
 	tw := textW(gtx, th, 13, theme.Bold, label)
@@ -236,6 +239,7 @@ func Pill(gtx layout.Context, th *theme.Theme, c *widget.Clickable, iconName, la
 // tile, 12/700 text (11 micro); informative tags are link-blue, others
 // grey.
 func Tag(gtx layout.Context, th *theme.Theme, label string, informative, micro bool) layout.Dimensions {
+	label = i18n.L(label)
 	var mods uint64
 	if informative {
 		mods |= 1

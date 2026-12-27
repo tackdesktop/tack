@@ -73,6 +73,8 @@ type Controller struct {
 	// Tweak edits the session options before each join (the demo fakes
 	// microphone permission answers with it).
 	Tweak func(*huddle.Options)
+	// Assistant is the conversation to ask about the call in, "" for none.
+	Assistant func() string
 	// NoWindow keeps the huddle window shut (tests: no display).
 	NoWindow bool
 	// Ring plays one of Slack's sounds by file name (the

@@ -23,6 +23,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The sign-in card (login.go has its state), drawn in the introduction's
@@ -923,6 +925,7 @@ func loginFocusRing(gtx layout.Context, f *introFrame, r image.Rectangle, rad in
 // opacity), a faint white light under it on hover, pressing in on a
 // spring. busy: a spinner turns beside the label.
 func (a *App) loginPill(gtx layout.Context, f *introFrame, b *widget.Clickable, r image.Rectangle, label, kc string, kca float32, busy bool) {
+	label = i18n.L(label)
 	l := a.login
 	hov, prs := l.press(b)
 	h := r.Dy()
@@ -969,6 +972,7 @@ func loginHit(gtx layout.Context, b *widget.Clickable, r image.Rectangle) {
 // loginGlassButton is a quiet button on the card: a faint fill and rim
 // that brighten on hover, pressing in on a spring.
 func (a *App) loginGlassButton(gtx layout.Context, f *introFrame, b *widget.Clickable, r image.Rectangle, label string, size float32) {
+	label = i18n.L(label)
 	l := a.login
 	hov, prs := l.press(b)
 	rad := min(r.Dy()/2, f.d(24))
@@ -999,12 +1003,14 @@ func (a *App) loginCircleButton(gtx layout.Context, f *introFrame, b *widget.Cli
 
 // loginTextButtonW is loginTextButton's width.
 func (a *App) loginTextButtonW(f *introFrame, label string) int {
+	label = i18n.L(label)
 	return f.measure(13.5, theme.Bold, label) + f.d(6+12)
 }
 
 // loginTextButton is a small text button with a chevron after it (rot:
 // the chevron's turn), its top-left at p; it brightens on hover.
 func (a *App) loginTextButton(gtx layout.Context, f *introFrame, b *widget.Clickable, p image.Point, label, icon string, rot float32) {
+	label = i18n.L(label)
 	l := a.login
 	hov, prs := l.press(b)
 	w, h := a.loginTextButtonW(f, label), f.d(20)

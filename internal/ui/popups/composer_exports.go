@@ -8,6 +8,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Pieces of Slack's form controls the message composer's dialogs
@@ -17,6 +19,7 @@ import (
 // pickers' field: 36px / 15px, a leading icon, a trailing chevron); open
 // draws the focus ring. Clicks land on btn.
 func SelectField(gtx layout.Context, th *theme.Theme, btn *widget.Clickable, w int, iconName, label string, open, disabled bool) layout.Dimensions {
+	label = i18n.L(label)
 	return dtField(gtx, th, btn, w, dtLarge, iconName, label, true, open, disabled)
 }
 

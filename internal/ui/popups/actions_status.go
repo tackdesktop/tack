@@ -1330,6 +1330,7 @@ func (s *actStatus) inputNative(gtx layout.Context, th *theme.Theme, cl *Colors)
 // legend draws a section heading at y (padding 24 0 8, text at x=36 from
 // the modal edge) and returns its height.
 func (s *actStatus) legend(gtx layout.Context, th *theme.Theme, cl *Colors, padX, y int, label string) int {
+	label = i18n.L(label)
 	at(gtx, image.Pt(padX+dp(gtx, 8), y+dp(gtx, 24)), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, dp(gtx, 18), func(gtx layout.Context) layout.Dimensions {
 			return text(gtx, th, 13, theme.Bold, theme.WithAlpha(cl.Fg, 0xb3), label)
@@ -1341,6 +1342,7 @@ func (s *actStatus) legend(gtx layout.Context, th *theme.Theme, cl *Colors, padX
 // preset draws one full-width "emoji **text** — note" row at y; returns
 // its height. note includes the leading " — ".
 func (s *actStatus) preset(gtx layout.Context, th *theme.Theme, cl *Colors, fw, padX, y int, btn *widget.Clickable, emoji, label, note string) int {
+	label = i18n.L(label)
 	return s.presetRow(gtx, th, cl, fw, padX, y, btn, func(gtx layout.Context) layout.Dimensions {
 		return emojiImage(gtx, s.h, emoji, 22)
 	}, label, note)
@@ -1348,6 +1350,7 @@ func (s *actStatus) preset(gtx layout.Context, th *theme.Theme, cl *Colors, fw, 
 
 // presetRow is a preset row with img (22px) at the left.
 func (s *actStatus) presetRow(gtx layout.Context, th *theme.Theme, cl *Colors, fw, padX, y int, btn *widget.Clickable, img layout.Widget, label, note string) int {
+	label = i18n.L(label)
 	rh := dp(gtx, 28)
 	at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(fw, rh))

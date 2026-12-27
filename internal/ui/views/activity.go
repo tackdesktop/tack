@@ -2027,6 +2027,7 @@ func (v *Activity) selAllGroup(gtx C) D {
 // bulkButton is a small outline p-refine_button: a 16px icon and the
 // label, disabled (faint) while nothing is selected.
 func (v *Activity) bulkButton(gtx C, c *widget.Clickable, icon, label string, on bool) D {
+	label = i18n.L(label)
 	fg := v.p.Text
 	if !on {
 		fg = v.p.Sec // c-button--disabled: content-sec on base-ter, no border

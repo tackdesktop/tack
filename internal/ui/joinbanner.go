@@ -71,6 +71,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Slack's banner copy (custom_emoji_list namespace).
@@ -435,6 +437,7 @@ func (a *App) jbMetrics(gtx layout.Context, size unit.Sp, weight font.Weight) (a
 // section name span): a box of its line at line-height normal, at most
 // maxW wide (text-overflow ellipsis).
 func (a *App) jbText(gtx layout.Context, label string, maxW int) jbPart {
+	label = i18n.L(label)
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(max(maxW, 1), 1<<16)}
 	m := op.Record(gtx.Ops)

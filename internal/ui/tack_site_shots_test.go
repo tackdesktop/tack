@@ -1,11 +1,16 @@
 package ui
 
 import (
+	"encoding/json"
+	"fmt"
 	"image"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +18,7 @@ import (
 	"gioui.org/io/key"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/teams"
@@ -22,6 +28,9 @@ import (
 // made-up company and at twice the size:
 //
 //	TACK_SITE_SHOTS=/tmp/shots go test ./internal/ui -run TestTackSiteShots
+//
+// TACK_SITE_LANG=pt-BR takes them in that language, and the menus and the
+// Preferences too, to read what the interface says.
 func TestTackSiteShots(t *testing.T) {
 	dir := os.Getenv("TACK_SITE_SHOTS")
 	if dir == "" {
@@ -30,7 +39,25 @@ func TestTackSiteShots(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"dark", "light"} {
+	modes, lang := []string{"dark", "light"}, os.Getenv("TACK_SITE_LANG")
+	if lang != "" {
+		modes = modes[1:]
+		defer i18n.SetLocale(i18n.EnUS, nil)
+		defer i18n.SetBrand("")
+		var mu sync.Mutex
+		missing := map[string]bool{}
+		i18n.Missing = func(s string) {
+			mu.Lock()
+			missing[s] = true
+			mu.Unlock()
+		}
+		defer func() {
+			i18n.Missing = nil
+			raw, _ := json.MarshalIndent(slices.Sorted(maps.Keys(missing)), "", " ")
+			_ = os.WriteFile(filepath.Join(dir, "missing.json"), raw, 0o644)
+		}()
+	}
+	for _, mode := range modes {
 		t.Run(mode, func(t *testing.T) {
 			b := teams.New(teams.Fixture(time.Now()), nil)
 			ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -42,18 +69,25 @@ func TestTackSiteShots(t *testing.T) {
 			}
 			t.Cleanup(b.Close)
 			s, home := b.Session(), t.TempDir()
+			if lang != "" {
+				s.World.SetPrefs(map[string]any{"locale": lang})
+				i18n.SetLocale(lang, nil)
+				i18n.SetBrand("Tack")
+			}
 			if err := os.WriteFile(filepath.Join(home, "ui.json"), []byte(`{"realtime":true}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			e := &perfEnv{tb: t, fs: s.FS, home: home, size: image.Pt(2560, 1600), scale: 2, now: time.Now(), start: time.Now()}
 			images := imgcache.New(s.Fetch, "", nil)
-			e.a = New(Options{ConfigDir: home, Started: e.start}, images)
+			e.a = New(Options{ConfigDir: home, Started: e.start, Service: shotService{b}}, images)
 			c, err := s.NewClient()
 			if err != nil {
 				t.Fatal(err)
 			}
 			cache := filepath.Join(home, "cache")
-			e.a.Attach(core.New(c, store.New(cache)), cache)
+			svc := core.New(c, store.New(cache))
+			svc.NotSlack = lang != ""
+			e.a.Attach(svc, cache)
 			images.SetInvalidate(func() {})
 			e.a.th.Images = images
 			if installHooks != nil {
@@ -120,6 +154,36 @@ func TestTackSiteShots(t *testing.T) {
 			e.settle(300 * time.Millisecond)
 			e.r.Queue(key.EditEvent{Range: key.Range{}, Text: "an"})
 			shot("search")
+			if lang != "" {
+				e.a.closeOverlays()
+				for _, page := range []string{"notifications", "availability", "appearance", "messages_media", "language_region", "video_audio", "advanced", "clack"} {
+					e.a.OpenPreferences(page)
+					shot("prefs-" + page)
+					if page == "clack" {
+						for i := range 3 {
+							for range 4 {
+								e.scroll(image.Pt(1500, 1100), -200)
+								e.settle(60 * time.Millisecond)
+							}
+							shot(fmt.Sprintf("prefs-%s-%d", page, i+2))
+						}
+					}
+				}
+			}
 		})
 	}
 }
+
+// shotService has what Preferences shows of Teams, all of it on.
+type shotService struct{ b *teams.Bridge }
+
+func (shotService) Connected() (bool, string)        { return true, "" }
+func (shotService) Clear() error                     { return nil }
+func (s shotService) Reminder() int                  { return s.b.Reminder() }
+func (s shotService) SetReminder(m int)              { s.b.SetReminder(m) }
+func (shotService) CallLanguage() string             { return "pt-BR" }
+func (shotService) SetCallLanguage(string)           {}
+func (shotService) Claude() (bool, bool)             { return true, true }
+func (shotService) SetClaude(bool) error             { return nil }
+func (shotService) ServeAgents(bool) (string, error) { return "", nil }
+func (shotService) ClaudeConv() string               { return "" }

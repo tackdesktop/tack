@@ -579,6 +579,7 @@ func (v *FilePicker) sidebar(gtx C, w int) D {
 
 // selectButton is a controls select: its value and a caret.
 func (v *FilePicker) selectButton(gtx C, c *widget.Clickable, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		lw := v.th.Measure(gtx, 13, wBold, label)

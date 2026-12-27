@@ -27,6 +27,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The channel's Workflows tab: Slack's useChannelWorkflowsExplorer
@@ -283,6 +285,7 @@ func (a *App) featureWorkflow(ch string, t core.WorkflowTrigger) {
 // above), the subtitle (13px, 8px below), and the action button at the
 // right (p-explorer_sections--actions).
 func (a *App) wfSection(title, sub string, act *widget.Clickable, label string, enabled bool) layout.Widget {
+	label = i18n.L(label)
 	return func(gtx layout.Context) layout.Dimensions {
 		th := a.th
 		cl := popups.ColorsOf(th)
@@ -473,6 +476,7 @@ func (a *App) wfRow(gtx layout.Context, ch string, st *wfTabState, it core.TabWo
 // over the 13px subtitle, and the outline button (disabled without the
 // permission to manage the channel's workflows).
 func (a *App) wfCTA(icon, title, sub, label string, c *widget.Clickable, enabled bool) layout.Widget {
+	label = i18n.L(label)
 	return func(gtx layout.Context) layout.Dimensions {
 		th := a.th
 		cl := popups.ColorsOf(th)
@@ -588,6 +592,7 @@ func (a *App) workflowBuilderEnabled() bool {
 // buttonWidth measures popups.Button without drawing it (a discarded
 // macro).
 func buttonWidth(gtx layout.Context, th *theme.Theme, kind popups.BtnKind, size popups.BtnSize, label string) int {
+	label = i18n.L(label)
 	gtx.Constraints = layout.Constraints{Max: gtx.Constraints.Max} // the row's Min.X would stretch it
 	m := op.Record(gtx.Ops)
 	var c widget.Clickable

@@ -1308,6 +1308,7 @@ var (
 // dirFilterBtn: h 28, radius 8, white, 1px hairline, 13px bold label with
 // an optional leading icon and trailing 16px caret.
 func dirFilterBtn(b *base, gtx C, c *widget.Clickable, icon, label string, caret bool) D {
+	label = i18n.L(label)
 	return dirFilterPill(b, gtx, c, dirPill{icon: icon, label: label, caret: caret})
 }
 
@@ -1934,6 +1935,7 @@ func dirErr(err error) string {
 // (radius 8 0 0 8) and a 41x36 caret part (radius 0 8 8 0).
 // menu, when set, is drawn in the caret part's frame (the caret menu).
 func dirSplitBtn(b *base, gtx C, main, caret *widget.Clickable, label string, menu func(gtx C, sz image.Point)) D {
+	label = i18n.L(label)
 	h, mw, cw := gtx.Dp(36), gtx.Dp(80), gtx.Dp(41)
 	rad := gtx.Dp(8)
 	bw := max(1, gtx.Dp(1))
@@ -2492,6 +2494,7 @@ func (dd *dirDropdown) update(gtx C) bool {
 // 1px #5e5d60@.45, 13px bold, a caret 4px after the label. The menu opens
 // right-aligned under it.
 func (dd *dirDropdown) layoutSort(b *base, gtx C, label string) D {
+	label = i18n.L(label)
 	dims := dd.layoutSortButton(b, gtx, label)
 	if dd.open {
 		dd.menu(b, gtx, dims.Size, true)
@@ -2502,6 +2505,7 @@ func (dd *dirDropdown) layoutSort(b *base, gtx C, label string) D {
 // layoutSortButton is layoutSort's button alone (the caller places the
 // menu).
 func (dd *dirDropdown) layoutSortButton(b *base, gtx C, label string) D {
+	label = i18n.L(label)
 	return dd.btn.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		tw := b.th.Measure(gtx, 13, wBold, label)

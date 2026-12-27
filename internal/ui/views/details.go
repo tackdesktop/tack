@@ -1384,6 +1384,7 @@ func (d *ChannelDetails) title(cv core.Conv) (string, string) {
 // #5e5d60@.45, 13px bold, optional 16px icon and caret; width > 0 fixes
 // the width (the 56px star split).
 func cdBtn(b *base, gtx C, c *widget.Clickable, icon, label string, caret bool, width unit.Dp) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		h, is := gtx.Dp(28), gtx.Dp(16)
@@ -1542,6 +1543,7 @@ func cdLine22(gtx C, w W) D {
 // cdField is a field row: padding 16px 20px, 15/22 bold label, an
 // optional "Edit" (13/18 bold #1264a3) at the right, the value below.
 func (d *ChannelDetails) cdField(gtx C, label string, edit *widget.Clickable, value W) D {
+	label = i18n.L(label)
 	return layout.Inset{Top: 16, Bottom: 16, Left: 20, Right: 20}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return col(gtx,
@@ -1583,6 +1585,7 @@ func (d *ChannelDetails) cdFieldW(gtx C, label, value W) D {
 
 // cdLink is a bold link button (underlined on hover).
 func cdLink(b *base, gtx C, c *widget.Clickable, size unit.Sp, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		d := b.label(gtx, size, wBold, b.p.Link, label)
@@ -2353,6 +2356,7 @@ func (d *ChannelDetails) appRow(gtx C, ap core.ChannelApp) D {
 // cdAppBadge is c-app_badge: 10px/12.5 bold #454447 on #1d1c1d@0.06,
 // padding 1px 3px, radius 2.
 func cdAppBadge(b *base, gtx C, label string) D {
+	label = i18n.L(label)
 	m := op.Record(gtx.Ops)
 	td := layout.Inset{Top: 1, Bottom: 1, Left: 3, Right: 3}.Layout(gtx, func(gtx C) D {
 		return b.para(gtx, 10, 12.5, wBold, b.p.Sec, 1, label)
@@ -2863,6 +2867,7 @@ func (d *ChannelDetails) workspacesField(gtx C, inf core.ChannelDetails) D {
 
 // cdLinkReg is a regular-weight link button (underlined on hover).
 func cdLinkReg(b *base, gtx C, c *widget.Clickable, size unit.Sp, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		d := b.label(gtx, size, wReg, b.p.Link, label)

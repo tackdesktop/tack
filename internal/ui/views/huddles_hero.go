@@ -10,6 +10,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The page's hero: HuddlesPageNewUserHero (Igs2) in Slack's HeroBanner
@@ -199,6 +201,7 @@ func recordTo(gtx C, w W) recorded {
 // radius 8, base-inv-hgl-2, 15px bold content-inv-pry, an optional 20px
 // icon (heroBannerButtonIcon: 20 wide, 1px down) before the label.
 func (v *Huddles) primaryButton(gtx C, c *widget.Clickable, icon, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		tw := v.th.Measure(gtx, 15, wBold, label)

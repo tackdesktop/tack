@@ -34,6 +34,8 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // codeMono is .monospace__lFFWw: "SF Mono", var(--font-family-monospace).
@@ -601,6 +603,7 @@ func ccPlural(n int, one, many string) string {
 
 // prPill is Slack's <Pill style>: 13px bold, radius 4.
 func (v *codeDiffView) prPill(gtx layout.Context, x, y int, style, label string) int {
+	label = i18n.L(label)
 	a := v.a
 	dark := a.th.Dark
 	bg, fg := ccTok(dark, "base-sec"), ccTok(dark, "content-sec")

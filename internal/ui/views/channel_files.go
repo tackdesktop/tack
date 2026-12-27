@@ -898,6 +898,7 @@ func (v *ChannelFiles) loadingRows(gtx C) D {
 // section is the "section-label" row: .p-explorer_section (13px Bold at
 // .7, 16 above, 8 under) with See all (c-link--button) at the right.
 func (v *ChannelFiles) section(gtx C, title string) D {
+	title = i18n.L(title)
 	return layout.Inset{Top: 16, Bottom: 8}.Layout(gtx, func(gtx C) D {
 		muted := theme.WithAlpha(v.p.Text, 0xb3)
 		return row(gtx, layout.Middle,
@@ -1388,6 +1389,7 @@ func (v *ChannelFiles) moreTypes(gtx C, cards []int) D {
 }
 
 func (v *ChannelFiles) typeCard(gtx C, c *widget.Clickable, icon, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		tw := v.th.Measure(gtx, 13, wBold, label)
@@ -1437,6 +1439,7 @@ func (v *ChannelFiles) pagination(gtx C) D {
 // emptyRow is the "empty-state" row: .p-explorer_empty_state (200 tall,
 // centred) with EmptyState's title (18px/24 Black, at most 380 wide).
 func (v *ChannelFiles) emptyRow(gtx C, title string) D {
+	title = i18n.L(title)
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(200)
 	dirAt(gtx, image.Point{}, func(gtx C) D {

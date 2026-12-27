@@ -34,6 +34,8 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // mpdmOthers are the group DM's members other than the viewer, sorted by
@@ -136,6 +138,7 @@ func (d *ChannelDetails) openRenameMpdm(cv core.Conv) {
 // cdFieldDisabled is a disabled EditableField: the title and text at 70%,
 // no Edit.
 func (d *ChannelDetails) cdFieldDisabled(gtx C, label string, value W) D {
+	label = i18n.L(label)
 	defer paint.PushOpacity(gtx.Ops, 0.7).Pop()
 	return d.cdField(gtx, label, nil, value)
 }

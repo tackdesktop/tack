@@ -1061,6 +1061,9 @@ func (w *World) Restore(raw []byte) error {
 // SetPrefs changes the account's preferences before the client starts.
 func (w *World) SetPrefs(p map[string]any) { w.fs.SetPrefs(p) }
 
+// Pref is one of the viewer's settings, nil when unset.
+func (w *World) Pref(name string) any { return w.fs.Prefs()[name] }
+
 // fetch loads the messages a list names and this workspace doesn't have.
 func (w *World) fetch(ids string) {
 	if w.custom == nil || w.custom.Load == nil {

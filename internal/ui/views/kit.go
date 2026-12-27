@@ -550,6 +550,7 @@ const (
 // button draws a Slack button: 28px (small) or 36px tall, radius 8,
 // bold 13/15px label. Primary is green, outline is white with a border.
 func (b *base) button(gtx C, c *widget.Clickable, kind btnKind, small bool, label string) D {
+	label = i18n.L(label)
 	hgt, size, padX := unit.Dp(36), unit.Sp(15), unit.Dp(16)
 	if small {
 		hgt, size, padX = 28, 13, 8
@@ -794,6 +795,7 @@ type toggle struct {
 }
 
 func (b *base) toggleSwitch(gtx C, t *toggle, label string) D {
+	label = i18n.L(label)
 	return t.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		return row(gtx, layout.Middle,
@@ -1033,6 +1035,7 @@ func (b *base) dot(gtx C, d unit.Dp, c color.NRGBA) D {
 // widgets centered on the title line. Height 53 (Slack's Activity header
 // above its tab row); put tabs and a hairline below it.
 func (b *base) header(gtx C, title string, trailing ...layout.FlexChild) D {
+	title = i18n.L(title)
 	w := gtx.Constraints.Max.X
 	h := gtx.Dp(53)
 	g := gtx
@@ -1054,6 +1057,7 @@ func (b *base) header(gtx C, title string, trailing ...layout.FlexChild) D {
 // bold title, a 15px/22px description (max 372 wide) and an optional link
 // button (15px #1264a3).
 func (b *base) emptyState(gtx C, icon, title, body string, btn *widget.Clickable, btnLabel string) D {
+	title = i18n.L(title)
 	return layout.Center.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(372))
 		gtx.Constraints.Min.X = 0
@@ -1082,6 +1086,7 @@ func (b *base) emptyState(gtx C, icon, title, body string, btn *widget.Clickable
 
 // linkButton is a text button in link blue (underlined on hover).
 func (b *base) linkButton(gtx C, c *widget.Clickable, size unit.Sp, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		d := b.label(gtx, size, wReg, b.p.Link, label)
@@ -1099,6 +1104,7 @@ func (b *base) linkButton(gtx C, c *widget.Clickable, size unit.Sp, label string
 // border and text (plt-jade-10 / -80); hovered, base-hgl-1 with a
 // content-hgl-1 border and text in both.
 func (b *base) filterButton(gtx C, t *toggle, icon, label string) D {
+	label = i18n.L(label)
 	return t.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		on, hov := t.Value, t.Hovered()
@@ -1726,6 +1732,7 @@ func (b *base) dropdown(gtx C, open *bool, scrim *widget.Clickable, at image.Poi
 // menuItem is a 28px popover row: optional check (✓ in link blue when
 // on), optional 20px icon, 15px label.
 func (b *base) menuItem(gtx C, c *widget.Clickable, icon, label string, checkable, on bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		w, h := gtx.Constraints.Max.X, gtx.Dp(32)

@@ -648,6 +648,7 @@ func packNeutral(cl *Colors) packPillColors { return packPillColors{cl.ModalBg, 
 // stylesheet isn't among the files Clack has, so the radius and sizes
 // are the tokens' usual values: 4px, 13px and 11px.
 func packPillW(gtx layout.Context, th *theme.Theme, label string, micro bool) int {
+	label = i18n.L(label)
 	size := float32(13)
 	if micro {
 		size = 11
@@ -656,6 +657,7 @@ func packPillW(gtx layout.Context, th *theme.Theme, label string, micro bool) in
 }
 
 func packPill(gtx layout.Context, th *theme.Theme, label string, micro bool, c packPillColors) layout.Dimensions {
+	label = i18n.L(label)
 	size, h := float32(13), dp(gtx, 24)
 	if micro {
 		size, h = 11, dp(gtx, 20)

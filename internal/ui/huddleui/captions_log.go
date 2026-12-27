@@ -31,7 +31,10 @@ import (
 // allow_huddles_transcriptions team pref, false when the loaded prefs
 // don't set it. Before team.prefs.get answers (or on Grid, where Slack
 // also reads org-level prefs Clack isn't sent) it allows them.
-func (c *Controller) allowTranscriptions() bool {
+func (c *Controller) allowTranscriptions(s *huddle.Session) bool {
+	if s.Local() {
+		return true
+	}
 	app := c.h.Core()
 	if app == nil {
 		return false
@@ -58,7 +61,7 @@ func (c *Controller) ToggleClosedCaptions(s *huddle.Session) {
 	}
 	st := s.State()
 	on := st.CaptionsOn
-	if !c.allowTranscriptions() && !on {
+	if !c.allowTranscriptions(s) && !on {
 		return
 	}
 	if st.Phase == huddle.Ended {
@@ -88,6 +91,14 @@ func (c *Controller) startEventLog(ctx context.Context, s *huddle.Session) {
 	if err != nil {
 		log.Printf("huddle: startEventLog: %v", err)
 	}
+	if s.Local() {
+		if err != nil {
+			s.SetCaptions(false)
+			c.showBanner(err.Error(), "")
+		} else if on, _ := s.EventLog(); on {
+			c.showBanner(nsHuddles.T("Captions are made on this computer. Tell the others that the call is being transcribed."), "")
+		}
+	}
 	c.changed()
 }
 
@@ -110,7 +121,7 @@ func (c *Controller) stopEventLog(ctx context.Context, s *huddle.Session) {
 // your audio connects.
 func (c *Controller) captionsByDefault(s *huddle.Session) {
 	app := c.h.Core()
-	if app == nil || !app.PrefBool("huddles_cc_by_default", false) || !c.allowTranscriptions() {
+	if app == nil || !app.PrefBool("huddles_cc_by_default", false) || !c.allowTranscriptions(s) {
 		return
 	}
 	s.SetCaptions(true)

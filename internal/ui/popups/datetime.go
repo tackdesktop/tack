@@ -202,6 +202,7 @@ func dtHeight(gtx layout.Context, sz dtSize) int {
 // dtField draws a Slack select box w px wide: optional leading icon, the
 // label, optional chevron. open draws the focus ring. Clicks land on btn.
 func dtField(gtx layout.Context, th *theme.Theme, btn *widget.Clickable, w int, sz dtSize, iconName, label string, chevron, open, disabled bool) layout.Dimensions {
+	label = i18n.L(label)
 	return dtFieldIn(gtx, th, dtLook{}, btn, w, sz, iconName, label, chevron, open, disabled)
 }
 
@@ -211,6 +212,7 @@ func dtField(gtx layout.Context, th *theme.Theme, btn *widget.Clickable, w int, 
 type dtLook struct{ bg, border color.NRGBA }
 
 func dtFieldIn(gtx layout.Context, th *theme.Theme, look dtLook, btn *widget.Clickable, w int, sz dtSize, iconName, label string, chevron, open, disabled bool) layout.Dimensions {
+	label = i18n.L(label)
 	cl := colorsOf(th)
 	fs, pad, isz, gap, csz := float32(13), float32(8), float32(14), float32(7), float32(14)
 	if sz == dtLarge {

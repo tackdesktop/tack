@@ -18,6 +18,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // AboutPage is Slack's About page (about_page_AboutPage in module 2Fle,
@@ -523,6 +525,7 @@ func (p *AboutPage) description(gtx layout.Context, th *theme.Theme, pal aboutPa
 
 // linkButton is a ButtonLink (c-link--button): 15/22 link text.
 func (p *AboutPage) linkButton(gtx layout.Context, th *theme.Theme, c color.NRGBA, key, label string, x, y int) int {
+	label = i18n.L(label)
 	b := p.clk(key)
 	d := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
 		return b.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -1089,6 +1092,7 @@ func (p *AboutPage) sidebar(gtx layout.Context, th *theme.Theme, cl *Colors, pal
 // iconLink is a sidebar link row (gap 8): the 20px icon and the link, in
 // c.
 func (p *AboutPage) iconLink(gtx layout.Context, th *theme.Theme, c color.NRGBA, key, iconName, label string, x, y, w int) int {
+	label = i18n.L(label)
 	b := p.clk(key)
 	is := dp(gtx, 20)
 	tx := is + dp(gtx, 8)

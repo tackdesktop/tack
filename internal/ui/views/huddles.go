@@ -21,6 +21,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The Home sidebar's Huddles page, ported from Slack's: the route's view
@@ -915,6 +917,7 @@ func (v *Huddles) newHuddleButton(gtx C) D {
 // 4) or medium (36px, 15px, radius 8), padding 0 12px 1px, min-width
 // 56/80, an optional 20px icon 4px before the label.
 func (v *Huddles) outlineButton(gtx C, c *widget.Clickable, icon, label string, small bool) D {
+	label = i18n.L(label)
 	hgt, size, minW, rad := gtx.Dp(36), unit.Sp(15), gtx.Dp(80), gtx.Dp(8)
 	if small {
 		hgt, size, minW, rad = gtx.Dp(28), unit.Sp(13), gtx.Dp(56), gtx.Dp(4)

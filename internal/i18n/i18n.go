@@ -13,7 +13,8 @@ import (
 // formatted-message cache (I18n's per-locale, per-namespace cache).
 type state struct {
 	locale string
-	brand  string // brand.go
+	brand  string            // brand.go
+	own    map[string]string // embedded.go; before cat
 	cat    *Catalog
 	mu     sync.RWMutex
 	msgs   map[msgKey]*Message
@@ -76,7 +77,7 @@ func Use(locale string, c *Catalog) {
 }
 
 func install(locale string, c *Catalog) {
-	cur.Store(&state{locale: locale, cat: c, brand: Brand(), msgs: map[msgKey]*Message{}})
+	cur.Store(&state{locale: locale, own: own(locale), cat: c, brand: Brand(), msgs: map[msgKey]*Message{}})
 	gen.Add(1)
 	mu.Lock()
 	fs := append([]*func(){}, onDone...)
@@ -101,6 +102,15 @@ func SetLocale(loc string, done func(error)) {
 	if loc == EnUS {
 		if Locale() != EnUS {
 			install(EnUS, nil)
+		}
+		if done != nil {
+			done(nil)
+		}
+		return
+	}
+	if own(loc) != nil { // it comes with the app
+		if Locale() != loc {
+			install(loc, nil)
 		}
 		if done != nil {
 			done(nil)
@@ -204,7 +214,7 @@ const maxCached = 50000
 func lookupIn(ns string, chain []string, src string, args Args) string {
 	s := cur.Load()
 	hasBrace := strings.IndexByte(src, '{') >= 0
-	if s.cat == nil && !hasBrace {
+	if s.cat == nil && s.own == nil && !hasBrace {
 		return s.branded(src) // en-US: the source, unformatted (C91c: l&&!n)
 	}
 	return s.message(ns, chain, src).Format(s.locale, args)
@@ -218,7 +228,11 @@ func (s *state) message(ns string, chain []string, src string) *Message {
 	s.mu.RUnlock()
 	if m == nil {
 		text := src
-		if s.cat != nil {
+		if t := s.own[src]; t != "" {
+			text = t
+		} else if s.own != nil && Missing != nil {
+			Missing(src)
+		} else if s.cat != nil {
 			if chain == nil {
 				chain = []string{ns}
 			}
@@ -248,8 +262,11 @@ func (s *state) message(ns string, chain []string, src string) *Message {
 // Translated reports whether the active catalog has a translation of src
 // in ns that differs from it (tests: English left on screen).
 func Translated(ns, src string) bool {
-	c := cur.Load().cat
-	t, ok := c.Lookup(ns, src)
+	s := cur.Load()
+	if t := s.own[src]; t != "" {
+		return t != src
+	}
+	t, ok := s.cat.Lookup(ns, src)
 	return ok && t != "" && t != src
 }
 

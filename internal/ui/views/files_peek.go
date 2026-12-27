@@ -235,6 +235,7 @@ func (f *Files) peekSkeletonRow(gtx C, i int) D {
 // peekEmpty is the isExtended empty state (gkKy): the LARGE emoji before
 // the 15px bold title, the description (padding 0 4px) under it, centred.
 func (f *Files) peekEmpty(gtx C, emoji, title, desc string) D {
+	title = i18n.L(title)
 	pp := peekPalOf(f.th)
 	size := gtx.Constraints.Max
 	m := op.Record(gtx.Ops)

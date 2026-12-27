@@ -965,6 +965,7 @@ func (v *ThreadView) HeaderName() (sub HeaderSubtitle, r image.Rectangle, ok boo
 // headerButton is a 28px header icon button with its tooltip below
 // (Slack's: position bottom, delay 300ms).
 func (v *ThreadView) headerButton(gtx layout.Context, th *theme.Theme, c *colors, st slackc.Styled, btn *widget.Clickable, tip *popups.TipState, pos image.Point, bs int, icon, label string) {
+	label = i18n.L(label)
 	at(gtx, pos.X, pos.Y, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(bs, bs))
 		d := btn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

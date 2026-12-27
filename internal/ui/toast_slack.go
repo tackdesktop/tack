@@ -32,7 +32,7 @@ import (
 // ToastIcon shows text in Slack's Toast with icon (popups.IconToaster).
 func (a *App) ToastIcon(text, icon string) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: text, icon: icon, until: time.Now().Add(6 * time.Second)}
+	a.toast = toastState{text: i18n.L(text), icon: icon, until: time.Now().Add(6 * time.Second)}
 	a.Invalidate()
 }
 

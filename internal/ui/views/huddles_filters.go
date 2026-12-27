@@ -9,6 +9,8 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The past huddles' filters: FilterRow (Igs2) in .container__PBWFF
@@ -265,6 +267,7 @@ func (v *Huddles) layoutFilters(gtx C) D {
 // boldLink is .resetLink__fYsbk's link: 13px bold, content-hgl-1,
 // underlined on hover.
 func (v *Huddles) boldLink(gtx C, c *widget.Clickable, label string) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		fg := v.tok("dt_color-content-hgl-1")

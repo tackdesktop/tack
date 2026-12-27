@@ -19,6 +19,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // ComposerEditLinkPopover (boot-shared l9Hb, build 83aff18a1847): a click
@@ -498,6 +500,7 @@ func (p *linkPopover) Layout(gtx layout.Context) layout.Dimensions {
 // button draws a medium Slack button with its right edge at right, top y,
 // and returns its width.
 func (p *linkPopover) button(gtx layout.Context, th *theme.Theme, clk *widget.Clickable, kind popups.BtnKind, label string, right, y int, focused bool) int {
+	label = i18n.L(label)
 	m := op.Record(gtx.Ops)
 	g := gtx
 	g.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(lpW), gtx.Dp(lpBtnH))}

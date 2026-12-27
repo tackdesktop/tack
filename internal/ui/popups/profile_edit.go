@@ -860,6 +860,7 @@ func epPhoto(gtx layout.Context, h Host, user string, w int) layout.Dimensions {
 
 // epLinkButton is a c-link--button: link-coloured 15px text, centred in w.
 func epLinkButton(gtx layout.Context, th *theme.Theme, cl *Colors, c *widget.Clickable, label string, w int, ring bool) layout.Dimensions {
+	label = i18n.L(label)
 	lh := dp(gtx, 22)
 	tw := textW(gtx, th, 15, theme.Regular, label)
 	x := maxInt(0, (w-tw)/2)
@@ -878,6 +879,7 @@ func epLinkButton(gtx layout.Context, th *theme.Theme, cl *Colors, c *widget.Cli
 
 // epLinkButtonOff is a disabled c-link--button (c-link--disabled).
 func epLinkButtonOff(gtx layout.Context, th *theme.Theme, cl *Colors, label string, w int) layout.Dimensions {
+	label = i18n.L(label)
 	lh := dp(gtx, 22)
 	tw := textW(gtx, th, 15, theme.Regular, label)
 	at(gtx, image.Pt(maxInt(0, (w-tw)/2), 0), func(gtx layout.Context) layout.Dimensions {
@@ -2181,6 +2183,7 @@ func (s *EditSectionModal) layout(gtx layout.Context) layout.Dimensions {
 }
 
 func (s *EditSectionModal) label(gtx layout.Context, th *theme.Theme, cl *Colors, e *esElem, label string, w int) int {
+	label = i18n.L(label)
 	lh := dp(gtx, 22)
 	at(gtx, image.Pt(0, 0), func(gtx layout.Context) layout.Dimensions {
 		x := 0
@@ -2325,6 +2328,7 @@ func esMultiline(gtx layout.Context, th *theme.Theme, cl *Colors, ed *widget.Edi
 
 // selectBox is a large select's box: label (or the placeholder), a caret.
 func esSelectBox(gtx layout.Context, th *theme.Theme, cl *Colors, c *widget.Clickable, label string, placeholder bool, w, h int, ring bool) layout.Dimensions {
+	label = i18n.L(label)
 	r := image.Rect(0, 0, w, h)
 	rad := dp(gtx, 8)
 	if ring {

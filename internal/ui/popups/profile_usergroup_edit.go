@@ -12,6 +12,8 @@ import (
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The classic User Group pane's editor parts (client-channel-user-group-
@@ -331,6 +333,7 @@ func (v *UserGroupView) emptyAction(gtx layout.Context, th *theme.Theme, cl *Col
 // buttonW is a medium c-button's width for label (padding 0 12, 15/700,
 // min-width 80).
 func buttonW(gtx layout.Context, th *theme.Theme, label string) int {
+	label = i18n.L(label)
 	return maxInt(dp(gtx, 80), textW(gtx, th, 15, theme.Bold, label)+2*dp(gtx, 12))
 }
 

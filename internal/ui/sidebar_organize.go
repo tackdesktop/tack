@@ -377,6 +377,7 @@ func (a *App) sbBarText(gtx layout.Context, p image.Point, lh int, txt string, c
 // centred, cut with an ellipsis), in the sidebar's dark ramp. It reports
 // whether the label was cut.
 func (a *App) organizeButton(gtx layout.Context, th *theme.Theme, btn *widget.Clickable, r image.Rectangle, label, icon string, primary bool) bool {
+	label = i18n.L(label)
 	cl := popups.ColorsOf(th)
 	bg, fg := cl.BtnBg, cl.Fg
 	if btn.Hovered() {

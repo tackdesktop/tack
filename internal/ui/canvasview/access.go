@@ -47,6 +47,8 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // access request states (useQuipAccess)
@@ -95,6 +97,7 @@ func (v *View) showsAccess(d *core.CanvasDoc) bool {
 
 // accessPillWidth is the pill's width for its label.
 func (v *View) accessPillWidth(gtx layout.Context, label string) int {
+	label = i18n.L(label)
 	th := v.h.Theme()
 	return max(gtx.Dp(56), gtx.Dp(12)+gtx.Dp(16)+gtx.Dp(4)+th.Measure(gtx, 13, theme.Bold, label)+gtx.Dp(12))
 }

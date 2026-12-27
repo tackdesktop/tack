@@ -394,6 +394,7 @@ func (l *lay) event(b *richtext.Block, x, y, w int) int {
 // (.p-event_status: radius 4, padding .5px 3px 1.5px, 8px after it;
 // its text 10px bold, upper case).
 func (l *lay) eventPill(label string, fg, bg color.NRGBA, x, y, lineH int) int {
+	label = i18n.L(label)
 	ps := l.small(fg)
 	ps.size, ps.lineH = l.sp(10), l.dp(15)
 	ps.face.Weight = font.Bold

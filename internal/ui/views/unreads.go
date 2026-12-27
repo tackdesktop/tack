@@ -745,6 +745,7 @@ func (v *Unreads) allLabel() string {
 // control is .p-unreads_view__list_control_button: 13px content-sec text
 // and a 16px caret-down; the filter leads with the 16px team icon.
 func (v *Unreads) control(gtx C, c *widget.Clickable, label string, team bool) D {
+	label = i18n.L(label)
 	return c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		col := v.p.Sec

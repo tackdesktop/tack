@@ -27,6 +27,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Taut's settings screens, drawn natively from taut.Settings with the
@@ -225,12 +227,14 @@ func (p *tautPage) para(gtx layout.Context, size, lh unit.Sp, col color.NRGBA, s
 
 // linkButton is Taut's LinkButton: link-colored text, underlined on hover.
 func (p *tautPage) linkButton(gtx layout.Context, k, label, icon string) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	return p.linkButtonW(gtx, k, label, icon, theme.Regular, 4) // taut-settings__back: gap 4
 }
 
 // linkButtonW is linkButton with a weight and an icon gap (Slick's back
 // button is bold with a 6px gap).
 func (p *tautPage) linkButtonW(gtx layout.Context, k, label, icon string, weight font.Weight, gap unit.Dp) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	cl := p.colors()
 	b := p.btn(k)
 	d := clickArea(gtx, b, nil, func(gtx layout.Context) layout.Dimensions {
@@ -270,6 +274,7 @@ func (p *tautPage) checkbox(gtx layout.Context, k string, on bool) (layout.Dimen
 
 // button is a Slack button (popups.Button: outline/primary/danger, small 28px).
 func (p *tautPage) button(gtx layout.Context, k, label string, kind popups.BtnKind) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	b := p.btn(k)
 	disabled := p.busy != ""
 	if disabled {
@@ -1184,6 +1189,7 @@ func (p *tautPage) editorBar(f *flow, k, saveLabel string, dirty bool, save, dis
 // content-sec, clipped), and a caret at the right (content-ter); the row
 // button pads 6px 4px, gap 8, radius 6, surf-ter on hover.
 func (p *tautPage) navRow(gtx layout.Context, k, icon, label, desc string) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	cl := p.colors()
 	b := p.btn(k)
 	w := gtx.Constraints.Max.X
@@ -1222,6 +1228,7 @@ func (p *tautPage) navRow(gtx layout.Context, k, icon, label, desc string) (layo
 // round, 12px sides, 13px bold; outlined, or filled and blue while
 // active.
 func (p *tautPage) filterPill(gtx layout.Context, k, label string, active bool) (layout.Dimensions, bool) {
+	label = i18n.L(label)
 	cl := p.colors()
 	b := p.btn(k)
 	h := gtx.Dp(28)

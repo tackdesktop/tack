@@ -484,6 +484,7 @@ func (o *ExternalOrg) skeleton(gtx C) D {
 
 // listTitle is a list's h3 (13/18 bold, 16px in) 32px under what's above.
 func (o *ExternalOrg) listTitle(gtx C, title string, below unit.Dp) D {
+	title = i18n.L(title)
 	return layout.Inset{Top: 32, Bottom: below, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
 		return o.para(gtx, 13, 18, wBold, o.p.Text, 1, title)
 	})

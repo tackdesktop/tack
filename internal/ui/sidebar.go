@@ -626,7 +626,7 @@ func (a *App) layoutSidebarRow(gtx layout.Context, r *sbRow) layout.Dimensions {
 		}
 		mentions = conv.Mentions
 		if conv.Self {
-			suffix = "you"
+			suffix = i18n.L("you")
 		}
 	case sbAction:
 		indent = gtx.Dp(16)

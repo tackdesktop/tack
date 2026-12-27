@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"slices"
+	"strings"
 	"time"
 
 	"gioui.org/io/event"
@@ -19,6 +20,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Measured from app.slack.com (2026-11, c-menu): width 300, 12px vertical
@@ -1033,11 +1036,11 @@ func (m *Menu) itemRow(gtx layout.Context, th *theme.Theme, cl *Colors, st slack
 			sub := hint
 			at(gtx, image.Pt(x, dp(gtx, 8)), func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Constraints{Max: image.Pt(lw, dp(gtx, 20))}
-				return text(gtx, th, 15, theme.Bold, fg, it.Label)
+				return text(gtx, th, 15, theme.Bold, fg, itemText(it, it.Label))
 			})
 			at(gtx, image.Pt(x, dp(gtx, 28)), func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Constraints{Max: image.Pt(lw, dp(gtx, 18))}
-				return text(gtx, th, 13, theme.Regular, sub, it.Subtitle)
+				return text(gtx, th, 13, theme.Regular, sub, i18n.L(it.Subtitle))
 			})
 		} else {
 			at(gtx, image.Pt(x, 0), func(gtx layout.Context) layout.Dimensions {
@@ -1046,7 +1049,7 @@ func (m *Menu) itemRow(gtx layout.Context, th *theme.Theme, cl *Colors, st slack
 					if it.LabelText != nil {
 						return it.LabelText(gtx, fg)
 					}
-					return text(gtx, th, 15, theme.Regular, fg, it.Label)
+					return text(gtx, th, 15, theme.Regular, fg, itemText(it, it.Label))
 				})
 			})
 		}
@@ -1055,6 +1058,15 @@ func (m *Menu) itemRow(gtx layout.Context, th *theme.Theme, cl *Colors, st slack
 		}
 		return layout.Dimensions{Size: sz}
 	})
+}
+
+// itemText is a row's label in the interface's language. A conversation's or a
+// person's name stays as it is.
+func itemText(it *MenuItem, s string) string {
+	if it.IconURL != "" || strings.HasPrefix(it.Icon, "channel") || it.Icon == "hash" || it.Icon == "lock" || it.Icon == "user" {
+		return s
+	}
+	return i18n.L(s)
 }
 
 // radioRow draws a Radio item: the 16px check at x 8, the 20px icon at
@@ -1100,13 +1112,13 @@ func (m *Menu) radioRow(gtx layout.Context, th *theme.Theme, cl *Colors, it *Men
 			if it.LabelText != nil { // a radio row's children (the Files sections' FileSectionName)
 				return it.LabelText(gtx, fg)
 			}
-			return text(gtx, th, 15, theme.Regular, fg, it.Label)
+			return text(gtx, th, 15, theme.Regular, fg, itemText(it, it.Label))
 		})
 	})
 	if it.Subtitle != "" {
 		at(gtx, image.Pt(x, top+dp(gtx, 22)), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(lw, 1<<20)}
-			return para(gtx, th, 13, 18, theme.Regular, sub, it.Subtitle, 2)
+			return para(gtx, th, 13, 18, theme.Regular, sub, i18n.L(it.Subtitle), 2)
 		})
 	}
 	if !it.Disabled {

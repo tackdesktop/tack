@@ -967,6 +967,7 @@ func iconButton(gtx layout.Context, th *theme.Theme, clk *widget.Clickable, icon
 // refineButton is Slack's p-refine_button: 32px, 1px otl-ter border,
 // radius 8, 13px bold label with a 16px icon.
 func refineButton(gtx layout.Context, th *theme.Theme, clk *widget.Clickable, icon, label string, lw int) layout.Dimensions {
+	label = i18n.L(label)
 	c := &th.C
 	s := gtx.Constraints.Max
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -994,6 +995,7 @@ func refineButton(gtx layout.Context, th *theme.Theme, clk *widget.Clickable, ic
 
 // pill is a saved refine pill (p-refine_pill--saved).
 func pill(gtx layout.Context, th *theme.Theme, clk *widget.Clickable, icon, label string) layout.Dimensions {
+	label = i18n.L(label)
 	c := &th.C
 	s := gtx.Constraints.Max
 	return clk.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

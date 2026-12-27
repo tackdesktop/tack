@@ -34,6 +34,8 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // startOrganize is Bulk manage files (setIsFileEditMode true).
@@ -265,6 +267,7 @@ func (f *Files) organizeBar(gtx C, sc sbColors) D {
 // Action: width 100%, 36px, radius 8, the 16px icon 8px before the 15px
 // Bold label, centred), with its tooltip above.
 func (f *Files) orgButton(gtx C, c *widget.Clickable, tip *popups.TipState, icon, label string, sc sbColors, size *image.Point) D {
+	label = i18n.L(label)
 	d := c.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		w, h := gtx.Constraints.Max.X, gtx.Dp(36)

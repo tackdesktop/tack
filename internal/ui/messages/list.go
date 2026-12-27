@@ -34,6 +34,8 @@ import (
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uipref"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 type itemKind uint8
@@ -2062,6 +2064,7 @@ func itoa(n int) string {
 // date") centred on cx at y; it returns the pill's rect and whether it
 // was clicked.
 func (s *listState) dayPill(gtx layout.Context, h Host, c *colors, btn *widget.Clickable, label string, cx, y int) (image.Rectangle, bool) {
+	label = i18n.L(label)
 	th := h.Theme()
 	ts := textStyle{size: 13, weight: theme.Bold, col: c.Text, lineH: 18}
 	sz := measure(gtx, th, ts, label)
@@ -2170,7 +2173,7 @@ func (s *listState) intro(gtx layout.Context, h Host, c *colors, w int) layout.D
 		}
 	}
 	title := "#" + name
-	sub := "This is the very beginning of the #" + name + " channel."
+	sub := i18n.T("messages", "This is the very beginning of the {channel} channel.", "channel", "#"+name)
 	if kind == "im" {
 		// BaseImForeword (foreword.go), but for Slackbot's DM and a member
 		// the store doesn't hold yet

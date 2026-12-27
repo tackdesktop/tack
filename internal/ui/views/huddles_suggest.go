@@ -11,6 +11,8 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The page's suggestions (Igs2), shown before you have any huddle
@@ -97,6 +99,7 @@ func (v *Huddles) background(i int) string {
 // content-pry), " — " (the separator's bold "\2014 ", 5px each side) and
 // the subtitle.
 func (v *Huddles) sectionTitle(gtx C, title, sub string) D {
+	title = i18n.L(title)
 	fg := v.tok("dt_color-content-pry")
 	return row(gtx, layout.Baseline,
 		layout.Rigid(func(gtx C) D { return v.label(gtx, 15, wBold, fg, title) }),

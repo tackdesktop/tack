@@ -15,6 +15,8 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // ---- Popover ----
@@ -327,6 +329,7 @@ func HideTooltips() { theme.HideTooltips() }
 // combo like "Mod+Shift+K" (internal/ui/shortcut), draws key chips. It
 // draws via op.Defer, above everything.
 func Tooltip(gtx layout.Context, th *theme.Theme, st *TipState, hovered bool, sz image.Point, side Side, label, shortcut string) {
+	label = i18n.L(label)
 	tooltipWith(gtx, th, st, hovered, sz, side, func(gtx layout.Context) layout.Dimensions {
 		return tipBox(gtx, th, label, shortcut, st.MaxWidth)
 	})
@@ -466,6 +469,7 @@ func tipLinesBox(gtx layout.Context, th *theme.Theme, lines []TipLine, maxWidth 
 // tipBox draws the tooltip body's text and shortcut chips at the origin
 // and returns the box's size (Tooltip fills the box under it).
 func tipBox(gtx layout.Context, th *theme.Theme, label, shortcut string, maxWidth unit.Dp) layout.Dimensions {
+	label = i18n.L(label)
 	cl := colorsOf(th)
 	lines := strings.Split(label, "\n")
 	keys := splitKeys(shortcut)

@@ -2190,7 +2190,7 @@ func (a *App) sections(convs []Conv) []Section {
 	// Slack's local sections (client-boot z/Q): with session_channels on, a
 	// missing Code channels section is made on the client and spliced in
 	// at the front of the ordered list.
-	if a.sessionChannelsOn() && !hasSectionType(ordered, "coding_channels") {
+	if a.sessionChannelsOn() && !a.NotSlack && !hasSectionType(ordered, "coding_channels") {
 		ordered = append([]slack.Section{{ID: LocalCodingChannelsID, Name: "Code channels", Type: "coding_channels"}}, ordered...)
 	}
 	assigned := make(map[string]bool, len(convs))

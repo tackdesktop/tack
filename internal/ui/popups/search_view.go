@@ -1472,6 +1472,7 @@ func (v *SearchView) title(gtx layout.Context, th *theme.Theme, cl *Colors) layo
 
 // pill draws one filter pill at (x, y) and returns its width.
 func (v *SearchView) pill(gtx layout.Context, th *theme.Theme, cl *Colors, i, x, y int, iconName, label string, chevron, active bool) int {
+	label = i18n.L(label)
 	d := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
 		return Pill(gtx, th, &v.pills[i], iconName, label, chevron, active)
 	})
