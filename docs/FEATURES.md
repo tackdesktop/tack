@@ -22,7 +22,7 @@
 | Copy a link others can open in Teams; open theirs here | 🧪 |
 | Copy a link that opens in Tack (`tack://`) | 🧪 |
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
-| @channel, @everyone, @here (as @channel) and #channel | 🧪 |
+| @channel, @everyone, @here (as @channel) and #channel | ✅ @channel and #channel; 🧪 @everyone |
 | Important and urgent messages: `/important`, `/urgent`, and marked when they arrive | 🧪 |
 | Who has seen a message, in chats | 🧪 |
 | Search on the server | ✅ |
