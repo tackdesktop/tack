@@ -47,7 +47,7 @@ func teamsOf(raw []rawTeam) []Team {
 			if c.IsArchived || c.IsDeleted {
 				continue
 			}
-			ch := Channel{ID: c.ID, Name: c.DisplayName, Description: c.Description, Members: []string{}, Substrate: c.Substrate,
+			ch := Channel{ID: c.ID, Created: int64(c.Created), Name: c.DisplayName, Description: c.Description, Members: []string{}, Substrate: c.Substrate,
 				General: c.IsGeneral || c.ID == tm.ID,
 				Private: strings.EqualFold(c.Membership, "private") || c.ChannelType == 1, Shared: strings.EqualFold(c.Membership, "shared")}
 			ch.Hidden = !ch.General && c.IsFavorite != nil && !*c.IsFavorite || ch.General && tm.GeneralOn != nil && !*tm.GeneralOn
@@ -106,7 +106,7 @@ func (b *Bridge) sectionOf(i int) string {
 
 func (b *Bridge) channelConv(t Team, c Channel, name string, members []string) slack.Conversation {
 	return slack.Conversation{ID: slackID("C", c.ID), Name: name, IsChannel: true, IsMember: !c.Hidden, IsPrivate: c.Private,
-		Members: members, NumMembers: len(members), ContextTeamID: demo.TeamID, Created: time.Now().AddDate(-1, 0, 0).Unix(),
+		Members: members, NumMembers: len(members), ContextTeamID: demo.TeamID, Created: c.Created,
 		Topic: &slack.Purpose{Value: c.Description}, Purpose: &slack.Purpose{Value: t.Name + " / " + c.Name}}
 }
 

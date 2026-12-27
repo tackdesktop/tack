@@ -664,8 +664,12 @@ func (p *prefsModal) markReadPage(f *prefsForm) {
 // ---- Audio & video ----
 
 func (p *prefsModal) audioVideoPage(f *prefsForm) {
-	f.selectBox("camera", "Camera", "Default", false, nil)
-	f.selectBox("microphone", "Microphone", "Default", false, nil)
+	if c := p.a.Core(); c != nil && c.NotSlack {
+		p.audioDevices(f) // not_slack.go
+	} else {
+		f.selectBox("camera", "Camera", "Default", false, nil)
+		f.selectBox("microphone", "Microphone", "Default", false, nil)
+	}
 	// Slack's localStorage prefs.audio (ui.json here); the huddle
 	// microphone's processing (huddle/apm.go)
 	agc, ns := p.a.HuddleAudioPrefs()

@@ -4,12 +4,14 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/pluginlib"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -22,6 +24,10 @@ import (
 // prefs_sections.go and prefs_appearance.go). Changes apply immediately,
 // like Slack.
 type prefsModal struct {
+	audio [2]struct { // speakers, microphones (not_slack.go)
+		asked bool
+		list  []huddle.AudioDevice
+	}
 	a        *App
 	ra       prefsA // part A's editors and state (prefs_a.go)
 	clicks   map[string]*widget.Clickable
@@ -71,7 +77,9 @@ var prefsTap func(p *prefsModal)
 // Tabs. Clack's first ids (navigation, appearance) stay; the rest are
 // Slack's own tab ids, and Slack's ids for those two are aliases
 // (prefsAliases). slackIcon is Slack's svgIcon name.
-var prefsNav = []struct{ id, label, icon, slackIcon string }{
+type prefsTab = struct{ id, label, icon, slackIcon string }
+
+var prefsNav = []prefsTab{
 	{"availability", "Availability", "clock", "clock"},
 	{"notifications", "Notifications", "bell", "notifications"},
 	{"vip", "VIP", "vip", "vip"},
@@ -87,6 +95,17 @@ var prefsNav = []struct{ id, label, icon, slackIcon string }{
 	{"connected_accounts", "Connected accounts", "plug", "plug"},
 	{"privacy_visibility", "Privacy & visibility", "lock", "lock"},
 	{"advanced", "Advanced", "settings", "settings"},
+}
+
+// slackOnlyPages are the pages about what only Slack has.
+var slackOnlyPages = map[string]bool{"salesforce": true, "connected_accounts": true, "privacy_visibility": true}
+
+// nav is prefsNav for the open workspace.
+func (p *prefsModal) pages() []prefsTab {
+	if c := p.a.Core(); c == nil || !c.NotSlack {
+		return prefsNav
+	}
+	return slices.DeleteFunc(slices.Clone(prefsNav), func(t prefsTab) bool { return slackOnlyPages[t.id] })
 }
 
 // prefsAliases maps Slack's tab ids for sections Clack named first.
@@ -243,8 +262,9 @@ func (p *prefsModal) layout(gtx layout.Context) layout.Dimensions {
 // tabsProps is Slack's Tabs shape: tabs [{id, label, content, svgIcon}],
 // currentTabId, onTabChange(id, event), collapsible.
 func (p *prefsModal) tabsProps() slackc.Props {
-	tabs := make([]any, len(prefsNav))
-	for i, it := range prefsNav {
+	nav := p.pages()
+	tabs := make([]any, len(nav))
+	for i, it := range nav {
 		id := it.id
 		tabs[i] = slackc.Props{
 			"id":         id,
@@ -308,7 +328,7 @@ func (p *prefsModal) tabs(gtx layout.Context, tp slackc.Props) layout.Dimensions
 	p.navScroll.layout(ng, func(gtx layout.Context) layout.Dimensions {
 		y := 0
 		if list == nil {
-			for _, it := range prefsNav {
+			for _, it := range p.pages() {
 				if p.navItem(gtx, y, navW, it.id, it.label, nil, it.icon, cur == it.id) {
 					p.section = it.id
 					a.Invalidate()

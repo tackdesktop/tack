@@ -37,6 +37,8 @@ type App struct {
 	// Standing, when set, is a service with more than active and away; the
 	// rest go with it.
 	Standing func() Standing
+	// Site, when set, is a workspace page's address at the service.
+	Site     func(path string) string
 	Stand    func(state string, until time.Time) error
 	WorkFrom func(place string) error
 	// Places, when set, are the parts of the workspace a channel can be

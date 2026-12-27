@@ -545,13 +545,21 @@ func calMessage(ts, text string, blocks json.RawMessage) slack.Message {
 // remind says which meetings are about to start.
 func (b *Bridge) remind(now time.Time) {
 	c := &b.cal
+	before := b.Reminder()
+	if before == 0 {
+		return
+	}
 	c.mu.Lock()
 	var due []calEvent
 	for _, e := range c.events {
 		s := e.Start.at()
 		key := e.ID + "|" + e.Start.DateTime
-		if e.AllDay || e.Cancelled || !e.Reminds || e.Response.Response == "declined" || c.told[key] ||
-			now.Before(s.Add(-time.Duration(e.Before)*time.Minute)) || now.After(s.Add(calLate)) {
+		early := e.Before
+		if before > 0 {
+			early = before
+		}
+		if e.AllDay || e.Cancelled || !e.Reminds && before < 0 || e.Response.Response == "declined" || c.told[key] ||
+			now.Before(s.Add(-time.Duration(early)*time.Minute)) || now.After(s.Add(calLate)) {
 			continue
 		}
 		if c.told == nil {

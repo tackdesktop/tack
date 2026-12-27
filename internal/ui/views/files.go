@@ -583,6 +583,9 @@ func (f *Files) sidebarHeader(gtx C, sc sbColors) D {
 				})
 			}),
 			layout.Rigid(func(gtx C) D {
+				if f.notSlack() {
+					return D{}
+				}
 				d := f.headerButton(gtx, &f.plus, &f.plusTip, "plus", nsSearch.T("Create new"), sc)
 				f.plusSize = d.Size
 				return d
@@ -602,6 +605,12 @@ func (f *Files) sidebarDivider(gtx C, c color.NRGBA) D {
 // instead of the "Starred" sub-header.
 func (f *Files) fileCollections() bool {
 	return f.h.Core() != nil && f.h.Core().FileSectionsOn()
+}
+
+// notSlack: the workspace has no canvases, lists or templates.
+func (f *Files) notSlack() bool {
+	a := f.h.Core()
+	return a != nil && a.NotSlack
 }
 
 // ---- primary pane ----
@@ -625,7 +634,7 @@ func (f *Files) main(gtx C) D {
 				return row(gtx, layout.Middle,
 					layout.Flexed(1, func(gtx C) D { return f.label(gtx, 18, wBlack, f.p.Text, title) }),
 					layout.Rigid(func(gtx C) D {
-						if f.kind() == "deleted" {
+						if f.kind() == "deleted" || f.notSlack() {
 							return D{}
 						}
 						return f.newButton(gtx)
@@ -675,7 +684,7 @@ func (f *Files) body(gtx C) D {
 			vis = append(vis, i)
 		}
 	}
-	showTpl := f.kind() != "deleted" && f.query == "" && len(f.templateItems()) > 0
+	showTpl := !f.notSlack() && f.kind() != "deleted" && f.query == "" && len(f.templateItems()) > 0
 	const (
 		rSearch = iota
 		rTplHead

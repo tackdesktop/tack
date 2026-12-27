@@ -13,6 +13,7 @@ import (
 // formatted-message cache (I18n's per-locale, per-namespace cache).
 type state struct {
 	locale string
+	brand  string // brand.go
 	cat    *Catalog
 	mu     sync.RWMutex
 	msgs   map[msgKey]*Message
@@ -75,7 +76,7 @@ func Use(locale string, c *Catalog) {
 }
 
 func install(locale string, c *Catalog) {
-	cur.Store(&state{locale: locale, cat: c, msgs: map[msgKey]*Message{}})
+	cur.Store(&state{locale: locale, cat: c, brand: Brand(), msgs: map[msgKey]*Message{}})
 	gen.Add(1)
 	mu.Lock()
 	fs := append([]*func(){}, onDone...)
@@ -204,7 +205,7 @@ func lookupIn(ns string, chain []string, src string, args Args) string {
 	s := cur.Load()
 	hasBrace := strings.IndexByte(src, '{') >= 0
 	if s.cat == nil && !hasBrace {
-		return src // en-US: the source, unformatted (C91c: l&&!n)
+		return s.branded(src) // en-US: the source, unformatted (C91c: l&&!n)
 	}
 	return s.message(ns, chain, src).Format(s.locale, args)
 }
@@ -233,7 +234,7 @@ func (s *state) message(ns string, chain []string, src string) *Message {
 				text = groupCJK(text)
 			}
 		}
-		m = Parse(text)
+		m = Parse(s.branded(text))
 		s.mu.Lock()
 		if len(s.msgs) >= maxCached {
 			s.msgs = map[msgKey]*Message{}

@@ -296,7 +296,7 @@ func (d *updateDialog) layout(gtx layout.Context) layout.Dimensions {
 	if clicked(&d.notes) {
 		url := a.update.info.URL
 		if url == "" {
-			url = releasesPage
+			url = a.releasesURL()
 		}
 		openURL(url)
 	}

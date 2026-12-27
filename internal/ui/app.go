@@ -83,6 +83,10 @@ type View interface {
 
 // Options configures the app.
 type Options struct {
+	// HelpURL and ReleasesURL are an app's own pages, for one that isn't
+	// Clack, and Service what is behind its workspace (not_slack.go).
+	HelpURL, ReleasesURL string
+	Service              Service
 	ConfigDir string
 	// Notes shows notifications when macOS refuses the app's (notify_web.go).
 	Notes NoteService
@@ -516,6 +520,7 @@ func New(opts Options, images *imgcache.Cache) *App {
 	a.sidebar.width = theme.SidebarW
 	a.secondary.width = 0 // auto: Slack's default secondary width (secondaryWidth)
 	a.keys = a.defaultShortcuts()
+	ownHelp = opts.HelpURL
 	a.loadPrefs()
 	a.syncNotifyGate()
 	a.initInspect()    // gated: CLACK_INSPECT=1, ui.json's inspect_tool or the Konami code (inspect_wire.go)

@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/teams"
 )
 
@@ -64,6 +67,43 @@ const (
 	keyService = "Tack"
 	keyAccount = "message-cache"
 )
+
+// service is the ui's Service: Teams.
+type service struct{ t *tackRun }
+
+func (s service) Connected() (bool, string) { return s.t.bridge.Connected() }
+
+func (s service) Clear() error {
+	if err := s.t.archive.Wipe(); err != nil {
+		return err
+	}
+	return s.t.archive.Reopen()
+}
+
+func (s service) Reminder() int     { return s.t.bridge.Reminder() }
+func (s service) SetReminder(m int) { s.t.bridge.SetReminder(m) }
+
+// fetchLanguage gets one of the interface's translations, and nothing else.
+func fetchLanguage(ctx context.Context, u string) ([]byte, error) {
+	if !strings.HasPrefix(u, i18n.CDN+"gantry-v2-translations_") {
+		return nil, errors.New("not a language file")
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, errors.New("language file: " + res.Status)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 32<<20))
+}
 
 // dropArchiveKey forgets the key: what it opened can't be read again.
 var dropArchiveKey = func() {

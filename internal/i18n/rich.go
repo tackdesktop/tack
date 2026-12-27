@@ -25,7 +25,7 @@ func (c *Chain) RT(src string, args ...any) []Part { return rtIn(c.key, c.nss, s
 
 func rtIn(ns string, chain []string, src string, args Args) []Part {
 	s := cur.Load()
-	text := src
+	text := s.branded(src)
 	if s.cat != nil || strings.IndexByte(src, '{') >= 0 {
 		text = s.message(ns, chain, src).formatMarked(s.locale, args)
 	}

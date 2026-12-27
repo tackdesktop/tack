@@ -21,6 +21,7 @@ import (
 	tackicon "github.com/some-du6e/clack/assets/tackicon"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/desktop"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/report"
 	"github.com/some-du6e/clack/internal/slack"
@@ -388,6 +389,12 @@ func (t *tackRun) session(cacheDir string) session {
 	svc.SetExperimentGroup("session_channels", "off")            // no code channels in Teams
 	svc.SetExperimentGroup("huddles_missed_notification", "off") // the bridge tells of every missed call
 	svc.NotSlack = true
+	svc.Site = func(path string) string {
+		if strings.HasPrefix(strings.TrimPrefix(path, "/"), "account") {
+			return "https://myaccount.microsoft.com/"
+		}
+		return "https://teams.microsoft.com/"
+	}
 	svc.TeamOf = t.bridge.TeamOf
 	if !t.start.made && !t.start.readOnly {
 		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
@@ -448,6 +455,13 @@ func (t *tackRun) options(o *ui.Options) error {
 	}
 	desktop.StayResponsive()
 	o.QuickMenus = true
+	o.HelpURL, o.ReleasesURL = "https://tackdesktop.github.io/", "https://github.com/tackdesktop/tack/releases"
+	if t.browser != nil {
+		o.Service = service{t}
+	}
+	// a language is a public file of Slack's: asked for once, when chosen,
+	// even with no Slack account
+	i18n.DefaultLoader.Fetch = fetchLanguage
 	if desktop.SetLaunchID("app.tack.desktop"); !t.start.made && desktop.LaunchOnLoginSupported() {
 		o.LaunchOnLogin, o.SetLaunchOnLogin = desktop.LaunchOnLogin, desktop.SetLaunchOnLogin
 		go func() {

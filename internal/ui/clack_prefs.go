@@ -30,8 +30,11 @@ var clackIntroRow func(p *prefsModal, f *prefsForm)
 // (blood_engine_card.go), which is deliberately not calm.
 func (p *prefsModal) clackPage(f *prefsForm) {
 	p.updatesSection(f) // update_check.go
+	p.serviceRows(f)    // not_slack.go
 	if clackIntroRow != nil {
 		clackIntroRow(p, f)
 	}
-	p.bloodEngineSection(f)
+	if c := p.a.Core(); c == nil || !c.NotSlack {
+		p.bloodEngineSection(f)
+	}
 }

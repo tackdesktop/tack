@@ -17,6 +17,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -149,6 +150,7 @@ var loginOpenURL = openURL
 var loginOS = runtime.GOOS
 
 func newLoginScreen() *loginScreen {
+	i18n.SetBrand("") // what it signs in to is Slack
 	l := &loginScreen{}
 	l.link.SingleLine = true
 	l.link.Submit = true

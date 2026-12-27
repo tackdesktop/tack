@@ -86,6 +86,7 @@ type Channel struct {
 	Replies               bool     // and the replies too
 	Substrate             string   // where a private channel is managed
 	Members               []string // MRIs; nil is everyone
+	Created               int64    `json:",omitempty"` // 0: Teams didn't say
 }
 
 // Chat is a 1:1 chat, a group chat or a meeting's chat.
@@ -96,6 +97,7 @@ type Chat struct {
 	Meeting   bool
 	Join      string // a meeting's link
 	Open      bool   // in the sidebar; the others are a search away
+	Created   int64  `json:",omitempty"`
 }
 
 func (c Chat) oneOnOne() bool { return c.Direct || strings.HasSuffix(c.ID, "@unq.gbl.spaces") }

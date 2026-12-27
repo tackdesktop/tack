@@ -353,12 +353,18 @@ var devSel struct {
 	mic, speaker string
 }
 
+// OnSelectAudio, when set before any pick, runs after each one.
+var OnSelectAudio func()
+
 // SelectAudioDevices picks the microphone and output that sessions and
 // previews open from now on (AudioDevice.ID; "" is the system default).
 func SelectAudioDevices(mic, speaker string) {
 	devSel.Lock()
 	devSel.mic, devSel.speaker = mic, speaker
 	devSel.Unlock()
+	if OnSelectAudio != nil {
+		OnSelectAudio()
+	}
 }
 
 // SelectedAudioDevices reports them.

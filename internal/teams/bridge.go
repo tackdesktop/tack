@@ -303,7 +303,7 @@ func (b *Bridge) sections() []demo.Section {
 // conversation is a chat as a DM or a group DM.
 func (b *Bridge) conversation(c Chat) slack.Conversation {
 	members := b.userIDs(c.Members)
-	conv := slack.Conversation{IsOpen: c.Open || b.remote == nil, ContextTeamID: demo.TeamID, Created: time.Now().AddDate(0, -3, 0).Unix()}
+	conv := slack.Conversation{IsOpen: c.Open || b.remote == nil, ContextTeamID: demo.TeamID, Created: c.Created}
 	if c.oneOnOne() {
 		conv.ID, conv.IsIM = slackID("D", c.ID), true
 		conv.User = b.userID(c.other(b.tenant.Self))

@@ -744,6 +744,10 @@ func menuOpenTeamPage(h Host, path string) {
 	if a == nil || a.TeamURL() == "" {
 		return
 	}
+	if a.Site != nil {
+		menuOpenURL(h, a.Site(path))
+		return
+	}
 	menuOpenURL(h, a.TeamURL()+strings.TrimPrefix(path, "/"))
 }
 

@@ -638,7 +638,7 @@ func (p *prefsModal) updateRow(f *prefsForm, st updateStatus) {
 	if clicked(notes) {
 		url := a.update.info.URL
 		if url == "" {
-			url = releasesPage
+			url = a.releasesURL()
 		}
 		prefsOpenURL(url)
 	}

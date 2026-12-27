@@ -151,10 +151,10 @@ func (a *App) macMenus() []menubar.Menu {
 		}},
 		{Title: "Help", Kind: "help", Items: []menubar.Item{
 			{ID: "menuitem-keyboard-shortcut", Title: "Keyboard Shortcuts", Do: on(a.showShortcutsHelp)},
-			{ID: "menuitem-open-help-center", Title: "Open Help Center", Do: func() { openURL(helpCenter) }},
+			{ID: "menuitem-open-help-center", Title: "Open Help Center", Do: func() { openURL(helpURL(helpCenter)) }},
 			a.troubleshootingMenu(on), // appmenu.go: Slack's Help > Troubleshooting
 			sep,
-			{ID: "menuitem-release-notes", Title: "Release Notes", Do: func() { openURL(releasesPage) }},
+			{ID: "menuitem-release-notes", Title: "Release Notes", Do: func() { openURL(a.releasesURL()) }},
 			{ID: "menuitem-about-slack", Title: "About " + AppName, Role: "orderFrontStandardAboutPanel:"},
 		}},
 	}

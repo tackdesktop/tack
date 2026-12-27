@@ -414,6 +414,7 @@ type rawChat struct {
 	Horizon   struct{ OriginalArrivalTime flexInt }     `json:"consumptionHorizon"`
 	Meeting   *struct{ Subject, MeetingJoinURL string } `json:"meetingInformation"`
 	Relations *struct{ InQuarantine bool }              `json:"relationshipState"`
+	Created   rawTime                                   `json:"createdAt"`
 }
 
 // chat is c as the bridge keeps it; ok is false for one that can't be shown.
@@ -421,7 +422,7 @@ func (c rawChat) chat(self string) (Chat, bool) {
 	if strings.HasPrefix(c.ID, "48:") || c.ID == "" || (c.Relations != nil && c.Relations.InQuarantine) {
 		return Chat{}, false
 	}
-	chat := Chat{ID: c.ID, Topic: c.Title, Direct: c.OneOnOne, Meeting: strings.EqualFold(c.ChatType, "meeting") || strings.EqualFold(c.Thread, "meeting")}
+	chat := Chat{ID: c.ID, Created: int64(c.Created), Topic: c.Title, Direct: c.OneOnOne, Meeting: strings.EqualFold(c.ChatType, "meeting") || strings.EqualFold(c.Thread, "meeting")}
 	if chat.Topic == "" && c.Meeting != nil {
 		chat.Topic = c.Meeting.Subject
 	}
@@ -474,9 +475,24 @@ type rawTeam struct {
 		IsFavorite  *bool                                 `json:"isFavorite"`
 		Notify      json.RawMessage                       `json:"channelNotificationSettings"`
 		Followed    bool                                  `json:"isFollowed"`
+		Created     rawTime                               `json:"creationTime"`
 		Last        rawMessage                            `json:"lastMessage"`
 		Horizon     struct{ OriginalArrivalTime flexInt } `json:"consumptionHorizon"`
 	} `json:"channels"`
+}
+
+// rawTime is a moment in seconds, sent as a date or as milliseconds; 0 when it
+// isn't one.
+type rawTime int64
+
+func (t *rawTime) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	if at, err := time.Parse(time.RFC3339, s); err == nil && at.Year() > 2000 {
+		*t = rawTime(at.Unix())
+	} else if ms, err := strconv.ParseFloat(s, 64); err == nil && ms > 1e12 {
+		*t = rawTime(ms / 1000)
+	}
+	return nil
 }
 
 // flexInt is a number the services send as a number or as a string.

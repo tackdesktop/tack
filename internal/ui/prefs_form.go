@@ -391,7 +391,7 @@ func (f *prefsForm) hr() {
 var prefsOpenURL = openURL
 
 // slackHelp is a Slack Help Center article.
-func slackHelp(id string) string { return "https://slack.com/help/articles/" + id }
+func slackHelp(id string) string { return helpURL("https://slack.com/help/articles/" + id) }
 
 // link is a 15px link on its own line (Slack's "Learn more", "Get help").
 func (f *prefsForm) link(key, label, url string) { f.linkU(key, label, url, false) }

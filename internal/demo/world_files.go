@@ -165,6 +165,23 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		return nil, false
 	}
 	o := w.parseFileQuery(q)
+	count, _ := strconv.Atoi(f.Get("count"))
+	if count <= 0 && f.Get("count") != "0" {
+		count = 20
+	}
+	page, _ := strconv.Atoi(f.Get("page"))
+	page = max(page, 1)
+	more := tab && w.deepen(o.in, page*count, func() int {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		n := 0
+		for _, sf := range w.filesLocked() {
+			if k := fileKind(sf.f); sf.ch == o.in && !o.notTypes[k] && (len(o.types) == 0 || o.types[k]) {
+				n++
+			}
+		}
+		return n
+	})
 	w.mu.Lock()
 	var items []map[string]any
 	for _, sf := range w.filesLocked() {
@@ -198,12 +215,6 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		}
 	}
 	total := len(items)
-	count, _ := strconv.Atoi(f.Get("count"))
-	if count <= 0 && f.Get("count") != "0" {
-		count = 20
-	}
-	page, _ := strconv.Atoi(f.Get("page"))
-	page = max(page, 1)
 	pages := 1
 	if count > 0 {
 		pages = max(1, (total+count-1)/count)
@@ -214,6 +225,9 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 	}
 	if items == nil {
 		items = []map[string]any{}
+	}
+	if more { // older ones are still to be read
+		pages = max(pages, page+1)
 	}
 	return okMap("items", items, "pagination", map[string]any{"total_count": total, "page": page, "page_count": pages,
 		"per_page": count, "first": 1, "last": total}), true
@@ -244,6 +258,9 @@ var linkRE = regexp.MustCompile(`<(https?://[^|>]+)(?:\|([^>]*))?>`)
 func (w *World) searchLinks(f url.Values) any {
 	ch := f.Get("channel_id")
 	q := strings.ToLower(strings.TrimSpace(f.Get("query")))
+	page, _ := strconv.Atoi(f.Get("page"))
+	page = max(page, 1)
+	more := w.deepen(ch, page*linksPage, func() int { return w.linksIn(ch) })
 	w.mu.Lock()
 	var all []slack.Message
 	all = append(all, w.hist[ch]...)
@@ -280,5 +297,45 @@ func (w *World) searchLinks(f url.Values) any {
 			items = append(items, map[string]any{"url": u, "title": title, "timestamp": m.TS, "ts": m.TS, "user": m.User, "channel_id": ch})
 		}
 	}
-	return okMap("items", items, "pagination", map[string]any{"page": 1, "page_count": 1, "total_count": len(items), "next_cursor": ""})
+	if w.custom == nil {
+		return okMap("items", items, "pagination", map[string]any{"page": 1, "page_count": 1, "total_count": len(items), "next_cursor": ""})
+	}
+	total := len(items)
+	pages := max(1, (total+linksPage-1)/linksPage)
+	if more {
+		pages = max(pages, page+1)
+	}
+	items = items[min((page-1)*linksPage, total):min(page*linksPage, total)]
+	return okMap("items", items, "pagination", map[string]any{"page": page, "page_count": pages, "total_count": total, "next_cursor": ""})
+}
+
+const (
+	linksPage = 50
+	deepest   = 6 // pages of history read for one page of files or links
+)
+
+func (w *World) linksIn(ch string) (n int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, m := range w.hist[ch] {
+		n += len(linkRE.FindAllStringIndex(m.Text, -1))
+	}
+	return n
+}
+
+// deepen reads back in a conversation's history until have is want: its files
+// and links are those of the messages here. It reports whether there is more
+// to read.
+func (w *World) deepen(ch string, want int, have func() int) bool {
+	if w.custom == nil || w.custom.Load == nil || ch == "" || want <= 0 {
+		return false
+	}
+	more, err := w.custom.Load(ch, false)
+	for range deepest {
+		if err != nil || !more || have() >= want {
+			break
+		}
+		more, err = w.custom.Load(ch, true)
+	}
+	return more && err == nil
 }

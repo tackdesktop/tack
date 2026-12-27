@@ -96,6 +96,10 @@ type prefs struct {
 	// control" (nil: on) and "Enable noise suppression" (Slack's
 	// localStorage prefs.audio; huddle_av.go).
 	HuddleAGC *bool `json:"huddle_agc,omitempty"`
+	// Microphone and Speaker are the devices picked for calls ("": the
+	// system's).
+	Microphone string `json:"microphone,omitempty"`
+	Speaker    string `json:"speaker,omitempty"`
 	HuddleNS  bool  `json:"huddle_noise_suppression,omitempty"`
 	// HuddleVideoEffect is the camera's background effect (Slack's
 	// localStorage prefs.video.effect: "" none, "blur"; huddle_av.go).
@@ -225,6 +229,7 @@ func (a *App) loadPrefs() {
 		return
 	}
 	a.updatesOff.Store(a.prefs.NoUpdateCheck)
+	a.useAudioDevices()
 	if a.prefs.Dark != nil {
 		a.th.SetDark(*a.prefs.Dark)
 	}
