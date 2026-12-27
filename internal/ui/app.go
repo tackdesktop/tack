@@ -43,6 +43,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/inspect"
 	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/nativemenu"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -521,7 +522,12 @@ func New(opts Options, images *imgcache.Cache) *App {
 	a.sidebar.width = theme.SidebarW
 	a.secondary.width = 0 // auto: Slack's default secondary width (secondaryWidth)
 	a.keys = a.defaultShortcuts()
-	ownHelp = opts.HelpURL
+	openurl.SetHelp(func() string {
+		if i18n.Brand() == "" {
+			return ""
+		}
+		return opts.HelpURL
+	})
 	a.loadPrefs()
 	a.syncNotifyGate()
 	a.initInspect()    // gated: CLACK_INSPECT=1, ui.json's inspect_tool or the Konami code (inspect_wire.go)

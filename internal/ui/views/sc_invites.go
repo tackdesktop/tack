@@ -38,6 +38,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/slackasset"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -526,7 +527,7 @@ func (v *scInvites) receivedEmpty(gtx C) D {
 // scOpenHelp opens a help center article.
 func scOpenHelp(h Host, id string) {
 	if o, ok := h.(interface{ OpenURL(string) }); ok {
-		o.OpenURL("https://slack.com/help/articles/" + id)
+		o.OpenURL(openurl.Help("https://slack.com/help/articles/" + id))
 	}
 }
 

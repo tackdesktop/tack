@@ -99,6 +99,9 @@ func allowed(method, raw string) bool {
 		return true
 	}
 	u, err := url.Parse(raw)
+	if err == nil && allowedRecording(method, u) {
+		return true
+	}
 	if err != nil || u.Scheme != "https" || u.User != nil || !teamsHost(u.Hostname()) || u.Port() != "" || strings.Contains(u.Path, "..") {
 		return false
 	}
@@ -501,6 +504,7 @@ type rawTeam struct {
 		Created     rawTime                               `json:"creationTime"`
 		Last        rawMessage                            `json:"lastMessage"`
 		Horizon     struct{ OriginalArrivalTime flexInt } `json:"consumptionHorizon"`
+		Tabs        []rawTab                              `json:"tabs"`
 	} `json:"channels"`
 }
 
@@ -619,11 +623,11 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		}
 		out.MessageType, out.Content = "ThreadActivity/CallStarted", "<p>📞 "+what+"</p>"
 	case m.MessageType == "RichText/Media_CallRecording":
-		link := recordingLink.FindStringSubmatch(m.Content)
-		if !strings.Contains(m.Content, `status="Success"`) || link == nil {
+		link, ok := recordingOf(m)
+		if !ok {
 			return out, false, false // still being recorded, or stored
 		}
-		out.MessageType, out.Content = "RichText/Html", `<p>🎥 <a href="`+link[1]+`">Gravação da reunião</a></p>`
+		out.MessageType, out.Content = "RichText/Html", `<p>🎥 <a href="`+html.EscapeString(link)+`">`+say("Meeting recording", "Gravação da reunião")+`</a></p>`
 	case m.MessageType == "RichText/Media_CallTranscript":
 		return out, false, false
 	case strings.HasPrefix(m.MessageType, "ThreadActivity/"):
@@ -650,6 +654,9 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
 	out.Attachments = append(out.Attachments, previews(m)...)
+	if link, ok := recordingOf(m); ok && strings.Contains(link, ".sharepoint.com/") {
+		out.Attachments = append(out.Attachments, recordingButton(m.ID))
+	}
 	if a, ok := importanceOf(m); ok {
 		out.Attachments = append([]slack.Attachment{a}, out.Attachments...)
 	}

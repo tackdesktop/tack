@@ -15,6 +15,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -183,7 +184,7 @@ func (a *App) wrapToastParts(gtx layout.Context, parts []i18n.Part, maxW int) ([
 		href := ""
 		switch {
 		case p.Tag == "a":
-			href = toastHelpURL
+			href = openurl.Help(toastHelpURL)
 		case p.Tag == "link" && a.toast.linkDo != nil:
 			href = toastDoHref
 		case p.Tag == "link" && a.toast.linkHref != "":

@@ -37,6 +37,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -658,7 +659,7 @@ func (d *ChannelDetails) guestAccessField(gtx C, inf core.ChannelDetails, st cor
 // HuddlesPermissionModal, so for them the row has no Edit.
 func (d *ChannelDetails) huddlesField(gtx C) D {
 	if d.x.huddleLearn.Clicked(gtx) {
-		hostHandler{d.h}.OpenURL(cdHuddlesHelpArticle)
+		hostHandler{d.h}.OpenURL(openurl.Help(cdHuddlesHelpArticle))
 	}
 	_, admin, _ := d.selfRoles()
 	col := d.p.Text
@@ -1343,7 +1344,7 @@ const cdHiddenHelpArticle = "https://slack.com/help/articles/16905395872019"
 func (d *ChannelDetails) hideLinkLine() W {
 	return func(gtx C) D {
 		if d.x.hidePrefs.Clicked(gtx) {
-			hostHandler{d.h}.OpenURL(cdHiddenHelpArticle)
+			hostHandler{d.h}.OpenURL(openurl.Help(cdHiddenHelpArticle))
 		}
 		ul := d.h.Core().UnderlineButtonLinks()
 		return row(gtx, layout.Start,
@@ -1460,7 +1461,7 @@ func (d *ChannelDetails) updateDialog(gtx C, inf core.ChannelDetails) {
 		return
 	}
 	if d.x.aiLearn.Clicked(gtx) {
-		hostHandler{d.h}.OpenURL(cdAIHelpArticle)
+		hostHandler{d.h}.OpenURL(openurl.Help(cdAIHelpArticle))
 	}
 	c, id := d.h.Core(), d.id
 	start := func(f func(ctx context.Context) error) {

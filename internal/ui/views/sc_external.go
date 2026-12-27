@@ -49,6 +49,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slackasset"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -730,7 +731,7 @@ func (e *scExternal) recordBanner(gtx C, hub core.SCHub, has bool, w int) (op.Ca
 				}
 				if e.contact.Clicked(gtx) {
 					if o, ok := d.h.(interface{ OpenURL(string) }); ok {
-						o.OpenURL("https://slack.com/help/articles/360035280511")
+						o.OpenURL(openurl.Help("https://slack.com/help/articles/360035280511"))
 					}
 				}
 				return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx C) D {

@@ -582,6 +582,10 @@ func (b *Bridge) clicked(ch, ts, action, value, token string) {
 		b.meetingForm(token, action, value)
 		return
 	}
+	if action == recordingRead {
+		b.bringRecording(ch, ts)
+		return
+	}
 	if action == openCard {
 		b.openInTeams(ch, ts)
 		return

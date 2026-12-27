@@ -45,6 +45,10 @@ ligação acaba, `internal/teams/transcripts.go` guarda o texto cifrado em `call
 e mostra na conversa "Ligações". O `--claude` e outros agentes leem por
 `list_calls` e `read_call`.
 
+De reunião gravada, quem transcreve é o próprio Teams. O botão na mensagem da
+gravação (`internal/teams/recordings.go`) lê esse texto no SharePoint da
+organização, com o acesso da pessoa, e o guarda junto das ligações.
+
 ## Slack ao lado do Teams
 
 O Teams é uma conta a mais do Clack (`cmd/clack/tack.go`): refeita a cada

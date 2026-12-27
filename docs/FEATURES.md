@@ -15,6 +15,7 @@
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
+| Translate a message, with Teams' own translation | ✅ |
 | Forward, with a note, pictures and documents | ✅ text and pictures; 🧪 documents, which go as a link with the access they already have |
 | Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |
@@ -44,6 +45,7 @@
 | Read here, read everywhere | ✅ |
 | Mark as unread, on every device | ✅ |
 | Mute a chat, on every device | 🧪 |
+| Mute for an hour, or until tomorrow | 🧪 only in Tack |
 | What of a channel notifies (all, mentions, nothing), the same in Teams | 🧪 reading it is checked |
 | Mute a channel | 🧪 silent in Teams too; its level comes back with the sound |
 | Notifications | 🟡 through macOS; through the browser if macOS cannot ask you. Turned off in System Settings, they stay off |
@@ -77,6 +79,7 @@
 | Your sections and favorites | ✅ reading them; 🧪 making, renaming, deleting and moving, kept in Teams |
 | A conversation's files and links | 🧪 as far back as you scroll |
 | A channel's people | ✅ |
+| The apps and pages pinned to a channel, as bookmarks | ✅ reading them; opening one 🧪 |
 | Add people to a team, for its owners | 🧪 |
 | Start a chat with someone new | 🧪 |
 | Pin a message in a chat | 🧪 |
@@ -97,6 +100,8 @@
 | Join a meeting | ✅ in a Teams web window |
 | Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a call between people |
 | The transcript of a call with captions, kept only here | 🧪 |
+| Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |
+| The transcript Teams made of a recorded meeting, with who said what | ✅ |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
 | Camera and screen in a group or meeting | 🟡 in the Teams web window |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |

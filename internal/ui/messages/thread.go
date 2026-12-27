@@ -30,6 +30,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/composer"
 
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -1186,7 +1187,7 @@ func (s *listState) threadsError(gtx layout.Context, h Host, c *colors, size ima
 		s.hb.retry(s.m) // tryAgain: the pane fetches again
 	}
 	if s.helpLink.Clicked(gtx) {
-		openURL("https://slack.com/help/contact")
+		openURL(openurl.Help("https://slack.com/help/contact"))
 	}
 	es := dp(gtx, 64)
 	head := textStyle{size: 22, weight: theme.Black, col: c.Text, lineH: 30}

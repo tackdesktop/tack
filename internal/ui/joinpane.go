@@ -22,6 +22,7 @@ import (
 	"github.com/some-du6e/clack/internal/logtag"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -719,7 +720,7 @@ func (a *App) composerRoadblock(c *convo, comp composerView) {
 	r.SetRoadblock(msg)
 	if link != nil {
 		if more {
-			link.SetRoadblockLink("Learn more", announceOnlyHelpURL)
+			link.SetRoadblockLink("Learn more", openurl.Help(announceOnlyHelpURL))
 		} else {
 			link.SetRoadblockLink("", "")
 		}

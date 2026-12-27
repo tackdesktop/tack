@@ -40,6 +40,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -136,7 +137,7 @@ func (d *ChannelDetails) postingField(gtx C, inf core.ChannelDetails, vis core.P
 		d.openPosting(inf)
 	}
 	if d.x.postLearn.Clicked(gtx) {
-		hostHandler{d.h}.OpenURL(cdPostingHelpArticle)
+		hostHandler{d.h}.OpenURL(openurl.Help(cdPostingHelpArticle))
 	}
 	fg := d.p.Text
 	if vis.Disabled {
@@ -378,7 +379,7 @@ func (d *ChannelDetails) updatePosting(gtx C, inf core.ChannelDetails) {
 		return
 	}
 	if p.learn.Clicked(gtx) {
-		hostHandler{d.h}.OpenURL(cdMentionsHelpArticle)
+		hostHandler{d.h}.OpenURL(openurl.Help(cdMentionsHelpArticle))
 	}
 	if p.seeded && !p.saving {
 		for who, r := range p.radios {
@@ -497,7 +498,9 @@ func (d *ChannelDetails) postingDialog(gtx C, full image.Point, inf core.Channel
 		}
 		body = append(body, d.cdCheckRow(&p.here, p.form.AtHere, p.hereLock, label, func(gtx C) D {
 			return col(gtx,
-				layout.Rigid(func(gtx C) D { return d.cdRichParts(gtx, "post-mentions-"+label, desc, cdMentionsHelpArticle) }),
+				layout.Rigid(func(gtx C) D {
+					return d.cdRichParts(gtx, "post-mentions-"+label, desc, openurl.Help(cdMentionsHelpArticle))
+				}),
 				layout.Rigid(func(gtx C) D {
 					if c.Experiment("enable_new_channel_settings") == "on" {
 						return layout.Inset{Top: 16}.Layout(gtx, d.cdAlert(ns.T("Only members with permission can use @here and @channel in this workspace"), true))

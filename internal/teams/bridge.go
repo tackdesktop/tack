@@ -692,6 +692,9 @@ func (b *Bridge) bookmarks(ch string) []demo.Bookmark {
 	if j := b.joins[ch]; j != "" {
 		return []demo.Bookmark{{Title: tr("Entrar na reunião"), Link: j, Emoji: ":video_camera:"}}
 	}
+	if c, ok := b.chans[ch]; ok {
+		return b.tabMarks(c)
+	}
 	return nil
 }
 

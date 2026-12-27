@@ -355,10 +355,10 @@ func (c *SCAcceptModal) events(gtx layout.Context) {
 		c.getStarted(true)
 	}
 	if c.help.Clicked(gtx) {
-		_ = openurl.Open("https://slack.com/help/requests/new")
+		_ = openurl.Open(openurl.Help("https://slack.com/help/requests/new"))
 	}
 	if c.trialMore.Clicked(gtx) {
-		_ = openurl.Open("https://slack.com/help/articles/115004151203")
+		_ = openurl.Open(openurl.Help("https://slack.com/help/articles/115004151203"))
 	}
 }
 

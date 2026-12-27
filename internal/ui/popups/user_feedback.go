@@ -59,6 +59,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -177,7 +178,9 @@ func (m *UserFeedbackModal) invalid() string {
 
 // helpURL is https://{team domain}/help.
 func (m *UserFeedbackModal) helpURL() string {
-	if c := m.h.Core(); c != nil && c.TeamURL() != "" {
+	if c := m.h.Core(); c != nil && c.NotSlack {
+		return openurl.Help("")
+	} else if c != nil && c.TeamURL() != "" {
 		return strings.TrimSuffix(c.TeamURL(), "/") + "/help"
 	}
 	return "https://slack.com/help"

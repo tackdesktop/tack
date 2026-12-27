@@ -74,7 +74,7 @@ func ConfirmUnsend(h Host, m core.Message, onOK func()) *Modal {
 			setPrefAsync(h, "should_show_unsend_message_confirmation", !dontShow)
 		}
 		if learn.Clicked(gtx) {
-			openurl.OpenExternal(UnsendHelp)
+			openurl.OpenExternal(openurl.Help(UnsendHelp))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

@@ -123,7 +123,7 @@ func (d *ChannelDetails) automationsItems() []W {
 	// have; Learn More opens the help article
 	actions := func(gtx C) D {
 		if st.learn.Clicked(gtx) {
-			go func() { _ = openurl.Open(automationsHelpURL) }()
+			go func() { _ = openurl.Open(openurl.Help(automationsHelpURL)) }()
 		}
 		return d.button(gtx, &st.learn, btnOutline, true, "Learn More")
 	}

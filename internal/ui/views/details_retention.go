@@ -49,6 +49,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -540,7 +541,7 @@ func (d *ChannelDetails) retentionSharedNote() W {
 		for _, p := range ns.RT("<a>Learn more about retention in shared channels</a>") {
 			sp := richtext.Span{Kind: richtext.Text, Text: p.Text}
 			if strings.EqualFold(p.Tag, "a") {
-				sp.Kind, sp.URL = richtext.Link, cdRetentionSharedArticle
+				sp.Kind, sp.URL = richtext.Link, openurl.Help(cdRetentionSharedArticle)
 			}
 			add(sp)
 		}

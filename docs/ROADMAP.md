@@ -20,7 +20,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 - Opening with only Slack workspaces, without a Teams account.
 - Windows, then Linux.
-- Meetings: recording, polls, and the transcript Teams itself makes.
+- Meetings: starting a recording, and polls.
 - App cards: ratings, and app forms that are web pages.
 - Agents: tools for files, and work that runs on a schedule.
 

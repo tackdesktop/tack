@@ -62,6 +62,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -598,7 +599,7 @@ func (p *ceHelp) footer(gtx layout.Context) layout.Dimensions {
 	th := p.e.h.Theme()
 	cl := colorsOf(th)
 	if p.art.Clicked(gtx) {
-		srOpenLink(p.e.h, ceHelpArticle)
+		srOpenLink(p.e.h, openurl.Help(ceHelpArticle))
 	}
 	c := theme.WithAlpha(cl.Fg, 0xb3)
 	label := nsChannelEmail.T("Learn more about sending emails to Slack")

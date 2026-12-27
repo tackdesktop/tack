@@ -1033,7 +1033,7 @@ func (v *Threads) placeComposers(gtx C, items []thrItem) {
 // the "Learn about threads" help link.
 func (v *Threads) empty(gtx C) D {
 	if v.learn.Clicked(gtx) {
-		go func() { _ = openurl.Open(thrHelpURL) }()
+		go func() { _ = openurl.Open(openurl.Help(thrHelpURL)) }()
 	}
 	return layout.Center.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(420))

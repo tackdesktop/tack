@@ -7,6 +7,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 )
 
 // An app whose workspace isn't Slack's: its texts carry the app's name, and
@@ -20,16 +21,8 @@ func (a *App) brandFor(c *core.App) {
 	}
 }
 
-// ownHelp is where help is when the open workspace isn't Slack's ("": Slack's
-// own articles).
-var ownHelp string
-
-func helpURL(slacks string) string {
-	if i18n.Brand() != "" && ownHelp != "" {
-		return ownHelp
-	}
-	return slacks
-}
+// helpURL is where help is (openurl.Help).
+func helpURL(slacks string) string { return openurl.Help(slacks) }
 
 func (a *App) releasesURL() string { return cmp.Or(a.opts.ReleasesURL, releasesPage) }
 

@@ -82,6 +82,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -415,7 +416,7 @@ func (d *ChannelDetails) updateAgentsTab(gtx C, cv core.Conv) {
 		}
 	}
 	if ag.learn.Clicked(gtx) {
-		hostHandler{d.h}.OpenURL(cdAgentsHelpURL)
+		hostHandler{d.h}.OpenURL(openurl.Help(cdAgentsHelpURL))
 	}
 	for uid, b := range ag.addBtns {
 		if b.Clicked(gtx) && ag.adding == "" {

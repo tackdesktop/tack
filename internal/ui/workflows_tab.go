@@ -260,7 +260,7 @@ func (a *App) workflowsTabClicks(gtx layout.Context, ch string, st *wfTabState, 
 		}
 	}
 	if st.moreInfo.Clicked(gtx) {
-		go func() { _ = openurl.Open("https://slack.com/help/articles/16583775096083") }()
+		go func() { _ = openurl.Open(openurl.Help("https://slack.com/help/articles/16583775096083")) }()
 	}
 }
 

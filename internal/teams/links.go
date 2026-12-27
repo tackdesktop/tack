@@ -19,6 +19,12 @@ func (b *Bridge) LinkOut(s string) string {
 	if err != nil || u.Scheme != "https" || u.Host != b.tenant.Domain+".slack.com" || b.remote == nil {
 		return s
 	}
+	if id, ok := strings.CutPrefix(u.Path, "/team/"); ok {
+		if who, _ := b.person(id); who.Email != "" {
+			return "https://teams.microsoft.com/l/chat/0/0?" + url.Values{"users": {who.Email}}.Encode()
+		}
+		return s
+	}
 	m := ownLink.FindStringSubmatch(u.Path)
 	if m == nil {
 		return s
@@ -64,7 +70,7 @@ func (b *Bridge) LinkOut(s string) string {
 func (b *Bridge) LinkApp(s string) string {
 	out := b.LinkOut(s)
 	u, err := url.Parse(out)
-	if err != nil || out == s {
+	if err != nil || out == s || strings.HasPrefix(u.Path, "/l/chat/0/") { // a person's has no conversation to open
 		return ""
 	}
 	q := ""
@@ -114,6 +120,11 @@ func (b *Bridge) LinkIn(s string) (own string, handled bool) {
 	p := strings.Split(strings.TrimPrefix(u.EscapedPath(), "/"), "/")
 	if len(p) < 3 || p[0] != "l" {
 		return s, false
+	}
+	if len(p) > 3 {
+		if tab, _ := url.PathUnescape(p[3]); strings.HasPrefix(tab, "tab::") { // an app only Teams shows
+			return s, false
+		}
 	}
 	conv, err := url.PathUnescape(p[2])
 	ch, ok := b.idOf(conv)

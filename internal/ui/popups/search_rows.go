@@ -99,6 +99,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -174,7 +175,7 @@ func (p *SearchPopover) footerLinks(gtx layout.Context, th *theme.Theme, cl *Col
 	}
 	if p.learnMore.Clicked(gtx) {
 		p.Dismiss()
-		srOpenHelp(p.h, srSearchHelpArticle)
+		srOpenHelp(p.h, openurl.Help(srSearchHelpArticle))
 	}
 	desc, link := nsSearch.T("Results feel off?")+" ", nsSearch.T("Learn more")
 	lw := textW(gtx, th, 13, theme.Regular, link)

@@ -15,6 +15,16 @@
 
 - In a group, captions and the transcript say who spoke, when Teams tells which voices are in the sound.
 - The person speaking shows as speaking, also in a call with one person, and who is muted shows as muted.
+- **Teams' own transcript of a recorded meeting**, one click away: the recording's message has a button that brings it to the Calls conversation, with who said what. Claude can summarize it there.
+
+**Channels**
+
+- The apps and pages pinned to a channel in Teams (Planner, a site, a notebook) show at its top, as bookmarks.
+
+**Fixes**
+
+- Help opens Tack's own, no longer Slack's articles, in a Teams workspace. "Account settings" opens the Microsoft account, and a copied profile link opens in Teams.
+- Muting for an hour or until tomorrow outlives a restart. It is Tack's alone: on the phone the conversation goes on notifying.
 
 ## 0.7.19
 

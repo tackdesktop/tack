@@ -34,6 +34,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -112,7 +113,7 @@ func contactErrorText(c *richtext.ContactCard, act, code string) []richtext.Span
 	}
 	// "If the problem persists, please <a>drop us a line.</a>"
 	before, link, after := i18nLinkParts(nsIntroductions.T("If the problem persists, please <a>drop us a line.</a>"))
-	return []richtext.Span{{Kind: richtext.Text, Text: before}, {Kind: richtext.Link, Text: link, URL: "https://slack.com/help/contact"}, {Kind: richtext.Text, Text: after}}
+	return []richtext.Span{{Kind: richtext.Text, Text: before}, {Kind: richtext.Link, Text: link, URL: openurl.Help("https://slack.com/help/contact")}, {Kind: richtext.Text, Text: after}}
 }
 
 // i18nLinkParts splits s around its <a>…</a>.

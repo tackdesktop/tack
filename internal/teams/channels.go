@@ -52,6 +52,7 @@ func teamsOf(raw []rawTeam) []Team {
 				Private: strings.EqualFold(c.Membership, "private") || c.ChannelType == 1, Shared: strings.EqualFold(c.Membership, "shared")}
 			ch.Hidden = !ch.General && c.IsFavorite != nil && !*c.IsFavorite || ch.General && tm.GeneralOn != nil && !*tm.GeneralOn
 			ch.Notify, ch.Replies = notifyLevel(c.Notify, c.Followed)
+			ch.Tabs = tabsOf(c.Tabs)
 			if ch.Name == "" {
 				ch.Name = "Geral"
 			}
@@ -459,7 +460,7 @@ func (b *Bridge) edit(ch, what string, change func(*Channel)) error {
 	if err := logged(r.manage(ctx, what, "PATCH", aud, target, body)); err != nil {
 		return err
 	}
-	b.setChannel(ch, func(old *channelInfo) { old.Name, old.Description = c.Name, c.Description })
+	b.setChannel(ch, func(old *channelInfo) { old.Name, old.Description, old.Tabs = c.Name, c.Description, c.Tabs })
 	return nil
 }
 

@@ -72,6 +72,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -889,7 +890,7 @@ func (m *InviteModal) events(gtx layout.Context) {
 		m.CopyLink()
 	}
 	if m.learn.Clicked(gtx) {
-		srOpenLink(m.h, "https://slack.com/help/articles/202518103")
+		srOpenLink(m.h, openurl.Help("https://slack.com/help/articles/202518103"))
 	}
 }
 

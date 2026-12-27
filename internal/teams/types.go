@@ -87,7 +87,12 @@ type Channel struct {
 	Substrate             string   // where a private channel is managed
 	Members               []string // MRIs; nil is everyone
 	Created               int64    `json:",omitempty"` // 0: Teams didn't say
+	Tabs                  []Tab    `json:",omitempty"` // the apps and pages pinned to it
 }
+
+// Tab is an app or a page at the top of a channel. Link is where it opens
+// outside Teams, "" when only Teams shows it.
+type Tab struct{ ID, Name, Link string }
 
 // Chat is a 1:1 chat, a group chat or a meeting's chat.
 type Chat struct {

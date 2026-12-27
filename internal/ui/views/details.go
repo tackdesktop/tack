@@ -38,6 +38,7 @@ import (
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/sharelink"
@@ -804,7 +805,7 @@ func (d *ChannelDetails) update(gtx C) {
 	d.updateSlackParts(gtx, inf, loaded)
 	if d.orgLearn.Clicked(gtx) {
 		// Slack's HelpLink articleId 0x1ac69e1923
-		hostHandler{d.h}.OpenURL("https://slack.com/help/articles/115001399587")
+		hostHandler{d.h}.OpenURL(openurl.Help("https://slack.com/help/articles/115001399587"))
 	}
 	if d.addPeople.Clicked(gtx) && loaded {
 		// About's "Add people to this conversation" (1:1 DMs): Slack's

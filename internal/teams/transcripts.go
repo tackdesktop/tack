@@ -49,11 +49,18 @@ type call struct {
 	ID    string   `json:"id"` // when it began, in ms
 	Conv  string   `json:"conv"`
 	Title string   `json:"title"`
-	End   int64    `json:"end"` // ms; 0 while it goes on
+	End   int64    `json:"end"`             // ms; 0 while it goes on
+	Teams bool     `json:"teams,omitempty"` // Teams made it, of a recording
 	Lines []spoken `json:"lines"`
 }
 
-func (c *call) start() time.Time { n, _ := strconv.ParseInt(c.ID, 10, 64); return time.UnixMilli(n) }
+func (c *call) start() time.Time {
+	n, _ := strconv.ParseInt(c.ID, 10, 64)
+	if c.Teams && len(c.Lines) > 0 { // its ID is the recording's
+		n = c.Lines[0].At
+	}
+	return time.UnixMilli(n)
+}
 
 func (c *call) length() time.Duration {
 	end := time.Now()
@@ -281,7 +288,7 @@ func (b *Bridge) callBegan(ch string) *call {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if n := len(k.all); n > 0 {
-		if c := k.all[n-1]; c.Conv == ch && (c.End == 0 || time.Since(time.UnixMilli(c.End)) < callAgain) {
+		if c := k.all[n-1]; c.Conv == ch && !c.Teams && (c.End == 0 || time.Since(time.UnixMilli(c.End)) < callAgain) {
 			c.End = 0
 			return c
 		}
@@ -324,11 +331,16 @@ func (b *Bridge) callEnded(c *call) {
 	b.keepCalls()
 	k.mu.Unlock()
 	b.callStore.Flush()
-	w := b.sess.World
-	b.showCalls("")
 	if old != "" { // captions were turned off and on: one card, whole
 		b.removeCard(old)
 	}
+	b.postCall(c)
+}
+
+// postCall shows a transcript as news.
+func (b *Bridge) postCall(c *call) {
+	b.showCalls("")
+	k, w := &b.records, b.sess.World
 	ts := w.Receive(callsConv, b.callMessage(c, ""))
 	k.mu.Lock()
 	k.card(c.ID, ts)
@@ -366,13 +378,16 @@ func (b *Bridge) callMessage(c *call, ts string) slack.Message {
 		"text":    obj{"type": "plain_text", "text": say("It is only on this computer: there is no copy.", "Ela só existe neste computador: não há cópia.")},
 		"confirm": obj{"type": "plain_text", "text": say("Delete", "Apagar")}, "deny": obj{"type": "plain_text", "text": say("Cancel", "Cancelar")}, "style": "danger"}
 	raw, _ := json.Marshal([]any{section(head),
-		obj{"type": "context", "elements": []any{obj{"type": "mrkdwn", "text": b.callsStay()}}},
+		obj{"type": "context", "elements": []any{obj{"type": "mrkdwn", "text": b.callsStay(c)}}},
 		obj{"type": "actions", "block_id": "k" + c.ID, "elements": []any{
 			button(callSum, say("Summarize with Claude", "Resumir com o Claude"), "primary"), button(callSave, say("Save as text", "Salvar como texto"), ""), drop}}})
 	return slack.Message{Type: "message", TS: ts, User: callsUser, BotID: "B0TACKCALLS", AppID: "A0TACKCALLS", Text: say("Transcript of the call: ", "Transcrição da ligação: ") + slackText(c.Title), Blocks: raw}
 }
 
-func (b *Bridge) callsStay() string {
+func (b *Bridge) callsStay(c *call) string {
+	if c.Teams {
+		return say("The transcript is in the thread. Teams made it, and this copy stays on this computer.", "A transcrição está na thread. Foi feita pelo Teams, e esta cópia fica neste computador.")
+	}
 	if b.callStore == nil {
 		return say("The transcript is in the thread. It was made on this computer and goes when Tack closes.", "A transcrição está na thread. Foi feita neste computador e some quando o Tack fechar.")
 	}

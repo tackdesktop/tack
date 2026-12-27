@@ -23,6 +23,23 @@ import (
 // ErrRefused is returned for links Clack won't hand to the OS.
 var ErrRefused = errors.New("can't open this link")
 
+// ownHelp is where help is now, when not at Slack.
+var ownHelp atomic.Pointer[func() string]
+
+// SetHelp says where help is when f returns an address: a workspace that
+// isn't Slack's has no use for Slack's articles.
+func SetHelp(f func() string) { ownHelp.Store(&f) }
+
+// Help is the help the app opens where Slack's opens the article slacks.
+func Help(slacks string) string {
+	if f := ownHelp.Load(); f != nil {
+		if u := (*f)(); u != "" {
+			return u
+		}
+	}
+	return slacks
+}
+
 // kept is an address that stays in the app.
 var kept atomic.Pointer[string]
 

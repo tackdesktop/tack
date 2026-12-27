@@ -613,9 +613,9 @@ func (m *FilesFiltersModal) helpLink(gtx layout.Context) layout.Dimensions {
 	cl := colorsOf(th)
 	if m.help.Clicked(gtx) {
 		if o, ok := m.h.(interface{ OpenURL(string) }); ok {
-			o.OpenURL(filesHelpURL)
+			o.OpenURL(openurl.Help(filesHelpURL))
 		} else {
-			_ = openurl.Open(filesHelpURL)
+			_ = openurl.Open(openurl.Help(filesHelpURL))
 		}
 	}
 	label := nsAdvSearch.T("Learn more about search")

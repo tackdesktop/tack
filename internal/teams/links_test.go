@@ -45,6 +45,23 @@ func TestLinks(t *testing.T) {
 	if got := b.LinkApp("https://example.com/"); got != "" {
 		t.Errorf("a link of this app's for another site: %s", got)
 	}
+	tab := "https://teams.microsoft.com/l/channel/" + url.PathEscape("19:t@thread.tacv2") + "/" + url.PathEscape("tab::t1") + "?groupId=g"
+	if got, handled := b.LinkIn(tab); got != tab || handled {
+		t.Errorf("a tab opened as its channel: %s", got)
+	}
+	ana := b.userID("8:orgid:ana")
+	b.umu.Lock()
+	who := b.users[ana]
+	who.Email = "ana@contoso.example"
+	b.users[ana] = who
+	b.umu.Unlock()
+	const team = "https://contoso.slack.com/team/"
+	if got := b.LinkOut(team + ana); got != "https://teams.microsoft.com/l/chat/0/0?users=ana%40contoso.example" || b.LinkApp(team+ana) != "" {
+		t.Errorf("a person goes out as %s", got)
+	}
+	if got := b.LinkOut(team + "U0NOBODY"); got != team+"U0NOBODY" {
+		t.Errorf("nobody goes out as %s", got)
+	}
 	opened := make(chan string, 1)
 	b.OpenCall = func(u string) { opened <- u }
 	const meet = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d"
