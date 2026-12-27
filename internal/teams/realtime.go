@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/url"
 	"regexp"
@@ -45,10 +46,39 @@ type live struct {
 	touched  time.Time // the viewer's last sign of life
 	active   bool
 	kick     chan struct{}
+	again    chan struct{} // the page is a new one
 }
 
 func newLive() *live {
-	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), kick: make(chan struct{}, 1)}
+	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), kick: make(chan struct{}, 1), again: make(chan struct{}, 1)}
+}
+
+// Reconnected starts over with a new page: nothing of the old one's is there.
+func (b *Bridge) Reconnected() {
+	b.live.mu.Lock()
+	b.live.up = false
+	b.live.mu.Unlock()
+	b.mu.Lock()
+	b.behind = true
+	b.mu.Unlock()
+	for _, c := range []chan struct{}{b.wake, b.live.again} {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Lost tells the viewer that what is on screen may be old.
+func (b *Bridge) Lost() {
+	ch, ok := b.idOf(notesID)
+	if !ok {
+		return
+	}
+	ts := fmt.Sprintf("%d.000000", time.Now().Unix())
+	b.sess.World.Push(map[string]any{"type": "desktop_notification", "title": "Tack", "subtitle": "",
+		"content": "Perdi a conexão com o Teams e sigo tentando voltar. O que você vê pode estar desatualizado.",
+		"msg":     ts, "ts": ts, "channel": ch, "user": b.userID(b.tenant.Self), "is_channel_invite": true})
 }
 
 func (l *live) isUp() bool {
@@ -117,6 +147,7 @@ func (b *Bridge) Realtime(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-b.live.again:
 		case <-time.After(wait):
 		}
 		b.presence(ctx)

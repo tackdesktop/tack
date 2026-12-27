@@ -293,6 +293,9 @@ func again() {
 // follow keeps the workspace up to date; what the window needs first goes
 // first.
 func (t *tackRun) follow(rest time.Duration) {
+	if t.browser != nil {
+		t.browser.KeepOpen(t.bridge.Reconnected, t.bridge.Lost)
+	}
 	go t.bridge.Follow(t.ctx)
 	go t.bridge.Realtime(t.ctx)
 	go func() {

@@ -55,9 +55,10 @@ type Bridge struct {
 	saved     []byte
 
 	// remote is the real Teams; nil for the made-up tenant.
-	remote   *Remote
-	ctx      context.Context
-	onSignIn func() // Teams asks the viewer to sign in again
+	remote     *Remote
+	ctx        context.Context
+	onSignIn   func() // Teams asks the viewer to sign in again
+	onSignedIn func() // and answers once more
 
 	media1 sync.Mutex        // guards pics, photos and org
 	pics   map[string]string // the pictures messages showed: key -> URL

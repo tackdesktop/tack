@@ -362,6 +362,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 		case err == nil:
 			if failed > 0 {
 				log.Print("teams: atualização voltou ao normal")
+				if b.onSignedIn != nil {
+					b.onSignedIn()
+				}
 			}
 			failed = 0
 		case ctx.Err() != nil:

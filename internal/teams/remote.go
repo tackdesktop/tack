@@ -83,6 +83,20 @@ var presencePath = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/presence/getpresence/
 
 var errSignIn = errors.New("o Teams pede login")
 
+var errOffline = errors.New("sem renovar a sessão do Teams agora")
+
+// offline reports whether the session wasn't renewed because the sign-in
+// service couldn't be reached or was in trouble, as when the Mac wakes
+// before its network.
+func offline(refreshError string) bool {
+	for _, s := range []string{"TypeError", "Failed to fetch", "NetworkError", "TimeoutError", "AbortError", "temporarily_unavailable", "HTTP 5", "HTTP 429", "HTTP 408"} {
+		if strings.HasPrefix(refreshError, s) {
+			return true
+		}
+	}
+	return false
+}
+
 // statusError is an answer that isn't a 2xx. It never carries the body,
 // which may quote messages.
 type statusError struct {
@@ -184,6 +198,9 @@ func (r *Remote) run(ctx context.Context, what, expr string, out any) error {
 	}
 	if res.NoToken || len(res.Results) == 0 {
 		code, _, _ := strings.Cut(res.RefreshError, ":")
+		if offline(res.RefreshError) { // the session may be fine: nobody could tell
+			return fmt.Errorf("%w (%s)", errOffline, code)
+		}
 		return fmt.Errorf("%w (%s)", errSignIn, code)
 	}
 	a := res.Results[0]

@@ -208,17 +208,34 @@ func (b *Bridge) catchUp(t Tenant) {
 func attach(t Tenant, r *Remote, br *Browser) *Bridge {
 	b := New(t, func(string, string, any) {})
 	b.remote = r
-	var shown time.Time
-	b.onSignIn = func() {
-		b.mu.Lock()
-		late := time.Since(shown) > 10*time.Minute
-		if late {
-			shown = time.Now()
-		}
-		b.mu.Unlock()
-		if late {
-			_ = br.Show(b.ctx)
-		}
-	}
+	w := &signInWindow{load: func() { _ = br.Load(b.ctx) }, show: func() { _ = br.Show(b.ctx) }, park: func() { _ = br.Park(b.ctx) }}
+	b.onSignIn, b.onSignedIn = w.wanted, w.done
 	return b
+}
+
+// signInWindow is the browser's window when the session ends: Teams web
+// renews most sessions by itself, out of sight, and only what it can't is
+// the viewer's to do. Only Follow calls it.
+type signInWindow struct {
+	load, show, park func()
+	loaded, shown    time.Time
+}
+
+func (w *signInWindow) wanted() {
+	switch {
+	case !w.shown.IsZero() && time.Since(w.shown) < 10*time.Minute:
+	case w.loaded.IsZero():
+		w.loaded = time.Now()
+		w.load()
+	case time.Since(w.loaded) > 12*time.Second:
+		w.shown = time.Now()
+		w.show()
+	}
+}
+
+func (w *signInWindow) done() {
+	if !w.loaded.IsZero() {
+		w.loaded, w.shown = time.Time{}, time.Time{}
+		w.park()
+	}
 }

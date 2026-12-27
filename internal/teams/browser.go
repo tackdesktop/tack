@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/url"
 	"os"
 	"os/exec"
@@ -41,6 +42,16 @@ type Browser struct {
 	callWin   string // the calls' window
 	first     bool   // the profile is new: the viewer has to sign in
 	ended     chan struct{}
+	quit      chan struct{} // closed by Close
+	closing   bool
+	signing   bool // the window is up for the viewer to sign in
+
+	// what KeepOpen was given, and how the reopening goes
+	back     func()
+	trouble  func()
+	reviving bool
+	falls    int
+	openedAt time.Time
 }
 
 type cdpReply struct {
@@ -66,7 +77,10 @@ func teamsHost(h string) bool {
 	return h == "teams.cloud.microsoft" || h == "teams.microsoft.com"
 }
 
-func browserPath() (string, error) {
+// browserPath finds the browser; a var for tests.
+var browserPath = findBrowser
+
+func findBrowser() (string, error) {
 	var paths []string
 	switch runtime.GOOS {
 	case "darwin":
@@ -97,7 +111,7 @@ func browserPath() (string, error) {
 // Start; what is asked of it before waits.
 func NewBrowser(dir string) *Browser {
 	_, err := os.Stat(filepath.Join(dir, "Default"))
-	return &Browser{dir: dir, first: errors.Is(err, os.ErrNotExist), pending: map[int]chan cdpReply{}, started: make(chan struct{}), ended: make(chan struct{})}
+	return &Browser{dir: dir, first: errors.Is(err, os.ErrNotExist), pending: map[int]chan cdpReply{}, started: make(chan struct{}), ended: make(chan struct{}), quit: make(chan struct{})}
 }
 
 // OpenBrowser is NewBrowser, started.
@@ -122,9 +136,12 @@ func (b *Browser) Start() error {
 	defer cancel()
 	// a session that still holds needs neither a window nor Teams web, which
 	// takes seconds to load
-	page := obj{"url": parkURL, "newWindow": true, "background": true, "windowState": "minimized"}
+	page := parked()
 	if b.first {
 		page = obj{"url": teamsURL, "newWindow": true}
+		b.mu.Lock()
+		b.signing = true
+		b.mu.Unlock()
 	}
 	if err := b.call(ctx, "", "Target.createTarget", page, nil); err != nil {
 		if err := b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil); err != nil {
@@ -133,6 +150,11 @@ func (b *Browser) Start() error {
 		}
 	}
 	return nil
+}
+
+// parked is a page that keeps the session, out of the way.
+func parked() obj {
+	return obj{"url": parkURL, "newWindow": true, "background": true, "windowState": "minimized"}
 }
 
 func (b *Browser) launch() error {
@@ -173,12 +195,133 @@ func (b *Browser) launch() error {
 		out.Close()
 		return fmt.Errorf("abrir o navegador: %w", err)
 	}
-	b.cmd, b.in = cmd, in
-	go b.read(out)
+	b.mu.Lock()
+	b.cmd, b.in, b.dead, b.ended, b.openedAt = cmd, in, nil, make(chan struct{}), time.Now()
+	b.session, b.target, b.callWin, b.boundTo = "", "", "", ""
+	ended, closing := b.ended, b.closing
+	b.mu.Unlock()
+	go b.read(out, cmd, ended)
+	if closing { // Close came meanwhile, and saw the one before
+		in.Close()
+		return errClosed
+	}
 	return nil
 }
 
-func (b *Browser) read(out *os.File) {
+var errClosed = errors.New("o navegador do Teams foi fechado")
+
+var (
+	reviveAfter = time.Second     // the first wait before opening it again
+	pageAnswers = 5 * time.Second // a page that takes longer to say "1" has crashed
+)
+
+// KeepOpen has the browser opened again whenever it ends by itself: it
+// crashed, or somebody quit it from a call's window. back is called each
+// time it is up again, trouble once when it doesn't come back.
+func (b *Browser) KeepOpen(back, trouble func()) {
+	b.mu.Lock()
+	b.back, b.trouble = back, trouble
+	gone := b.dead != nil
+	b.mu.Unlock()
+	if gone {
+		go b.revive()
+	}
+}
+
+func (b *Browser) revive() {
+	b.mu.Lock()
+	if b.reviving || b.closing || b.back == nil {
+		b.mu.Unlock()
+		return
+	}
+	b.reviving = true
+	if time.Since(b.openedAt) > time.Minute { // else it falls as soon as it opens: wait longer each time
+		b.falls = 0
+	}
+	back, trouble := b.back, b.trouble
+	b.mu.Unlock()
+	for {
+		b.mu.Lock()
+		n := b.falls
+		b.falls++
+		b.mu.Unlock()
+		if n == 3 && trouble != nil {
+			trouble()
+		}
+		wait := reviveAfter << min(n, 7)
+		log.Printf("teams: o navegador do Teams fechou; abro de novo em %s", wait)
+		var err error
+		select {
+		case <-b.quit:
+			err = errClosed
+		case <-time.After(wait):
+			err = b.reopen()
+		}
+		b.mu.Lock()
+		closing := b.closing
+		if err == nil || closing {
+			b.reviving = false
+		}
+		b.mu.Unlock()
+		switch {
+		case closing:
+			return
+		case err == nil:
+			log.Print("teams: navegador do Teams de volta")
+			back()
+			return
+		}
+		log.Printf("teams: abrir o navegador de novo: %v", err)
+	}
+}
+
+func (b *Browser) reopen() error {
+	if err := b.launch(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := b.call(ctx, "", "Target.createTarget", parked(), nil)
+	if err != nil {
+		b.mu.Lock()
+		in, ended := b.in, b.ended
+		b.mu.Unlock()
+		in.Close()
+		select {
+		case <-ended:
+		case <-time.After(5 * time.Second):
+		}
+	}
+	return err
+}
+
+// checkPage replaces the page when it no longer answers at all, which the
+// browser itself survives.
+func (b *Browser) checkPage(session, target string) {
+	ctx, cancel := context.WithTimeout(context.Background(), pageAnswers)
+	defer cancel()
+	if b.call(ctx, session, "Runtime.evaluate", obj{"expression": "1"}, nil) == nil {
+		return
+	}
+	b.mu.Lock()
+	mine := b.dead == nil && !b.closing && b.target == target && b.back != nil && !b.signing
+	if mine {
+		b.target, b.session = "", ""
+	}
+	back := b.back
+	b.mu.Unlock()
+	if !mine {
+		return
+	}
+	log.Print("teams: a página do Teams parou de responder; abro outra")
+	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_ = b.call(ctx, "", "Target.createTarget", parked(), nil) // first, or the last window's end could end the browser
+	_ = b.call(ctx, "", "Target.closeTarget", obj{"targetId": target}, nil)
+	back()
+}
+
+func (b *Browser) read(out *os.File, cmd *exec.Cmd, ended chan struct{}) {
 	defer out.Close()
 	r := bufio.NewReaderSize(out, 1<<20)
 	var err error
@@ -212,7 +355,7 @@ func (b *Browser) read(out *os.File) {
 		}
 	}
 	if errors.Is(err, io.EOF) {
-		err = errors.New("o navegador do Teams foi fechado")
+		err = errClosed
 	}
 	b.mu.Lock()
 	b.dead = err
@@ -221,8 +364,9 @@ func (b *Browser) read(out *os.File) {
 		delete(b.pending, id)
 	}
 	b.mu.Unlock()
-	_ = b.cmd.Wait()
-	close(b.ended)
+	_ = cmd.Wait()
+	close(ended)
+	b.revive()
 }
 
 // listen has the page's window.<binding>(text) call fn, on the goroutine
@@ -259,20 +403,32 @@ func (b *Browser) listen(ctx context.Context, binding string, fn func(string)) e
 
 // Close closes the browser and waits for it to save its profile.
 func (b *Browser) Close() {
+	b.mu.Lock()
+	if !b.closing {
+		b.closing = true
+		close(b.quit)
+	}
+	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if b.call(ctx, "", "Browser.close", nil, nil) != nil && b.in == nil {
 		return // never ran
 	}
-	b.in.Close() // the browser also ends when its pipe does
+	b.mu.Lock()
+	in, ended := b.in, b.ended
+	b.mu.Unlock()
+	in.Close() // the browser also ends when its pipe does
 	select {
-	case <-b.ended:
+	case <-ended:
 	case <-time.After(5 * time.Second):
 	}
 }
 
 // Reveal shows the window, for the viewer to sign in.
 func (b *Browser) Reveal(ctx context.Context) error {
+	b.mu.Lock()
+	b.signing = true
+	b.mu.Unlock()
 	var ts struct {
 		TargetInfos []struct {
 			TargetID string `json:"targetId"`
@@ -334,7 +490,7 @@ func (b *Browser) call(ctx context.Context, session, method string, params, out 
 	case m, ok := <-ch:
 		switch {
 		case !ok:
-			return errors.New("o navegador do Teams foi fechado")
+			return errClosed
 		case m.Error != nil:
 			return fmt.Errorf("%s: %s", method, m.Error.Message)
 		case out != nil:
@@ -361,7 +517,7 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 	}
 	found, pages := "", 0
 	b.mu.Lock()
-	target, session, callWin := b.target, b.session, b.callWin
+	target, session, callWin, signing := b.target, b.session, b.callWin, b.signing
 	b.mu.Unlock()
 	for _, t := range ts.TargetInfos {
 		if t.Type != "page" || t.TargetID == callWin {
@@ -380,7 +536,11 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 		}
 	}
 	if pages == 0 { // the window was closed but the browser still runs
-		if err := b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil); err != nil {
+		arg := parked()
+		if signing {
+			arg = obj{"url": teamsURL}
+		}
+		if err := b.call(ctx, "", "Target.createTarget", arg, nil); err != nil {
 			return "", err
 		}
 	}
@@ -418,8 +578,12 @@ func (b *Browser) eval(ctx context.Context, expr string, out any) error {
 	}
 	if err := b.call(ctx, s, "Runtime.evaluate", obj{"expression": expr, "awaitPromise": true, "returnByValue": true}, &r); err != nil {
 		b.mu.Lock()
+		target := b.target
 		b.session = "" // the page may have gone: attach again next time
 		b.mu.Unlock()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) || strings.Contains(err.Error(), "crashed") {
+			go b.checkPage(s, target)
+		}
 		return err
 	}
 	if e := r.ExceptionDetails; e != nil {
@@ -432,6 +596,9 @@ func (b *Browser) eval(ctx context.Context, expr string, out any) error {
 // Park leaves Teams web, which keeps the session but stops running, and
 // minimizes the window.
 func (b *Browser) Park(ctx context.Context) error {
+	b.mu.Lock()
+	b.signing = false
+	b.mu.Unlock()
 	s, err := b.page(ctx)
 	if err != nil {
 		return err
@@ -453,6 +620,9 @@ func (b *Browser) Load(ctx context.Context) error {
 
 // Show brings Teams web back for the viewer to sign in again.
 func (b *Browser) Show(ctx context.Context) error {
+	b.mu.Lock()
+	b.signing = true
+	b.mu.Unlock()
 	s, err := b.page(ctx)
 	if err != nil {
 		return err
