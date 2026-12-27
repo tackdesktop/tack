@@ -668,7 +668,7 @@ func (c *Composer) inputProps() slackc.Props {
 		p["enableShortcutsButton"], p["forcePlainTextModeDisabled"] = false, true
 		p["numMaxLines"] = c.field.MaxLines
 	}
-	if c.ts != "" && c.edit == nil {
+	if a := c.h.Core(); c.ts != "" && c.edit == nil && (a == nil || !a.NotSlack) {
 		p["broadcastControls"] = slackc.Child("BroadcastControls", slackc.Props{
 			"broadcast":         c.broadcast,
 			"channelType":       c.channelType(),

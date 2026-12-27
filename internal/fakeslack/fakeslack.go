@@ -43,6 +43,10 @@ type Size struct {
 	// (http://127.0.0.1:port/<secret>/); any other request is a 404. It
 	// keeps the machine's other programs out of a workspace with real data.
 	Secret string
+	// Token, when set, is what every call must bring besides (Creds has
+	// it): knowing an address of the server isn't enough. Only calls, the
+	// socket and pictures are served then.
+	Token string
 	// FreeTeam makes the workspace a free one outside any enterprise:
 	// team.info has no plan or enterprise_id, and Creds no EnterpriseID.
 	FreeTeam bool
@@ -913,6 +917,10 @@ func Serve(ln net.Listener, sz Size) *Server {
 			}
 			r.URL.Path, r.URL.RawPath = "/"+rest, ""
 		}
+		if sz.Token != "" {
+			s.serveGuarded(w, r)
+			return
+		}
 		if s.asSlackHost(w, r) { // a request HostsTransport sent for one of Slack's hosts (photo.go)
 			return
 		}
@@ -943,6 +951,10 @@ const (
 // Creds returns credentials pointing every host (team, enterprise, edge) at
 // the fake.
 func (s *Server) Creds() slack.Creds {
+	if t := s.Size.Token; t != "" {
+		return slack.Creds{Token: t, Cookie: "xoxd-fake", Team: TeamID, EnterpriseToken: t,
+			EnterpriseID: EnterpriseID, UserID: SelfID, TeamURL: s.URL, EnterpriseURL: s.URL}
+	}
 	if s.OffGrid {
 		return slack.Creds{Token: TeamToken, Cookie: "xoxd-fake", Team: TeamID, UserID: SelfID, TeamURL: s.URL}
 	}
@@ -1493,7 +1505,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &edge)
 	} else {
 		form, _ = url.ParseQuery(string(body))
-		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		if s.Size.Token == "" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 			form = url.Values{}
 			switch method {
 			case "users.preparePhoto": // profile.go: the fields, and the image part's size, dimensions, name and type
@@ -1510,6 +1522,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if !s.tokenOK(method, form, edge) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"ok":false,"error":"not_authed"}`))
+		return
+	}
 	var out any
 	hooked := false
 	s.hookMu.Lock()
@@ -1996,6 +2013,9 @@ func (s *Server) handle(method string, f url.Values, edge map[string]json.RawMes
 		return ok("emoji", s.withPackEmoji(s.emoji)) // the installed packs' too (emoji_packs.go)
 	case "client.getWebSocketURL":
 		ws := "ws" + strings.TrimPrefix(s.URL, "http") + "ws"
+		if s.Size.Token != "" {
+			ws += "/" + s.Size.Token
+		}
 		return ok("primary_websocket_url", ws, "fallback_websocket_url", ws, "routing_context", "fake")
 	case "conversations.history":
 		return s.historyPage(f)

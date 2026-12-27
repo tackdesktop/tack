@@ -10,6 +10,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/sharelink"
 )
 
 // Texty's link menus (boot-shared, build 83aff18a1847): a right-click on
@@ -146,7 +147,9 @@ func truncatedLinkSlug(a *Atom) bool {
 
 // copyLink is onCopyToClipboard: the URL as text.
 func (c *Composer) copyLink(gtx layout.Context, url string) {
-	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(url))})
+	if url = sharelink.Out(url); url != "" {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(url))})
+	}
 	c.Focus()
 }
 

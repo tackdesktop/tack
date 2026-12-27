@@ -490,6 +490,9 @@ func (p *prefsModal) messagesPage(f *prefsForm) {
 	f.optionAt("pref.obey_inline_img_limit", "Even if they’re larger than 20MB", "", !obey, false, p.prefBool("expand_inline_imgs", true),
 		func() { p.setPref("obey_inline_img_limit", !obey) })
 	f.check("expand_non_media_attachments", "Show text previews of linked websites", "", true, false)
+	if c := p.a.Core(); c != nil && c.NotSlack {
+		return
+	}
 	f.hr()
 	f.subheading("Bring emails into Slack")
 	f.para("You can upload any important email to Slack by forwarding it to a unique email address. Slack will deliver the email, and you can keep it private or share it with your team.")

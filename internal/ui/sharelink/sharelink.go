@@ -6,6 +6,8 @@ package sharelink
 import (
 	"strings"
 	"sync/atomic"
+
+	"github.com/some-du6e/clack/internal/ui/openurl"
 )
 
 // Translator is set by a mode whose links aren't Slack's.
@@ -27,8 +29,11 @@ var current atomic.Pointer[Translator]
 // Use sets the translator (nil: none).
 func Use(t *Translator) { current.Store(t) }
 
-// Out is s as it goes to the clipboard.
+// Out is s as it goes to the clipboard; "" when it must not leave the app.
 func Out(s string) string {
+	if openurl.Kept(s) {
+		return ""
+	}
 	if t := current.Load(); t != nil && t.Out != nil {
 		return t.Out(s)
 	}

@@ -67,7 +67,6 @@ import (
 	"context"
 	"image"
 	"image/color"
-	"io"
 	"math"
 	"net/url"
 	"strings"
@@ -76,7 +75,6 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/gesture"
-	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -439,7 +437,7 @@ func (v *FolderTab) channelName() string {
 func (v *FolderTab) rowMenuItems(b core.Bookmark) []popups.MenuItem {
 	link := b.Link
 	items := []popups.MenuItem{{Key: "copy", Label: nsTabbed.T("Copy link"), DoCtx: func(gtx layout.Context) {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(link))})
+		cdCopy(gtx, link)
 		v.h.Toast(nsFile.T("Link copied to clipboard"))
 	}}}
 	if !v.canPost() {

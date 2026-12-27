@@ -55,12 +55,9 @@ package views
 import (
 	"context"
 	"image"
-	"io"
-	"strings"
 	"time"
 
 	"gioui.org/gesture"
-	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -244,7 +241,7 @@ func (v *ChannelPins) menuItems(it core.PinsTabItem) []popups.MenuItem {
 	if it.Type == "message" && it.Msg != nil && ph != nil {
 		link := popups.Permalink(ph, it.Channel, it.TS, it.Msg.ThreadTS)
 		items = append(items, popups.MenuItem{Key: "copy", Label: nsTabbed.T("Copy link"), DoCtx: func(gtx layout.Context) {
-			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(link))})
+			cdCopy(gtx, link)
 		}})
 	}
 	if c != nil && c.CanEditTabs(v.ch) {

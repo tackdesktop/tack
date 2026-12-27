@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -118,6 +119,9 @@ func (b *Bridge) photo(id string) []byte {
 
 // scaled is a picture as a px by px PNG.
 func scaled(data []byte, px int) ([]byte, error) {
+	if c, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || c.Width > 4096 || c.Height > 4096 {
+		return nil, errors.New("teams: figura de perfil grande demais ou ilegível")
+	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err

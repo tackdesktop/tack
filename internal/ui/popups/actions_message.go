@@ -246,10 +246,11 @@ func actMessageItems(h Host, m core.Message, o MessageMenuOpts) []MenuItem {
 	// the broadcast and workflow group: [send reply, remove reply, view
 	// workflow details, copy workflow ID]
 	var bw []MenuItem
+	copies := h.Core() == nil || !h.Core().NotSlack // a reply can be in the conversation too
 	// T: a thread container's own reply, not yet sent to the
 	// conversation (nor a pending send), where the viewer is a member and
 	// may post (canUserPostInChannel)
-	if inThread && isReply && own && !m.Broadcast && !m.Pending && !m.Failed && !conv.Preview && !conv.IsArchived && actCanPost(h, ch) {
+	if copies && inThread && isReply && own && !m.Broadcast && !m.Pending && !m.Failed && !conv.Preview && !conv.IsArchived && actCanPost(h, ch) {
 		label := "Send reply to this channel"
 		if dm {
 			label = "Send reply to this conversation"
@@ -261,7 +262,7 @@ func actMessageItems(h Host, m core.Message, o MessageMenuOpts) []MenuItem {
 	// removeBroadcast: a reply sent to the conversation that the viewer
 	// may delete (canRemoveBroadcast: thread_broadcast and
 	// canDeleteMessageHelper; Clack deletes its own messages only)
-	if m.Broadcast && isReply && own {
+	if copies && m.Broadcast && isReply && own {
 		label := "Remove reply from conversation…"
 		if channel {
 			label = "Remove reply from channel…"

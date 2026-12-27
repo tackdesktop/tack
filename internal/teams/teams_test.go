@@ -83,6 +83,7 @@ func serve(t *testing.T) (*Bridge, chan out, func(string, ...string) map[string]
 		for i := 0; i+1 < len(kv); i += 2 {
 			f.Set(kv[i], kv[i+1])
 		}
+		f.Set("token", b.Session().Creds().Token)
 		r, err := http.PostForm(b.Session().FS.URL+"api/"+method, f)
 		if err != nil {
 			t.Fatal(err)

@@ -147,7 +147,7 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		if !ok {
 			return failMap("message_not_found"), true
 		}
-		if m.User != SelfID {
+		if m.User != SelfID || w.custom != nil && f.Has("broadcast_delete") { // that asks for the reply to stay
 			return failMap("cant_delete_message"), true
 		}
 		if r := w.remote(); r != nil {
@@ -1217,6 +1217,9 @@ func (w *World) update(f url.Values) any {
 	var blocks json.RawMessage
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
 		blocks = json.RawMessage(b)
+	}
+	if w.custom != nil && (f.Has("reply_broadcast") || f.Has("file_ids") || strings.TrimSpace(text) == "" && len(blocks) == 0) {
+		return failMap("cant_update_message") // no new text in it: saving that would blank the message
 	}
 	if r := w.remote(); r != nil {
 		if err := r.Edit(ch, ts, slack.Message{Text: text, Blocks: blocks}); err != nil {

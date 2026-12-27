@@ -700,7 +700,9 @@ func (d *ChannelDetails) startLeave() {
 }
 
 func cdCopy(gtx C, s string) {
-	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(sharelink.Out(s)))})
+	if s = sharelink.Out(s); s != "" {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
+	}
 }
 
 // conv is the best conversation record available this frame.

@@ -23,6 +23,25 @@ import (
 // ErrRefused is returned for links Clack won't hand to the OS.
 var ErrRefused = errors.New("can't open this link")
 
+// kept is an address that stays in the app.
+var kept atomic.Pointer[string]
+
+// Keep names an address of the app's own (the start of it) that is never
+// handed to the browser or the clipboard: who has it could ask what the
+// app asks. "" names none.
+func Keep(prefix string) { kept.Store(&prefix) }
+
+// Kept reports whether raw is that address or carries it, as an image
+// proxy's does.
+func Kept(raw string) bool {
+	p := kept.Load()
+	if p == nil || *p == "" {
+		return false
+	}
+	return strings.Contains(raw, *p) || strings.Contains(strings.ToLower(raw), strings.ToLower(url.QueryEscape(*p))) ||
+		strings.Contains(raw, url.PathEscape(*p))
+}
+
 // mailtoParams are the mailto: header fields passed through. Others (attach=,
 // attachment=, …) are dropped: some mail clients attach local files from them.
 var mailtoParams = map[string]bool{"subject": true, "body": true, "cc": true, "bcc": true, "to": true}
@@ -33,6 +52,9 @@ var mailtoParams = map[string]bool{"subject": true, "body": true, "cc": true, "b
 // characters or spaces, are refused. The URL is re-serialized, so it always
 // starts with its scheme (never "-", which xdg-open/open would read as a flag).
 func Check(raw string) (string, error) {
+	if Kept(raw) {
+		return "", ErrRefused
+	}
 	if raw == "" || len(raw) > 8192 || !utf8.ValidString(raw) || strings.ContainsAny(raw, " \t\r\n\\\"`<>") {
 		return "", ErrRefused
 	}

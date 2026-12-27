@@ -39,13 +39,11 @@ package views
 import (
 	"context"
 	"image"
-	"io"
 	"net/url"
 	"sort"
 	"strings"
 	"time"
 
-	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -524,7 +522,7 @@ func (v *ChannelFiles) openLinkMenu(l core.ChannelLink, btn image.Rectangle) {
 	}
 	link := l.URL
 	items := []popups.MenuItem{{Label: nsExplorerLnk.T("Copy link"), DoCtx: func(gtx layout.Context) {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(link))})
+		cdCopy(gtx, link)
 		v.h.Toast(nsExplorerLnk.T("Link copied to clipboard"))
 	}}}
 	if v.ch != "" { // the channel's "Add to folder" (channel_files_more.go)

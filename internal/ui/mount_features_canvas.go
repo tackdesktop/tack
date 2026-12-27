@@ -235,6 +235,9 @@ func (a *App) pendingCanvasTab(ch, id string) {
 
 // addTabMenu is the tab bar's "+": Slack offers a canvas, a list and more.
 func (a *App) addTabMenu(ch string) {
+	if c := a.Core(); c != nil && c.NotSlack {
+		return
+	}
 	a.menu(a.PointerPos(), append([]MenuItem{
 		{Label: i18n.T("tabbed-channel", "Canvas"), Icon: "canvas", Do: func() { a.newChannelCanvas(ch) }},
 		{Label: i18n.T("tabbed-channel", "List"), Icon: "list-tab", Do: func() { a.addListTab(ch) }},
@@ -245,7 +248,7 @@ func (a *App) addTabMenu(ch string) {
 // full view.
 func (a *App) CreateCanvas() {
 	c := a.Core()
-	if c == nil {
+	if c == nil || c.NotSlack {
 		return
 	}
 	go func() {

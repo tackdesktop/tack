@@ -95,6 +95,12 @@ func (c *Controller) MenuItems(channel string) []popups.MenuItem {
 	other := !in && contains(c.headerPeople(channel), c.selfID())
 	showHuddle := !in || other // isCurrentUserInHuddle && !isUserOnAnotherDevice hides it
 	var items []popups.MenuItem
+	if app := c.h.Core(); app != nil && app.NotSlack { // a call has no link, and a meeting is made in the Calendar
+		if showHuddle {
+			items = append(items, c.huddleItem(channel, "", EntryHeaderMenu))
+		}
+		return items
+	}
 	if !c.ScheduledHuddles() {
 		if showHuddle {
 			items = append(items, c.huddleItem(channel, "", EntryHeaderMenu))
@@ -122,6 +128,9 @@ func (c *Controller) MenuItems(channel string) []popups.MenuItem {
 // (XLpf: Start / Join / Leave Huddle, entry channel_header_huddle_menu)
 // and HuddleCopyLinkMenuItem (GS+p).
 func (c *Controller) CallMenuItems(channel string) []popups.MenuItem {
+	if app := c.h.Core(); app != nil && app.NotSlack {
+		return []popups.MenuItem{c.huddleItem(channel, "", EntryHeaderMenu)}
+	}
 	return []popups.MenuItem{c.huddleItem(channel, "", EntryHeaderMenu), c.copyItem(channel)}
 }
 

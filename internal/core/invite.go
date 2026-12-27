@@ -139,6 +139,9 @@ func (a *App) CanInviteGuests() bool { return a.selfIsWorkspaceAdmin() }
 // a full member while invites_only_admins is off (or who may invite
 // guests).
 func (a *App) CanInviteMembers() bool {
+	if a.NotSlack {
+		return false
+	}
 	if a.selfIsWorkspaceAdmin() {
 		return true
 	}
@@ -148,7 +151,7 @@ func (a *App) CanInviteMembers() bool {
 // CanRequestInvites is c1OI canUserRequestToInvite: a full member while
 // invite_requests_enabled is on.
 func (a *App) CanRequestInvites() bool {
-	return !a.selfIsGuestOrFrontline() && a.teamPrefOn("invite_requests_enabled")
+	return !a.NotSlack && !a.selfIsGuestOrFrontline() && a.teamPrefOn("invite_requests_enabled")
 }
 
 // CanSeeInviteModal is c1OI canUserSeeInviteModal: the team menu's

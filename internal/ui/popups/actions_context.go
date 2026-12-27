@@ -18,6 +18,7 @@ import (
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/clipimg"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -240,10 +241,11 @@ func NewImageMenuFrom(h Host, at image.Point, shown, src, alt string, proxy bool
 // ctxImageItems are addImageItems: Copy Image (webContents.copyImageAt:
 // the image's pixels on the clipboard) and Copy Image URL (its srcURL).
 func ctxImageItems(h Host, shown, src, alt string, proxy bool) []MenuItem {
-	return []MenuItem{
-		{Label: "Copy Image", Do: func() { copyImage(h, shown, alt, proxy, "") }},
-		{Label: "Copy Image URL", DoCtx: func(gtx layout.Context) { copyText(gtx, src) }},
+	items := []MenuItem{{Label: "Copy Image", Do: func() { copyImage(h, shown, alt, proxy, "") }}}
+	if !openurl.Kept(src) {
+		items = append(items, MenuItem{Label: "Copy Image URL", DoCtx: func(gtx layout.Context) { copyText(gtx, src) }})
 	}
+	return items
 }
 
 // ShellWindow is the window a desktop shell menu opens in, as the ui
@@ -423,7 +425,7 @@ func NewFileMenu(h Host, at image.Point, m core.Message, f *richtext.File) *Menu
 		}
 		openIn = append(openIn, MenuItem{Label: "Open in thread", Do: func() { h.OpenThread(m.Channel, root) }}.In(nsFile))
 	}
-	if f.URL != "" {
+	if f.URL != "" && !openurl.Kept(f.URL) {
 		label := "Open in new tab"
 		if f.IsVideo {
 			label = "Open in new window"
@@ -531,7 +533,7 @@ func NewFileActionsMenu(h Host, btn image.Rectangle, m core.Message, f *richtext
 	var open MenuItem
 	browser := MenuItem{Label: "Open in browser", Do: func() { lbOpen(h, f.Permalink) }}.In(nsFile)
 	window := MenuItem{Label: "Open in new window", Do: func() { lbOpen(h, f.URL) }}.In(nsFile)
-	if openOrig && !gallery && f.URL != "" {
+	if openOrig && !gallery && f.URL != "" && !openurl.Kept(f.URL) {
 		switch {
 		case f.IsSnippet || f.Mode == "email":
 			open = MenuItem{Label: "View raw", Do: func() { lbOpen(h, f.URL) }}.In(nsFile)
@@ -608,7 +610,7 @@ func fileDeleteItem(h Host, m core.Message, f *richtext.File) MenuItem {
 	if owner == "" {
 		owner = m.User
 	}
-	if self == "" || owner != self || f.ID == "" {
+	if c := h.Core(); self == "" || owner != self || f.ID == "" || c != nil && c.NotSlack {
 		return MenuItem{}
 	}
 	return MenuItem{Label: "Delete file", Danger: true, Do: func() { ConfirmDeleteFile(h, f) }}.In(nsFile)

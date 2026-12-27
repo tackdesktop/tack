@@ -209,6 +209,9 @@ func (a *App) extras() *extrasState {
 // ContentReportingEnabled is isReportToSlackEnabled: client.extras said
 // is_content_reporting_enabled (false until it answers).
 func (a *App) ContentReportingEnabled() bool {
+	if a.NotSlack {
+		return false
+	}
 	x := a.extras()
 	x.mu.Lock()
 	defer x.mu.Unlock()

@@ -285,8 +285,9 @@ func (b *Bridge) refresh(ctx context.Context, conv string) error {
 	}
 	ch, ok := b.idOf(conv)
 	if !ok {
-		if ch, ok = b.begin(ctx, conv); !ok {
-			return nil
+		var err error
+		if ch, ok, err = b.started(ctx, conv); !ok {
+			return err
 		}
 	}
 	if b.hiddenChannel(ch) {

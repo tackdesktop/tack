@@ -258,6 +258,10 @@ func (it lbItem) windowURL() string {
 	return it.img.URL
 }
 
+// inApp reports whether the picture's address stays in the app: it can be
+// downloaded, not opened elsewhere.
+func (it lbItem) inApp() bool { return openurl.Kept(it.linkURL()) }
+
 func (lb *Lightbox) cur() lbItem { return lb.items[lb.idx] }
 
 // Image is the image the viewer shows now.
@@ -870,17 +874,23 @@ func (lb *Lightbox) footer(gtx layout.Context, th *theme.Theme, panel image.Rect
 		// MediaViewerActions without a file: the thread toggle (only
 		// with a conversation: toggleThread needs the channel and
 		// thread), then Open in new window.
-		btn(x, &lb.winBtn, "external", &lb.tips[5], nsViewer.T("Open in new window"), "")
+		if lb.cur().inApp() {
+			btn(x, &lb.dlBtn, "download", &lb.tips[7], nsViewer.T("Download"), "")
+		} else {
+			btn(x, &lb.winBtn, "external", &lb.tips[5], nsViewer.T("Open in new window"), "")
+		}
 		if lb.m.Channel != "" && lb.m.TS != "" {
 			x -= dp(gtx, 48)
 			btn(x, &lb.threadBtn, "panel-right", &lb.tips[6], nsViewer.T("Show thread"), "")
 		}
 		return
 	}
-	lb.moreRect = btn(x, &lb.moreBtn, "more", &lb.tips[4], nsViewer.T("More actions"), "")
-	x -= dp(gtx, 48)
-	btn(x, &lb.winBtn, "external", &lb.tips[5], nsViewer.T("Open in new window"), "")
-	x -= dp(gtx, 48)
+	if !lb.cur().inApp() {
+		lb.moreRect = btn(x, &lb.moreBtn, "more", &lb.tips[4], nsViewer.T("More actions"), "")
+		x -= dp(gtx, 48)
+		btn(x, &lb.winBtn, "external", &lb.tips[5], nsViewer.T("Open in new window"), "")
+		x -= dp(gtx, 48)
+	}
 	btn(x, &lb.threadBtn, "panel-right", &lb.tips[6], nsViewer.T("Show thread"), "")
 	x -= dp(gtx, 48)
 	btn(x, &lb.dlBtn, "download", &lb.tips[7], nsViewer.T("Download"), "")

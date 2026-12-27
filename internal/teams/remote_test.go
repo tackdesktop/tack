@@ -158,6 +158,7 @@ func serveRemoteAs(t *testing.T, write bool) (*Bridge, *fakePage, func(string, .
 		for i := 0; i+1 < len(kv); i += 2 {
 			f.Set(kv[i], kv[i+1])
 		}
+		f.Set("token", b.Session().Creds().Token)
 		res, err := http.PostForm(b.Session().FS.URL+"api/"+method, f)
 		if err != nil {
 			t.Fatal(err)

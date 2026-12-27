@@ -199,7 +199,7 @@ func (a *App) fileMenuGates() (canvas, invite bool) {
 	if c == nil {
 		return false, false
 	}
-	return !c.Self().Frontline && !c.OnFreePlan(), popups.CanInvite(a)
+	return !c.NotSlack && !c.Self().Frontline && !c.OnFreePlan(), popups.CanInvite(a)
 }
 
 // menuWorkspaceOnly are the web client's items: Slack shows them only with

@@ -31,6 +31,9 @@ type App struct {
 	C        *slack.Client
 	S        *store.Store
 	RTM      *slack.RTM
+	// NotSlack is set where the workspace is another service's (Tack's
+	// Teams): what only Slack's servers can do isn't offered.
+	NotSlack bool
 	// Places, when set, are the parts of the workspace a channel can be
 	// made in (create.go). Set it before the first call.
 	Places func() []ChannelPlace

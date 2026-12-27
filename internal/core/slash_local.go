@@ -355,7 +355,7 @@ func (a *App) joinToSwitch(ctx context.Context, id string, c inviteConv) error {
 // is UNKNOWN_COMMAND, before anything runs it (the dialog, or the Help
 // pane's form with the experiment off). nil: it may run.
 func (a *App) FeedbackCommandErr(cmd string) error {
-	if a.Experiment("feedback_disabled_orgs") == "treatment" {
+	if a.NotSlack || a.Experiment("feedback_disabled_orgs") == "treatment" {
 		return &CommandError{Command: cmd, Kind: CmdUnknown}
 	}
 	return nil

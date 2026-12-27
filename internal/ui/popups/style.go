@@ -654,7 +654,9 @@ func iconButton(gtx layout.Context, c *widget.Clickable, name string, box, iconS
 
 // copyText puts s on the clipboard.
 func copyText(gtx layout.Context, s string) {
-	gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(sharelink.Out(s)))})
+	if s = sharelink.Out(s); s != "" {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
+	}
 }
 
 // ---- buttons (Slack c-button) ----

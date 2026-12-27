@@ -5,14 +5,12 @@ import (
 	"html"
 	"image"
 	"image/color"
-	"io"
 	"log"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
-	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -1850,7 +1848,7 @@ func (f *Files) fileMenuItems(it fileItem) []popups.MenuItem {
 	}
 	if link := it.Permalink; link != "" {
 		g = append(g, popups.MenuItem{Label: copyLinkLabel(&it), DoCtx: func(gtx layout.Context) {
-			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(link))})
+			cdCopy(gtx, link)
 			f.h.Toast(nsFile.T("Link copied to clipboard"))
 		}})
 	}
@@ -1876,7 +1874,7 @@ func (f *Files) fileMenuItems(it fileItem) []popups.MenuItem {
 		}
 	}
 	// delete_file: your own files
-	if own && it.Mode != "tombstone" {
+	if c := f.h.Core(); own && it.Mode != "tombstone" && (c == nil || !c.NotSlack) {
 		label := nsFile.T("Delete file")
 		switch {
 		case it.isCanvas():

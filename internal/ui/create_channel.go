@@ -105,10 +105,15 @@ func (a *App) openCreateMenu(anchor image.Rectangle) {
 		{Key: "compose", Label: "Message", Icon: "compose", Subtitle: "Start a conversation in a DM or channel", Hint: shortcut.Format("Mod+N"), Do: a.compose},
 		{Key: "create-channel", Label: "Channel", Icon: "channel", Subtitle: "Start a group conversation by topic", Do: a.OpenCreateChannel},
 		{Key: "start_huddle", Label: "Huddle", Icon: "headphones", Subtitle: "Start a video or audio chat", Do: a.openHuddleStart},
-		{Key: "create_canvas", Label: "Canvas", Icon: "add-channel-canvas", Subtitle: "Create and share content", Hint: shortcut.Format("Mod+Shift+N"), Do: a.CreateCanvas},
-		{Key: "create_list", Label: "List", Icon: "lists", Subtitle: "Track and manage projects", Do: a.CreateList},
 	}
-	if a.workflowBuilderEnabled() {
+	c := a.Core()
+	slackOnly := c == nil || !c.NotSlack
+	if slackOnly {
+		items = append(items,
+			MenuItem{Key: "create_canvas", Label: "Canvas", Icon: "add-channel-canvas", Subtitle: "Create and share content", Hint: shortcut.Format("Mod+Shift+N"), Do: a.CreateCanvas},
+			MenuItem{Key: "create_list", Label: "List", Icon: "lists", Subtitle: "Track and manage projects", Do: a.CreateList})
+	}
+	if slackOnly && a.workflowBuilderEnabled() {
 		items = append(items, MenuItem{Key: "create-workflow", Label: "Workflow", Icon: "play", Subtitle: "Automate everyday tasks", Do: a.openWorkflowBuilder})
 	}
 	if a.exp("meeting_assistant") == "on" {

@@ -54,7 +54,7 @@ func pushed(t *testing.T, b *Bridge, kind string, do func()) bool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.Session().FS.URL, "http")+"ws", nil)
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.Session().FS.URL, "http")+"ws/"+b.Session().Creds().Token, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

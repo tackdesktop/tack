@@ -27,6 +27,7 @@ import (
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/teams"
 	"github.com/some-du6e/clack/internal/ui"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/workspaces"
 )
@@ -209,6 +210,7 @@ func (t *tackRun) open() error {
 		return err
 	}
 	t.creds, t.name = b.Session().Creds(), b.Name()
+	openurl.Keep(t.creds.TeamURL)
 	b.OpenCall = openInBrowser
 	if t.browser != nil {
 		win := func(u string, hidden bool) {
@@ -326,6 +328,7 @@ func (t *tackRun) session(cacheDir string) session {
 	svc.SetExperimentGroup("mpdm_naming", "on")                  // group chats keep their Teams title
 	svc.SetExperimentGroup("session_channels", "off")            // no code channels in Teams
 	svc.SetExperimentGroup("huddles_missed_notification", "off") // the bridge tells of every missed call
+	svc.NotSlack = true
 	svc.TeamOf = t.bridge.TeamOf
 	svc.Places = func() (out []core.ChannelPlace) {
 		for _, p := range t.bridge.Places() {

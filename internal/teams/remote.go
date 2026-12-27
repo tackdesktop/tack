@@ -941,19 +941,24 @@ type rawConversation struct {
 	} `json:"properties"`
 }
 
-// recent lists the conversations that changed last.
-func (r *Remote) recent(ctx context.Context) ([]rawConversation, error) {
+// recent lists the conversations that changed last: with all, many of them
+// and whether or not something changed since the last time.
+func (r *Remote) recent(ctx context.Context, all bool) ([]rawConversation, error) {
+	size := "25"
+	if all {
+		size = "100"
+	}
 	var res struct {
 		Conversations []rawConversation `json:"conversations"`
 	}
 	// the page answers null when nothing changed since the last time, and
 	// leaves out what isn't read here
-	err := r.ask(ctx, request{what: "conversas recentes", method: "GET", aud: audIC3, url: r.chat + "/v1/users/ME/conversations?view=msnp24Equivalent&startTime=0&pageSize=25",
+	err := r.ask(ctx, request{what: "conversas recentes", method: "GET", aud: audIC3, url: r.chat + "/v1/users/ME/conversations?view=msnp24Equivalent&startTime=0&pageSize=" + size,
 		pick: `(body) => {
 			const list = (body.conversations || []).filter((c) => c.lastMessage && c.lastMessage.id)
 				.map((c) => ({id: c.id, lastMessage: c.lastMessage, properties: (({consumptionhorizon, consumptionHorizonBookmark, alerts}) => ({consumptionhorizon, consumptionHorizonBookmark, alerts: alerts === undefined ? undefined : String(alerts)}))(c.properties || {})}));
 			const now = JSON.stringify(list);
-			if (window.__clackRecent === now) return null;
+			if (window.__clackRecent === now && ` + size + ` === 25) return null;
 			window.__clackRecent = now;
 			return {conversations: list};
 		}`}, &res)

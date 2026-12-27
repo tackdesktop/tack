@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -140,8 +142,8 @@ func (w *World) remote() Remote {
 // remoteDoes are the writes Remote has a method for.
 func remoteDoes(method string) bool {
 	switch method {
-	case "chat.postMessage", "chat.update", "chat.delete", "reactions.add", "reactions.remove", "pins.add", "pins.remove", "conversations.open", "conversations.close",
-		"files.getUploadURL", "files.completeUpload", "files.share", "files.delete":
+	case "chat.postMessage", "chat.update", "chat.delete", "reactions.add", "reactions.remove", "pins.add", "pins.remove", "conversations.open",
+		"files.getUploadURL", "files.completeUpload", "files.share":
 		return true
 	}
 	return strings.HasPrefix(method, "upload/")
@@ -153,11 +155,11 @@ func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
 		opts.Now = time.Now()
 	}
 	opts.Quiet = true
-	secret := make([]byte, 16)
+	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return nil, err
 	}
-	key := fmt.Sprintf("%x", secret)
+	key, token := fmt.Sprintf("%x", secret[:16]), fmt.Sprintf("%x", secret[16:])
 	base := "http://" + ln.Addr().String() + "/" + key + "/"
 	if err := CheckLoopback(base); err != nil {
 		return nil, err
@@ -166,7 +168,7 @@ func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	fs := fakeslack.Serve(ln, fakeslack.Size{Secret: key, Users: 3, NoFixtureDocs: true, ActivityViews: true, PermalinkHost: "https://" + c.TeamDomain + ".slack.com"})
+	fs := fakeslack.Serve(ln, fakeslack.Size{Secret: key, Token: token, Users: 3, NoFixtureDocs: true, ActivityViews: true, PermalinkHost: "https://" + c.TeamDomain + ".slack.com"})
 	if c.Images != nil {
 		fs.SetImages(c.Images)
 	}
@@ -199,6 +201,10 @@ func (w *World) ReceivePresence(user, presence string) { w.setPresence(user, pre
 func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
 	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil)) {
+		return failMap("restricted_action"), true
+	}
+	if changes(method) && !writes(method) && !keptHere(method) && !channelsDo(method) && !settingsDo(method) && !(method == "calendar.event.rsvp") {
+		log.Printf("teams: %s não existe aqui", method)
 		return failMap("restricted_action"), true
 	}
 	if out, ok := w.laterAPI(method, f); ok {
@@ -381,6 +387,33 @@ func writes(method string) bool {
 		return true
 	}
 	for _, p := range []string{"chat.", "reactions.", "pins.", "files.", "bookmarks.", "upload/", "avatars.", "usergroups.create", "usergroups.update", "usergroups.users.update", "usergroups.disable", "usergroups.enable"} {
+		if strings.HasPrefix(method, p) {
+			return true
+		}
+	}
+	return false
+}
+
+var changing = regexp.MustCompile(`^(add|remove|create|delete|set|update|edit|invite|archive|unarchive|clear|convert|accept|revoke|toggle|move|publish|submit|schedule|deny|request|post|reorder|run|stop|export|upload|crop|disable|enable|new|bulk|end|approve|share|rename|undelete|join|leave|kick)([A-Z].*)?$`)
+
+// changes reports whether method, by its name, does something rather than
+// tell something. The server under this one answers ok to what it doesn't
+// know, and to much that only Slack has: an action nobody carried out must
+// not look done.
+func changes(method string) bool {
+	return changing.MatchString(method[strings.LastIndexByte(method, '.')+1:])
+}
+
+// keptHere are the changes this process keeps by itself, or that the bridge
+// or the server under it really carries out.
+func keptHere(method string) bool {
+	switch method {
+	case "users.prefs.set", "users.prefs.setNotifications", "users.interactions.set", "megaphone.setNotificationAsSeen", "dnd.setSnooze", "dnd.endSnooze",
+		"users.channelSections.create", "users.channelSections.set", "users.channelSections.update", "users.channelSections.delete", "users.channelSections.channels.bulkUpdate",
+		"activity.archive", "activity.unarchive", "activity.prefs.update", "views.submit", "calls.request":
+		return true
+	}
+	for _, p := range []string{"drafts.", "saved.", "stars.", "subscriptions.thread.", "users.priority.", "activity.views.", "search.", "rooms."} {
 		if strings.HasPrefix(method, p) {
 			return true
 		}

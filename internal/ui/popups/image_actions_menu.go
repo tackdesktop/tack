@@ -6,6 +6,7 @@ import (
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/richview"
 )
 
@@ -21,6 +22,9 @@ var nsAttachmentMedia = i18n.NS("attachment_media")
 // ends).
 func NewImageActionsMenu(h Host, btn image.Rectangle, href, key string, closed func()) *Menu {
 	items := []MenuItem{{Label: nsAttachmentMedia.T("Copy link"), DoCtx: func(gtx layout.Context) { copyText(gtx, href) }}}
+	if openurl.Kept(href) {
+		items = []MenuItem{{Label: "Copy Image", Do: func() { copyImage(h, href, "", false, "") }}}
+	}
 	if key != "" {
 		items = append(items, MenuItem{Label: nsAttachmentMedia.T("Hide image"), Do: func() { richview.SetExpandable(key, false) }})
 	}

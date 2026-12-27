@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +14,10 @@ import (
 
 	"github.com/some-du6e/clack/internal/slack"
 )
+
+// longGap without a poll that worked: what changed may be past the few
+// conversations it asks for.
+const longGap = 3 * time.Minute
 
 // loaded is how much of a conversation is here.
 type loaded struct {
@@ -93,7 +98,7 @@ func (b *Bridge) page(ch string, older bool) (more bool, err error) {
 	}
 	st.done, st.older = true, p.older
 	for _, root := range missing { // replies whose post is on an older page
-		if err := b.readThread(ch, conv, root); err != nil {
+		if err := b.readThread(ch, conv, root, nil); err != nil {
 			log.Printf("teams: abrir thread: %v", err)
 			break
 		}
@@ -131,12 +136,31 @@ func (b *Bridge) loadThread(ch, ts string) error {
 	return nil
 }
 
-func (b *Bridge) readThread(ch, conv, root string) error {
+// readThread stores a thread, but for the messages later names: those are
+// about to be told, and one stored already would come without a word.
+func (b *Bridge) readThread(ch, conv, root string, later map[string]bool) error {
 	p, err := b.remote.messages(b.ctx, b.remote.messagesURL(conv, root, pageSize))
-	if err == nil {
-		b.merge(ch, p.messages)
+	if err != nil {
+		return err
 	}
-	return err
+	known := slices.DeleteFunc(p.messages, func(m rawMessage) bool { return later[m.ID] })
+	b.merge(ch, known)
+	ts, err := slackTS(root)
+	if err != nil || b.sess.World.Has(ch, ts) {
+		return err
+	}
+	// a long thread's page doesn't reach its post
+	raw, err := b.remote.one(b.ctx, conv, root)
+	if err != nil && !isStatus(err, 404) {
+		return err
+	}
+	if err == nil {
+		b.merge(ch, []rawMessage{raw})
+	}
+	if !b.sess.World.Has(ch, ts) { // deleted: its replies still have a place
+		b.sess.World.Merge(ch, []slack.Message{{TS: ts, User: "USLACKBOT", Subtype: "tombstone", Text: "This message was deleted."}}, nil)
+	}
+	return nil
 }
 
 // translate is a raw message in Slack's shape; ok is false for one that
@@ -424,6 +448,12 @@ func (b *Bridge) introduce(mris []string) {
 
 // begin brings a chat that started after the app did.
 func (b *Bridge) begin(ctx context.Context, conv string) (string, bool) {
+	ch, ok, _ := b.started(ctx, conv)
+	return ch, ok
+}
+
+// started is begin; err says it may work the next time.
+func (b *Bridge) started(ctx context.Context, conv string) (string, bool, error) {
 	b.mu.Lock()
 	skip := b.skip[conv]
 	b.skip[conv] = true
@@ -432,19 +462,25 @@ func (b *Bridge) begin(ctx context.Context, conv string) (string, bool) {
 		if !skip && threadConv.MatchString(conv) { // a channel's list says what it is
 			b.refreshChannels(ctx)
 			if ch, ok := b.idOf(conv); ok {
-				return ch, true
+				return ch, true, nil
 			}
 		}
-		return "", false
+		return "", false, nil
 	}
 	raw, err := b.remote.oneChat(ctx, conv)
 	if err != nil {
 		log.Printf("teams: %v", err)
-		return "", false
+		if isStatus(err, 400) || isStatus(err, 403) || isStatus(err, 404) {
+			return "", false, nil
+		}
+		b.mu.Lock()
+		delete(b.skip, conv)
+		b.mu.Unlock()
+		return "", false, err
 	}
 	chat, ok := raw.chat(b.tenant.Self)
 	if !ok || chat.ID != conv {
-		return "", false
+		return "", false, nil
 	}
 	chat.Open = true
 	b.introduce(chat.Members)
@@ -457,11 +493,22 @@ func (b *Bridge) begin(ctx context.Context, conv string) (string, bool) {
 	b.tenant.Chats = append(b.tenant.Chats, chat) // for the next start
 	b.umu.Unlock()
 	b.sess.World.AddConv(c, read)
-	return c.ID, true
+	return c.ID, true, nil
 }
 
-func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
-	recent, err := b.remote.recent(ctx)
+func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
+	b.mu.Lock()
+	// by the clock on the wall: the other one stops while the Mac sleeps
+	all := b.behind || time.Now().Round(0).Sub(b.polledAt) > longGap
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		if b.behind = err != nil; err == nil {
+			b.polledAt = time.Now().Round(0)
+		}
+		b.mu.Unlock()
+	}()
+	recent, err := b.remote.recent(ctx, all)
 	if err != nil {
 		return err
 	}
@@ -477,7 +524,11 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 			if first { // older than the app: left out on purpose
 				continue
 			}
-			if ch, ok = b.begin(ctx, c.ID); !ok {
+			var err error
+			if ch, ok, err = b.started(ctx, c.ID); !ok {
+				if err != nil {
+					failed = err
+				}
 				continue
 			}
 		}
@@ -487,7 +538,8 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 		st := b.state(ch)
 		st.mu.Lock()
 		// a conversation outside the first list is new to it, not old news
-		fresh := c.Last.ID > st.newest && !(first && st.newest == "")
+		// (at the start, only what came since the app opened)
+		fresh := c.Last.ID > st.newest && !(first && st.newest == "" && c.Last.ID < b.bornAt)
 		if !fresh && c.Last.ID > st.newest {
 			st.newest = c.Last.ID
 		}
@@ -523,6 +575,16 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) error {
 }
 
 func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
+	st := b.state(ch)
+	st.mu.Lock()
+	since := st.newest
+	st.mu.Unlock()
+	later := map[string]bool{}
+	for _, raw := range raws {
+		if raw.ID > since {
+			later[raw.ID] = true
+		}
+	}
 	seen := map[string]bool{}
 	var ms []slack.Message
 	for _, raw := range raws {
@@ -536,7 +598,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			b.sess.World.Remove(ch, m.TS)
 		case ok:
 			if root != "" && !b.sess.World.Has(ch, root) {
-				if err := b.readThread(ch, b.teamsConv(ch), teamsID(root)); err != nil {
+				if err := b.readThread(ch, b.teamsConv(ch), teamsID(root), later); err != nil {
 					if !isStatus(err, 400) && !isStatus(err, 403) && !isStatus(err, 404) {
 						failed = err // it may come next time
 					}

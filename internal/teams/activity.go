@@ -102,7 +102,7 @@ func (b *Bridge) Catchup(ctx context.Context) {
 				root = string(a.ID)
 			}
 			if strings.HasPrefix(ch, "C") {
-				err = b.readThread(ch, a.Conv, root)
+				err = b.readThread(ch, a.Conv, root, nil)
 			} else {
 				_, err = b.load(ch, false)
 			}

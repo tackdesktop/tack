@@ -30,12 +30,10 @@ import (
 	"context"
 	"image"
 	"image/color"
-	"io"
 	"strconv"
 	"strings"
 	"time"
 
-	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -813,7 +811,7 @@ func (f *Files) fileRowMenu(r sbRow) []popups.MenuItem {
 	var mid []popups.MenuItem
 	if link := it.Permalink; link != "" {
 		mid = append(mid, popups.MenuItem{Key: "copy_file_link", Label: copyLinkLabel(&it), DoCtx: func(gtx layout.Context) {
-			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(link))})
+			cdCopy(gtx, link)
 			f.h.Toast(nsFile.T("Link copied to clipboard"))
 		}})
 	}

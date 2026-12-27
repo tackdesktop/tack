@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -137,6 +138,9 @@ func ProxyImage(raw string) string {
 		if h, ok := normHost(u.Hostname()); ok && directImageHosts[h] {
 			return raw
 		}
+	}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && ip.IsLoopback() || strings.EqualFold(u.Hostname(), "localhost") {
+		return "" // it couldn't reach it, and would learn it
 	}
 	return ImageProxyBase + url.QueryEscape(raw)
 }

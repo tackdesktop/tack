@@ -1393,6 +1393,9 @@ func (p *EmojiPicker) layoutFooter(gtx layout.Context, th *theme.Theme, cl *Colo
 	}
 	if !ok {
 		p.prevID = -1
+		if c := p.h.Core(); c != nil && c.NotSlack {
+			return
+		}
 		if p.addBtn.Clicked(gtx) {
 			p.Dismiss()
 			p.h.ShowOverlay(NewAddEmojiModal(p.h))
