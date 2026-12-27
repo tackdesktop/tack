@@ -43,7 +43,7 @@ func (l *pairLine) Run(ctx context.Context, leg *huddle.Leg) error {
 	var waiting chan error
 	theirs, up := "", false
 	if l.calls {
-		o, err := leg.Offer(ctx, nil, true)
+		o, err := leg.Offer(ctx, nil, true, 0)
 		if err != nil {
 			return err
 		}
@@ -233,7 +233,7 @@ func TestForeignLines(t *testing.T) {
 		"m=video 3480 RTP/SAVP 107\r\na=rtpmap:107 X-H264UC/90000\r\na=mid:2\r\na=label:applicationsharing-video\r\n" +
 		"m=x-data 3480 RTP/SAVP 127\r\na=mid:3\r\na=label:data\r\n"
 	s := shapeOf(offer, true)
-	if m := s.mids(); m != (huddle.Mids{Audio: "0"}) || len(s) != 4 {
+	if m := s.mids(); m.Audio != "0" || m.Camera != "" || m.Screen != "" || m.Seats != nil || len(s) != 4 {
 		t.Errorf("took %+v of %+v", m, s)
 	}
 	plain, err := plainSDP(offer, s, false)

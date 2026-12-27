@@ -217,8 +217,9 @@ type Session struct {
 	lineNeg    sync.Mutex  // one change of what is sent at a time
 	lineScreen atomic.Pointer[lineSlot]
 	lineShare  atomic.Pointer[lineShare]
-	dev        Device // speakers (and the microphone for Options.Device)
-	micDev     Device // the default microphone, once the OS allowed it
+	seats      map[string]*seat // a mixer's lines and who is on them; under mu
+	dev        Device           // speakers (and the microphone for Options.Device)
+	micDev     Device           // the default microphone, once the OS allowed it
 	play       playBuffer
 	// outReq numbers the speakers' opens (the join's, each Speaker pick:
 	// SwitchSpeakers), outGen is the one playing the huddle: each output
@@ -1036,7 +1037,7 @@ func (s *Session) setupMedia(turn *turnCreds) error {
 		_ = pc.Close()
 		return err
 	}
-	s.cameraAttach(api, pc, camT)
+	s.cameraAttach(api, pc, camT, nil)
 	pc.OnTrack(s.onTrack)
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		s.logf("huddle: peer connection %s", st)

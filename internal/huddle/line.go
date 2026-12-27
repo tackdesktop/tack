@@ -28,7 +28,7 @@ type Line interface {
 const LineScheme = "line:"
 
 // errLineVideo: this call's connection carries sound only.
-var errLineVideo = errors.New("câmera e tela só funcionam aqui em ligação direta com uma pessoa: em grupo e reunião, use a janela do Teams web")
+var errLineVideo = errors.New("esta ligação só tem som: a câmera e a tela ainda não estão prontas nela")
 
 // CallError is an end of a Line's call to tell the viewer about, in words.
 type CallError struct{ Title, Text string }
@@ -61,6 +61,11 @@ type legPeer struct {
 
 	api            *webrtc.API
 	camera, screen *webrtc.RTPTransceiver // nil without video
+
+	// a mixer's (line_mixer.go)
+	sendCamera, sendScreen *kept
+	seats                  []*webrtc.RTPTransceiver
+	seated                 map[string]*seat // by line; under the session's mu
 }
 
 func (p *legPeer) close() {
@@ -96,9 +101,12 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	}
 	pc.OnTrack(func(t *webrtc.TrackRemote, r *webrtc.RTPReceiver) {
 		l.s.logf("huddle: remote %s track, codec %s", t.Kind(), t.Codec().MimeType)
-		if t.Kind() == webrtc.RTPCodecTypeAudio {
+		switch mid := p.midOf(r); {
+		case t.Kind() == webrtc.RTPCodecTypeAudio:
 			go l.s.recvAudio(t, p.done)
-		} else {
+		case p.seated != nil:
+			go l.recvSeat(t, mid, p)
+		default:
 			go l.recvVideo(t, r, p)
 		}
 	})
@@ -147,21 +155,34 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 
 // Offer makes a new connection and returns its offer. The one before keeps
 // playing until Answer. direct is a call straight to someone: it offers our
-// own addresses, and video lines.
-func (l *Leg) Offer(ctx context.Context, servers []ICEServer, direct bool) (string, error) {
+// own addresses, and a line for the camera and one for the screen. Through a
+// mixer those come with seats lines for the others' cameras, or with 0 there
+// is only sound.
+func (l *Leg) Offer(ctx context.Context, servers []ICEServer, direct bool, seats int) (string, error) {
 	p, err := l.peer(servers)
 	if err != nil {
 		return "", err
 	}
-	if direct {
-		if err := p.addVideo(); err != nil {
-			_ = p.pc.Close()
-			return "", err
-		}
+	switch {
+	case direct:
+		err = p.addVideo()
+	case seats > 0:
+		err = p.addMixerVideo(seats)
+	}
+	if err != nil {
+		_ = p.pc.Close()
+		return "", err
 	}
 	l.next.close()
 	l.next = p
-	return l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateOffer(nil) })
+	sdp, err := l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateOffer(nil) })
+	if m := p.mids(); err == nil && len(m.Seats) > 0 {
+		p.seated = map[string]*seat{m.Screen: {screen: true}}
+		for _, mid := range m.Seats {
+			p.seated[mid] = &seat{}
+		}
+	}
+	return sdp, err
 }
 
 // Answer completes the last Offer.
@@ -222,6 +243,12 @@ func (l *Leg) swap() {
 	s.wmu.Lock()
 	s.pc, s.audio = l.cur.pc, l.cur.track
 	s.wmu.Unlock()
+	s.mu.Lock()
+	for _, st := range s.seats {
+		s.unseat(st)
+	}
+	s.seats = l.cur.seated
+	s.mu.Unlock()
 	l.attachVideo()
 	old.close()
 }

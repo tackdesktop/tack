@@ -12,7 +12,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Next
 
 - **Channels:** see who moderates, and change who is in a private one.
-- **Calls:** camera and screen in groups, and choosing the camera.
+- **Calls:** meetings inside the app, and choosing the camera. Camera and screen in groups are written, and need trying between people.
 - **More of macOS:** Quick Look for attachments, sharing to Tack from other apps.
 
 ## Later

@@ -68,6 +68,14 @@ Ligação em conversa direta ou em grupo toca e acontece no app, por voz
 deste processo (WebRTC, Opus) para a outra pessoa ou para os servidores do Teams.
 Reunião abre no Teams web, numa janela do navegador do app, com câmera e tela.
 
+Com uma pessoa, câmera e tela são duas linhas da própria conexão, e ligar ou
+desligar troca as descrições (`huddle/line_video.go`). Em grupo, quem distribui o
+vídeo é o servidor do Teams (`seats.go`, `huddle/line_mixer.go`): a oferta já leva
+a linha da câmera, a da tela e nove lugares, cada um para a câmera de alguém. A
+lista de participantes diz o número de cada câmera, e a ponte pede ao servidor
+qual vem em cada lugar, menor quando há muita gente. Com mais câmeras que lugares,
+fica quem falou por último. Ligar a nossa câmera é só um aviso, sem nova descrição.
+
 ## O que passa
 
 `allowed`, `allowedMedia` (leitura) e `allowedWrite` (escrita) listam os únicos
@@ -96,7 +104,7 @@ O Teams marca como `hidden` todo chat 1:1. Isso não quer dizer oculto.
 
 A lista completa está em [FEATURES.md](FEATURES.md).
 
-- Câmera e tela nas ligações dentro do app: só na janela do Teams web.
+- Reunião dentro do app: abre na janela do Teams web, com câmera e tela.
 - Criar canal. Canal novo só aparece ao reabrir. Chat novo aparece sozinho.
 - Notificação do macOS: o sistema recusa (`UNErrorDomain 1`) no app assinado sem
   certificado, no macOS 27. Falta testar com Developer ID.

@@ -89,6 +89,7 @@ type camPipe struct {
 	trans  *webrtc.RTPTransceiver // the current pc's first video m-section
 	pc     *webrtc.PeerConnection
 	api    *webrtc.API
+	kept   *kept // a call mixer's camera line, which is there also with the camera off
 
 	h264Pub // the encoder (it belongs to the camera goroutine)
 	preview selfPreview
@@ -253,11 +254,14 @@ func openCameraWith(ctx context.Context, o Options, logf func(string, ...any)) (
 // cameraAttach is setupMedia's hook for each new peer connection: t is the
 // first video transceiver. With the camera on, it gets the camera track
 // (sendrecv) before the first offer.
-func (s *Session) cameraAttach(api *webrtc.API, pc *webrtc.PeerConnection, t *webrtc.RTPTransceiver) {
+func (s *Session) cameraAttach(api *webrtc.API, pc *webrtc.PeerConnection, t *webrtc.RTPTransceiver, k *kept) {
 	c := &s.cam
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.api, c.pc, c.trans, c.sender = api, pc, t, nil
+	if c.kept != k {
+		c.track = nil // it belonged to the other line
+	}
+	c.api, c.pc, c.trans, c.sender, c.kept = api, pc, t, nil, k
 	if c.want && c.cam != nil {
 		if err := s.attachLocked(); err != nil {
 			s.logf("huddle: camera: %v", err)
@@ -273,6 +277,12 @@ func (s *Session) attachLocked() error {
 	}
 	if c.pc == nil || c.trans == nil || c.api == nil {
 		return errors.New("no peer connection")
+	}
+	if k := c.kept; k != nil {
+		c.track, c.sender = k.track, k.sender
+		k.to.Store(&c.h264Pub)
+		c.keyReq.Store(true)
+		return nil
 	}
 	if c.track == nil {
 		t, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
@@ -318,7 +328,7 @@ func (s *Session) publishCamera() error {
 func (s *Session) cameraOff() {
 	c := &s.cam
 	c.mu.Lock()
-	cam, sender, pc := c.cam, c.sender, c.pc
+	cam, sender, pc, k := c.cam, c.sender, c.pc, c.kept
 	c.cam, c.sender = nil, nil
 	c.mu.Unlock()
 	if cam != nil {
@@ -328,7 +338,9 @@ func (s *Session) cameraOff() {
 	c.preview.clear()
 	c.fx.close()
 	if sender != nil && pc != nil {
-		if err := pc.RemoveTrack(sender); err != nil {
+		if k != nil {
+			k.to.CompareAndSwap(&c.h264Pub, nil)
+		} else if err := pc.RemoveTrack(sender); err != nil {
 			s.logf("huddle: camera: remove track: %v", err)
 		}
 		if s.ctx.Err() == nil {
@@ -346,7 +358,7 @@ func (s *Session) closeCamera() {
 	c := &s.cam
 	c.mu.Lock()
 	cam := c.cam
-	c.cam, c.sender, c.pc, c.trans, c.want = nil, nil, nil, nil, false
+	c.cam, c.sender, c.pc, c.trans, c.kept, c.want = nil, nil, nil, nil, nil, false
 	c.gen++
 	if c.status.State != CameraOff {
 		c.status = CameraStatus{}
@@ -430,13 +442,17 @@ func (p *h264Pub) readRTCP(sender *webrtc.RTPSender) {
 		if err != nil {
 			return
 		}
-		for _, pk := range pkts {
-			switch pk := pk.(type) {
-			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-				p.keyReq.Store(true)
-			case *rtcp.ReceiverEstimatedMaximumBitrate:
-				p.remb.Store(int64(pk.Bitrate))
-			}
+		p.feedback(pkts)
+	}
+}
+
+func (p *h264Pub) feedback(pkts []rtcp.Packet) {
+	for _, pk := range pkts {
+		switch pk := pk.(type) {
+		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+			p.keyReq.Store(true)
+		case *rtcp.ReceiverEstimatedMaximumBitrate:
+			p.remb.Store(int64(pk.Bitrate))
 		}
 	}
 }

@@ -39,6 +39,9 @@ type videoSink struct {
 	next   int
 	wanted atomic.Int64 // unix nanos of the last Frame() call
 
+	idle  atomic.Bool // a seat nobody is on: what comes is thrown away
+	again atomic.Bool // someone new is on it: start over
+
 	keyframe  atomic.Bool
 	decoded   atomic.Int64
 	packets   atomic.Int64
@@ -47,6 +50,15 @@ type videoSink struct {
 }
 
 const maxFPS = 30
+
+// begin starts over for someone else on the same line.
+func (v *videoSink) begin() {
+	v.mu.Lock()
+	v.frame.Img = nil
+	v.mu.Unlock()
+	v.again.Store(true)
+	v.idle.Store(false)
+}
 
 func (v *videoSink) pli() {
 	if v.pc == nil || time.Since(v.lastPLI) < time.Second {
@@ -59,7 +71,9 @@ func (v *videoSink) pli() {
 func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 	sb := samplebuilder.New(512, &codecs.H264Packet{}, track.Codec().ClockRate, samplebuilder.WithMaxTimeDelay(time.Second))
 	dec := goh264.NewDecoder()
-	v.pli()
+	if !v.idle.Load() {
+		v.pli()
+	}
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for {
@@ -67,7 +81,7 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 		case <-done:
 			return
 		case <-tick.C:
-			if !v.keyframe.Load() { // ask until the first picture decodes
+			if !v.keyframe.Load() && !v.idle.Load() { // ask until the first picture decodes
 				v.lastPLI = time.Time{}
 				v.pli()
 			}
@@ -87,6 +101,16 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 			return
 		}
 		v.packets.Add(1)
+		if v.idle.Load() {
+			continue
+		}
+		if v.again.Swap(false) {
+			sb = samplebuilder.New(512, &codecs.H264Packet{}, track.Codec().ClockRate, samplebuilder.WithMaxTimeDelay(time.Second))
+			dec = goh264.NewDecoder()
+			v.keyframe.Store(false)
+			v.lastPLI = time.Time{}
+			v.pli()
+		}
 		sb.Push(pkt)
 		for s := sb.Pop(); s != nil; s = sb.Pop() {
 			if s.PrevDroppedPackets > 0 {
@@ -101,6 +125,9 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 				v.decoded.Add(1)
 				if f.KeyFrame {
 					v.keyframe.Store(true)
+				}
+				if v.idle.Load() || v.again.Load() {
+					continue
 				}
 				v.show(f)
 			}

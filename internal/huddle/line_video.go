@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -11,8 +12,8 @@ import (
 )
 
 // The camera and the screen on a Line: two video lines next to the sound, on
-// a connection straight to one other person. A connection to a service's
-// mixer has none.
+// a connection straight to one other person. line_mixer.go has the lines of
+// a call between several.
 
 // VideoLine is a Line that carries video.
 type VideoLine interface {
@@ -23,8 +24,11 @@ type VideoLine interface {
 }
 
 // Mids are a connection's lines by what they carry; "" for one it doesn't
-// have.
-type Mids struct{ Audio, Camera, Screen string }
+// have. Seats are the ones for other people's cameras.
+type Mids struct {
+	Audio, Camera, Screen string
+	Seats                 []string
+}
 
 // addVideo gives an offer's connection its two video lines.
 func (p *legPeer) addVideo() error {
@@ -51,6 +55,15 @@ func (p *legPeer) find(m Mids) {
 	}
 }
 
+func (p *legPeer) midOf(r *webrtc.RTPReceiver) string {
+	for _, t := range p.pc.GetTransceivers() {
+		if t.Receiver() == r {
+			return t.Mid()
+		}
+	}
+	return ""
+}
+
 func (p *legPeer) mids() Mids {
 	var m Mids
 	for _, t := range p.pc.GetTransceivers() {
@@ -59,6 +72,8 @@ func (p *legPeer) mids() Mids {
 			m.Camera = t.Mid()
 		case t == p.screen:
 			m.Screen = t.Mid()
+		case slices.Contains(p.seats, t):
+			m.Seats = append(m.Seats, t.Mid())
 		case t.Kind() == webrtc.RTPCodecTypeAudio && m.Audio == "":
 			m.Audio = t.Mid()
 		}
@@ -133,8 +148,8 @@ func (s *Session) dropLineVideo() {
 	}
 }
 
-// ScreenTaken ends the viewer's screen share: the other person is about to
-// show theirs, and there is one at a time.
+// ScreenTaken ends the viewer's screen share: someone else is about to show
+// theirs, and there is one at a time.
 func (l *Leg) ScreenTaken() {
 	s := l.s
 	c := s.lineShare.Swap(nil)
@@ -142,9 +157,7 @@ func (l *Leg) ScreenTaken() {
 		return
 	}
 	c.up.Store(false)
-	if err := c.slot.pc.RemoveTrack(c.sender); err != nil {
-		s.logf("huddle: screen share: remove track: %v", err)
-	}
+	c.unhook(s)
 	go func() {
 		c.closeEncoder()
 		s.StopShare()
@@ -158,12 +171,12 @@ func (l *Leg) attachVideo() {
 	if !can || p.camera == nil {
 		s.dropLineVideo()
 		s.cam.mu.Lock()
-		s.cam.pc, s.cam.trans, s.cam.sender = nil, nil, nil
+		s.cam.pc, s.cam.trans, s.cam.sender, s.cam.kept = nil, nil, nil, nil
 		s.cam.mu.Unlock()
 		return
 	}
-	s.cameraAttach(p.api, p.pc, p.camera)
-	s.lineScreen.Store(&lineSlot{p.api, p.pc, p.screen})
+	s.cameraAttach(p.api, p.pc, p.camera, p.sendCamera)
+	s.lineScreen.Store(&lineSlot{p.api, p.pc, p.screen, p.sendScreen})
 	s.lineVideo.Store(true)
 }
 
@@ -171,6 +184,7 @@ type lineSlot struct {
 	api   *webrtc.API
 	pc    *webrtc.PeerConnection
 	trans *webrtc.RTPTransceiver
+	kept  *kept // a mixer's
 }
 
 // renegotiate tells the call's service about a camera that went on or off.
@@ -266,16 +280,21 @@ func (s *Session) lineShareOn() (*lineShare, error) {
 	c := &lineShare{slot: slot}
 	c.what, c.fps, c.bps, c.minBps, c.screen = "screen share", shareFPS, shareBitrate, shareMinBitrate, true
 	var err error
-	if c.track, err = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: lineH264}, "screen", "clack"); err != nil {
-		return nil, err
+	if k := slot.kept; k != nil {
+		c.track, c.sender = k.track, k.sender
+		k.to.Store(&c.h264Pub)
+	} else {
+		if c.track, err = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: lineH264}, "screen", "clack"); err != nil {
+			return nil, err
+		}
+		if c.sender, err = slot.api.NewRTPSender(c.track, slot.pc.SCTP().Transport()); err != nil {
+			return nil, err
+		}
+		if err := slot.trans.SetSender(c.sender, c.track); err != nil {
+			return nil, err
+		}
+		go c.readRTCP(c.sender)
 	}
-	if c.sender, err = slot.api.NewRTPSender(c.track, slot.pc.SCTP().Transport()); err != nil {
-		return nil, err
-	}
-	if err := slot.trans.SetSender(c.sender, c.track); err != nil {
-		return nil, err
-	}
-	go c.readRTCP(c.sender)
 	c.keyReq.Store(true)
 	s.lineShare.Store(c)
 	if err := s.renegotiate(); err != nil {
@@ -286,6 +305,17 @@ func (s *Session) lineShareOn() (*lineShare, error) {
 	return c, nil
 }
 
+// unhook takes the screen off its line. A mixer's line stays as it is.
+func (c *lineShare) unhook(s *Session) {
+	if k := c.slot.kept; k != nil {
+		k.to.CompareAndSwap(&c.h264Pub, nil)
+		return
+	}
+	if err := c.slot.pc.RemoveTrack(c.sender); err != nil {
+		s.logf("huddle: screen share: remove track: %v", err)
+	}
+}
+
 func (s *Session) lineShareOff() {
 	c := s.lineShare.Swap(nil)
 	if c == nil {
@@ -293,9 +323,7 @@ func (s *Session) lineShareOff() {
 	}
 	c.up.Store(false)
 	c.closeEncoder()
-	if err := c.slot.pc.RemoveTrack(c.sender); err != nil {
-		s.logf("huddle: screen share: remove track: %v", err)
-	}
+	c.unhook(s)
 	if s.ctx.Err() == nil && s.lineVideo.Load() {
 		if err := s.renegotiate(); err != nil {
 			s.logf("huddle: screen share off: %v", err)

@@ -105,7 +105,8 @@
 | Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |
 | The transcript Teams made of a recorded meeting, with who said what | ✅ |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
-| Camera and screen in a group or meeting | 🟡 in the Teams web window |
+| Camera and screen in a group call, inside the app: up to nine cameras at once | 🧪 |
+| Camera and screen in a meeting | ✅ in the Teams web window |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |

@@ -76,11 +76,12 @@ type callEvent struct {
 
 // line is one call. It implements huddle.Line.
 type line struct {
-	b    *Bridge
-	ch   string
-	id   string // of the call, in our callback addresses
-	in   *incoming
-	echo bool
+	b     *Bridge
+	ch    string
+	id    string // of the call, in our callback addresses
+	in    *incoming
+	echo  bool
+	video bool // a test call with video lines too
 
 	from   obj
 	leg    string // the media leg
@@ -97,7 +98,16 @@ type line struct {
 	people   map[string]huddle.LinePerson
 	replayed bool
 	waiting  chan error // who changed what the viewer sends, until it is answered
-	offer    struct {
+	seats    []*seat
+	refused  map[want]refusal
+	pics     map[string]picture // by MRI
+	told     struct {           // what the mixer knows the viewer sends
+		once, camera, screen bool
+		request              int
+		over                 map[string]uint32 // screens that were on when the viewer's began
+	}
+	looks chan struct{}
+	offer struct {
 		sdp   string
 		mixer bool
 	}
@@ -124,7 +134,7 @@ func (b *Bridge) Line(ch string) huddle.Line {
 }
 
 func (b *Bridge) newLine(ch string) *line {
-	return &line{b: b, ch: ch, id: uuid(), leg: strings.ToUpper(uuid()), chain: uuid(), events: make(chan callEvent, 64), links: map[string]string{}, media: map[string]string{}, seq: 2, people: map[string]huddle.LinePerson{}, picked: make(chan struct{})}
+	return &line{b: b, ch: ch, id: uuid(), leg: strings.ToUpper(uuid()), chain: uuid(), events: make(chan callEvent, 64), links: map[string]string{}, media: map[string]string{}, seq: 2, people: map[string]huddle.LinePerson{}, pics: map[string]picture{}, looks: make(chan struct{}, 1), picked: make(chan struct{})}
 }
 
 func (l *line) logf(f string, a ...any) {
@@ -241,6 +251,14 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	} else if err := l.dial(ctx, leg, servers); err != nil {
 		return err
 	}
+	if l.in != nil && !l.direct { // the mixer's own lines are folded: ours take their place
+		if err := l.reoffer(ctx, leg, servers); err != nil {
+			l.logf("vídeo do grupo: %v", err)
+		}
+	}
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	go l.watchSeats(watching, leg)
 	l.show("sh_room_join", false)
 	giveUp := time.NewTimer(noAnswer)
 	defer giveUp.Stop()
@@ -291,12 +309,17 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					return err
 				}
 				l.theirs = a.A.Media.Blob
-				if a.A.Media.Mixer && l.direct {
+				l.keep(a.A.Links)
+				if a.A.Media.Mixer && l.direct { // it took a call to one person
 					l.direct = false
 					leg.StopVideo()
+					if err := l.reoffer(ctx, leg, servers); err != nil {
+						l.logf("vídeo do grupo: %v", err)
+					}
+				} else {
+					l.inGroup(ctx, leg)
 				}
 				accepted = true
-				l.keep(a.A.Links)
 				l.logf("atendida (grupo: %v)", a.A.Media.Mixer)
 				l.connected(leg, a.A.By.ID)
 				if l.echo {
@@ -324,6 +347,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 							l.logf("%v", err)
 						}
 						l.theirs = a.A.Media.Blob
+						l.keep(a.A.Links)
+						l.inGroup(ctx, leg)
 					}
 				} else if done := l.answered(); done != nil {
 					sdp, err := plainSDP(a.A.Media.Blob, l.shape, true)
@@ -341,8 +366,11 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					_ = l.post(ctx, "confirmação de áudio", "POST", u, nil, nil)
 				}
 			case "own/video":
-				if err := l.changeVideo(ctx, leg); err != nil {
+				err := l.changeVideo(ctx, leg)
+				if err != nil {
 					leg.Withdraw()
+				}
+				if err != nil || !l.direct { // the mixer's answer is all there is
 					if done := l.answered(); done != nil {
 						done <- err
 					}
@@ -455,7 +483,11 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 		return errors.New("teams: ninguém para chamar aqui")
 	}
 	direct := !l.echo && len(to) == 1 && strings.HasPrefix(l.ch, "D")
-	offer, err := leg.Offer(ctx, servers, direct)
+	seats := mixerSeats
+	if l.echo && !l.video {
+		seats = 0
+	}
+	offer, err := leg.Offer(ctx, servers, direct, seats)
 	if err != nil {
 		return err
 	}
@@ -633,7 +665,10 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 			continue
 		}
 		direct := !o.Media.Mixer
-		shape := shapeOf(o.Media.Blob, direct)
+		shape, goesOn := shapeOf(o.Media.Blob, direct), !direct && l.shape.goesOn(o.Media.Blob)
+		if goesOn {
+			shape = l.shape
+		}
 		offer, err := plainSDP(o.Media.Blob, shape, false, l.shape...)
 		if err != nil {
 			return err
@@ -641,7 +676,7 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 		if shape.screenOn(o.Media.Blob) {
 			leg.ScreenTaken()
 		}
-		if !direct {
+		if !direct && !goesOn {
 			leg.StopVideo()
 		}
 		local, err := leg.Accept(ctx, servers, offer, shape.mids(), direct)
@@ -654,17 +689,35 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 		}
 		l.direct, l.shape, l.theirs = direct, shape, o.Media.Blob
 		camera, screen := leg.Sends()
-		return l.post(ctx, "resposta de áudio", "POST", linkOf(o.Links["mediaAnswer"]), obj{"mediaAnswer": obj{
+		err = l.post(ctx, "resposta de áudio", "POST", linkOf(o.Links["mediaAnswer"]), obj{"mediaAnswer": obj{
 			"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},
 			"clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp)}}, nil)
+		if err == nil && !direct && !goesOn {
+			err = l.reoffer(ctx, leg, servers)
+		}
+		return err
 	}
 	return errNoAudio
 }
 
+// inGroup starts the video of a call through the mixer, once it answered.
+func (l *line) inGroup(ctx context.Context, leg *huddle.Leg) {
+	if l.direct || !l.shape.video() {
+		return
+	}
+	l.mu.Lock()
+	l.told.once, l.told.camera, l.told.screen, l.told.over = false, false, false, nil
+	l.mu.Unlock()
+	l.seated(l.theirs)
+	if err := l.tellMixer(ctx, leg); err != nil {
+		l.logf("aviso de vídeo: %v", err)
+	}
+}
+
 // reoffer moves the call to the mixer.
 func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
-	leg.StopVideo()
-	offer, err := leg.Offer(ctx, servers, false)
+	leg.ScreenTaken() // the camera goes along
+	offer, err := leg.Offer(ctx, servers, false, mixerSeats)
 	if err != nil {
 		return err
 	}
@@ -721,7 +774,7 @@ func (l *line) answered() chan error {
 // changeVideo offers what the viewer sends now, on the connection there is.
 func (l *line) changeVideo(ctx context.Context, leg *huddle.Leg) error {
 	if !l.direct {
-		return errVideoRefused()
+		return l.tellMixer(ctx, leg)
 	}
 	offer, err := leg.Reoffer(ctx)
 	if err != nil {
@@ -827,8 +880,10 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 			} `json:"endpointState"`
 			Call struct {
 				Streams []struct {
-					Type   string  `json:"type"`
-					Source flexInt `json:"sourceId"`
+					Type      string  `json:"type"`
+					Label     string  `json:"label"`
+					Direction string  `json:"direction"`
+					Source    flexInt `json:"sourceId"`
 				} `json:"mediaStreams"`
 			} `json:"call"`
 		} `json:"endpoints"`
@@ -858,18 +913,37 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		if p == nil || p.State == "inactive" || p.State != "active" && len(p.Endpoints) == 0 {
 			if p == nil || p.State == "inactive" {
 				delete(l.people, mri)
+				delete(l.pics, mri)
 			}
 			continue
 		}
 		l.b.meet(mri, p.Details.Name)
 		who := huddle.LinePerson{User: l.b.userID(mri)}
+		pic, streams := picture{}, false
 		for _, e := range p.Endpoints {
 			who.Muted = e.State.Muted || e.State.State.Muted
 			for _, s := range e.Call.Streams {
-				if s.Type == "audio" && s.Source > 0 {
+				streams = true
+				sends := s.Direction == "sendrecv" || s.Direction == "sendonly"
+				kind := s.Type
+				if s.Label == labelScreen || kind == "x"+labelScreen {
+					kind = labelScreen
+				}
+				switch {
+				case s.Source <= 0:
+				case kind == "audio":
 					who.Source = uint32(s.Source)
+				case kind == "video" && sends:
+					pic.camera = uint32(s.Source)
+				case kind == labelScreen && sends:
+					pic.screen = uint32(s.Source)
 				}
 			}
+		}
+		if streams {
+			l.pics[mri] = pic
+		} else { // an update about something else
+			who.Source = l.people[mri].Source
 		}
 		l.people[mri] = who
 	}
@@ -877,6 +951,13 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 	l.mu.Unlock()
 	l.logf("%d pessoa(s) além de você", n)
 	l.tell(leg)
+	if !l.direct && l.overtaken() {
+		leg.ScreenTaken()
+		if err := l.tellMixer(l.b.ctx, leg); err != nil {
+			l.logf("aviso de vídeo: %v", err)
+		}
+	}
+	l.look()
 	l.show("sh_room_join", false)
 }
 

@@ -9,9 +9,10 @@ import (
 )
 
 // Teams' calling service takes session descriptions in a dialect of its own
-// (application/sdp-ngc-1.0). A call here is one audio line and, straight to
-// one other person, a line for the camera and one for the screen. Any other
-// line of an offer is answered as refused.
+// (application/sdp-ngc-1.0). A call here is one audio line, a line for the
+// camera and one for the screen; between several people, also a line for each
+// camera of theirs that shows (seats.go). Any other line of an offer is
+// answered as refused.
 
 type sdpLine struct {
 	kind  string // audio, video, application
@@ -140,6 +141,8 @@ const (
 type shapeLine struct {
 	mid, kind, label, format string
 	ours                     bool
+	mixer                    bool // offered to the mixer, open from the start
+	seat                     bool // brings someone else's camera
 }
 
 // callShape is the lines of a call, in the order its first offer set.
@@ -148,11 +151,37 @@ type callShape []shapeLine
 // offered is the shape of an offer of ours.
 func offered(m huddle.Mids) callShape {
 	s := callShape{{mid: m.Audio, kind: "audio", label: labelAudio, ours: true}}
-	if m.Camera != "" {
-		s = append(s, shapeLine{mid: m.Camera, kind: "video", label: labelCamera, ours: true}, shapeLine{mid: m.Screen, kind: "video", label: labelScreen, ours: true})
+	if m.Camera == "" {
+		return s
 	}
-	return s
+	mixer := len(m.Seats) > 0
+	s = append(s, shapeLine{mid: m.Camera, kind: "video", label: labelCamera, ours: true, mixer: mixer})
+	for _, mid := range m.Seats {
+		s = append(s, shapeLine{mid: mid, kind: "video", label: labelCamera, ours: true, mixer: true, seat: true})
+	}
+	return append(s, shapeLine{mid: m.Screen, kind: "video", label: labelScreen, ours: true, mixer: mixer})
 }
+
+// goesOn is the shape of an offer of the mixer's that goes on with the lines
+// there are, in their places.
+func (s callShape) goesOn(offer string) bool {
+	media := readSDP(offer).media
+	if len(s) < 2 || !s[1].mixer || len(media) < len(s) {
+		return false
+	}
+	for i, l := range s {
+		if media[i].kind != l.kind || len(media[i].all("x-multi-stream")) > 0 {
+			return false
+		}
+		if v := media[i].all("label"); len(v) > 0 && v[0] != l.label {
+			return false
+		}
+	}
+	return true
+}
+
+// video reports lines for the viewer's camera and screen.
+func (s callShape) video() bool { return s.mids().Camera != "" }
 
 // shapeOf reads the shape of Teams' offer. video keeps its camera and screen
 // lines; a line that stands for many people's, as a group's, isn't one.
@@ -194,6 +223,8 @@ func (s callShape) mids() (m huddle.Mids) {
 		case !l.ours:
 		case l.label == labelAudio:
 			m.Audio = l.mid
+		case l.seat:
+			m.Seats = append(m.Seats, l.mid)
 		case l.label == labelCamera:
 			m.Camera = l.mid
 		case l.label == labelScreen:
@@ -309,6 +340,7 @@ func teamsSDP(local string, direct bool, shape callShape, theirs string, answer 
 		switch {
 		case answer:
 			dir = both(dir, their.direction())
+		case l.mixer: // open from the start: what goes on them is told apart
 		case l.label == labelScreen && (dir == "sendrecv" || dir == "sendonly"):
 			dir = "sendonly" // one screen at a time: this takes the turn
 		case l.label == labelCamera && dir == "sendonly":
@@ -416,7 +448,9 @@ func plainSDP(teams string, shape callShape, answer bool, before ...shapeLine) (
 		}
 		bundle = append(bundle, l.mid)
 		dir := t.direction()
-		if l.kind == "video" && !answer && !t.sends() {
+		if l.seat && dir != "inactive" {
+			dir = "sendonly"
+		} else if l.kind == "video" && !l.mixer && !answer && !t.sends() {
 			// Off for now. The library takes a line it knows down for good
 			// when told so, and never receives on one it first saw as ours
 			// alone to send on.
