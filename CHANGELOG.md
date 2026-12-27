@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.8.0
 
 **Claude and other agents**
 
