@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.16
+
+- The first public version. Tack lives at [tackdesktop](https://github.com/tackdesktop/tack), and looks for new versions there.
+- The installer speaks English and Portuguese.
+
 ## 0.7.15
 
 - The number on Activity is of what its list shows unread. It also counted mentions already read in Teams, and then nothing there was new.
