@@ -138,6 +138,10 @@ func teamsMain(args []string, stderr io.Writer) int {
 	if note := captureCrashes(logs.CaptureCrashes, nil, fmt.Sprintf("tack %s %s/%s pid %d, started %s", version, runtime.GOOS, runtime.GOARCH, os.Getpid(), time.Now().Format(time.RFC3339))); note != "" {
 		log.Print(note)
 	}
+	startProfiler()
+	if startTrim != nil {
+		startTrim()
+	}
 	t, err := startTack(tackStart{dir: dir, made: *made, readOnly: *readOnly, claude: *claude, report: rep})
 	if err != nil {
 		logs.Exit("Teams didn't open", time.Second)
