@@ -50,9 +50,9 @@ func (b *Bridge) meetingButtons(now time.Time, es []calEvent) []any {
 	button := func(id, text string) obj {
 		return obj{"type": "button", "action_id": id, "value": id, "text": pt(text, 60)}
 	}
-	all := []any{button(calNew, "Nova reunião")}
+	all := []any{button(calNew, tr("Nova reunião"))}
 	if len(movable(now, es)) > 0 {
-		all = append(all, button(calMove, "Mudar horário"), button(calDrop, "Cancelar reunião"))
+		all = append(all, button(calMove, tr("Mudar horário")), button(calDrop, tr("Cancelar reunião")))
 	}
 	return []any{obj{"type": "actions", "block_id": "calbuttons", "elements": all}}
 }
@@ -84,9 +84,9 @@ func whenFields(turn int, at time.Time, length int) []any {
 		long["initial_option"] = first
 	}
 	return []any{
-		field(turned("day", turn), "Dia", true, obj{"type": "datepicker", "initial_date": at.Format("2006-01-02")}),
-		field(turned("time", turn), "Começa às", true, obj{"type": "timepicker", "initial_time": at.Format("15:04")}),
-		field("length", "Duração", true, long)}
+		field(turned("day", turn), tr("Dia"), true, obj{"type": "datepicker", "initial_date": at.Format("2006-01-02")}),
+		field(turned("time", turn), tr("Começa às"), true, obj{"type": "timepicker", "initial_time": at.Format("15:04")}),
+		field("length", tr("Duração"), true, long)}
 }
 
 // nextHalfHour is where a new meeting starts unless told otherwise.
@@ -99,20 +99,20 @@ func nextHalfHour(now time.Time) time.Time {
 func (b *Bridge) meetingForm(token, action, of string) {
 	now := time.Now()
 	if action == calNew {
-		teams := obj{"text": pt("Reunião do Teams, com link", 75), "value": "on"}
-		f := &timeForm{title: "Nova reunião", send: "Criar", at: nextHalfHour(now), blocks: func(turn int, at time.Time) []any {
-			return append(append([]any{field("title", "Título", true, obj{"type": "plain_text_input", "max_length": 250}),
-				field("guests", "Convidados", false, obj{"type": "multi_users_select", "placeholder": pt("Escolha as pessoas", 150)})},
+		teams := obj{"text": pt(tr("Reunião do Teams, com link"), 75), "value": "on"}
+		f := &timeForm{title: tr("Nova reunião"), send: tr("Criar"), at: nextHalfHour(now), blocks: func(turn int, at time.Time) []any {
+			return append(append([]any{field("title", tr("Título"), true, obj{"type": "plain_text_input", "max_length": 250}),
+				field("guests", tr("Convidados"), false, obj{"type": "multi_users_select", "placeholder": pt(tr("Escolha as pessoas"), 150)})},
 				append(whenFields(turn, at, 30), freeButton())...),
-				field("online", "Onde", false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
-				field("text", "Descrição", false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
+				field("online", tr("Onde"), false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
+				field("text", tr("Descrição"), false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
 		}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
 			guests, missing := b.addresses(ctx, s["guests"]["v"].Users)
 			if missing != "" {
-				return nil, nil, "O Teams não informou o e-mail de " + escape(missing) + "."
+				return nil, nil, tr("O Teams não informou o e-mail de ") + escape(missing) + "."
 			}
 			if len(guests) == 0 {
-				return nil, nil, "Escolha os convidados primeiro."
+				return nil, nil, tr("Escolha os convidados primeiro.")
 			}
 			mails := []string{b.ownMail(ctx)}
 			for _, g := range guests {
@@ -142,19 +142,19 @@ func (b *Bridge) meetingForm(token, action, of string) {
 		return
 	}
 	var opts []any
-	choose := obj{"type": "static_select", "placeholder": pt("Escolha a reunião", 150)}
+	choose := obj{"type": "static_select", "placeholder": pt(tr("Escolha a reunião"), 150)}
 	from := nextHalfHour(now)
 	for i, e := range mine {
-		o := obj{"text": pt(e.Start.at().In(now.Location()).Format("02/01 15:04")+"  "+titleOf(e), 75), "value": strconv.Itoa(i)}
+		o := obj{"text": pt(e.Start.at().In(now.Location()).Format(tr("02/01 15:04"))+"  "+titleOf(e), 75), "value": strconv.Itoa(i)}
 		if opts = append(opts, o); e.ID == of {
 			choose["initial_option"], from = o, e.Start.at().In(now.Location())
 		}
 	}
 	choose["options"] = opts
-	which := field("which", "Reunião", true, choose)
+	which := field("which", tr("Reunião"), true, choose)
 	if action == calDrop {
-		b.show(token, "Cancelar reunião", "Cancelar reunião", []any{which,
-			field("text", "Mensagem para os convidados", false, obj{"type": "plain_text_input", "multiline": true, "max_length": 1000})},
+		b.show(token, tr("Cancelar reunião"), tr("Cancelar reunião"), []any{which,
+			field("text", tr("Mensagem para os convidados"), false, obj{"type": "plain_text_input", "multiline": true, "max_length": 1000})},
 			openedForm{ch: calConv, back: "Voltar", send: func(s formState) map[string]string { return b.dropMeeting(s, mine) }})
 		return
 	}
@@ -164,7 +164,7 @@ func (b *Bridge) meetingForm(token, action, of string) {
 		}
 		return nil
 	}
-	f := &timeForm{title: "Mudar horário", send: "Mudar", at: from, blocks: func(turn int, at time.Time) []any {
+	f := &timeForm{title: tr("Mudar horário"), send: tr("Mudar"), at: from, blocks: func(turn int, at time.Time) []any {
 		when := whenFields(turn, at, 0)
 		when[2].(obj)["optional"] = true
 		when[2].(obj)["hint"] = pt("Vazia, continua a mesma.", 100)
@@ -172,7 +172,7 @@ func (b *Bridge) meetingForm(token, action, of string) {
 	}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
 		e := chosen(s)
 		if e == nil {
-			return nil, nil, "Escolha a reunião primeiro."
+			return nil, nil, tr("Escolha a reunião primeiro.")
 		}
 		mails := []string{b.ownMail(ctx)}
 		for _, g := range e.Guests {
@@ -225,7 +225,7 @@ func (s formState) start() (at time.Time, wrong map[string]string) {
 	case err != nil:
 		return at, map[string]string{"time": "Escolha a hora."}
 	case at.Before(time.Now().Add(-5 * time.Minute)):
-		return at, map[string]string{"time": "Este horário já passou."}
+		return at, map[string]string{"time": tr("Este horário já passou.")}
 	}
 	return at, nil
 }
@@ -238,7 +238,7 @@ func calSpan(at time.Time, length time.Duration) obj {
 func (b *Bridge) makeMeeting(s formState) map[string]string {
 	title := strings.TrimSpace(s["title"]["v"].Value)
 	if title == "" {
-		return map[string]string{"title": "Dê um título."}
+		return map[string]string{"title": tr("Dê um título.")}
 	}
 	at, wrong := s.start()
 	if wrong != nil {
@@ -246,13 +246,13 @@ func (b *Bridge) makeMeeting(s formState) map[string]string {
 	}
 	length, ok := s.number("length")
 	if !ok || length <= 0 {
-		return map[string]string{"length": "Escolha a duração."}
+		return map[string]string{"length": tr("Escolha a duração.")}
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
 	guests, missing := b.addresses(ctx, s["guests"]["v"].Users)
 	if missing != "" {
-		return map[string]string{"guests": "O Teams não informou o e-mail de " + missing + "."}
+		return map[string]string{"guests": tr("O Teams não informou o e-mail de ") + missing + "."}
 	}
 	body := calSpan(at, time.Duration(length)*time.Minute)
 	body["subject"], body["attendees"] = title, guests
@@ -265,18 +265,18 @@ func (b *Bridge) makeMeeting(s formState) map[string]string {
 	}
 	var made calEvent
 	if err := logged(b.remote.do(ctx, "nova reunião", http.MethodPost, audGraph, events, body, &made)); err != nil {
-		return map[string]string{"title": "O Teams não criou a reunião. Confira no Outlook antes de tentar de novo."}
+		return map[string]string{"title": tr("O Teams não criou a reunião. Confira no Outlook antes de tentar de novo.")}
 	}
 	made.Subject, made.Mine = title, true
 	made.put(at, time.Duration(length)*time.Minute)
-	b.did(calDone{head: ":white_check_mark: *Reunião criada.*" + told(guests), event: made})
+	b.did(calDone{head: tr(":white_check_mark: *Reunião criada.*") + told(guests), event: made})
 	return nil
 }
 
 func (b *Bridge) moveMeeting(s formState, mine []calEvent) map[string]string {
 	i, ok := s.number("which")
 	if !ok || i < 0 || i >= len(mine) {
-		return map[string]string{"which": "Escolha a reunião."}
+		return map[string]string{"which": tr("Escolha a reunião.")}
 	}
 	at, wrong := s.start()
 	if wrong != nil {
@@ -289,12 +289,12 @@ func (b *Bridge) moveMeeting(s formState, mine []calEvent) map[string]string {
 	ctx, cancel := b.writing()
 	defer cancel()
 	if err := logged(b.remote.do(ctx, "mudança de reunião", http.MethodPatch, audGraph, events+"/"+url.PathEscape(mine[i].ID), calSpan(at, length), nil)); err != nil {
-		return map[string]string{"which": "O Teams não mudou a reunião. Tente de novo."}
+		return map[string]string{"which": tr("O Teams não mudou a reunião. Tente de novo.")}
 	}
 	e := mine[i]
-	was := e.Start.at().In(time.Local).Format("02/01 às 15:04")
+	was := e.Start.at().In(time.Local).Format(tr("02/01 às 15:04"))
 	e.put(at, length)
-	b.did(calDone{head: ":white_check_mark: *Horário mudado.* Era " + was + ".", event: e})
+	b.did(calDone{head: tr(":white_check_mark: *Horário mudado.* Era ") + was + ".", event: e})
 	return nil
 }
 
@@ -302,14 +302,14 @@ func (b *Bridge) moveMeeting(s formState, mine []calEvent) map[string]string {
 func (b *Bridge) dropMeeting(s formState, mine []calEvent) map[string]string {
 	i, ok := s.number("which")
 	if !ok || i < 0 || i >= len(mine) {
-		return map[string]string{"which": "Escolha a reunião."}
+		return map[string]string{"which": tr("Escolha a reunião.")}
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
 	if err := logged(b.remote.do(ctx, "cancelamento de reunião", http.MethodPost, audGraph, events+"/"+url.PathEscape(mine[i].ID)+"/cancel", obj{"comment": strings.TrimSpace(s["text"]["v"].Value)}, nil)); err != nil {
-		return map[string]string{"which": "O Teams não cancelou a reunião. Confira no Outlook."}
+		return map[string]string{"which": tr("O Teams não cancelou a reunião. Confira no Outlook.")}
 	}
-	b.did(calDone{head: ":white_check_mark: *Reunião cancelada:* " + escape(titleOf(mine[i])) + ", " + mine[i].Start.at().In(time.Local).Format("02/01 às 15:04") + ".", event: mine[i], gone: true})
+	b.did(calDone{head: tr(":white_check_mark: *Reunião cancelada:* ") + escape(titleOf(mine[i])) + ", " + mine[i].Start.at().In(time.Local).Format(tr("02/01 às 15:04")) + ".", event: mine[i], gone: true})
 	return nil
 }
 
@@ -330,9 +330,9 @@ func told(guests []any) string {
 	case 0:
 		return ""
 	case 1:
-		return " 1 pessoa foi convidada."
+		return tr(" 1 pessoa foi convidada.")
 	}
-	return fmt.Sprintf(" %d pessoas foram convidadas.", len(guests))
+	return fmt.Sprintf(tr(" %d pessoas foram convidadas."), len(guests))
 }
 
 func (e *calEvent) put(at time.Time, length time.Duration) {
@@ -381,10 +381,10 @@ func (b *Bridge) doneBlocks(now time.Time, es []calEvent) []any {
 		e = got[0]
 	}
 	from, to := e.Start.at().In(now.Location()), e.End.at().In(now.Location())
-	line := section(d.head + "\n*" + escape(titleOf(e)) + "*, " + weekdays[from.Weekday()] + ", " + from.Format("02/01, das 15:04") + " às " + to.Format("15:04"))
+	line := section(d.head + "\n*" + escape(titleOf(e)) + "*, " + tr(weekdays[from.Weekday()]) + ", " + from.Format(tr("02/01, das 15:04")) + tr(" às ") + to.Format("15:04"))
 	if from.Before(dayStart(now).AddDate(0, 0, 2)) { // its card is right below, in its day
 		if safeURL(e.Link) {
-			line["accessory"] = obj{"type": "button", "action_id": "tack_cal_open", "url": e.Link, "text": pt("Abrir no Outlook", 60)}
+			line["accessory"] = obj{"type": "button", "action_id": "tack_cal_open", "url": e.Link, "text": pt(tr("Abrir no Outlook"), 60)}
 		}
 		return []any{line, obj{"type": "divider"}}
 	}
@@ -395,10 +395,10 @@ func (b *Bridge) doneBlocks(now time.Time, es []calEvent) []any {
 		button := func(id, text string) obj {
 			return obj{"type": "button", "action_id": id, "value": e.ID, "text": pt(text, 60)}
 		}
-		buttons = append(buttons, button(calMove, "Mudar horário"), button(calDrop, "Cancelar"))
+		buttons = append(buttons, button(calMove, tr("Mudar horário")), button(calDrop, tr("Cancelar")))
 	}
 	if safeURL(e.Link) {
-		buttons = append(buttons, obj{"type": "button", "action_id": "tack_cal_open", "url": e.Link, "text": pt("Abrir no Outlook", 60)})
+		buttons = append(buttons, obj{"type": "button", "action_id": "tack_cal_open", "url": e.Link, "text": pt(tr("Abrir no Outlook"), 60)})
 	}
 	if out = append(out, card); len(buttons) > 0 {
 		out = append(out, obj{"type": "actions", "block_id": "donebuttons", "elements": buttons})
@@ -426,7 +426,7 @@ func (b *Bridge) addresses(ctx context.Context, ids []string) (out []any, missin
 			}
 		}
 		if u.Email == "" {
-			return nil, cmp.Or(u.Name, "uma das pessoas")
+			return nil, cmp.Or(u.Name, tr("uma das pessoas"))
 		}
 		if u.MRI == b.tenant.Self {
 			continue

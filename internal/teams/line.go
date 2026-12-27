@@ -35,7 +35,6 @@ const (
 
 var (
 	errNoAudio  = errors.New("teams: descrição de áudio inesperada")
-	errDeclined = &huddle.CallError{Title: "Ligação não atendida", Text: "A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo."}
 	callHost    = regexp.MustCompile(`^api(-[a-z0-9-]+)?\.flightproxy\.teams\.microsoft\.com$`)
 	backendHost = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.skype\.com$`)
 )
@@ -253,7 +252,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			return nil
 		case <-giveUp.C:
 			if !accepted {
-				return errDeclined
+				return errDeclined()
 			}
 		case <-alive.C:
 			if u := l.link("callLeg"); u != "" {
@@ -351,12 +350,12 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			case "call/rejection":
 				if done := l.answered(); done != nil {
 					leg.Withdraw()
-					done <- errVideoRefused
+					done <- errVideoRefused()
 				}
 			case "call/mediaRenegotiation", "call/newMediaOffer":
 				if done := l.answered(); done != nil { // both at once: theirs goes first
 					leg.Withdraw()
-					done <- errVideoCrossed
+					done <- errVideoCrossed()
 				}
 				if err := l.renegotiate(ctx, leg, servers, e.body); err != nil {
 					l.logf("renegociação: %v", err)
@@ -374,7 +373,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				_ = json.Unmarshal(e.body, &end)
 				l.logf("encerrada (%d/%d %s)", end.Call.Code, end.Call.Sub, end.Call.Phrase)
 				if !accepted {
-					return errDeclined
+					return errDeclined()
 				}
 				return nil
 			}
@@ -683,11 +682,6 @@ func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.IC
 		"callModalities": []string{"Audio"}, "sender": l.from, "links": l.callbacks("call", "mediaAnswer", "rejection"), "mediaContent": media}}, nil)
 }
 
-var (
-	errVideoRefused = errors.New("o Teams não aceitou o vídeo nesta ligação")
-	errVideoCrossed = errors.New("a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo")
-)
-
 // Renegotiate implements huddle.VideoLine.
 func (l *line) Renegotiate() error {
 	done := make(chan error, 1)
@@ -698,20 +692,20 @@ func (l *line) Renegotiate() error {
 	}
 	l.mu.Unlock()
 	if busy {
-		return errVideoCrossed
+		return errVideoCrossed()
 	}
 	select {
 	case l.events <- callEvent{scope: "own", name: "video"}:
 	default:
 		l.answered()
-		return errVideoRefused
+		return errVideoRefused()
 	}
 	select {
 	case err := <-done:
 		return err
 	case <-time.After(25 * time.Second):
 		l.answered()
-		return errVideoRefused
+		return errVideoRefused()
 	}
 }
 
@@ -727,7 +721,7 @@ func (l *line) answered() chan error {
 // changeVideo offers what the viewer sends now, on the connection there is.
 func (l *line) changeVideo(ctx context.Context, leg *huddle.Leg) error {
 	if !l.direct {
-		return errVideoRefused
+		return errVideoRefused()
 	}
 	offer, err := leg.Reoffer(ctx)
 	if err != nil {
@@ -978,4 +972,13 @@ func (b *Bridge) callPush(e liveEvent) (reply string, mine bool) {
 	default:
 	}
 	return reply, true
+}
+
+// These are shown, in the language of the moment.
+func errDeclined() error {
+	return &huddle.CallError{Title: tr("Ligação não atendida"), Text: tr("A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo.")}
+}
+func errVideoRefused() error { return errors.New(tr("o Teams não aceitou o vídeo nesta ligação")) }
+func errVideoCrossed() error {
+	return errors.New(tr("a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo"))
 }

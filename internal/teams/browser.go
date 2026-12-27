@@ -104,7 +104,7 @@ func findBrowser() (string, error) {
 			return p, nil
 		}
 	}
-	return "", errors.New("preciso do Chrome, Edge, Brave ou Chromium instalado para o login do Teams")
+	return "", errors.New(tr("preciso do Chrome, Edge, Brave ou Chromium instalado para o login do Teams"))
 }
 
 // NewBrowser is the browser with its profile in dir. It isn't running until

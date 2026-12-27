@@ -611,7 +611,7 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	case m.MessageType == "RichText/Media_Card":
 		out.MessageType, out.Content = "RichText/Html", ""
 	case strings.HasPrefix(m.MessageType, "RichText/Media_"):
-		out.MessageType, out.Content = "RichText/Html", "<p><em>[mídia: abra no Teams]</em></p>"
+		out.MessageType, out.Content = "RichText/Html", tr("<p><em>[mídia: abra no Teams]</em></p>")
 	default:
 		return out, false, false
 	}
@@ -624,7 +624,7 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		out.pinned = int64(pin.Time) / 1000
 	}
 	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0) {
-		out.Content += "<p><em>[cartão de aplicativo: abra no Teams]</em></p>"
+		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
 	out.Attachments = append(out.Attachments, previews(m)...)
 	return out, false, true

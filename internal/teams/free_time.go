@@ -34,7 +34,7 @@ func (b *Bridge) scheduleOf(ctx context.Context, mails []string, from, to time.T
 	day = workDay{from: 9 * time.Hour, to: 18 * time.Hour}
 	stamp := func(t time.Time) obj { return obj{"dateTime": t.UTC().Format(calWall), "timeZone": "UTC"} }
 	if mails[0] == "" {
-		mails, unseen = mails[1:], []string{"você"}
+		mails, unseen = mails[1:], []string{tr("você")}
 	}
 	known, own := len(unseen) == 0, ""
 	if known {
@@ -146,7 +146,7 @@ func freeTimes(from time.Time, length time.Duration, busy []busySpan, day workDa
 }
 
 func freeButton() obj {
-	return obj{"type": "actions", "block_id": "free", "elements": []any{obj{"type": "button", "action_id": calFree, "value": calFree, "text": pt("Ver horários livres", 60)}}}
+	return obj{"type": "actions", "block_id": "free", "elements": []any{obj{"type": "button", "action_id": calFree, "value": calFree, "text": pt(tr("Ver horários livres"), 60)}}}
 }
 
 func note(text string) obj {
@@ -157,16 +157,16 @@ func note(text string) obj {
 func (b *Bridge) freeBlocks(times []time.Time, length time.Duration, unseen []string) []any {
 	out := []any{}
 	if len(times) == 0 {
-		out = append(out, note("Não achei "+span(length)+" livres para todos nos próximos dias. Tente menos tempo ou outro dia."))
+		out = append(out, note(tr("Não achei ")+span(length)+tr(" livres para todos nos próximos dias. Tente menos tempo ou outro dia.")))
 	} else {
 		var buttons []any
 		for _, t := range times {
-			buttons = append(buttons, obj{"type": "button", "action_id": calPick + "_" + strconv.Itoa(len(buttons)), "value": strconv.FormatInt(t.Unix(), 10), "text": pt(weekdays[t.Weekday()][:3]+" "+t.Format("02/01 15:04"), 60)})
+			buttons = append(buttons, obj{"type": "button", "action_id": calPick + "_" + strconv.Itoa(len(buttons)), "value": strconv.FormatInt(t.Unix(), 10), "text": pt(tr(weekdays[t.Weekday()])[:3]+" "+t.Format(tr("02/01 15:04")), 60)})
 		}
-		out = append(out, note("*Livres para todos* por "+span(length)+". Escolha um:"), obj{"type": "actions", "block_id": "freetimes", "elements": buttons})
+		out = append(out, note(tr("*Livres para todos* por ")+span(length)+tr(". Escolha um:")), obj{"type": "actions", "block_id": "freetimes", "elements": buttons})
 	}
 	if len(unseen) > 0 {
-		out = append(out, obj{"type": "context", "block_id": "unseen", "elements": []any{obj{"type": "mrkdwn", "text": ":warning: Sem a agenda de " + escape(strings.Join(unseen, ", ")) + ". Confirme com quem falta."}}})
+		out = append(out, obj{"type": "context", "block_id": "unseen", "elements": []any{obj{"type": "mrkdwn", "text": tr(":warning: Sem a agenda de ") + escape(strings.Join(unseen, ", ")) + tr(". Confirme com quem falta.")}}})
 	}
 	return out
 }
@@ -242,7 +242,7 @@ func (b *Bridge) inForm(view, action, value string, state json.RawMessage) {
 			t.at = time.Unix(n, 0)
 			t.turn++
 			t.asked++
-			t.found = []any{note(":white_check_mark: " + weekdays[t.at.Weekday()] + ", " + t.at.Format("02/01 às 15:04") + ".")}
+			t.found = []any{note(":white_check_mark: " + tr(weekdays[t.at.Weekday()]) + ", " + t.at.Format(tr("02/01 às 15:04")) + ".")}
 			return true
 		})
 	}
@@ -261,7 +261,7 @@ func (b *Bridge) lookForTime(f *timeForm, s formState) []any {
 	}
 	busy, unseen, day, err := b.scheduleOf(ctx, mails, from, dayStart(from).AddDate(0, 0, freeDays))
 	if logged(err) != nil {
-		return []any{note("O Teams não mostrou as agendas. Tente de novo.")}
+		return []any{note(tr("O Teams não mostrou as agendas. Tente de novo."))}
 	}
 	if skip != nil { // the meeting itself doesn't stand in its own way
 		busy = slices.DeleteFunc(busy, func(b busySpan) bool { return b.from.Equal(skip.Start.at()) && b.to.Equal(skip.End.at()) })

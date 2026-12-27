@@ -257,7 +257,7 @@ func (b *Bridge) press(ch, ts, key, token string) {
 	case busy:
 		return
 	case !b.remote.write:
-		b.whisper(ch, ts, "O Tack está em modo só leitura: nada foi enviado.")
+		b.whisper(ch, ts, tr("O Tack está em modo só leitura: nada foi enviado."))
 		return
 	case form:
 		b.openForm(ch, ts, token, a)
@@ -281,7 +281,7 @@ func (b *Bridge) perform(ch, ts, token string, a cardAct, values map[string]any)
 	}
 	if err != nil {
 		log.Printf("teams: %v", err)
-		b.whisper(ch, ts, "“"+escape(a.Title)+"” não chegou ao aplicativo. Tente de novo ou responda no Teams.")
+		b.whisper(ch, ts, "“"+escape(a.Title)+tr("” não chegou ao aplicativo. Tente de novo ou responda no Teams."))
 		return
 	}
 	text := func(raw json.RawMessage) string {
@@ -296,7 +296,7 @@ func (b *Bridge) perform(ch, ts, token string, a cardAct, values map[string]any)
 	switch {
 	case res.Task != nil && res.Task.Type == "continue":
 		if !b.taskForm(ch, ts, token, a, res.Task.Value) {
-			b.whisper(ch, ts, "O aplicativo respondeu com uma tela que só abre no Teams.")
+			b.whisper(ch, ts, tr("O aplicativo respondeu com uma tela que só abre no Teams."))
 			b.openInTeams(ch, ts)
 		}
 	case res.Task != nil:
@@ -372,7 +372,7 @@ func (b *Bridge) openForm(ch, ts, token string, a cardAct) {
 	for i, in := range a.Form {
 		blocks = append(blocks, inputBlock(i, in))
 	}
-	b.show(token, a.Title, or(a.Send, "Enviar"), blocks, openedForm{ch: ch, ts: ts, act: a})
+	b.show(token, a.Title, or(a.Send, tr("Enviar")), blocks, openedForm{ch: ch, ts: ts, act: a})
 }
 
 // show opens a modal for f.
@@ -396,7 +396,7 @@ func (b *Bridge) view(id, title, send string, blocks []any, f openedForm) obj {
 		bot = "B0TACKCALEN" // the client sends clicks only of an app's form
 	}
 	return obj{"id": id, "root_view_id": id, "type": "modal", "app_id": "", "bot_id": bot, "team_id": demo.TeamID, "hash": strconv.FormatInt(time.Now().UnixNano(), 36), "callback_id": "tack_form",
-		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt(or(f.back, "Cancelar"), 24), "blocks": blocks, "state": obj{"values": obj{}}}
+		"title": pt(named(title), 24), "submit": pt(named(send), 24), "close": pt(or(f.back, tr("Cancelar")), 24), "blocks": blocks, "state": obj{"values": obj{}}}
 }
 
 // taskForm shows a form the app answered with; false for one that is a page.
@@ -581,11 +581,11 @@ func filled(form []map[string]any, state json.RawMessage) (values map[string]any
 		case "Input.Number":
 			got = strings.TrimSpace(strings.Replace(got, ",", ".", 1))
 			if _, err := strconv.ParseFloat(got, 64); got != "" && err != nil {
-				wrong[block] = "Escreva um número."
+				wrong[block] = tr("Escreva um número.")
 			}
 		case "Input.Text":
 			if re, err := regexp.Compile(str(in, "regex")); err == nil && got != "" && str(in, "regex") != "" && !re.MatchString(got) {
-				wrong[block] = or(str(in, "errorMessage"), "Este valor não é aceito.")
+				wrong[block] = or(str(in, "errorMessage"), tr("Este valor não é aceito."))
 			}
 		}
 		if isTrue(in, "isRequired") && strings.TrimSpace(got) == "" {

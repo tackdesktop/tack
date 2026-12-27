@@ -99,8 +99,8 @@ type calendar struct {
 }
 
 func (b *Bridge) calendarPeople() (slack.User, slack.Conversation) {
-	u := slack.User{ID: calUser, TeamID: demo.TeamID, Name: "calendario", RealName: "Calendário", IsBot: true, Presence: "active", Updated: time.Now().Unix(),
-		Profile: slack.Profile{RealName: "Calendário", DisplayName: "Calendário", FirstName: "Calendário", Title: "Suas reuniões. Só você vê esta conversa", APIAppID: "A0TACKCALEN", BotID: "B0TACKCALEN", Team: demo.TeamID, Fields: json.RawMessage(`{}`)}}
+	u := slack.User{ID: calUser, TeamID: demo.TeamID, Name: "calendario", RealName: tr("Calendário"), IsBot: true, Presence: "active", Updated: time.Now().Unix(),
+		Profile: slack.Profile{RealName: tr("Calendário"), DisplayName: tr("Calendário"), FirstName: tr("Calendário"), Title: tr("Suas reuniões. Só você vê esta conversa"), APIAppID: "A0TACKCALEN", BotID: "B0TACKCALEN", Team: demo.TeamID, Fields: json.RawMessage(`{}`)}}
 	b.setAvatar(&u)
 	return u, slack.Conversation{ID: calConv, IsIM: true, User: calUser, IsOpen: true, ContextTeamID: demo.TeamID, Created: time.Now().Unix()}
 }
@@ -144,7 +144,7 @@ func (b *Bridge) Calendar(ctx context.Context) {
 				log.Printf("teams: %v", err)
 				if isStatus(err, 401) || isStatus(err, 403) {
 					if !refused {
-						b.quietly(now, []any{section("O Teams não liberou o calendário desta conta para o Tack.")})
+						b.quietly(now, []any{section(tr("O Teams não liberou o calendário desta conta para o Tack."))})
 					}
 					refused, readAt = true, now.Add(time.Hour) // it may be let in later
 				}
@@ -231,10 +231,10 @@ var (
 
 func (b *Bridge) agendaBlocks(now time.Time, events []calEvent) []any {
 	out := append(b.meetingButtons(now, events), b.doneBlocks(now, events)...)
-	for i, name := range []string{"Hoje", "Amanhã"} {
+	for i, name := range []string{tr("Hoje"), tr("Amanhã")} {
 		from := dayStart(now).AddDate(0, 0, i)
 		to := from.AddDate(0, 0, 1)
-		head := fmt.Sprintf("*%s, %s, %d de %s*", name, weekdays[from.Weekday()], from.Day(), months[from.Month()])
+		head := fmt.Sprintf(tr("*%s, %s, %d de %s*"), name, tr(weekdays[from.Weekday()]), from.Day(), tr(months[from.Month()]))
 		var whole []string
 		var cards []any
 		more := 0
@@ -245,7 +245,7 @@ func (b *Bridge) agendaBlocks(now time.Time, events []calEvent) []any {
 			}
 			switch {
 			case e.AllDay:
-				whole = append(whole, "• "+escape(titleOf(e))+" (dia inteiro)")
+				whole = append(whole, "• "+escape(titleOf(e))+tr(" (dia inteiro)"))
 			case len(cards) == calMost:
 				more++
 			default:
@@ -253,7 +253,7 @@ func (b *Bridge) agendaBlocks(now time.Time, events []calEvent) []any {
 			}
 		}
 		if len(cards) == 0 && len(whole) == 0 {
-			head += "\nNenhuma reunião."
+			head += tr("\nNenhuma reunião.")
 		}
 		if len(whole) > 0 {
 			head += "\n" + strings.Join(whole, "\n")
@@ -278,13 +278,13 @@ func nextDays(now time.Time, events []calEvent) []any {
 		if n++; n > 30 {
 			continue
 		}
-		if day := fmt.Sprintf("*%s, %d de %s*", weekdays[at.Weekday()], at.Day(), months[at.Month()]); day != last {
+		if day := fmt.Sprintf(tr("*%s, %d de %s*"), tr(weekdays[at.Weekday()]), at.Day(), tr(months[at.Month()])); day != last {
 			last = day
 			lines = append(lines, day)
 		}
 		when := at.Format("15:04") + "–" + e.End.at().In(now.Location()).Format("15:04")
 		if e.AllDay {
-			when = "dia inteiro"
+			when = tr("dia inteiro")
 		}
 		title := escape(clip(titleOf(e), 80))
 		if e.Link != "" {
@@ -308,13 +308,13 @@ func nextDays(now time.Time, events []calEvent) []any {
 		out = append(out, section(strings.Join(lines[from:i], "\n")))
 	}
 	if len(out) > 0 {
-		out = append([]any{obj{"type": "divider"}, section("*Próximos dias*")}, out...)
+		out = append([]any{obj{"type": "divider"}, section(tr("*Próximos dias*"))}, out...)
 	}
 	return out
 }
 
 func titleOf(e calEvent) string {
-	return cmp.Or(strings.TrimSpace(e.Subject), "(Sem título)")
+	return cmp.Or(strings.TrimSpace(e.Subject), tr("(Sem título)"))
 }
 
 // rsvps are Graph's answers as the card has them.
@@ -589,17 +589,17 @@ func startsIn(d time.Duration) string {
 	m := int((d + 30*time.Second) / time.Minute)
 	switch {
 	case d <= 0 || m == 0:
-		return "começou agora"
+		return tr("começou agora")
 	case m == 1:
-		return "começa em 1 minuto"
+		return tr("começa em 1 minuto")
 	case m < 60:
-		return fmt.Sprintf("começa em %d minutos", m)
+		return fmt.Sprintf(tr("começa em %d minutos"), m)
 	case m%60 == 0 && m < 24*60:
-		return fmt.Sprintf("começa em %d h", m/60)
+		return fmt.Sprintf(tr("começa em %d h"), m/60)
 	case m < 24*60:
-		return fmt.Sprintf("começa em %d h %d min", m/60, m%60)
+		return fmt.Sprintf(tr("começa em %d h %d min"), m/60, m%60)
 	}
-	return "é daqui a mais de um dia"
+	return tr("é daqui a mais de um dia")
 }
 
 // redraw draws the message about one meeting again; it says so when the
@@ -609,7 +609,7 @@ func (b *Bridge) redraw(ts string) {
 	c.mu.Lock()
 	e := ofID(c.events, c.posts[ts])
 	c.mu.Unlock()
-	blocks := []any{section("Esta reunião não está mais no seu calendário.")}
+	blocks := []any{section(tr("Esta reunião não está mais no seu calendário."))}
 	if len(e) > 0 {
 		blocks = []any{b.eventBlock(e[0])}
 	}

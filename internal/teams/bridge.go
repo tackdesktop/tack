@@ -17,6 +17,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -31,7 +32,10 @@ type Bridge struct {
 	byConv     map[string]string // and back
 	members    map[string][]string
 	chans      map[string]channelInfo
-	chanMu     sync.Mutex        // one refreshChannels at a time
+	chanMu     sync.Mutex // one refreshChannels at a time
+	relabels   sync.Mutex
+	said       bool              // the language of what is shown: Portuguese
+	unhook     func()            // of the language's changes
 	fileMu     sync.Mutex        // one change of the sections at a time
 	joins      map[string]string // Slack id -> its meeting's link
 	emojiByHex map[string]string
@@ -148,11 +152,39 @@ func (b *Bridge) Serve(ln net.Listener) error {
 		return err
 	}
 	b.sess = s
+	b.said = portuguese()
+	b.unhook = i18n.OnChange(func() { go b.relabel() })
 	b.levels()
 	return nil
 }
 
+// relabel says in the interface's new language what was said in the old one.
+func (b *Bridge) relabel() {
+	if b.remote == nil {
+		return
+	}
+	b.relabels.Lock()
+	defer b.relabels.Unlock()
+	if b.said == portuguese() {
+		return
+	}
+	b.said = portuguese()
+	w := b.sess.World
+	if b.remote.write {
+		cal, _ := b.calendarPeople()
+		w.PutUser(cal)
+	}
+	w.SetSections(b.sections())
+	b.redrawAgenda(time.Now())
+	if b.remote.isOpen() { // what people are doing is in words too
+		if err := b.presences(b.ctx); err != nil {
+			log.Printf("teams: %v", err)
+		}
+	}
+}
+
 func (b *Bridge) Close() {
+	b.unhook()
 	b.closeAgent()
 	b.save()
 	b.snap()
@@ -191,7 +223,7 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 	if ws.Self.ID == "" {
 		return nil, fmt.Errorf("teams: the viewer %q isn't among the tenant's users", b.tenant.Self)
 	}
-	app := b.user(User{Name: "Microsoft Teams", Title: "Ponte do Teams"})
+	app := b.user(User{Name: "Microsoft Teams", Title: tr("Ponte do Teams")})
 	app.ID, app.Name, app.IsBot = appID, "teams", true
 	b.setAvatar(&app)
 	ws.Users = append(ws.Users, app)
@@ -231,7 +263,7 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 		first := waiting(time.Now())
 		ws.History[calConv], ws.Unread[calConv] = []slack.Message{first}, demo.Unread{LastRead: first.TS}
 		b.umu.Lock()
-		b.users[calUser] = User{Name: "Calendário"}
+		b.users[calUser] = User{Name: tr("Calendário")}
 		b.umu.Unlock()
 	}
 	if b.remote != nil && b.WithAgent {
@@ -296,7 +328,7 @@ func (b *Bridge) sections() []demo.Section {
 			meetings = append(meetings, c.ID)
 		}
 	}
-	rest(demo.Section{ID: meetingsID, Name: "Reuniões", Type: "standard"}, meetings)
+	rest(demo.Section{ID: meetingsID, Name: tr("Reuniões"), Type: "standard"}, meetings)
 	return append(first, teams...)
 }
 
@@ -375,17 +407,17 @@ func presenceOf(p string) (presence, status, statusEmoji string) {
 	case "Available", "AvailableIdle":
 		return "active", "", ""
 	case "Busy", "BusyIdle":
-		return "active", "Ocupado", ":red_circle:"
+		return "active", tr("Ocupado"), ":red_circle:"
 	case "BeRightBack":
-		return "away", "Volto logo", ":hourglass_flowing_sand:"
+		return "away", tr("Volto logo"), ":hourglass_flowing_sand:"
 	case "InAMeeting", "InAConferenceCall":
-		return "active", "Em reunião", ":spiral_calendar_pad:"
+		return "active", tr("Em reunião"), ":spiral_calendar_pad:"
 	case "InACall":
-		return "active", "Em chamada", ":telephone_receiver:"
+		return "active", tr("Em chamada"), ":telephone_receiver:"
 	case "Presenting":
-		return "active", "Apresentando", ":no_entry:"
+		return "active", tr("Apresentando"), ":no_entry:"
 	case "DoNotDisturb":
-		return "active", "Não incomodar", ":no_entry:"
+		return "active", tr("Não incomodar"), ":no_entry:"
 	}
 	return "away", "", "" // away, offline, or nobody told
 }
@@ -413,11 +445,11 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		out.Subtype = m.Event
 		switch m.Event {
 		case "channel_join":
-			out.Text = "<@" + out.User + "> entrou"
+			out.Text = "<@" + out.User + tr("> entrou")
 		case "channel_leave":
-			out.Text = "<@" + out.User + "> saiu"
+			out.Text = "<@" + out.User + tr("> saiu")
 		default:
-			out.Text = "mudou o nome para “" + escape(m.Content) + "”"
+			out.Text = tr("mudou o nome para “") + escape(m.Content) + "”"
 		}
 		return out, true, nil
 	}
@@ -647,7 +679,7 @@ func (b *Bridge) bookmarks(ch string) []demo.Bookmark {
 	b.umu.RLock()
 	defer b.umu.RUnlock()
 	if j := b.joins[ch]; j != "" {
-		return []demo.Bookmark{{Title: "Entrar na reunião", Link: j, Emoji: ":video_camera:"}}
+		return []demo.Bookmark{{Title: tr("Entrar na reunião"), Link: j, Emoji: ":video_camera:"}}
 	}
 	return nil
 }

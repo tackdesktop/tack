@@ -55,7 +55,7 @@ func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
 		}
 		select {
 		case <-ctx.Done():
-			return t, errors.New("o login do Teams não foi concluído a tempo")
+			return t, errors.New(tr("o login do Teams não foi concluído a tempo"))
 		case <-time.After(pause(time.Since(begun))):
 		}
 	}

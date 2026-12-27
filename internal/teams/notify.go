@@ -64,7 +64,7 @@ func (b *Browser) Notify(ctx context.Context, id, title, body string, silent boo
 		setTimeout(() => done(true), 3000);
 	})`, &shown)
 	if err == nil && !shown {
-		err = errors.New("o navegador não mostrou a notificação")
+		err = errors.New(tr("o navegador não mostrou a notificação"))
 	}
 	return err
 }

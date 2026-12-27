@@ -144,7 +144,7 @@ func (b *Bridge) noteOf(mri string) (text, icon string) {
 		return noteStatus(p.Note)
 	}
 	if p.Out {
-		return "Fora do escritório", ":palm_tree:"
+		return tr("Fora do escritório"), ":palm_tree:"
 	}
 	return "", ""
 }
@@ -303,7 +303,7 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 		p := link.FindStringSubmatch(s)
 		m, ok := b.sess.World.Message(p[1], p[2]+"."+p[3])
 		if !ok {
-			return "(mensagem que não foi possível encaminhar)"
+			return tr("(mensagem que não foi possível encaminhar)")
 		}
 		for _, f := range m.Files {
 			key, picture := strings.CutPrefix(f.URLPrivate, b.base+"img/teams/media/")

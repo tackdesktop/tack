@@ -79,7 +79,7 @@ func (b *Bridge) Lost() {
 	}
 	ts := fmt.Sprintf("%d.000000", time.Now().Unix())
 	b.sess.World.Push(map[string]any{"type": "desktop_notification", "title": "Tack", "subtitle": "",
-		"content": "Perdi a conexão com o Teams e sigo tentando voltar. O que você vê pode estar desatualizado.",
+		"content": tr("Perdi a conexão com o Teams e sigo tentando voltar. O que você vê pode estar desatualizado."),
 		"msg":     ts, "ts": ts, "channel": ch, "user": b.userID(b.tenant.Self), "is_channel_invite": true})
 }
 
