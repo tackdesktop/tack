@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -228,8 +226,10 @@ func (t *tackRun) open() error {
 		b.WarmCall = func() { win("", true) }
 	}
 	if b.Keep(filepath.Join(t.start.dir, "state.json")) { // somebody else's
-		if err := os.RemoveAll(filepath.Join(t.start.dir, "messages")); err != nil {
-			return err
+		for _, n := range []string{"messages", "calls"} {
+			if err := os.RemoveAll(filepath.Join(t.start.dir, n)); err != nil {
+				return err
+			}
 		}
 	}
 	if t.start.made {
@@ -238,11 +238,13 @@ func (t *tackRun) open() error {
 	}
 	b.SnapshotTo(list)
 	t.keepMessages()
+	b.AgentDir = filepath.Join(t.start.dir, "agent")
 	if t.start.claude {
-		if err := b.Agent(filepath.Join(t.start.dir, "agent")); err != nil {
+		if err := b.Agent(b.AgentDir); err != nil {
 			log.Print(err)
 		}
 	}
+	b.ClaudeAsLeft()
 	if !later {
 		t.follow(6 * time.Second)
 		return nil
@@ -325,7 +327,7 @@ func finishSignOut(dir string) error {
 	if _, err := os.Stat(mark); err != nil {
 		return nil
 	}
-	names := []string{"browser", "messages", "agent", "cache", "list.json", "state.json"}
+	names := []string{"browser", "messages", "calls", "agent", "cache", "list.json", "state.json"}
 	aside, _ := filepath.Glob(filepath.Join(dir, "state-*.json")) // of accounts that were here before
 	for _, f := range aside {
 		names = append(names, filepath.Base(f))
@@ -512,11 +514,11 @@ func (t *tackRun) options(o *ui.Options) error {
 	if teamsRepo == "" || t.start.made || !desktop.Released(version) && os.Getenv("CLACK_UPDATE_URL") == "" {
 		return nil
 	}
-	key, err := base64.StdEncoding.DecodeString(teamsKey)
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return errors.New("a chave das versões está errada neste build")
+	keys, err := releaseKeys()
+	if err != nil {
+		return err
 	}
-	desktop.SetProduct(desktop.Product{Name: teamsName, Exe: "tack", Repo: teamsRepo, Key: key})
+	desktop.SetProduct(desktop.Product{Name: teamsName, Exe: "tack", Repo: teamsRepo, Keys: keys})
 	u := newUpdates(filepath.Join(t.start.dir, "updates"))
 	u.dl.Transport = desktop.UpdateTransport()
 	o.CheckUpdate, o.DownloadUpdate, o.InstallUpdate = u.check, u.download, u.install
@@ -532,4 +534,7 @@ func (t *tackRun) signedIn() {
 }
 
 // ready is called once the window has its first workspace.
-func (t *tackRun) ready(a *ui.App) { a.SetHuddleLine(t.bridge.Line) }
+func (t *tackRun) ready(a *ui.App) {
+	a.SetHuddleLine(t.bridge.Line)
+	a.SetHuddleListen(t.bridge.Hear)
+}

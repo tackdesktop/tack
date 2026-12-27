@@ -110,10 +110,16 @@ func (b *Bridge) apps() []string {
 	if b.remote == nil {
 		return nil
 	}
-	if b.WithAgent {
-		return []string{calConv, agentConv}
+	out := []string{calConv}
+	b.records.mu.Lock()
+	if b.records.shown {
+		out = append(out, callsConv)
 	}
-	return []string{calConv}
+	b.records.mu.Unlock()
+	if b.agentHere.Load() {
+		out = append(out, agentConv)
+	}
+	return out
 }
 
 func (r *Remote) calendar(ctx context.Context, from, to time.Time) ([]calEvent, error) {

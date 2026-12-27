@@ -131,6 +131,10 @@ var (
 			"inputSchema": schema([]string{"query"}, obj{"query": obj{"type": "string"}})},
 		{"name": "find_people", "description": "Procura pessoas da empresa pelo nome ou e-mail.", "annotations": readOnly,
 			"inputSchema": schema([]string{"query"}, obj{"query": obj{"type": "string"}})},
+		{"name": "list_calls", "description": "Lista as ligações transcritas neste computador, a mais recente primeiro, inclusive a que está acontecendo.", "annotations": readOnly,
+			"inputSchema": schema([]string{}, obj{})},
+		{"name": "read_call", "description": "Lê a transcrição de uma ligação. Sem id, a mais recente, que pode estar acontecendo agora.", "annotations": readOnly,
+			"inputSchema": schema([]string{}, obj{"id": obj{"type": "string", "description": "id de list_calls"}})},
 		{"name": "propose_message", "description": "Propõe uma mensagem. Ela NÃO é enviada: aparece para a pessoa com os botões Enviar e Descartar. Use conversation para uma conversa que existe, ou person (id de find_people) para uma direta.", "annotations": obj{"readOnlyHint": false, "destructiveHint": false},
 			"inputSchema": schema([]string{"text"}, obj{"conversation": convArg, "person": obj{"type": "string"}, "thread_ts": obj{"type": "string", "description": "para responder num post de canal"}, "text": obj{"type": "string"}})},
 	}
@@ -140,6 +144,7 @@ var (
 func (b *Bridge) tool(name string, raw json.RawMessage) (string, error) {
 	var a struct {
 		Conversation, Person, Query, Text, TS string
+		ID                                    string
 		Thread                                string `json:"thread_ts"`
 		Unread                                bool
 		Limit                                 int
@@ -236,6 +241,10 @@ func (b *Bridge) tool(name string, raw json.RawMessage) (string, error) {
 			return "ninguém encontrado", nil
 		}
 		return t.String(), nil
+	case "list_calls":
+		return b.listCalls(), nil
+	case "read_call":
+		return b.readCall(a.ID)
 	case "propose_message":
 		ch := a.Conversation
 		if ch == "" && a.Person != "" {

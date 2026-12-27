@@ -7,7 +7,7 @@ Teams roda no mesmo processo da interface. "Tack" é nome de trabalho e está em
     clack teams                 abre no seu Teams
     clack teams --read-only     nunca muda nada no Teams
     clack teams --demo          empresa inventada, sem login e sem conexão
-    clack teams --claude        assistente nas suas conversas (experimental)
+    clack teams --claude        já abre com a conversa com o Claude (também em Preferências › Tack)
     clack teams --update        instala a versão nova sem abrir a janela
 
 ## Versões
@@ -18,7 +18,8 @@ Teams roda no mesmo processo da interface. "Tack" é nome de trabalho e está em
 
 Cada versão sai nas releases do repositório. O app confere `SHA256SUMS` e a
 assinatura ed25519 dele (`SHA256SUMS.sig`) antes de trocar de versão. A chave privada fica no keychain de quem publica, no
-item `tack-release`: sem ela, nenhum app instalado aceita outra versão.
+item `tack-release`: sem ela, nenhum app instalado aceita outra versão. A partir da versão seguinte à 0.7.19 assina a chave do
+item `tack-release-2`, que nenhum programa lê sem a pessoa permitir na tela.
 
 ## Como funciona
 
@@ -34,6 +35,15 @@ O login é o da Microsoft, na janela do navegador. O token não sai da página:
 a ponte pede que ela faça a requisição e recebe só a resposta. O processo do
 app só fala com a internet para o som das ligações, a consulta de versão nova e,
 se houver um workspace de Slack, o Slack (`tlsfp.Allow`). O resto é barrado.
+
+## Legendas e transcrição das ligações
+
+Com as legendas ligadas (menu ⋯ da ligação), o som vai para o `tack-listen`
+(`native/listen`), um processo à parte que usa a transcrição do próprio macOS 26:
+nada sai do computador. Dois canais separam a sua voz da dos outros. Quando a
+ligação acaba, `internal/teams/transcripts.go` guarda o texto cifrado em `calls/`
+e mostra na conversa "Ligações". O `--claude` e outros agentes leem por
+`list_calls` e `read_call`.
 
 ## Slack ao lado do Teams
 

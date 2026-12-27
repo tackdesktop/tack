@@ -95,6 +95,8 @@
 | Receive and decline a call | 🧪 |
 | A notice of every missed call | 🧪 reading the call log is checked |
 | Join a meeting | ✅ in a Teams web window |
+| Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a call between people |
+| The transcript of a call with captions, kept only here | 🧪 |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
 | Camera and screen in a group or meeting | 🟡 in the Teams web window |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
@@ -114,6 +116,17 @@
 | Buttons that answer the app | ✅ checked with two buttons of a real alarm |
 | Forms: a card with fields, or one the app opens | 🧪 |
 
+## Claude and other agents
+
+Off until you turn them on in Preferences › Tack. They use the Claude Code and the account of your computer.
+
+| | |
+|---|---|
+| Ask about your conversations, in a conversation only you see | 🧪 |
+| Ask about a call while it goes on, or have it summarized after | 🧪 needs captions on |
+| Messages it writes wait for you to send them | 🧪 |
+| Tack as an MCP server for the agents of this computer | 🧪 |
+
 ## The app
 
 | | |
@@ -123,7 +136,7 @@
 | Error reports and start times, only after you say yes | ✅ |
 | Signed updates | ✅ from 0.7.16 on; an older one is updated by hand once |
 | Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
-| Other languages; the bridge's own texts in English and Portuguese | 🧪 |
+| The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |
 | Choose the microphone and the speakers | 🧪 |
 | Come back by itself when the network or the hidden browser fails | 🧪 |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |

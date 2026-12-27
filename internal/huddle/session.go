@@ -176,6 +176,9 @@ type Options struct {
 	// (started, interrupted, resumed, stopped, failed), as Slack's
 	// processAwsTranscription sees them.
 	OnTranscription func(status string)
+	// Listen starts this computer's own transcription of a Line's call, for
+	// its captions; nil: there is none.
+	Listen func(channel string, hear func(Heard)) (Listener, error)
 	// OnEnd is called once when the session ends (err nil = you left).
 	OnEnd func(err error)
 	// Experiments are the Slack experiments the session follows
@@ -202,9 +205,10 @@ type Experiments struct {
 
 // Session is a joined huddle. Its methods are safe for concurrent use.
 type Session struct {
-	o    Options
-	join *joinInfo
-	line Line // nil for Chime
+	o        Options
+	join     *joinInfo
+	line     Line     // nil for Chime
+	listener Listener // while captions are made here (listen.go); under mu
 
 	lineVideo  atomic.Bool // the Line's connection has video lines
 	lineNeg    sync.Mutex  // one change of what is sent at a time
@@ -683,6 +687,7 @@ func (s *Session) finish(err error) {
 	s.closeCamera()
 	s.closeShare()
 	s.closeConn()
+	s.stopListening()
 	s.mu.Lock()
 	mic := s.micDev
 	s.micDev = nil
@@ -1165,6 +1170,9 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 				s.noteLevel(lv, muted)
 			}
 		}
+		if l := s.listening(); l != nil && captured && !muted {
+			l.Mine(pcm)
+		}
 		if muted {
 			pcm = silence
 		} else if lv := level(pcm); lv > 0.02 && time.Since(lvlAt) > 100*time.Millisecond {
@@ -1295,6 +1303,9 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, done <-chan struct{}) {
 			continue
 		}
 		s.play.push(pcm)
+		if l := s.listening(); l != nil {
+			l.Theirs(pcm)
+		}
 		lv := level(pcm)
 		if lv > peak {
 			peak = lv
@@ -1618,20 +1629,7 @@ func (s *Session) onTranscript(b []byte) {
 		if uid == "" {
 			uid = userOfExternal(r.SpeakerEx)
 		}
-		c := Caption{ID: r.ResultID, UserID: uid, Text: r.Text, Partial: r.Partial, At: now}
-		replaced := false
-		for i := range s.lines {
-			if s.lines[i].ID == c.ID && c.ID != "" {
-				s.lines[i] = c
-				replaced = true
-			}
-		}
-		if !replaced {
-			s.lines = append(s.lines, c)
-		}
-	}
-	if len(s.lines) > maxEventLines {
-		s.lines = append(s.lines[:0], s.lines[len(s.lines)-maxEventLines:]...)
+		s.captionLocked(Caption{ID: r.ResultID, UserID: uid, Text: r.Text, Partial: r.Partial, At: now})
 	}
 	s.mu.Unlock()
 	s.changed()

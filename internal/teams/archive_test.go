@@ -71,7 +71,7 @@ func TestArchiveLimits(t *testing.T) {
 	for i := range 150 {
 		raws = append(raws, rawMessage{ID: "17000000" + string(rune('A'+i/26)) + string(rune('A'+i%26)), Content: "velha"})
 	}
-	got := fold(raws, []rawMessage{{ID: raws[149].ID, Content: "nova"}, {ID: raws[149].ID, Content: "versão anterior"}})
+	got := fold(raws, []rawMessage{{ID: raws[149].ID, Content: "nova"}, {ID: raws[149].ID, Content: "versão anterior"}}, archiveKeep)
 	if len(got) != archiveKeep || got[0].Content != "nova" {
 		t.Errorf("%d kept, first %q", len(got), got[0].Content)
 	}

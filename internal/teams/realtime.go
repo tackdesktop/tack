@@ -134,7 +134,7 @@ func (b *Bridge) Realtime(ctx context.Context) {
 		return
 	}
 	go b.drain(ctx)
-	failed := false
+	failed, tries := false, 0
 	for {
 		err := p.listen(ctx, liveBinding, b.pushed)
 		if err == nil {
@@ -154,7 +154,10 @@ func (b *Bridge) Realtime(ctx context.Context) {
 			b.live.mu.Lock()
 			b.live.up = false
 			b.live.mu.Unlock()
-			wait = 30 * time.Second
+			wait = min(2*time.Second<<min(tries, 4), 30*time.Second) // a page that just opened answers in a moment
+			tries++
+		} else {
+			tries = 0
 		}
 		select {
 		case <-ctx.Done():

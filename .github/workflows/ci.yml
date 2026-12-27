@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-26 # native/listen needs its SDK
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: test -z "$(gofmt -l cmd internal/teams internal/demo internal/desktop internal/huddle internal/report packaging)"
-      - run: go vet ./internal/teams ./internal/demo ./internal/desktop ./internal/report ./cmd/clack
-      - run: go test ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./internal/report ./cmd/clack
+      - run: test -z "$(gofmt -l cmd internal/teams internal/demo internal/desktop internal/huddle internal/i18n internal/listen internal/report packaging)"
+      - run: go vet ./internal/teams ./internal/demo ./internal/desktop ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
+      - run: go test ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
       - run: packaging/macos/build-tack.sh 0.0.0

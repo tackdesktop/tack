@@ -40,6 +40,7 @@ type Archive struct {
 	dir  string
 	key  []byte
 	aead cipher.AEAD
+	most int // messages of a conversation
 
 	mu      sync.Mutex
 	pending map[string]pendingPage
@@ -53,6 +54,14 @@ type pendingPage struct {
 
 // NewArchive opens the archive at dir with a 32-byte key.
 func NewArchive(dir string, key []byte) (*Archive, error) {
+	a, err := openArchive(dir, key, archiveKeep)
+	if err == nil {
+		a.prune(time.Now())
+	}
+	return a, err
+}
+
+func openArchive(dir string, key []byte, most int) (*Archive, error) {
 	c, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -64,8 +73,7 @@ func NewArchive(dir string, key []byte) (*Archive, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	a := &Archive{dir: dir, key: slices.Clone(key), aead: g, pending: map[string]pendingPage{}}
-	a.prune(time.Now())
+	a := &Archive{dir: dir, key: slices.Clone(key), aead: g, most: most, pending: map[string]pendingPage{}}
 	return a, nil
 }
 
@@ -75,6 +83,9 @@ func (a *Archive) name(conv string) string {
 }
 
 func (a *Archive) read(conv string) []rawMessage {
+	if a == nil {
+		return nil
+	}
 	name := a.name(conv)
 	path := filepath.Join(a.dir, name)
 	b, err := os.ReadFile(path)
@@ -140,12 +151,27 @@ func (a *Archive) add(conv string, raws []rawMessage, whole bool) {
 	if whole {
 		p = pendingPage{whole: true}
 	}
-	p.raws = fold(p.raws, raws)
+	p.raws = fold(p.raws, raws, a.most)
 	a.pending[conv] = p
 }
 
+// replace has conv be raws and nothing else.
+func (a *Archive) replace(conv string, raws []rawMessage) {
+	if a == nil {
+		return
+	}
+	if len(raws) > 0 {
+		a.add(conv, raws, true)
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.pending, conv)
+	_ = os.Remove(filepath.Join(a.dir, a.name(conv)))
+}
+
 // fold joins two sets of messages, the newer version of each, newest first.
-func fold(old, now []rawMessage) []rawMessage {
+func fold(old, now []rawMessage, most int) []rawMessage {
 	at := map[string]rawMessage{}
 	for _, m := range old {
 		at[m.ID] = m
@@ -158,7 +184,7 @@ func fold(old, now []rawMessage) []rawMessage {
 		out = append(out, m)
 	}
 	slices.SortFunc(out, func(x, y rawMessage) int { return strings.Compare(y.ID, x.ID) })
-	return out[:min(len(out), archiveKeep)]
+	return out[:min(len(out), most)]
 }
 
 // Flush writes what changed.
@@ -175,7 +201,7 @@ func (a *Archive) Flush() {
 		}
 		raws := p.raws
 		if !p.whole {
-			raws = fold(a.read(conv), raws)
+			raws = fold(a.read(conv), raws, a.most)
 		}
 		if err := a.write(conv, raws); err != nil {
 			log.Printf("teams: cache de mensagens: %v", err)
@@ -246,6 +272,19 @@ func (a *Archive) prune(now time.Time) {
 func (b *Bridge) KeepMessages(ctx context.Context, a *Archive) {
 	b.archive = a
 	go a.follow(ctx)
+}
+
+// KeepCalls keeps the transcripts of calls in dir, with the same key. They
+// are apart from the messages, which Teams can always give again: these have
+// no other copy, and only the viewer deletes them.
+func (b *Bridge) KeepCalls(dir string, key []byte) error {
+	a, err := openArchive(dir, key, 10000)
+	if err != nil {
+		return err
+	}
+	b.callStore = a
+	b.restoreCalls()
+	return nil
 }
 
 // Early reports whether what ch shows is from the disk, with Teams still to

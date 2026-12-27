@@ -37,6 +37,9 @@ func (t *tackRun) keepMessages() {
 		_ = t.archive.Wipe()
 	}
 	t.bridge.KeepMessages(t.ctx, t.archive)
+	if err := t.bridge.KeepCalls(filepath.Join(t.start.dir, "calls"), key); err != nil {
+		log.Printf("teams: transcrições: %v", err)
+	}
 }
 
 // keeping is the answer in Preferences to keeping messages on this computer.
@@ -82,6 +85,14 @@ func (s service) Clear() error {
 
 func (s service) Reminder() int     { return s.t.bridge.Reminder() }
 func (s service) SetReminder(m int) { s.t.bridge.SetReminder(m) }
+
+func (s service) CallLanguage() string     { return s.t.bridge.CallLanguage() }
+func (s service) SetCallLanguage(l string) { s.t.bridge.SetCallLanguage(l) }
+
+func (s service) Claude() (on, server bool)           { return s.t.bridge.Claude() }
+func (s service) SetClaude(on bool) error             { return s.t.bridge.SetClaude(on) }
+func (s service) ServeAgents(on bool) (string, error) { return s.t.bridge.ServeAgents(on) }
+func (s service) ClaudeConv() string                  { return s.t.bridge.ClaudeConv() }
 
 // fetchLanguage gets one of the interface's translations, and nothing else.
 func fetchLanguage(ctx context.Context, u string) ([]byte, error) {

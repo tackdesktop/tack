@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
@@ -97,7 +98,12 @@ type Bridge struct {
 	readTo          map[string]string    // how far Teams was told the viewer read
 	skip            map[string]bool      // conversations looked at and left out
 	live            *live
-	WithAgent       bool // show the Claude app: set before Serve, then call Agent
+	WithAgent       bool   // start with the Claude app: set before Serve, then call Agent
+	AgentDir        string // the Claude app's folder, for SetClaude
+	agentHere       atomic.Bool
+	ListenPath      string // the transcriber, when it isn't beside the app
+	records         records
+	callStore       *Archive // the transcripts; nil: they last until the app closes
 	agent           agent
 	asked           map[string]bool      // names looked up in the directory
 	unborn          map[string][]string  // chats opened here that Teams doesn't have yet
@@ -270,7 +276,8 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 		b.users[calUser] = User{Name: tr("Calendário")}
 		b.umu.Unlock()
 	}
-	if b.remote != nil && b.WithAgent {
+	b.agentHere.Store(b.remote != nil && b.WithAgent)
+	if b.agentHere.Load() {
 		u, c := b.agentPeople()
 		ws.Users, ws.Convs = append(ws.Users, u), append(ws.Convs, c)
 		b.umu.Lock()

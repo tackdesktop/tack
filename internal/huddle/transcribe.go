@@ -153,6 +153,13 @@ func (s *Session) pushEventLocked(typ, user, emoji string) {
 }
 
 func (s *Session) transcription(ctx context.Context, method string) error {
+	if s.Local() {
+		if method == "rooms.startTranscription" {
+			return s.startListening()
+		}
+		s.stopListening()
+		return nil
+	}
 	if s.o.Client == nil {
 		return errors.New("huddle: no Slack client")
 	}

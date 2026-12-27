@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/some-du6e/clack/internal/desktop"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -292,8 +294,17 @@ func (b *Bridge) Keep(path string) (others bool) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("teams: preferências: %v", err)
 	}
+	if w.Pref(ownLanguage) == nil { // before 0.7.19 it was English for everybody, chosen or not
+		w.SetPrefs(map[string]any{"locale": i18n.Nearest(systemLanguage()), ownLanguage: true})
+	}
 	return others
 }
+
+// ownLanguage marks settings whose language is the person's: the system's, or
+// the one they chose since.
+const ownLanguage = "tack_language"
+
+var systemLanguage = desktop.Language
 
 // OwnState is where the settings of path wait while another account is in.
 func OwnState(path, owner string) string {

@@ -34,7 +34,7 @@ func TestSignOutOfTeams(t *testing.T) {
 	if err := finishSignOut(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range append(gone, signedOut, "browser", "messages") {
+	for _, n := range append(gone, signedOut, "browser", "messages", "calls") {
 		if there(n) {
 			t.Errorf("%s stayed", n)
 		}

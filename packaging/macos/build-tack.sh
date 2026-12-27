@@ -25,16 +25,23 @@ for arch in ${ARCHS:-$here}; do
   rm -rf "$app"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   GOARCH=$arch CC="clang -arch $cc" go build -trimpath -gcflags=all=-dwarf=false -ldflags="$flags" -o "$app/Contents/MacOS/tack" ./cmd/clack 2> >(grep -v 'ld: warning\|^#' >&2)
+  # the transcriber of calls: Apple silicon only, and it says so before macOS 26
+  if [ "$arch" = arm64 ]; then
+    swiftc -O -swift-version 5 -target arm64-apple-macos11.0 -o "$app/Contents/MacOS/tack-listen" native/listen/main.swift
+  fi
   cp assets/tackicon/tack.icns LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
   cp third_party/rusty-teams/LICENSE "$app/Contents/Resources/LICENSE-rusty-teams"
   sed "s/@VERSION@/$version/g" packaging/macos/Info-Tack.plist > "$app/Contents/Info.plist"
   printf 'APPL????' > "$app/Contents/PkgInfo"
   plutil -lint -s "$app/Contents/Info.plist"
-  case $sign in
-    -) codesign --force --sign - "$app" 2>/dev/null ;;
-    "Developer ID"*) codesign --force --options runtime --timestamp --entitlements packaging/macos/Clack.entitlements --sign "$sign" "$app" ;;
-    *) codesign --force --sign "$sign" "$app" ;;
-  esac
+  for part in "$app/Contents/MacOS/tack-listen" "$app"; do
+    [ -e "$part" ] || continue
+    case $sign in
+      -) codesign --force --sign - "$part" 2>/dev/null ;;
+      "Developer ID"*) codesign --force --options runtime --timestamp --entitlements packaging/macos/Clack.entitlements --sign "$sign" "$part" ;;
+      *) codesign --force --sign "$sign" "$part" ;;
+    esac
+  done
   codesign --verify --strict "$app"
   rm -f "dist/Tack-$version-macos-$arch.zip"
   ditto -c -k --keepParent "$app" "dist/Tack-$version-macos-$arch.zip"

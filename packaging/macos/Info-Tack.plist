@@ -61,6 +61,8 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O Tack usa o microfone nas ligações e nos clipes de áudio.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>O Tack transforma em texto o som das ligações quando você liga as legendas. Tudo acontece neste computador.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>O Tack usa a câmera nas ligações e nos clipes de vídeo.</string>
 	<key>NSAudioCaptureUsageDescription</key>

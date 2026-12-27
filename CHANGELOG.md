@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.19
+
+**In your language**
+
+- The whole interface speaks Brazilian Portuguese: menus, buttons, notices, Preferences and the Mac's menu bar. It starts in the system's language, and you can change it in Preferences › Language & region.
+- Nothing is downloaded for it. Another language is one file: see [docs/TRANSLATING.md](docs/TRANSLATING.md).
+
+**Calls (try it and tell us)**
+
+- Captions, on Apple silicon with macOS 26 or later: in the call's ⋯ menu, Show captions. They are made on your computer, and no sound leaves it. Tell the others when you turn them on.
+- When the call ends, its transcript is in the new Calls conversation, encrypted and only on your computer. Save it as text, delete it, or have Claude summarize it.
+
+**Claude and other agents**
+
+- Preferences › Tack turns on a conversation with your own Claude Code. It reads your conversations and calls to answer you, also during a call. It writes messages, and only you send them.
+- The same page lets other agents on your computer use Tack through MCP.
+
+**Also**
+
+- Live updates come back sooner after the hidden browser restarts.
+- The app accepts a second signing key, which the next versions use. An app older than 0.7.19 will need one update by hand after this one, so please update.
+
 ## 0.7.18
 
 Please update: this version closes a security hole and stops three ways of losing text.
