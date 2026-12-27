@@ -67,7 +67,7 @@ func TestActivityStaysRead(t *testing.T) {
 	}
 
 	// the next start, with Teams' feed as it was
-	saved, err := w.State()
+	saved, err := w.State("me")
 	if err != nil {
 		t.Fatal(err)
 	}

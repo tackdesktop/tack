@@ -77,10 +77,11 @@ func create() (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	// through stdin (security -i), so the key is in no process list
+	// through stdin (security -i), so the key is in no process list. -T "":
+	// no program reads it without the person saying so on the screen
 	c := exec.Command("security", "-i")
 	c.WaitDelay = time.Second
-	c.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -a tack -s %s -D \"release signing key\" -w %s\n", service, base64.StdEncoding.EncodeToString(k.Seed())))
+	c.Stdin = strings.NewReader(fmt.Sprintf("add-generic-password -a tack -s %s -D \"release signing key\" -T \"\" -w %s\n", service, base64.StdEncoding.EncodeToString(k.Seed())))
 	if out, err := c.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("keychain: %w: %s", err, bytes.TrimSpace(out))
 	}

@@ -434,6 +434,9 @@ func appAction(uri string) string {
 // had one: quit (QUIT_APP) and reset-window
 // (MOVE_WINDOW_TO_PRIMARY_SCREEN). Any goroutine.
 func (a *App) runAppAction(action string) bool {
+	if a.opts.QuickMenus { // an app that isn't Slack has the scheme for a sign-in only: any page can open such a link
+		return false
+	}
 	switch action {
 	case "quit":
 		a.QuitBecause("a slack://app/?action=quit link")

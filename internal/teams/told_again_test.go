@@ -2,6 +2,8 @@ package teams
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,8 +110,34 @@ func TestDraftWithAFileKeepsItsText(t *testing.T) {
 	fs := b.Session().FS
 	fs.KeepDraft(fakeslack.Draft{ID: "Dr1", FileIDs: []string{"F1"}, Blocks: []byte(`[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"quase pronto"}]}]}]`)})
 	fs.KeepDraft(fakeslack.Draft{ID: "Dr2", FileIDs: []string{"F2"}, Blocks: []byte(`[]`)})
-	raw, err := b.Session().World.State()
+	raw, err := b.Session().World.State("me")
 	if err != nil || !strings.Contains(string(raw), "quase pronto") || strings.Contains(string(raw), "F1") || strings.Contains(string(raw), "Dr2") {
 		t.Errorf("%v: %s", err, raw)
+	}
+}
+
+// What one account set up isn't the next one's.
+func TestSettingsAreOneAccounts(t *testing.T) {
+	b, _, _ := serveRemote(t)
+	path := filepath.Join(t.TempDir(), "state.json")
+	if b.Keep(path) {
+		t.Error("no file, and it is somebody's")
+	}
+	b.Session().FS.KeepDraft(fakeslack.Draft{ID: "Dr1", Blocks: []byte(`[{"text":"rascunho"}]`)})
+	b.save()
+	raw, _ := os.ReadFile(path)
+	if !strings.Contains(string(raw), `"owner":"8:orgid:me"`) || !strings.Contains(string(raw), "rascunho") {
+		t.Fatalf("saved %s", raw)
+	}
+	same, _, _ := serveRemote(t)
+	if same.Keep(path) || len(same.Session().FS.KeptDrafts()) != 1 {
+		t.Error("the same account lost its draft")
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(raw), "orgid:me", "orgid:ana", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other, _, _ := serveRemote(t)
+	if !other.Keep(path) || len(other.Session().FS.KeptDrafts()) != 0 {
+		t.Error("another account got the draft")
 	}
 }

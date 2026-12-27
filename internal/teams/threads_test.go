@@ -65,7 +65,7 @@ func TestThreadsAreReadOnce(t *testing.T) {
 	}
 	state(false, 0, "still counted after it was read")
 
-	saved, err := w.State()
+	saved, err := w.State("me")
 	if err != nil {
 		t.Fatal(err)
 	}

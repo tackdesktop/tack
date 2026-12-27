@@ -75,6 +75,7 @@ func (b *Bridge) Agent(dir string) error {
 	}
 	open := a.set.Open
 	a.mu.Unlock()
+	forgetTalks(dir)
 	if open {
 		if err := b.openMCP(true); err != nil {
 			log.Printf("teams: MCP: %v", err)
@@ -93,6 +94,28 @@ func (b *Bridge) closeAgent() {
 	if a.mcp != nil {
 		a.mcp.Close()
 		a.mcp = nil
+	}
+	forgetTalks(a.dir)
+}
+
+var notLetters = regexp.MustCompile(`[^A-Za-z0-9]`)
+
+// forgetTalks removes what Claude Code wrote of the conversations held in
+// dir: they quote the viewer's messages, and nobody resumes them later.
+func forgetTalks(dir string) {
+	base := os.Getenv("CLAUDE_CONFIG_DIR")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return
+		}
+		base = filepath.Join(home, ".claude")
+	}
+	if dir = filepath.Clean(dir); !filepath.IsAbs(dir) || len(dir) < 8 {
+		return
+	}
+	if err := os.RemoveAll(filepath.Join(base, "projects", notLetters.ReplaceAllString(dir, "-"))); err != nil {
+		log.Printf("teams: conversas com o Claude: %v", err)
 	}
 }
 
@@ -154,6 +177,9 @@ func (b *Bridge) hear(text string) {
 	case "nova", "novo", "new":
 		a.mu.Lock()
 		a.session = ""
+		if a.cancel == nil {
+			forgetTalks(a.dir)
+		}
 		a.mu.Unlock()
 		b.say("Conversa nova. O que você precisa?", nil)
 		return

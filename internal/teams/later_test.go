@@ -68,7 +68,7 @@ func TestSchedule(t *testing.T) {
 	}
 
 	// what isn't sent yet is here the next time; what Teams keeps isn't twice
-	raw, err := b.sess.World.State()
+	raw, err := b.sess.World.State("me")
 	if err != nil || !strings.Contains(string(raw), "até amanhã") || strings.Contains(string(raw), "do celular") {
 		t.Errorf("state %s %v", raw, err)
 	}

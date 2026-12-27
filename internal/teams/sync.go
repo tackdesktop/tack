@@ -3,6 +3,7 @@ package teams
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"os"
@@ -255,7 +256,9 @@ func localZone() string {
 }
 
 // Keep restores the viewer's settings from path and saves them there.
-func (b *Bridge) Keep(path string) {
+//
+// It reports whether what is there is another account's, which is left out.
+func (b *Bridge) Keep(path string) (others bool) {
 	_, off := time.Now().Zone()
 	tz := localZone()
 	w := b.sess.World
@@ -263,19 +266,26 @@ func (b *Bridge) Keep(path string) {
 	b.statePath = path
 	raw, err := os.ReadFile(path)
 	if err == nil {
-		err = w.Restore(raw)
+		var of struct{ Owner string }
+		if err = json.Unmarshal(raw, &of); err == nil && of.Owner != "" && of.Owner != b.tenant.Self {
+			return true
+		}
+		if err == nil {
+			err = w.Restore(raw)
+		}
 		b.saved = raw
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("teams: preferências: %v", err)
 	}
+	return false
 }
 
 // save writes the settings when they changed.
 func (b *Bridge) save() {
 	b.saveMu.Lock()
 	defer b.saveMu.Unlock()
-	raw, err := b.sess.World.State()
+	raw, err := b.sess.World.State(b.tenant.Self)
 	if b.statePath == "" || err != nil || bytes.Equal(raw, b.saved) {
 		return
 	}

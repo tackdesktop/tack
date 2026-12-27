@@ -65,6 +65,16 @@ const (
 	keyAccount = "message-cache"
 )
 
+// dropArchiveKey forgets the key: what it opened can't be read again.
+var dropArchiveKey = func() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", keyService, "-a", keyAccount).Run()
+}
+
 func archiveKey(ctx context.Context) ([]byte, error) {
 	if runtime.GOOS != "darwin" {
 		return nil, errors.New("only on macOS for now")

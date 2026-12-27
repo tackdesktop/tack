@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -58,8 +59,7 @@ type tackStart struct {
 var tack *tackRun
 
 var (
-	errTeamsStays = errors.New("O Teams não sai do Tack por aqui. Para trocar de conta, saia dela na janela do navegador do Tack.")
-	errOnlyTeams  = errors.New("Slack não abre na demonstração nem no modo só leitura.")
+	errOnlyTeams = errors.New("Slack não abre na demonstração nem no modo só leitura.")
 )
 
 // is reports whether c is the Teams account.
@@ -134,7 +134,7 @@ func (s *tackStore) Upsert(c slack.Creds, name string) error {
 
 func (s *tackStore) Remove(id string) error {
 	if id == s.t.key() {
-		return errTeamsStays
+		return s.t.signOut()
 	}
 	if s.inner == nil {
 		return errSavedUnavailable
@@ -144,6 +144,9 @@ func (s *tackStore) Remove(id string) error {
 
 // startTack signs in to Teams and serves it.
 func startTack(st tackStart) (*tackRun, error) {
+	if err := finishSignOut(st.dir); err != nil {
+		return nil, fmt.Errorf("sair da conta do Teams: %w", err)
+	}
 	// the client's own cache is in the clear: only while the app runs. What
 	// stays for the next start is encrypted (keepMessages)
 	cacheDir := filepath.Join(st.dir, "cache")
@@ -223,7 +226,11 @@ func (t *tackRun) open() error {
 		b.OpenCall = func(u string) { win(u, false) }
 		b.WarmCall = func() { win("", true) }
 	}
-	b.Keep(filepath.Join(t.start.dir, "state.json"))
+	if b.Keep(filepath.Join(t.start.dir, "state.json")) { // somebody else's
+		if err := os.RemoveAll(filepath.Join(t.start.dir, "messages")); err != nil {
+			return err
+		}
+	}
 	if t.start.made {
 		b.Live(t.ctx)
 		return nil
@@ -284,6 +291,47 @@ func (t *tackRun) open() error {
 		again()
 	}()
 	return nil
+}
+
+// signedOut is the file that says the viewer signed out of Teams: what the
+// account left here goes at the start that finds it, before anything reads it.
+const signedOut = "signed-out"
+
+// signOut forgets the Teams account and starts over with the sign-in. The
+// Slack workspaces stay.
+func (t *tackRun) signOut() error {
+	if t.start.made {
+		return errOnlyTeams
+	}
+	if err := os.WriteFile(filepath.Join(t.start.dir, signedOut), nil, 0o600); err != nil {
+		return err
+	}
+	t.close()
+	again()
+	return nil
+}
+
+// finishSignOut removes the account's sign-in, its lists and messages, and
+// what the viewer set up under it. It is done only when all of it is gone.
+func finishSignOut(dir string) error {
+	mark := filepath.Join(dir, signedOut)
+	if _, err := os.Stat(mark); err != nil {
+		return nil
+	}
+	for _, name := range []string{"browser", "messages", "agent", "cache", "list.json", "state.json"} {
+		var err error
+		for range 10 { // the browser may be writing its last files
+			if err = os.RemoveAll(filepath.Join(dir, name)); err == nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	dropArchiveKey()
+	return os.Remove(mark)
 }
 
 // again replaces this process with a new one of the same command.

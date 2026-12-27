@@ -386,7 +386,7 @@ func runClient(run clientRun) {
 		// is finished by the next Sign out, or at the next start (recoverPending).
 		SignOut: func() error {
 			if tack != nil && hub.liveKey() == tack.key() {
-				return errTeamsStays
+				return tack.signOut()
 			}
 			if err := hub.signOut(); err != nil {
 				log.Printf("sign out: %v", err)

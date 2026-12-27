@@ -967,6 +967,7 @@ type foundCache struct {
 // state is what the viewer set up here and the service doesn't keep: their
 // preferences and saved items. It holds no message.
 type state struct {
+	Owner string         `json:"owner,omitempty"` // whose
 	Prefs map[string]any `json:"prefs"`
 	Saved []savedState   `json:"saved"`
 	// Drafts are the ones not sent; the scheduled are the service's.
@@ -987,9 +988,9 @@ type savedState struct {
 	Remote    bool   `json:"remote,omitempty"`
 }
 
-// State is the viewer's own settings, for Restore at the next start.
-func (w *World) State() ([]byte, error) {
-	st := state{Prefs: w.fs.Prefs()}
+// State is owner's own settings, for Restore at the next start.
+func (w *World) State(owner string) ([]byte, error) {
+	st := state{Owner: owner, Prefs: w.fs.Prefs()}
 	for _, d := range w.fs.KeptDrafts() {
 		if len(d.FileIDs) > 0 { // the files go with this run; what was written stays
 			d.FileIDs = nil
