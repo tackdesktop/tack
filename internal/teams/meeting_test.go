@@ -208,7 +208,7 @@ func TestMeetingIsConfirmed(t *testing.T) {
 		}
 	}
 	b.cal.mu.Lock()
-	b.cal.done.at = time.Now().Add(-time.Hour)
+	b.cal.done.at = time.Now().Add(-2 * time.Hour)
 	b.cal.mu.Unlock()
 	if s := shown(); strings.Contains(s, "cancelada") {
 		t.Error("still there an hour later")

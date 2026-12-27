@@ -51,7 +51,7 @@ func (w *World) AddActivity(typ, ch, ts, thread, actor, reaction, ref string, un
 	if !known {
 		w.addActivityLocked(typ, ch, ts, thread, actor, reaction)
 		e := w.activity[0]
-		e.Unread, e.FeedTS, e.refs = unread, ts, append(e.refs, ref)
+		e.Unread, e.FeedTS, e.refs, e.Archived = unread, ts, append(e.refs, ref), w.cleared[e.id] != 0
 		sort.SliceStable(w.activity, func(i, j int) bool { return tsBefore(w.activity[j].FeedTS, w.activity[i].FeedTS) })
 	}
 	w.mu.Unlock()
@@ -152,15 +152,25 @@ func (w *World) tellRead(refs []string) {
 	}
 }
 
-func (w *World) keptActivityLocked() map[string]int64 {
-	ids := make([]string, 0, len(w.actDone))
-	for id := range w.actDone {
+// clearLocked takes an item out of the Activity's inbox, or puts it back.
+func (w *World) clearLocked(e *actEntry, on bool) {
+	if e.Archived = on; on {
+		w.cleared[e.id] = time.Now().UnixMicro()
+	} else {
+		delete(w.cleared, e.id)
+	}
+}
+
+// latest is the part of at kept for the next start.
+func latest(at map[string]int64) map[string]int64 {
+	ids := make([]string, 0, len(at))
+	for id := range at {
 		ids = append(ids, id)
 	}
-	slices.SortFunc(ids, func(x, y string) int { return cmp.Compare(w.actDone[y], w.actDone[x]) })
+	slices.SortFunc(ids, func(x, y string) int { return cmp.Compare(at[y], at[x]) })
 	out := map[string]int64{}
 	for _, id := range ids[:min(len(ids), activityKept)] {
-		out[id] = w.actDone[id]
+		out[id] = at[id]
 	}
 	return out
 }

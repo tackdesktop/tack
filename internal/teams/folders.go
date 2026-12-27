@@ -1,0 +1,335 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
+)
+
+// The viewer's own sections and their favourites are Teams' conversation
+// folders: what is filed here is filed there. The requests are Rusty Teams'
+// (crates/chatsvc/src/pins).
+
+const (
+	starsID     = "L0TEAMSSTARS"
+	meetingsID  = "L0TEAMSMEETINGS"
+	folderQuery = "supportsAdditionalSystemGeneratedFolders=true&supportsSliceItems=true"
+)
+
+var folderPath = regexp.MustCompile(`^/api/csa/[a-z0-9-]+/api/v1/teams/users/me/conversationFolders(/[^/]+)?$`)
+
+// allowedFolders is the rule for these writes, on a host already checked.
+func allowedFolders(method string, u *url.URL) bool {
+	m := folderPath.FindStringSubmatch(u.EscapedPath())
+	if m == nil || u.RawQuery != folderQuery {
+		return false
+	}
+	if m[1] == "" {
+		return method == http.MethodPost
+	}
+	return method == http.MethodPut || method == http.MethodDelete
+}
+
+type rawFolder struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Type    string `json:"folderType"`
+	Deleted bool   `json:"isDeleted"`
+	Items   []struct {
+		Conversation string `json:"conversationId"`
+	} `json:"conversationFolderItems"`
+}
+
+func (f rawFolder) has(conv string) bool {
+	for _, it := range f.Items {
+		if it.Conversation == conv {
+			return true
+		}
+	}
+	return false
+}
+
+// folderList is every folder, in the viewer's order.
+type folderList struct {
+	Version json.RawMessage `json:"folderHierarchyVersion"` // a number, or one in a string
+	Folders []rawFolder     `json:"conversationFolders"`
+	Order   []string        `json:"conversationFolderOrder"`
+}
+
+func (l folderList) version() int64 {
+	s := strings.Trim(string(l.Version), `" `)
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		f, _ := strconv.ParseFloat(s, 64)
+		n = int64(f)
+	}
+	return n
+}
+
+func (l folderList) find(match func(rawFolder) bool) (rawFolder, bool) {
+	i := slices.IndexFunc(l.Folders, match)
+	if i < 0 {
+		return rawFolder{}, false
+	}
+	return l.Folders[i], true
+}
+
+// parseFolders reads a list that came on its own, or as a list's part.
+func parseFolders(raw json.RawMessage) folderList {
+	var l folderList
+	if json.Unmarshal(raw, &l) != nil || len(l.Folders) == 0 {
+		l = folderList{}
+		_ = json.Unmarshal(raw, &l.Folders)
+	}
+	l.Folders = slices.DeleteFunc(l.Folders, func(f rawFolder) bool { return f.Deleted })
+	at := map[string]int{}
+	for i, id := range l.Order {
+		at[id] = i + 1
+	}
+	sort.SliceStable(l.Folders, func(i, j int) bool { return at[l.Folders[i].ID] < at[l.Folders[j].ID] })
+	return l
+}
+
+// folders are what raw, the chat list's part, has of them, or Teams' answer.
+func (r *Remote) folders(ctx context.Context, raw json.RawMessage) folderList {
+	if l := parseFolders(raw); len(l.Folders) > 0 {
+		return l
+	}
+	l, err := r.readFolders(ctx)
+	if err != nil {
+		log.Printf("teams: sem as seções: %v", err)
+	}
+	return l
+}
+
+func (r *Remote) foldersURL(id string) string {
+	u := r.csa + "/api/v1/teams/users/me/conversationFolders"
+	if id != "" {
+		u += "/" + url.PathEscape(id)
+	}
+	return u + "?" + folderQuery
+}
+
+func (r *Remote) readFolders(ctx context.Context) (folderList, error) {
+	var raw json.RawMessage
+	if err := r.do(ctx, "seções", "GET", audCSA, r.foldersURL(""), nil, &raw); err != nil {
+		return folderList{}, err
+	}
+	return parseFolders(raw), nil
+}
+
+// shownFolders are the ones the viewer made and their favourites.
+func shownFolders(l folderList) []Folder {
+	var out []Folder
+	for _, f := range l.Folders {
+		if f.Type != "Favorites" && f.Type != "UserCreated" {
+			continue
+		}
+		x := Folder{ID: f.ID, Name: f.Name, Favorites: f.Type == "Favorites"}
+		for _, it := range f.Items {
+			x.Convs = append(x.Convs, it.Conversation)
+		}
+		if len(x.Convs) > 0 || !x.Favorites {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// folderWrite is one change: id is the folder's, or none.
+type folderWrite struct {
+	method, id string
+	fields     obj
+}
+
+// writeFolders makes the change plan answers for what Teams has now (none: it
+// is so already), and returns what Teams has then. A change made elsewhere in
+// between has it planned again.
+func (r *Remote) writeFolders(ctx context.Context, plan func(folderList) (*folderWrite, error)) (was, now folderList, err error) {
+	for try := 0; ; try++ {
+		if was, err = r.readFolders(ctx); err != nil {
+			return was, was, err
+		}
+		if was.version() == 0 {
+			return was, was, errors.New("teams: as seções vieram sem versão")
+		}
+		w, err := plan(was)
+		if err != nil || w == nil {
+			return was, was, err
+		}
+		body := obj{"folderHierarchyVersion": was.version(), "supportsAdditionalSystemGeneratedFolders": true, "supportsSliceItems": true}
+		for k, v := range w.fields {
+			body[k] = v
+		}
+		err = r.do(ctx, "seções", w.method, audCSA, r.foldersURL(w.id), body, nil)
+		var st statusError
+		if errors.As(err, &st) && st.status == http.StatusPreconditionFailed && try == 0 {
+			continue
+		}
+		if err != nil {
+			return was, was, err
+		}
+		now, err = r.readFolders(ctx)
+		return was, now, err
+	}
+}
+
+var errFolder = errors.New("teams: o Teams não guardou a mudança na seção")
+
+// refile is writeFolders with the sidebar following it.
+func (b *Bridge) refile(plan func(folderList) (*folderWrite, error)) (was, now folderList, err error) {
+	ctx, cancel := context.WithTimeout(b.ctx, 40*time.Second)
+	defer cancel()
+	b.fileMu.Lock()
+	defer b.fileMu.Unlock()
+	was, now, err = b.remote.writeFolders(ctx, plan)
+	if err != nil {
+		log.Printf("teams: %v", err)
+		return was, now, err
+	}
+	b.filed(now)
+	return was, now, nil
+}
+
+// filed has the sidebar show l.
+func (b *Bridge) filed(l folderList) {
+	shown := shownFolders(l)
+	b.umu.Lock()
+	same := slices.EqualFunc(b.tenant.Folders, shown, func(x, y Folder) bool {
+		return x.ID == y.ID && x.Name == y.Name && x.Favorites == y.Favorites && slices.Equal(x.Convs, y.Convs)
+	})
+	b.tenant.Folders = shown
+	b.umu.Unlock()
+	if !same {
+		b.sess.World.SetSections(b.sections())
+	}
+}
+
+func ownFolder(id string) func(rawFolder) bool {
+	return func(f rawFolder) bool { return f.Type == "UserCreated" && slackID("L", f.ID) == id }
+}
+
+func (b *Bridge) sectionName(name, emoji string) string {
+	e := ""
+	for _, x := range strings.Split(b.hexByEmoji[emoji], "-") {
+		if n, err := strconv.ParseInt(x, 16, 32); err == nil {
+			e += string(rune(n))
+		}
+	}
+	return strings.TrimSpace(e + " " + name) // Teams' sections have no emoji of their own that maps to one
+}
+
+// CreateSection, RenameSection, DeleteSection and File are demo.Sections.
+func (b *Bridge) CreateSection(name, emoji string) (string, error) {
+	name = b.sectionName(name, emoji)
+	was, now, err := b.refile(func(folderList) (*folderWrite, error) {
+		return &folderWrite{http.MethodPost, "", obj{"folderName": name, "emojiMetadataId": "", "actions": []any{obj{"action": "AddFolder"}}}}, nil
+	})
+	if err != nil {
+		return "", err
+	}
+	made, ok := now.find(func(f rawFolder) bool {
+		_, old := was.find(func(o rawFolder) bool { return o.ID == f.ID })
+		return !old && f.Type == "UserCreated" && f.Name == name
+	})
+	if !ok {
+		return "", errFolder
+	}
+	return slackID("L", made.ID), nil
+}
+
+func (b *Bridge) RenameSection(id, name, emoji string) error {
+	name = b.sectionName(name, emoji)
+	_, now, err := b.refile(func(l folderList) (*folderWrite, error) {
+		f, ok := l.find(ownFolder(id))
+		if !ok {
+			return nil, errFolder
+		}
+		return &folderWrite{http.MethodPut, f.ID, obj{"folderName": name, "emojiMetadataId": ""}}, nil
+	})
+	if err != nil {
+		return err
+	}
+	if f, ok := now.find(ownFolder(id)); !ok || f.Name != name {
+		return errFolder
+	}
+	return nil
+}
+
+func (b *Bridge) DeleteSection(id string) error {
+	_, now, err := b.refile(func(l folderList) (*folderWrite, error) {
+		f, ok := l.find(ownFolder(id))
+		if !ok {
+			return nil, errFolder
+		}
+		return &folderWrite{http.MethodDelete, f.ID, nil}, nil
+	})
+	if err != nil {
+		return err
+	}
+	if _, still := now.find(ownFolder(id)); still {
+		return errFolder
+	}
+	return nil
+}
+
+func (b *Bridge) File(ch, section string, in bool) error {
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return errFolder
+	}
+	target := ownFolder(section)
+	if section == demo.StarsSection || section == starsID {
+		target = func(f rawFolder) bool { return f.Type == "Favorites" }
+	} else if !strings.HasPrefix(section, "L") {
+		return errFolder
+	}
+	filing := func(f rawFolder) bool { return (f.Type == "Favorites" || f.Type == "UserCreated") && f.has(conv) }
+	home := b.homeOf(ch) == section // its team's, or the meetings': out of any folder is in it
+	_, now, err := b.refile(func(l folderList) (*folderWrite, error) {
+		to, found := l.find(target)
+		if !found && !home {
+			return nil, errFolder
+		}
+		var acts []any
+		if in && found && !to.has(conv) {
+			acts = append(acts, obj{"action": "AddItem", "folderId": to.ID, "itemId": conv})
+		}
+		for _, f := range l.Folders { // a conversation is in one of them
+			if filing(f) && (in && f.ID != to.ID || !in && f.ID == to.ID) {
+				acts = append(acts, obj{"action": "RemoveItem", "folderId": f.ID, "itemId": conv})
+			}
+		}
+		if len(acts) == 0 {
+			return nil, nil
+		}
+		return &folderWrite{http.MethodPost, "", obj{"actions": acts}}, nil
+	})
+	if err != nil {
+		return err
+	}
+	to, found := now.find(target)
+	if found && to.has(conv) != in {
+		return errFolder
+	}
+	return nil
+}
+
+// homeOf is the section ch is in when no folder has it.
+func (b *Bridge) homeOf(ch string) string {
+	if c, _, ok := b.channel(ch); ok {
+		return b.sectionOf(c.team)
+	}
+	return meetingsID
+}

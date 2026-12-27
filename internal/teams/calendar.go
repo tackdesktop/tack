@@ -87,6 +87,7 @@ type calEvent struct {
 const calFields = "id,subject,start,end,isAllDay,isCancelled,isOrganizer,isReminderOn,reminderMinutesBeforeStart,organizer,attendees,onlineMeeting,location,responseStatus,webLink"
 
 type calendar struct {
+	panel  sync.Mutex // the day being drawn; taken before mu
 	mu     sync.Mutex
 	events []calEvent
 	told   map[string]bool   // reminders given, by event and start
@@ -130,7 +131,7 @@ func (b *Bridge) Calendar(ctx context.Context) {
 	tick := time.NewTicker(20 * time.Second)
 	defer tick.Stop()
 	var readAt time.Time
-	day, failed := -1, 0
+	day, failed, refused := -1, 0, false
 	for {
 		now := time.Now()
 		if now.Sub(readAt) > calEvery*time.Duration(1+min(failed, 5)) || now.YearDay() != day && failed == 0 {
@@ -142,11 +143,13 @@ func (b *Bridge) Calendar(ctx context.Context) {
 				failed++
 				log.Printf("teams: %v", err)
 				if isStatus(err, 401) || isStatus(err, 403) {
-					b.quietly(now, []any{section("O Teams não liberou o calendário desta conta para o Tack.")})
-					return
+					if !refused {
+						b.quietly(now, []any{section("O Teams não liberou o calendário desta conta para o Tack.")})
+					}
+					refused, readAt = true, now.Add(time.Hour) // it may be let in later
 				}
 			} else {
-				failed = 0
+				failed, refused = 0, false
 			}
 		}
 		b.remind(now)
@@ -197,7 +200,7 @@ func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 		}
 	}
 	c.mu.Unlock()
-	b.quietly(now, b.agendaBlocks(now, events))
+	b.redrawAgenda(now)
 	for _, ts := range again {
 		b.redraw(ts)
 	}
@@ -486,8 +489,6 @@ func (b *Bridge) guest(p calPerson) string {
 	return id
 }
 
-// quietly shows the agenda without a notification: one message a day,
-// changed when the day does.
 // agendaTS is the agenda's place in its conversation: the day's first message.
 func agendaTS(now time.Time) string { return fmt.Sprintf("%d.000100", dayStart(now).Unix()+1) }
 
@@ -505,6 +506,20 @@ func agendaMessage(now time.Time, blocks json.RawMessage) slack.Message {
 	return m
 }
 
+// redrawAgenda shows the day as it is known now. One at a time: a slower
+// reader would put back what it saw before a meeting was made or cancelled.
+func (b *Bridge) redrawAgenda(now time.Time) {
+	c := &b.cal
+	c.panel.Lock()
+	defer c.panel.Unlock()
+	c.mu.Lock()
+	es := c.events
+	c.mu.Unlock()
+	b.quietly(now, b.agendaBlocks(now, es))
+}
+
+// quietly shows the agenda without a notification: one message a day,
+// changed when the day does.
 func (b *Bridge) quietly(now time.Time, blocks []any) {
 	raw, _ := json.Marshal(blocks)
 	ts := agendaTS(now)
@@ -615,7 +630,6 @@ func (b *Bridge) Answer(id, rsvp string) error {
 	if e := ofID(c.events, id); len(e) > 0 {
 		e[0].Response.Response = map[string]string{"accept": "accepted", "decline": "declined", "tentativelyAccept": "tentativelyAccepted"}[verb]
 	}
-	events := c.events
 	var posts []string
 	for ts, of := range c.posts {
 		if of == id {
@@ -623,7 +637,7 @@ func (b *Bridge) Answer(id, rsvp string) error {
 		}
 	}
 	c.mu.Unlock()
-	b.quietly(time.Now(), b.agendaBlocks(time.Now(), events))
+	b.redrawAgenda(time.Now())
 	for _, ts := range posts {
 		b.redraw(ts)
 	}

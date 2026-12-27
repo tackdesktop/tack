@@ -79,6 +79,9 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		return w.sectionsList(), true
 	case "users.channelSections.create", "users.channelSections.set", "users.channelSections.delete",
 		"users.channelSections.channels.bulkUpdate":
+		if s := w.filing(); s != nil {
+			return w.file(s, method, f), true
+		}
 		out, evs := w.sectionCall(method, f)
 		w.pushAll(evs)
 		return out, true
@@ -87,6 +90,13 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 	case "stars.add", "stars.remove":
 		if f.Get("channel") == "" || f.Get("timestamp") != "" {
 			return nil, false
+		}
+		if s := w.filing(); s != nil && f.Get("channel") != "" {
+			if s.File(f.Get("channel"), StarsSection, method == "stars.add") != nil {
+				return failMap("restricted_action"), true
+			}
+			w.starred(f.Get("channel"), method == "stars.add")
+			return okMap(), true
 		}
 		return w.star(f.Get("channel"), method == "stars.add"), true
 	case "emoji.list":
@@ -205,7 +215,7 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		return w.messagesList(f.Get("message_ids")), true
 	case "activity.feed":
 		return w.activityFeed(f), true
-	case "activity.markRead", "activity.markUnread", "activity.archive", "activity.unarchive", "activity.markAllRead":
+	case "activity.markRead", "activity.markUnread", "activity.archive", "activity.unarchive", "activity.markAllRead", "activity.clearAll", "activity.clearBefore":
 		return w.activityWrite(method, f), true
 	case "subscriptions.thread.getView":
 		return w.threadsView(f), true
@@ -1057,13 +1067,18 @@ func (w *World) star(ch string, on bool) any {
 	}
 	s.Channels = keep
 	w.mu.Unlock()
+	w.starred(ch, on)
+	w.fs.Push(map[string]any{"type": "channel_sections_channels_upserted", "channel_section_id": s.ID})
+	return okMap()
+}
+
+// starred tells the client that ch is a favourite now, or isn't.
+func (w *World) starred(ch string, on bool) {
 	typ := "star_removed"
 	if on {
 		typ = "star_added"
 	}
 	w.fs.Push(map[string]any{"type": typ, "user": SelfID, "item": map[string]any{"type": "channel", "channel": ch}})
-	w.fs.Push(map[string]any{"type": "channel_sections_channels_upserted", "channel_section_id": s.ID})
-	return okMap()
 }
 
 // ---- users ----

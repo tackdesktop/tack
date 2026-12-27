@@ -2,6 +2,7 @@ package demo
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -88,6 +89,9 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		st = w.snoozeStatus()
 		st["ok"] = true
 		return st, true
+	case "users.prefs.set":
+		time.AfterFunc(100*time.Millisecond, w.tellQuiet) // once it is stored
+		return nil, false
 	case "users.prefs.setNotifications":
 		if s == nil || f.Get("global") == "true" {
 			return nil, false
@@ -225,13 +229,39 @@ func notifyPref(f url.Values, name string) (value string, asked bool) {
 }
 
 func (w *World) snoozeStatus() map[string]any {
+	prefs := w.fs.Prefs()
+	from, to, quiet := quietPrefs(func(name string) string {
+		if v := prefs[name]; v != nil {
+			return fmt.Sprint(v)
+		}
+		return ""
+	}).quiet(time.Now())
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	st := map[string]any{"dnd_enabled": false, "next_dnd_start_ts": 1, "next_dnd_end_ts": 1, "snooze_enabled": false}
+	if quiet {
+		st["dnd_enabled"], st["next_dnd_start_ts"], st["next_dnd_end_ts"] = true, from.Unix(), to.Unix()
+	}
+	w.quietTold = [2]int64{from.Unix(), to.Unix()}
 	if left := time.Until(w.snooze); left > 0 {
 		st["snooze_enabled"], st["snooze_endtime"], st["snooze_remaining"] = true, w.snooze.Unix(), int(left.Seconds())
 	}
 	return st
+}
+
+// tellQuiet tells the client when the pause its schedule makes isn't the one
+// it knows: the schedule changed, or the last one ended.
+func (w *World) tellQuiet() {
+	w.mu.Lock()
+	told := w.quietTold
+	w.mu.Unlock()
+	st := w.snoozeStatus()
+	w.mu.Lock()
+	same := w.quietTold == told
+	w.mu.Unlock()
+	if !same {
+		w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": st})
+	}
 }
 
 // unreadAgain is the first message after ts when a mark at ts would move

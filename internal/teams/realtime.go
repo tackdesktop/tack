@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,9 +40,10 @@ type live struct {
 	up       bool
 	endpoint string // this socket's id, once it is registered
 	trouter  string
-	subbed   map[string]bool // whose presence is pushed
-	changed  map[string]bool // conversations to read
-	sending  map[string]int  // the viewer's messages on their way
+	subbed   map[string]bool     // whose presence is pushed
+	changed  map[string]bool     // conversations to read
+	edits    map[string][]string // and which of their messages changed
+	sending  map[string]int      // the viewer's messages on their way
 	sentAt   map[string]time.Time
 	touched  time.Time // the viewer's last sign of life
 	active   bool
@@ -50,7 +52,7 @@ type live struct {
 }
 
 func newLive() *live {
-	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), kick: make(chan struct{}, 1), again: make(chan struct{}, 1)}
+	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, edits: map[string][]string{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), kick: make(chan struct{}, 1), again: make(chan struct{}, 1)}
 }
 
 // Reconnected starts over with a new page: nothing of the old one's is there.
@@ -100,6 +102,7 @@ type liveEvent struct {
 	Detail       string `json:"detail"`
 	EventKind    string `json:"eventKind"`
 	Conversation string `json:"conversationId"`
+	Message      string `json:"messageId"`
 	Typing       string `json:"typing"`
 	SenderID     string `json:"senderId"`
 	Endpoint     string `json:"endpointId"`
@@ -255,6 +258,9 @@ func (b *Bridge) pushed(payload string) {
 			}
 			l.mu.Lock()
 			l.changed[e.Conversation] = true
+			if ids := l.edits[e.Conversation]; e.EventKind == "message_update" && e.Message != "" && len(ids) < maxEdits && !slices.Contains(ids, e.Message) {
+				l.edits[e.Conversation] = append(ids, e.Message)
+			}
 			l.mu.Unlock()
 			l.poke()
 		}
@@ -311,8 +317,22 @@ func (b *Bridge) drain(ctx context.Context) {
 	}
 }
 
-// refresh reads what is new in one conversation.
-func (b *Bridge) refresh(ctx context.Context, conv string) error {
+const maxEdits = 50 // of a conversation, between two reads of it
+
+// refresh reads what is new in one conversation, and what changed in it.
+func (b *Bridge) refresh(ctx context.Context, conv string) (failed error) {
+	b.live.mu.Lock()
+	edits := b.live.edits[conv]
+	delete(b.live.edits, conv)
+	b.live.mu.Unlock()
+	pushed := conv
+	defer func() {
+		if failed != nil && len(edits) > 0 { // drain asks again
+			b.live.mu.Lock()
+			b.live.edits[pushed] = append(edits, b.live.edits[pushed]...)
+			b.live.mu.Unlock()
+		}
+	}()
 	conv, _, _ = strings.Cut(conv, ";")
 	if conv == savedConv {
 		b.syncSaved(ctx)
@@ -328,7 +348,46 @@ func (b *Bridge) refresh(ctx context.Context, conv string) error {
 	if b.hiddenChannel(ch) {
 		return nil
 	}
-	return b.bring(ctx, ch, conv, nil)
+	if err := b.bring(ctx, ch, conv, nil); err != nil {
+		return err
+	}
+	return b.changed(ctx, ch, conv, edits)
+}
+
+// changed reads the messages with these ids that bring didn't: an edit, a
+// reaction or a removal can be of any message, however old.
+func (b *Bridge) changed(ctx context.Context, ch, conv string, ids []string) error {
+	st := b.state(ch)
+	for _, id := range ids {
+		ts, err := slackTS(id)
+		if err != nil || !b.sess.World.Has(ch, ts) { // not shown: it comes as it is then
+			continue
+		}
+		st.mu.Lock()
+		just := slices.Contains(st.just, id)
+		st.mu.Unlock()
+		if just {
+			continue
+		}
+		m, err := b.remote.one(ctx, conv, id)
+		switch {
+		case isStatus(err, 404):
+			b.sess.World.Remove(ch, ts)
+			continue
+		case err != nil:
+			return err
+		}
+		st.turn.Lock()
+		err = b.sync(ch, []rawMessage{m})
+		if err == nil {
+			b.archive.add(conv, []rawMessage{m}, false)
+		}
+		st.turn.Unlock()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // hold keeps pushes for conv waiting while the viewer's message is stored.

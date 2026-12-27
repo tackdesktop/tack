@@ -172,7 +172,7 @@ func TestNothingPretendsToWork(t *testing.T) {
 	_, _, call := serveRemoteAs(t, true)
 	for _, m := range []string{"users.admin.inviteBulk", "users.admin.createSharedInvite", "users.inviteRequests.create", "huddles.scheduled.new", "files.delete",
 		"canvases.create", "canvases.edit", "conversations.canvases.create", "lists.create", "lists.records.create", "users.emailtoken.create", "emoji.add",
-		"feedback.submitUserFeedback", "activity.clearAll", "moderation.flags.create", "users.channelSections.createLink", "conversations.addTab", "something.createNew"} {
+		"feedback.submitUserFeedback", "moderation.flags.create", "users.channelSections.createLink", "conversations.addTab", "something.createNew"} {
 		if r := call(m, "emails", "a@contoso.example", "channel", "C1"); r["ok"] == true {
 			t.Errorf("%s: said it worked", m)
 		}

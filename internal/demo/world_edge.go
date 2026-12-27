@@ -53,6 +53,9 @@ func (w *World) edge(method string, body map[string]json.RawMessage) (any, bool)
 		var chans []string
 		_ = json.Unmarshal(body["channels"], &chans)
 		filter := str("filter")
+		for _, ch := range chans {
+			w.roster(ch)
+		}
 		w.mu.Lock()
 		var member map[string]bool
 		for _, ch := range chans {
@@ -99,6 +102,7 @@ func (w *World) edge(method string, body map[string]json.RawMessage) (any, bool)
 	case "edge/users/counts":
 		ch := str("channel")
 		people, bots := 0, 0
+		w.roster(ch)
 		w.mu.Lock()
 		var ids []string
 		if c, ok := w.convLocked(ch); ok {

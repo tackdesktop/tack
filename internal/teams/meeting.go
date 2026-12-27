@@ -346,10 +346,9 @@ func (b *Bridge) did(d calDone) {
 	c := &b.cal
 	c.mu.Lock()
 	c.done = &d
-	es := d.over(now, c.events)
-	c.events = es
+	c.events = d.over(now, c.events)
 	c.mu.Unlock()
-	b.quietly(now, b.agendaBlocks(now, es))
+	b.redrawAgenda(now)
 	b.calendarChanged()
 }
 

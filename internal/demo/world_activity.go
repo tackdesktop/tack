@@ -314,6 +314,38 @@ func (w *World) activityWrite(method string, f url.Values) any {
 		refs = w.readActivityLocked(func(e *actEntry) bool { return keys[e.Key] })
 		return okMap()
 	}
+	if method == "activity.clearAll" || method == "activity.clearBefore" {
+		var cf struct {
+			Types    []string `json:"entry_types"`
+			Channels []string `json:"channel_ids"`
+			Sections []string `json:"channel_section_ids"`
+			Unread   bool     `json:"unread_only"`
+			Priority bool     `json:"priority_only"`
+			Archived bool     `json:"archive_only"`
+		}
+		_ = jsonUnmarshal(orJSON(f.Get("filters"), "{}"), &cf)
+		if f.Get("undo_key") != "" {
+			for _, e := range w.undoClear {
+				w.clearLocked(e, false)
+			}
+			w.undoClear = nil
+			return okMap()
+		}
+		before := f.Get("before_ts")
+		if method == "activity.clearBefore" && before == "" || cf.Priority || len(cf.Sections) > 0 {
+			return failMap("invalid_arguments")
+		}
+		w.undoClear = nil
+		for _, e := range w.activity {
+			if e.Archived || cf.Archived || cf.Unread && !e.Unread || before != "" && !tsBefore(e.FeedTS, before) ||
+				len(cf.Types) > 0 && !hasStr(cf.Types, e.Type) || len(cf.Channels) > 0 && !hasStr(cf.Channels, e.ch) {
+				continue
+			}
+			w.clearLocked(e, true)
+			w.undoClear = append(w.undoClear, e)
+		}
+		return okMap()
+	}
 	for _, e := range w.activity {
 		if !keys[e.Key] {
 			continue
@@ -323,9 +355,9 @@ func (w *World) activityWrite(method string, f url.Values) any {
 			e.Unread = true
 			delete(w.actDone, e.id)
 		case "activity.archive":
-			e.Archived = true
+			w.clearLocked(e, true)
 		case "activity.unarchive":
-			e.Archived = false
+			w.clearLocked(e, false)
 		}
 	}
 	return okMap()

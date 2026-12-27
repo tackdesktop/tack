@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -66,6 +67,8 @@ type fakePage struct {
 	answer map[string]string // a part of the URL -> body
 	asked  []string
 	sent   []string // bodies
+	// hook, when set, answers first; status 0 leaves it to answer
+	hook func(method, url, body string, fresh bool) (status int, answer string)
 }
 
 var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
@@ -76,7 +79,8 @@ func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 		return json.Unmarshal([]byte(`{"OID":"me","Name":"Alex Exemplo","Email":"alex@contoso.example"}`), out)
 	}
 	var a struct {
-		Requests []struct{ URL, Method, Body string }
+		Requests     []struct{ URL, Method, Body string }
+		ForceRefresh bool
 	}
 	if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
 		return err
@@ -86,6 +90,11 @@ func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 	defer p.mu.Unlock()
 	p.asked = append(p.asked, a.Requests[0].Method+" "+u)
 	p.sent = append(p.sent, a.Requests[0].Body)
+	if p.hook != nil {
+		if status, body := p.hook(a.Requests[0].Method, u, a.Requests[0].Body, a.ForceRefresh); status != 0 {
+			return json.Unmarshal([]byte(`{"results":[{"status":`+strconv.Itoa(status)+`,"body":`+body+`}]}`), out)
+		}
+	}
 	best := ""
 	for k := range p.answer { // "METHOD part of the URL", or a part alone for reads
 		method, part, ok := strings.Cut(k, " ")

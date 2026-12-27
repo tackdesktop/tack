@@ -5,6 +5,7 @@ import (
 	"image"
 	"log"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -877,6 +878,10 @@ func NewUserMenu(h Host, anchor image.Point) *Menu {
 		}}
 	}
 
+	if a := h.Core(); a != nil && a.Standing != nil {
+		presence = standingItem(h, a.Standing())
+	}
+
 	snooze := func(minutes func(now time.Time) int) func() {
 		return func() { actSnooze(h, minutes(time.Now())) }
 	}
@@ -932,6 +937,7 @@ func NewUserMenu(h Host, anchor image.Point) *Menu {
 			h.ShowOverlay(NewSetStatusModal(h))
 		}},
 		presence,
+		workplaceItem(h),
 		MenuItem{Label: "Notifications", Right: notifState, Sub: notif}.In(nsClassicNav),
 		Sep(),
 		MenuItem{Label: "Profile", Do: func() {
@@ -949,8 +955,63 @@ func NewUserMenu(h Host, anchor image.Point) *Menu {
 		Sep(),
 		{Key: "sign-out", Label: nsClassicNav.T("Sign out of {teamDisplayName}", "teamDisplayName", teamName), Do: actSignOut(h)},
 	}
+	items = slices.DeleteFunc(items, func(it MenuItem) bool { return it.Key == noItem })
 	menu = NewMenuOpts(h, items, MenuOpts{Anchor: pointRect(anchor), Side: Above})
 	return menu
+}
+
+// noItem is the key of a row that isn't there.
+const noItem = "-"
+
+// standingItem is the row of the viewer's availability where the service has
+// more than Slack's two: each of them, for how long, and back to automatic.
+func standingItem(h Host, now core.Standing) MenuItem {
+	set := func(state string, until time.Time, said string) func() {
+		return func() {
+			actDo(h, said, func(_ context.Context, a *core.App) error { return a.Stand(state, until) })
+		}
+	}
+	var sub []MenuItem
+	for _, s := range core.StandingStates {
+		name := core.StandingName(s)
+		sub = append(sub, MenuItem{Key: "standing-" + s, Label: name, Radio: true, Checked: now.State == s, Do: set(s, time.Time{}, "Status set: "+name)})
+	}
+	state := now.State
+	if state == "" {
+		state = "Available"
+	}
+	var spans []MenuItem
+	for _, s := range core.StandingSpans {
+		spans = append(spans, MenuItem{Key: "standing-for-" + s.Name, Label: s.Name, Do: func() {
+			set(state, s.End(time.Now()), core.StandingName(state)+" for: "+strings.ToLower(s.Name))()
+		}})
+	}
+	sub = append(sub, Sep(), MenuItem{Key: "standing-for", Label: core.StandingName(state) + " for", Sub: spans})
+	right := core.StandingName(now.State)
+	if now.State != "" {
+		sub = append(sub, MenuItem{Key: "standing-reset", Label: "Reset status", Do: set("", time.Time{}, "Your status is automatic again")})
+	}
+	return MenuItem{Key: "standing", Label: "Availability", Right: right, Sub: sub}
+}
+
+// workplaceItem is where the viewer works today, for the service that asks.
+func workplaceItem(h Host) MenuItem {
+	a := h.Core()
+	if a == nil || a.Standing == nil || a.WorkFrom == nil {
+		return MenuItem{Key: noItem}
+	}
+	now := a.Standing().Place
+	right := "Not set"
+	var sub []MenuItem
+	for _, p := range []struct{ place, name string }{{"office", "Office"}, {"remote", "Remote"}, {"", "Not set"}} {
+		if now == p.place {
+			right = p.name
+		}
+		sub = append(sub, MenuItem{Key: "place-" + p.place, Label: p.name, Radio: true, Checked: now == p.place, Do: func() {
+			actDo(h, "Work location: "+strings.ToLower(p.name), func(_ context.Context, a *core.App) error { return a.WorkFrom(p.place) })
+		}})
+	}
+	return MenuItem{Key: "workplace", Label: "Work location", Right: right, Sub: sub}
 }
 
 // actSnooze pauses notifications for n minutes (core.SetDND).

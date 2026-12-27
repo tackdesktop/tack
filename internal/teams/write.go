@@ -36,7 +36,7 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if threadsPath.MatchString(u.EscapedPath()) {
 		return method == "POST" && u.RawQuery == "" && r.only == ""
 	}
-	if r.only == "" && (allowedApps(method, u) || allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u)) {
+	if r.only == "" && (allowedApps(method, u) || allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u) || allowedFolders(method, u)) {
 		return true
 	}
 	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {
@@ -323,6 +323,20 @@ func (b *Bridge) React(ch, ts, name string, add bool) error {
 	return logged(b.remote.react(ctx, conv, teamsID(ts), key, add))
 }
 
+const readTries = 5
+
+var readRest = 5 * time.Second
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// Read tells Teams how far the viewer read, until it takes it.
 func (b *Bridge) Read(ch, ts string) {
 	conv, ok := b.convOf(ch)
 	until := teamsID(ts)
@@ -330,7 +344,8 @@ func (b *Bridge) Read(ch, ts string) {
 		return
 	}
 	b.mu.Lock()
-	ahead := until > b.readTo[ch]
+	before := b.readTo[ch]
+	ahead := until > before
 	if ahead {
 		b.readTo[ch] = until
 	}
@@ -345,9 +360,34 @@ func (b *Bridge) Read(ch, ts string) {
 		return
 	}
 	go func() {
+		var err error
+		for try := range readTries {
+			if try > 0 && !sleep(b.ctx, time.Duration(try*try)*readRest) {
+				return
+			}
+			b.mu.Lock()
+			passed := b.readTo[ch] != until // read further meanwhile, or left unread again
+			b.mu.Unlock()
+			if passed {
+				return
+			}
+			ctx, cancel := b.writing()
+			err = logged(b.remote.read(ctx, conv, until))
+			cancel()
+			if err == nil || isStatus(err, 403) || isStatus(err, 404) {
+				break
+			}
+		}
+		if err != nil { // the next look at it tells Teams
+			b.mu.Lock()
+			if b.readTo[ch] == until {
+				b.readTo[ch] = before
+			}
+			b.mu.Unlock()
+			return
+		}
 		ctx, cancel := b.writing()
 		defer cancel()
-		_ = logged(b.remote.read(ctx, conv, until))
 		if back { // it was left unread on purpose, and now is read
 			_ = logged(b.remote.property(ctx, "leitura", conv, bookmark, clear))
 		}

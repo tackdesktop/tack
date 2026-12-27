@@ -241,19 +241,24 @@ func (t *tackRun) open() error {
 	}
 	go func() {
 		err := t.browser.Start()
+		if err == nil {
+			t.browser.KeepOpen(b.Reconnected, b.Lost)
+		}
 		for try := 1; err == nil; try++ {
 			begun := time.Now()
 			if err = b.Arrive(t.ctx, t.browser); err == nil {
 				t.start.report.Took("connect", begun, time.Since(begun))
 			}
-			if err == nil || errors.Is(err, teams.ErrOtherAccount) || t.browser.Gone() || try == 4 {
+			if err == nil || errors.Is(err, teams.ErrOtherAccount) || t.browser.Gone() || try > 2 && teams.Moved(err) {
 				break
 			}
-			// Teams answered with an error: it may be a bad moment
-			log.Printf("teams: %v (nova tentativa em %ds)", err, 5*try)
+			// no network yet, or Teams having a bad moment: what is kept
+			// stays on the screen for as long as it takes
+			rest := min(time.Duration(5*try)*time.Second, 2*time.Minute)
+			log.Printf("teams: %v (nova tentativa em %s)", err, rest)
 			select {
 			case <-t.ctx.Done():
-			case <-time.After(time.Duration(5*try) * time.Second):
+			case <-time.After(rest):
 			}
 			if err = t.ctx.Err(); err != nil {
 				return
@@ -336,6 +341,10 @@ func (t *tackRun) session(cacheDir string) session {
 	svc.SetExperimentGroup("huddles_missed_notification", "off") // the bridge tells of every missed call
 	svc.NotSlack = true
 	svc.TeamOf = t.bridge.TeamOf
+	if !t.start.made && !t.start.readOnly {
+		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
+		svc.Stand, svc.WorkFrom = t.bridge.Stand, t.bridge.WorkFrom
+	}
 	svc.Places = func() (out []core.ChannelPlace) {
 		for _, p := range t.bridge.Places() {
 			out = append(out, core.ChannelPlace(p))

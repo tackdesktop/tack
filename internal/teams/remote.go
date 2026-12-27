@@ -41,6 +41,24 @@ type Remote struct {
 	// only, when set, limits them to one conversation (tests).
 	write bool
 	only  string
+
+	renewMu sync.Mutex
+	renewed map[string]time.Time // audience -> when Teams last refused its token
+}
+
+// renew reports whether to ask for a new token of aud after a 401: once in a
+// while, as some accounts are refused with any.
+func (r *Remote) renew(aud string) bool {
+	r.renewMu.Lock()
+	defer r.renewMu.Unlock()
+	if time.Since(r.renewed[aud]) < 5*time.Minute {
+		return false
+	}
+	if r.renewed == nil {
+		r.renewed = map[string]time.Time{}
+	}
+	r.renewed[aud] = time.Now()
+	return true
 }
 
 // Token audiences.
@@ -149,8 +167,17 @@ func (r *Remote) ask(ctx context.Context, q request, out any) error {
 	if q.userToken {
 		req["bodyTokens"] = []any{obj{"placeholder": userToken, "resource": audSpaces, "scope": ".default"}}
 	}
+	err := r.fetch(ctx, q, req, false, out)
+	if isStatus(err, http.StatusUnauthorized) && r.renew(q.aud) { // refused before doing anything: a write too can go again
+		err = r.fetch(ctx, q, req, true, out)
+	}
+	return err
+}
+
+// fetch is ask with the request ready; fresh doesn't use the token at hand.
+func (r *Remote) fetch(ctx context.Context, q request, req obj, fresh bool, out any) error {
 	args, err := json.Marshal(obj{"requests": []any{req}, "resource": q.aud, "scope": ".default", "marginMs": 60000, "concurrency": 1,
-		"maxBytes": 1 << 24, "forceRefresh": false, "nestedApp": nil, "tenant": nil, "expectedUser": nil})
+		"maxBytes": 1 << 24, "forceRefresh": fresh, "nestedApp": nil, "tenant": nil, "expectedUser": nil})
 	if err != nil {
 		return err
 	}
@@ -415,51 +442,6 @@ func (c rawChat) chat(self string) (Chat, bool) {
 // joinLink reports whether u is a meeting's address at Teams.
 func joinLink(u string) bool {
 	return strings.HasPrefix(u, "https://teams.microsoft.com/l/meetup-join/") || strings.HasPrefix(u, "https://teams.microsoft.com/meet/")
-}
-
-// folders are the viewer's own sections and their favourites. The list
-// comes with the chats, or on its own.
-func (r *Remote) folders(ctx context.Context, raw json.RawMessage) []Folder {
-	type list struct {
-		Folders []struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Type    string `json:"folderType"`
-			Deleted bool   `json:"isDeleted"`
-			Items   []struct {
-				Conversation string `json:"conversationId"`
-			} `json:"conversationFolderItems"`
-		} `json:"conversationFolders"`
-		Order []string `json:"conversationFolderOrder"`
-	}
-	var l list
-	if json.Unmarshal(raw, &l) != nil || len(l.Folders) == 0 {
-		if json.Unmarshal(raw, &l.Folders) != nil || len(l.Folders) == 0 {
-			if err := r.do(ctx, "seções", "GET", audCSA, r.csa+"/api/v1/teams/users/me/conversationFolders", nil, &l); err != nil {
-				log.Printf("teams: sem as seções: %v", err)
-				return nil
-			}
-		}
-	}
-	at := map[string]int{}
-	for i, id := range l.Order {
-		at[id] = i + 1
-	}
-	sort.SliceStable(l.Folders, func(i, j int) bool { return at[l.Folders[i].ID] < at[l.Folders[j].ID] })
-	var out []Folder
-	for _, f := range l.Folders {
-		if f.Deleted || f.Type != "Favorites" && f.Type != "UserCreated" {
-			continue
-		}
-		x := Folder{ID: f.ID, Name: f.Name, Favorites: f.Type == "Favorites"}
-		for _, it := range f.Items {
-			x.Convs = append(x.Convs, it.Conversation)
-		}
-		if len(x.Convs) > 0 || !x.Favorites {
-			out = append(out, x)
-		}
-	}
-	return out
 }
 
 type rawTeam struct {
@@ -804,7 +786,7 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		return all.Chats[i].Last.ID > all.Chats[j].Last.ID
 	})
 	foldered := map[string]bool{}
-	for _, f := range r.folders(ctx, all.Folders) {
+	for _, f := range shownFolders(r.folders(ctx, all.Folders)) {
 		t.Folders = append(t.Folders, f)
 		for _, c := range f.Convs {
 			foldered[c] = true

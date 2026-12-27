@@ -128,6 +128,10 @@ func (r *Remote) isOpen() bool {
 	}
 }
 
+// Moved reports whether err is Teams not knowing the addresses the list was
+// saved with.
+func Moved(err error) bool { return isStatus(err, 400) || isStatus(err, 404) || isStatus(err, 410) }
+
 // Arrive confirms the sign-in, brings what changed since the snapshot and
 // lets everything else through.
 func (b *Bridge) Arrive(ctx context.Context, br *Browser) error {

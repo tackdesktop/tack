@@ -32,6 +32,7 @@ type Bridge struct {
 	members    map[string][]string
 	chans      map[string]channelInfo
 	chanMu     sync.Mutex        // one refreshChannels at a time
+	fileMu     sync.Mutex        // one change of the sections at a time
 	joins      map[string]string // Slack id -> its meeting's link
 	emojiByHex map[string]string
 	hexByEmoji map[string]string
@@ -251,10 +252,13 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 func (b *Bridge) sections() []demo.Section {
 	filed := map[string]bool{} // a conversation is in one section
 	var first, teams []demo.Section
-	for _, f := range b.tenant.Folders {
+	b.umu.RLock()
+	folders := b.tenant.Folders
+	b.umu.RUnlock()
+	for _, f := range folders {
 		sec := demo.Section{ID: slackID("L", f.ID), Name: f.Name, Type: "standard"}
 		if f.Favorites {
-			sec.ID, sec.Name, sec.Type = "L0TEAMSSTARS", "", "stars"
+			sec.ID, sec.Name, sec.Type = starsID, "", "stars"
 		}
 		for _, c := range f.Convs {
 			if id, ok := b.idOf(c); ok && !filed[id] {
@@ -292,7 +296,7 @@ func (b *Bridge) sections() []demo.Section {
 			meetings = append(meetings, c.ID)
 		}
 	}
-	rest(demo.Section{ID: "L0TEAMSMEETINGS", Name: "Reuniões", Type: "standard"}, meetings)
+	rest(demo.Section{ID: meetingsID, Name: "Reuniões", Type: "standard"}, meetings)
 	return append(first, teams...)
 }
 

@@ -34,6 +34,11 @@ type App struct {
 	// NotSlack is set where the workspace is another service's (Tack's
 	// Teams): what only Slack's servers can do isn't offered.
 	NotSlack bool
+	// Standing, when set, is a service with more than active and away; the
+	// rest go with it.
+	Standing func() Standing
+	Stand    func(state string, until time.Time) error
+	WorkFrom func(place string) error
 	// Places, when set, are the parts of the workspace a channel can be
 	// made in (create.go). Set it before the first call.
 	Places func() []ChannelPlace

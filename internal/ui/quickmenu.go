@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/menubar"
 )
@@ -28,6 +29,7 @@ type quickKey struct {
 	unread                              bool
 	locale                              string
 	team                                string
+	standing                            string // the chosen availability
 }
 
 type quickMenus struct {
@@ -69,6 +71,9 @@ func (a *App) syncQuickMenus() {
 		k.version, k.active, k.team = uint64(a.data.m.version), a.data.m.SelfActive, a.teamName()
 		if a.data.core != nil {
 			k.paused = a.data.core.DNDHeld()
+			if s := a.data.core.Standing; s != nil {
+				k.standing = s().State
+			}
 		}
 	}
 	if k == a.quick.last {
@@ -169,6 +174,30 @@ func (a *App) quickState(k quickKey) []menubar.Entry {
 		presence.Title = quickText("Set yourself as active", "Ficar como ativo")
 	}
 	presence.Do = func() { a.Post(func() { b.togglePresence(); a.syncQuickMenus(); a.Invalidate() }) }
+	if c := b.core; c.Standing != nil {
+		now := k.standing
+		var sub []menubar.Entry
+		set := func(state string) func() {
+			return func() {
+				if err := c.Stand(state, time.Time{}); err != nil {
+					a.Post(func() { a.Toast(quickText("Couldn’t change your status", "Não deu para mudar o seu status")) })
+				}
+				time.Sleep(500 * time.Millisecond)
+				a.Post(func() { a.syncQuickMenus(); a.Invalidate() })
+			}
+		}
+		for _, s := range core.StandingStates {
+			name := core.StandingName(s)
+			if s == now {
+				name = "✓ " + name
+			}
+			sub = append(sub, menubar.Entry{Title: name, Do: set(s)})
+		}
+		if now != "" {
+			sub = append(sub, menubar.Entry{Title: quickText("Reset status", "Voltar ao automático"), Do: set("")})
+		}
+		presence = menubar.Entry{Title: quickText("Availability", "Disponibilidade"), Sub: sub}
+	}
 	pause := func(minutes func() int) func() {
 		return func() {
 			ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)

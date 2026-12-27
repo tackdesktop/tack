@@ -292,11 +292,7 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 			r.Read(f.Get("channel"), f.Get("ts"))
 		}
 	case "conversations.members":
-		if w.custom.Members != nil {
-			if ids, ok := w.custom.Members(f.Get("channel")); ok {
-				w.SetMembers(f.Get("channel"), ids)
-			}
-		}
+		w.roster(f.Get("channel"))
 	case "conversations.history":
 		return w.loadedHistory(f), true
 	case "conversations.replies":
@@ -410,7 +406,7 @@ func keptHere(method string) bool {
 	switch method {
 	case "users.prefs.set", "users.prefs.setNotifications", "users.interactions.set", "megaphone.setNotificationAsSeen", "dnd.setSnooze", "dnd.endSnooze",
 		"users.channelSections.create", "users.channelSections.set", "users.channelSections.update", "users.channelSections.delete", "users.channelSections.channels.bulkUpdate",
-		"activity.archive", "activity.unarchive", "activity.prefs.update", "views.submit", "calls.request":
+		"activity.archive", "activity.unarchive", "activity.clearAll", "activity.clearBefore", "activity.prefs.update", "views.submit", "calls.request":
 		return true
 	}
 	for _, p := range []string{"drafts.", "saved.", "stars.", "subscriptions.thread.", "users.priority.", "activity.views.", "search.", "rooms."} {
@@ -694,6 +690,16 @@ func (w *World) MarkRead(ch, ts string) {
 	}
 }
 
+// roster has the people of a conversation read before they are told.
+func (w *World) roster(ch string) {
+	if w.custom == nil || w.custom.Members == nil || ch == "" {
+		return
+	}
+	if ids, ok := w.custom.Members(ch); ok {
+		w.SetMembers(ch, ids)
+	}
+}
+
 // SetMembers replaces who is in ch.
 func (w *World) SetMembers(ch string, ids []string) {
 	w.mu.Lock()
@@ -820,6 +826,7 @@ func (w *World) Team() string           { return TeamID }
 // Beat keeps the client's socket from looking dead while nobody writes.
 func (w *World) Beat() {
 	w.fs.Push(map[string]any{"type": "pref_change", "name": "teams_beat", "value": ""})
+	w.tellQuiet()
 }
 
 // SetPresence sets a user's presence and status line, telling the client
@@ -966,6 +973,7 @@ type state struct {
 	Drafts   []fakeslack.Draft    `json:"drafts,omitempty"`
 	Threads  map[string]threadSub `json:"threads,omitempty"`
 	Activity map[string]int64     `json:"activity,omitempty"`
+	Cleared  map[string]int64     `json:"cleared,omitempty"`
 }
 
 type savedState struct {
@@ -983,7 +991,13 @@ type savedState struct {
 func (w *World) State() ([]byte, error) {
 	st := state{Prefs: w.fs.Prefs()}
 	for _, d := range w.fs.KeptDrafts() {
-		if d.DateScheduled == 0 && len(d.FileIDs) == 0 {
+		if len(d.FileIDs) > 0 { // the files go with this run; what was written stays
+			d.FileIDs = nil
+			if !bytes.Contains(d.Blocks, []byte(`"text"`)) {
+				continue
+			}
+		}
+		if d.DateScheduled == 0 {
 			st.Drafts = append(st.Drafts, d)
 		}
 	}
@@ -993,7 +1007,7 @@ func (w *World) State() ([]byte, error) {
 			st.Saved = append(st.Saved, savedState{it.ch, it.ts, it.todo, it.created, it.due, it.completed, it.archived, it.remote})
 		}
 	}
-	st.Threads, st.Activity = w.keptSubsLocked(), w.keptActivityLocked()
+	st.Threads, st.Activity, st.Cleared = w.keptSubsLocked(), latest(w.actDone), latest(w.cleared)
 	w.mu.Unlock()
 	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
 	return json.Marshal(st)
@@ -1017,7 +1031,11 @@ func (w *World) Restore(raw []byte) error {
 	for k, s := range st.Threads {
 		w.subs[k] = s
 	}
+	for id, at := range st.Cleared {
+		w.cleared[id] = at
+	}
 	for _, e := range w.activity { // the start's own list came before
+		e.Archived = e.Archived || w.cleared[e.id] != 0
 		if e.Unread && w.activityReadLocked(e.id, e.Type, e.ch, e.ts, e.thread) {
 			e.Unread = false
 		}

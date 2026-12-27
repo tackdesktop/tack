@@ -28,6 +28,7 @@ type loaded struct {
 	older   string               // the next older page's URL
 	threads map[string]time.Time // threads read in full, and when
 	newest  string               // the last message id seen, and stored
+	just    []string             // the ids the last bring stored
 }
 
 const (
@@ -670,6 +671,10 @@ func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) e
 	}
 	st.mu.Lock()
 	st.newest = max(st.newest, newest)
+	st.just = st.just[:0]
+	for _, m := range raws {
+		st.just = append(st.just, m.ID)
+	}
 	st.mu.Unlock()
 	return nil
 }
