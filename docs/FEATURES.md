@@ -155,7 +155,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
 | The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |
 | Choose the microphone, the speakers and the camera | 🧪 |
-| Come back by itself when the network or the hidden browser fails | 🧪 |
+| Come back by itself when the network or the hidden browser fails | ✅ the browser, in seconds; 🧪 the network |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
 | Notifications from the workspace that isn't open | 🧪 |
 | Linux | 🟡 [built from source](LINUX.md): it opens and starts the sign-in; not used with an account yet |
