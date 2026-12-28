@@ -35,10 +35,11 @@ type Bridge struct {
 	chans      map[string]channelInfo
 	chanMu     sync.Mutex // one refreshChannels at a time
 	relabels   sync.Mutex
-	said       bool              // the language of what is shown: Portuguese
-	unhook     func()            // of the language's changes
-	fileMu     sync.Mutex        // one change of the sections at a time
-	joins      map[string]string // Slack id -> its meeting's link
+	said       bool                      // the language of what is shown: Portuguese
+	unhook     func()                    // of the language's changes
+	fileMu     sync.Mutex                // one change of the sections at a time
+	joins      map[string]string         // Slack id -> its meeting's link
+	coded      map[meetingCode]meetingAt // where the meetings opened by code are (umu)
 	emojiByHex map[string]string
 	hexByEmoji map[string]string
 	emotions   *emotionTable
@@ -122,7 +123,7 @@ const appID = "U0TEAMSAPP"
 // New bridges a tenant held in memory.
 func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
-		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, outgoing: outgoing, last: map[string]time.Time{}}
+		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, coded: map[meetingCode]meetingAt{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u
 	}

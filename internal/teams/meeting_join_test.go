@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,12 +16,17 @@ import (
 
 const planJoin = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_plan%40thread.v2/0?context=%7b%22Tid%22%3a%22t-1%22%2c%22Oid%22%3a%22o-1%22%7d"
 
+const codeJoin = "https://teams.microsoft.com/meet/234567890123?p=pw"
+
 func TestMeetingOf(t *testing.T) {
 	m, ok := meetingOf(planJoin)
-	if want := (meetingAt{"19:meeting_plan@thread.v2", "0", "t-1", "o-1"}); !ok || m != want {
+	if want := (meetingAt{thread: "19:meeting_plan@thread.v2", message: "0", tenant: "t-1", organizer: "o-1"}); !ok || m != want {
 		t.Errorf("%+v %v", m, ok)
 	}
-	for _, u := range []string{"", "https://teams.microsoft.com/meet/234567890123?p=pw", "https://teams.microsoft.com/l/meetup-join/19%3ameeting_plan%40thread.v2/0",
+	if m, ok := meetingOf(codeJoin); !ok || m != (meetingAt{code: meetingCode{"234567890123", "pw", codeJoin}}) {
+		t.Errorf("%+v %v", m, ok)
+	}
+	for _, u := range []string{"", "https://teams.microsoft.com/meet/", "https://teams.microsoft.com/meet/1/2", "https://teams.microsoft.com/meet/1%3f", "https://teams.microsoft.com/l/meetup-join/19%3ameeting_plan%40thread.v2/0",
 		"https://teams.microsoft.com/l/meetup-join/19%3ameeting_plan%40thread.v2/0?context=%7b%22Tid%22%3a%22t-1%22%7d",
 		"https://example.com/l/meetup-join/19%3ameeting_plan%40thread.v2/0?context=%7b%22Tid%22%3a%22t-1%22%2c%22Oid%22%3a%22o-1%22%7d"} {
 		if m, ok := meetingOf(u); ok {
@@ -116,5 +122,85 @@ func TestMeetingHere(t *testing.T) {
 		if p.UserID == bia {
 			t.Error("someone in the lobby is in the call")
 		}
+	}
+}
+
+// A meeting's code leads to its conversation: asked once, without a call,
+// and left. One that leads nowhere, or to a conversation the viewer doesn't
+// have, opens on Teams web.
+func TestMeetingCode(t *testing.T) {
+	b, page, _ := serveRemoteAs(t, true)
+	var mu sync.Mutex
+	var asked []map[string]any
+	left := 0
+	thread := "19:meeting_plan@thread.v2"
+	page.mu.Lock()
+	page.hook = func(method, u, body string, _ bool) (int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case method == "POST" && u == callService:
+			var o map[string]any
+			_ = json.Unmarshal([]byte(body), &o)
+			asked = append(asked, o)
+			return 200, `{"links":{"leave":"` + mixerAt + `leave"},"activeModalities":{"groupChat":{"threadId":"` + thread + `","messageId":"0"}},"meetingInfo":{"tenantId":"t-1","organizerId":"o-1"}}`
+		case u == mixerAt+"leave":
+			left++
+			return 200, `{}`
+		}
+		return 0, ""
+	}
+	page.mu.Unlock()
+	opened, started := make(chan string, 4), make(chan string, 4)
+	b.OpenCall = func(u string) { opened <- u }
+	b.StartCall = func(ch string, _ func()) { started <- ch }
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	b.umu.Lock()
+	b.byConv[thread], b.joins["GMEETING"] = "GMEETING", planJoin
+	b.umu.Unlock()
+	next := func(what string, c chan string) string {
+		t.Helper()
+		select {
+		case s := <-c:
+			return s
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: nothing came", what)
+			return ""
+		}
+	}
+	b.LinkIn(codeJoin)
+	if u := next("not chosen", opened); u != codeJoin {
+		t.Errorf("opened %q", u)
+	}
+	mu.Lock()
+	if len(asked) != 0 {
+		t.Error("Teams was asked though meetings open on the web")
+	}
+	mu.Unlock()
+	b.SetMeetingsHere(true)
+	for range 2 {
+		b.LinkIn(codeJoin)
+		if ch := next("chosen", started); ch != "GMEETING" {
+			t.Errorf("started %q", ch)
+		}
+	}
+	mu.Lock()
+	if len(asked) != 1 || left != 1 {
+		t.Fatalf("asked %d times, left %d", len(asked), left)
+	}
+	raw, _ := json.Marshal([]any{asked[0]["meetingData"], asked[0]["callInvitation"], asked[0]["conversationRequest"].(map[string]any)["suppressDialout"]})
+	if want := `[{"meetingCode":"234567890123","meetingUrl":"` + codeJoin + `","passcode":"pw"},null,true]`; string(raw) != want {
+		t.Errorf("asked\n%s\nwant\n%s", raw, want)
+	}
+	thread = "19:meeting_other@thread.v2"
+	mu.Unlock()
+	for _, u := range []string{codeJoin + "1", codeJoin + "2"} {
+		b.LinkIn(u)
+		if got := next("unknown here", opened); got != u {
+			t.Errorf("opened %q", got)
+		}
+		mu.Lock()
+		thread = "" // the next one leads nowhere
+		mu.Unlock()
 	}
 }

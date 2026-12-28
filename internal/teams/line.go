@@ -487,6 +487,13 @@ func (l *line) others() (to []obj, conv string) {
 
 func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
 	to, conv := l.others()
+	if l.meet != nil {
+		at, err := l.b.locate(ctx, *l.meet)
+		if err != nil {
+			return err
+		}
+		l.meet = &at
+	}
 	if l.echo || l.meet != nil { // nobody is rung
 		to = []obj{}
 	} else if len(to) == 0 {
@@ -506,7 +513,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	if err != nil {
 		return err
 	}
-	media, group, info := l.content(sdp), any(nil), any(nil)
+	media, group, info, data := l.content(sdp), any(nil), any(nil), any(nil)
 	switch {
 	case direct:
 		media["requiredFeatures"] = "nonByPass"
@@ -515,6 +522,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 		if l.meet != nil {
 			group = obj{"threadId": l.meet.thread, "messageId": l.meet.message}
 			info = obj{"tenantId": l.meet.tenant, "organizerId": l.meet.organizer}
+			data = l.meet.code.data()
 		} else if !l.echo {
 			group = obj{"threadId": conv, "messageId": nil}
 		}
@@ -527,7 +535,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	err = l.post(ctx, "ligar", "POST", callService, obj{
 		"conversationRequest": req, "contentSharing": nil, "participants": obj{"from": l.from, "to": to},
 		"capabilities": nil, "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826, "endpointMetadata": obj{"holographicCapabilities": 3},
-		"groupContext": nil, "groupChat": group, "meetingInfo": info, "meetingData": nil, "endpointState": endpointState(2, leg.Muted()),
+		"groupContext": nil, "groupChat": group, "meetingInfo": info, "meetingData": data, "endpointState": endpointState(2, leg.Muted()),
 		"callInvitation": obj{"callModalities": []string{"Audio"}, "replaces": nil, "transferor": nil, "clientTransferContext": nil, "customContext": nil,
 			"links":                           l.callbacks("call", "progress", "mediaAnswer", "acceptance", "redirection", "end"),
 			"clientContentForMediaController": l.mediaControl(), "pstnContent": obj{"emergencyCallCountry": "", "platformName": callPlatform, "publicApiCall": false},

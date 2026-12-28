@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+**Calls**
+
+- Being tested, for who opens meetings inside the app: a short link, with the meeting's number, opens there too when its conversation is yours.
+
 ## 0.8.1
 
 **Calls**
