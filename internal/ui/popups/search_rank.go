@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/some-du6e/clack/internal/acrank"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // ---- fuzzy matching ----
@@ -520,25 +521,22 @@ func srDateLabel(after, before, on string, now time.Time) string {
 		return t, err == nil
 	}
 	show := func(t time.Time, year bool) string {
-		if year {
-			return t.Format("Jan 2, 2006")
-		}
-		return t.Format("Jan 2")
+		return i18n.CalendarDate(i18n.Locale(), t, i18n.CalendarOpts{ShortenMonth: true, ShortenDay: true, ExcludeYear: !year})
 	}
 	one := func(d time.Time) string {
 		switch srDate(d) {
 		case srDate(now):
-			return "Today"
+			return nsSearch.T("Today")
 		case srDate(now.AddDate(0, 0, -1)):
-			return "Yesterday"
+			return nsSearch.T("Yesterday")
 		}
-		return "On " + show(d, true)
+		return nsSearch.T("On {dateString}", "dateString", show(d, true))
 	}
 	if on != "" {
 		if d, ok := day(on); ok {
 			return one(d)
 		}
-		return "Invalid date"
+		return nsSearch.T("Invalid date")
 	}
 	a, aok := day(after)
 	b, bok := day(before)
@@ -547,19 +545,19 @@ func srDateLabel(after, before, on string, now time.Time) string {
 		return ""
 	case before == "":
 		if !aok {
-			return "Invalid date"
+			return nsSearch.T("Invalid date")
 		}
-		return "After " + show(a, true)
+		return nsSearch.T("After {dateString}", "dateString", show(a, true))
 	case after == "":
 		if !bok {
-			return "Invalid date"
+			return nsSearch.T("Invalid date")
 		}
 		if before == srDate(now.AddDate(0, 0, 1)) {
-			return "Any time"
+			return nsSearch.T("Any time")
 		}
-		return "Before " + show(b, true)
+		return nsSearch.T("Before {dateString}", "dateString", show(b, true))
 	case !aok || !bok:
-		return "Invalid date"
+		return nsSearch.T("Invalid date")
 	}
 	first, last := a.AddDate(0, 0, 1), b.AddDate(0, 0, -1)
 	if srDate(first) == srDate(last) {
@@ -568,15 +566,15 @@ func srDateLabel(after, before, on string, now time.Time) string {
 	if before == srDate(now.AddDate(0, 0, 1)) {
 		switch after {
 		case srDate(now.AddDate(0, 0, -7)):
-			return "Last 7 days"
+			return nsSearch.T("Last 7 days")
 		case srDate(now.AddDate(0, 0, -30)):
-			return "Last 30 days"
+			return nsSearch.T("Last 30 days")
 		case srDate(now.AddDate(0, -3, 0)):
-			return "Last 3 months"
+			return nsSearch.T("Last 3 months")
 		case srDate(now.AddDate(-1, 0, 0)):
-			return "Last 12 months"
+			return nsSearch.T("Last 12 months")
 		case srDate(now.AddDate(-3, 0, 0)):
-			return "Last 3 years"
+			return nsSearch.T("Last 3 years")
 		}
 	}
 	return show(first, first.Year() != last.Year()) + " - " + show(last, last.Year() != now.Year())
@@ -793,13 +791,13 @@ func srShortDay(t, now time.Time) string {
 	y2, m2, d2 := now.Date()
 	switch {
 	case y1 == y2 && m1 == m2 && d1 == d2:
-		return "Today"
+		return nsSearch.T("Today")
 	case now.AddDate(0, 0, -1).Format("20060102") == t.Format("20060102"):
-		return "Yesterday"
+		return nsSearch.T("Yesterday")
 	case y1 == y2:
-		return t.Format("Jan ") + ordinal(d1)
+		return i18n.CalendarDate(i18n.Locale(), t, i18n.CalendarOpts{ShortenMonth: true, ExcludeYear: true})
 	}
-	return t.Format("Jan ") + ordinal(d1) + t.Format(", 2006")
+	return i18n.CalendarDate(i18n.Locale(), t, i18n.CalendarOpts{ShortenMonth: true})
 }
 
 // ---- Slack's query tokens (d81O rawTokensFromOps) ----

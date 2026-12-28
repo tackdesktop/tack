@@ -310,7 +310,7 @@ func (w *previewWindow) view() previewView {
 	micSel, outSel := huddle.SelectedAudioDevices()
 	v.Labels[0] = deviceLabel(devs["mic"], micSel)
 	v.Labels[1] = deviceLabel(devs["out"], outSel)
-	v.Labels[2] = "Default"
+	v.Labels[2] = nsHuddles.T("Default")
 	if v.CamBad {
 		v.Labels[2] = nsHuddles.T("No cameras found")
 	}
@@ -320,12 +320,12 @@ func (w *previewWindow) view() previewView {
 		if v.Menu == "out" {
 			sel = outSel
 		}
-		v.MenuItems = append(v.MenuItems, previewItem{Key: "", Label: "System default", Checked: sel == ""})
+		v.MenuItems = append(v.MenuItems, previewItem{Key: "", Label: nsHuddles.T("System default"), Checked: sel == ""})
 		for _, d := range devs[v.Menu] {
 			v.MenuItems = append(v.MenuItems, previewItem{Key: d.ID, Label: d.Name, Checked: sel == d.ID})
 		}
 	case "cam":
-		v.MenuItems = []previewItem{{Key: "", Label: "Default", Checked: true}}
+		v.MenuItems = []previewItem{{Key: "", Label: nsHuddles.T("Default"), Checked: true}}
 	}
 	return v
 }
@@ -336,7 +336,7 @@ func deviceLabel(devs []huddle.AudioDevice, sel string) string {
 			return d.Name
 		}
 	}
-	return "Default"
+	return nsHuddles.T("Default")
 }
 
 // previewTitle is useGetTitlebarText: start or join in a channel, start

@@ -16,6 +16,7 @@ import (
 	"gioui.org/op"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -1054,7 +1055,7 @@ func (s *Surface) inputBlock(gtx C, b *Block, key string, w int) int {
 	y := 0
 	lbl := textOf(b.Label)
 	lblEmoji := b.Label != nil && b.Label.emojiOn()
-	const opt = "(optional)"
+	opt := i18n.L("(optional)")
 	lw := measureEmojiLine(gtx, s.h, lbl, 15, theme.Bold, lblEmoji)
 	if b.Optional {
 		lw += dp(gtx, 4) + measure(gtx, th, 15, theme.Regular, opt)

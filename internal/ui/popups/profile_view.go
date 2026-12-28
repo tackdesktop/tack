@@ -275,11 +275,11 @@ func (v *ProfileView) body(gtx layout.Context, th *theme.Theme, cl *Colors, u co
 	y -= dp(gtx, 4)
 	editW := 0
 	if edit { // Name's Edit link: !preview && isSelf
-		editW = textW(gtx, th, 15, theme.Bold, "Edit")
+		editW = textW(gtx, th, 15, theme.Bold, i18n.L("Edit"))
 		at(gtx, image.Pt(w-pad-editW, y), func(gtx layout.Context) layout.Dimensions {
 			return clickBox(gtx, &v.editBtn, nil, func(gtx layout.Context) layout.Dimensions {
 				return vcenter(gtx, dp(gtx, 30), func(gtx layout.Context) layout.Dimensions {
-					return text(gtx, th, 15, theme.Bold, cl.Link, "Edit")
+					return text(gtx, th, 15, theme.Bold, cl.Link, i18n.L("Edit"))
 				})
 			})
 		})

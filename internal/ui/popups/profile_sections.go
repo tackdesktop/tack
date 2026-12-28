@@ -179,11 +179,11 @@ func (v *ProfileView) drawSections(gtx layout.Context, th *theme.Theme, cl *Colo
 			if c.Clicked(gtx) { // onOpenEditModal(section, null): the section editor
 				OpenEditProfileSection(v.h, d.sec, "", v.refetchSections)
 			}
-			editW = textW(gtx, th, 15, theme.Bold, "Edit")
+			editW = textW(gtx, th, 15, theme.Bold, i18n.L("Edit"))
 			at(gtx, image.Pt(w-pad-editW, y), func(gtx layout.Context) layout.Dimensions {
 				return clickBox(gtx, c, nil, func(gtx layout.Context) layout.Dimensions {
 					return vcenter(gtx, dp(gtx, 22), func(gtx layout.Context) layout.Dimensions {
-						return text(gtx, th, 15, theme.Bold, cl.Link, "Edit")
+						return text(gtx, th, 15, theme.Bold, cl.Link, i18n.L("Edit"))
 					})
 				})
 			})
@@ -554,9 +554,9 @@ func (v *ProfileView) peopleRows(e core.ProfileElement) layout.Widget {
 		}
 		if len(e.Persons) > trunc {
 			y += dp(gtx, 4)
-			label := "Show less"
+			label := i18n.L("Show less")
 			if !open {
-				label = "Show " + strconv.Itoa(len(e.Persons)-trunc) + " more"
+				label = nsSearch.T("Show {count} more", "count", len(e.Persons)-trunc)
 			}
 			c := v.secs.btn("more:" + e.ID)
 			if c.Clicked(gtx) {

@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -720,7 +721,7 @@ func (m *selectMenu) Layout(gtx C) D {
 					if isMulti(w.e.Type) || ph {
 						txt = textOf(w.e.Placeholder)
 						if txt == "" {
-							txt = "Search"
+							txt = i18n.L("Search")
 						}
 					}
 					label(gtx, th, fs, theme.Regular, cl.Placeholder, txt)
@@ -869,24 +870,24 @@ func (m *selectMenu) emptyMessage() string {
 	}
 	switch {
 	case m.busy:
-		return "Loading…"
+		return i18n.L("Loading…")
 	case m.errMsg != "":
 		return m.errMsg
 	}
 	switch m.base() {
 	case "external_select":
 		if n := m.minQuery(); n > 0 && len([]rune(m.query)) < n {
-			return "Type a minimum of " + itoa(n) + " characters to see options."
+			return i18n.L("Type a minimum of ") + itoa(n) + i18n.L(" characters to see options.")
 		}
-		return pick("😕 Nothing could be found.", "😕 No result")
+		return pick(i18n.L("😕 Nothing could be found."), i18n.L("😕 No result"))
 	case "users_select":
-		return pick("😕 No member matches these keywords.", "😕 No member found")
+		return pick(i18n.L("😕 No member matches these keywords."), i18n.L("😕 No member found"))
 	case "conversations_select":
-		return pick("😕 No conversation matches these keywords.", "😕 No conversation found")
+		return pick(i18n.L("😕 No conversation matches these keywords."), i18n.L("😕 No conversation found"))
 	case "channels_select":
-		return pick("😕 No channel matches these keywords.", "😕 No channel found")
+		return pick(i18n.L("😕 No channel matches these keywords."), i18n.L("😕 No channel found"))
 	}
-	return pick("😕 Nothing could be found.", "😕 No result")
+	return pick(i18n.L("😕 Nothing could be found."), i18n.L("😕 No result"))
 }
 
 // directoryUsers is the people list of an empty users_select query:

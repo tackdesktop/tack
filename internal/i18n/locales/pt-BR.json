@@ -2063,7 +2063,10 @@
  "Language": "Idioma",
  "Language & region": "Idioma e região",
  "Last": "Último",
+ "Last 12 months": "Últimos 12 meses",
+ "Last 3 months": "Últimos 3 meses",
  "Last 3 years": "Últimos 3 anos",
+ "Last 30 days": "Últimos 30 dias",
  "Last 7 days": "Últimos 7 dias",
  "Last checked {when}.": "Verificado {when}.",
  "Last day of every month": "Último dia de cada mês",
@@ -5024,5 +5027,6 @@
  "😕 No conversation matches these keywords.": "😕 Nenhuma conversa corresponde a essas palavras-chave.",
  "😕 No member found": "😕 Nenhum membro encontrado",
  "😕 No member matches these keywords.": "😕 Nenhum membro corresponde a essas palavras-chave.",
+ "😕 No result": "😕 Nenhum resultado",
  "😕 Nothing could be found.": "😕 Nada foi encontrado."
 }
