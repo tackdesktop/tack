@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+**Fixes**
+
+- Texts that were in English with the app in Portuguese: "Also send to" in threads, the groups of themes, and others.
+- Preferences said that a meeting with a code never opens inside Tack. It does since 0.8.2.
+
 ## 0.8.2
 
 **Updates**

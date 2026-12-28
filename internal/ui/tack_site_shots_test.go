@@ -32,7 +32,8 @@ import (
 //	TACK_SITE_SHOTS=/tmp/shots go test ./internal/ui -run TestTackSiteShots
 //
 // TACK_SITE_LANG=pt-BR takes them in that language, and the menus and the
-// Preferences too, to read what the interface says.
+// Preferences too, to read what the interface says; with TACK_SITE_DARK=1 in
+// dark mode as well, as the page has them.
 func TestTackSiteShots(t *testing.T) {
 	dir := os.Getenv("TACK_SITE_SHOTS")
 	if dir == "" {
@@ -43,7 +44,9 @@ func TestTackSiteShots(t *testing.T) {
 	}
 	modes, lang := []string{"dark", "light"}, os.Getenv("TACK_SITE_LANG")
 	if lang != "" {
-		modes = modes[1:]
+		if os.Getenv("TACK_SITE_DARK") == "" {
+			modes = modes[1:]
+		}
 		defer i18n.SetLocale(i18n.EnUS, nil)
 		defer i18n.SetBrand("")
 		var mu sync.Mutex

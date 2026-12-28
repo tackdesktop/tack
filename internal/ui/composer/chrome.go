@@ -1617,14 +1617,14 @@ func (c *chrome) layoutBroadcast(gtx layout.Context, th *theme.Theme, p *crPal, 
 	x := cx + cs + gtx.Dp(12)
 	maxX := x1 - gtx.Dp(12)
 	ty := cy - gtx.Dp(1) // c-label--inline .c-label__text: top -1px
-	txt := "Also send to"
+	txt := i18n.L("Also send to")
 	if st.IsDM || st.ChannelName == "" {
-		txt = "Also send to channel"
+		txt = i18n.L("Also send to channel")
 		switch {
 		case st.Group:
-			txt = "Also send to the group"
+			txt = i18n.L("Also send to the group")
 		case st.IsDM:
-			txt = "Also send as direct message"
+			txt = i18n.L("Also send as direct message")
 		}
 	}
 	call, d := crRec(gtx, th.Shaper, maxX-x, s, txt)

@@ -177,7 +177,7 @@ func (p *prefsModal) serviceRows(f *prefsForm) {
 	f.hr()
 	here := s.MeetingsHere()
 	f.option("meetings_here", quickText("Join meetings in Tack (being tested)", "Entrar nas reuniões pelo Tack (em teste)"),
-		quickText("With this off, a meeting opens in the Teams web window. Meetings with a code always open there.", "Desligado, a reunião abre na janela do Teams web. Reunião com código sempre abre lá."), here, false, func() {
+		quickText("With this off, a meeting opens in the Teams web window. So does one of people outside your conversations, always.", "Desligado, a reunião abre na janela do Teams web. A de gente fora das suas conversas sempre abre lá."), here, false, func() {
 			s.SetMeetingsHere(!here)
 			p.a.Invalidate()
 		})
