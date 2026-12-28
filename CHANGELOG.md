@@ -1,5 +1,15 @@
 # Changelog
 
+## Next
+
+**Connection**
+
+- After the computer sleeps, or changes networks, messages arrive at once again. It could take up to two minutes for the live connection to come back.
+
+**Fixes**
+
+- More texts that were in English with the app in Portuguese: the dates of the search, the menus and optional fields of forms, the default microphone and camera, and Edit in the profile.
+
 ## 0.8.3
 
 **Channels**

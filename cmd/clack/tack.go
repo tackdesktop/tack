@@ -405,6 +405,7 @@ func (t *tackRun) session(cacheDir string) session {
 	svc.SetExperimentGroup("session_channels", "off")            // no code channels in Teams
 	svc.SetExperimentGroup("huddles_missed_notification", "off") // the bridge tells of every missed call
 	svc.NotSlack = true
+	svc.NetworkChanged = t.bridge.Woke
 	svc.Site = func(path string) string {
 		if strings.HasPrefix(strings.TrimPrefix(path, "/"), "account") {
 			return "https://myaccount.microsoft.com/"

@@ -26,8 +26,9 @@ const (
 	liveGlobal  = "__chatsvcTrouter"
 	callBinding = "__chatsvcCalls"
 	callGlobal  = "__chatsvcTrouterCalls"
-	liveEnsure  = 2 * time.Minute // how often the script gets a fresh token
-	idleAfter   = 5 * time.Minute // without the viewer: away, as in Teams
+	liveEnsure  = 2 * time.Minute  // how often the script gets a fresh token
+	liveDown    = 15 * time.Second // and when its socket is still down
+	idleAfter   = 5 * time.Minute  // without the viewer: away, as in Teams
 )
 
 // pushes is a page that can call back (Browser).
@@ -48,7 +49,8 @@ type live struct {
 	touched  time.Time // the viewer's last sign of life
 	active   bool
 	kick     chan struct{}
-	again    chan struct{} // the page is a new one
+	again    chan struct{} // the page is a new one, or the computer woke up
+	woke     bool          // the socket may be dead without saying so
 }
 
 func newLive() *live {
@@ -69,6 +71,36 @@ func (b *Bridge) Reconnected() {
 		default:
 		}
 	}
+}
+
+// Woke is the computer back from sleep, or on another network. The socket may
+// be dead without saying so, and the script's token is as old as the sleep:
+// left alone it was up to two minutes without realtime.
+func (b *Bridge) Woke() {
+	b.live.mu.Lock()
+	b.live.woke = true
+	b.live.mu.Unlock()
+	b.live.retry()
+	select {
+	case b.wake <- struct{}{}:
+	default:
+	}
+}
+
+// proveLive asks the page's sockets for a sign of life after a sleep: one that
+// gives none in seconds is dropped, and opened again.
+func (b *Bridge) proveLive(ctx context.Context) error {
+	b.live.mu.Lock()
+	woke := b.live.woke
+	b.live.woke = false
+	b.live.mu.Unlock()
+	if !woke {
+		return nil
+	}
+	return b.remote.run(ctx, "tempo real", `(() => {
+		for (const s of [window.`+liveGlobal+`, window.`+callGlobal+`]) if (s && s.confirmAlive) s.confirmAlive();
+		return {results: [{status: 200, body: null}]};
+	})()`, nil)
 }
 
 // Lost tells the viewer that what is on screen may be old.
@@ -96,6 +128,14 @@ func (l *live) isUp() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.up
+}
+
+// retry has Realtime hand the page's script a fresh token now.
+func (l *live) retry() {
+	select {
+	case l.again <- struct{}{}:
+	default:
+	}
 }
 
 func (l *live) poke() {
@@ -148,6 +188,9 @@ func (b *Bridge) Realtime(ctx context.Context) {
 		if err != nil && ctx.Err() == nil && !failed {
 			log.Printf("teams: tempo real: %v (sigo consultando)", err)
 		}
+		if err == nil {
+			err = b.proveLive(ctx)
+		}
 		failed = err != nil
 		wait := liveEnsure
 		if failed {
@@ -163,6 +206,7 @@ func (b *Bridge) Realtime(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-b.live.again:
+			tries = 0
 		case <-time.After(wait):
 		}
 		b.presence(ctx)
@@ -232,6 +276,13 @@ func (b *Bridge) pushed(payload string) {
 		l.mu.Unlock()
 		if was != now {
 			log.Printf("teams: tempo real %s %s", map[bool]string{true: "ligado", false: "caiu"}[now], e.Detail)
+		}
+		if was && !now { // the script tries by itself; still down, its token may be what doesn't serve
+			time.AfterFunc(liveDown, func() {
+				if !l.isUp() {
+					l.retry()
+				}
+			})
 		}
 		if e.Kind != "connected" || !was { // what came meanwhile
 			select {

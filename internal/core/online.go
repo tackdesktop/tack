@@ -220,6 +220,9 @@ func (a *App) networkChanged(why string) {
 	if a.RTM != nil {
 		a.RTM.Reconnect(why)
 	}
+	if a.NetworkChanged != nil {
+		a.NetworkChanged()
+	}
 }
 
 // interfaceFingerprint lists the addresses probeInterfaces counts (up,
