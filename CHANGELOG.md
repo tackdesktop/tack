@@ -1,15 +1,5 @@
 # Changelog
 
-## Next
-
-**App cards**
-
-- Ratings show as stars, and a card that asks for one opens a form to choose it.
-
-**Fixes**
-
-- Three notices of the forms came in Portuguese with the app in English.
-
 ## 0.8.2
 
 **Updates**
@@ -23,6 +13,14 @@
 **macOS**
 
 - Send to Tack from other apps: drop a file on Tack's icon in the Dock, or choose **Send with Tack** in the Services menu of a file or a selected text. Pick the conversation, and it waits in the message box until you send it.
+
+**App cards**
+
+- Ratings show as stars, and a card that asks for one opens a form to choose it.
+
+**Fixes**
+
+- Three notices of the forms came in Portuguese with the app in English.
 
 ## 0.8.1
 

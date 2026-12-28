@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: macos-26 # native/listen needs its SDK
+    runs-on: macos-26-intel # native/listen needs its SDK; the Arm machines have long queues
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,7 @@ jobs:
       - run: test -z "$(gofmt -l cmd internal/teams internal/demo internal/desktop internal/huddle internal/i18n internal/listen internal/report packaging)"
       - run: go vet ./internal/teams ./internal/demo ./internal/desktop ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
       - run: go test ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
-      - run: packaging/macos/build-tack.sh 0.0.0
+      - run: ARCHS="arm64 amd64" packaging/macos/build-tack.sh 0.0.0
   # the window's own tests, which draw it without a screen
   ui:
     runs-on: ubuntu-latest
