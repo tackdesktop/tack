@@ -30,3 +30,5 @@ gofmt -l cmd internal packaging
 go vet ./internal/teams ./internal/demo ./cmd/clack
 go test ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./cmd/clack
 ```
+
+A change to the screen: `packaging/ci/ui.sh others`, and a walk. `TACK_WANDER=7 go test ./internal/ui -run TestTackWander` uses the whole app at random, drawing it, and says what it did last when something breaks. A click of it may open a link or copy something, so run it on a machine nobody is using. In CI: push a `try/` branch whose workflow runs it.
