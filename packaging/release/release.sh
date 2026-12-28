@@ -35,4 +35,10 @@ ls -l "$out"
 git tag "v$version" && git push -q "https://github.com/$REPO" "v$version"
 args=(--repo "$REPO" --title "Tack $version")
 if [ -n "$notes" ]; then args+=(--notes-file "$notes"); else args+=(--notes "Tack $version"); fi
-gh release create "v$version" "$out"/* "${args[@]}"
+# a draft until every file is up: nobody updates to half a version, and a
+# connection that falls costs one more try
+again() { for n in 1 2 3 4 5; do "$@" && return; sleep $((n * 15)); done; return 1; }
+draft() { gh release view "v$version" --repo "$REPO" >/dev/null 2>&1 || gh release create "v$version" --draft "${args[@]}"; }
+again draft
+again gh release upload "v$version" "$out"/* --clobber --repo "$REPO"
+again gh release edit "v$version" --draft=false --latest --repo "$REPO"
