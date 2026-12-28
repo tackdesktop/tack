@@ -7,6 +7,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/huddle/avperm"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -216,7 +217,7 @@ func selfCam(st huddle.State, cams map[string]string) {
 func (w *window) cameraNotice(gtx C, st huddle.State, stage image.Rectangle) {
 	if w.click("cam-settings").Clicked(gtx) {
 		if err := openurl.OpenSettings(avperm.SettingsURL(avperm.Camera)); err != nil {
-			w.note("Open your system settings to allow camera access")
+			w.note(i18n.L("Open your system settings to allow camera access"))
 		}
 	}
 	if w.click("cam-dismiss").Clicked(gtx) {
@@ -225,13 +226,13 @@ func (w *window) cameraNotice(gtx C, st huddle.State, stage image.Rectangle) {
 	if st.Camera.State != huddle.CameraDenied || w.cam.hideDeny {
 		return
 	}
-	where := "your system settings"
+	where := i18n.L("your system settings")
 	if runtime.GOOS == "darwin" {
-		where = "System Settings › Privacy & Security › Camera"
+		where = i18n.L("System Settings › Privacy & Security › Camera")
 	} else if runtime.GOOS == "windows" {
 		where = "Settings › Privacy › Camera"
 	}
-	text := AppName + " doesn't have access to your camera. Allow it in " + where + "."
+	text := nsHuddles.T("{app} doesn't have access to your camera. Allow it in {where}.", "app", AppName, "where", where)
 	url := avperm.SettingsURL(avperm.Camera)
 	pad := gtx.Dp(10)
 	bh := gtx.Dp(28)

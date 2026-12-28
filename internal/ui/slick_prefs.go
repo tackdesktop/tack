@@ -1362,7 +1362,7 @@ func (p *slickPage) fileControl(gtx layout.Context, key, label string, o slick.O
 			path, err := a.openFilePath(label, accept)
 			if err != nil {
 				log.Printf("slick: file option: %v", err)
-				a.Post(func() { a.Toast("This computer has no file chooser " + AppName + " can open") })
+				a.Post(func() { a.Toast(nsApp.T("This computer has no file chooser {app} can open", "app", AppName)) })
 				return
 			}
 			if path != "" {

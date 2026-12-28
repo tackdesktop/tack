@@ -1547,7 +1547,7 @@ func (d *DMs) dmsEmpty(gtx C) D {
 		}),
 		layout.Rigid(func(gtx C) D {
 			return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx C) D {
-				return popups.TextBox(gtx, d.th, theme.TextStyle{Size: 16, LineHeight: 22, Weight: wBold, Color: d.c.white, Align: text.Middle}, e.title)
+				return popups.TextBox(gtx, d.th, theme.TextStyle{Size: 16, LineHeight: 22, Weight: wBold, Color: d.c.white, Align: text.Middle}, i18n.L(e.title))
 			})
 		}),
 		layout.Rigid(func(gtx C) D {

@@ -191,7 +191,7 @@ func (v *ProfileView) drawSections(gtx layout.Context, th *theme.Theme, cl *Colo
 		}
 		at(gtx, image.Pt(pad, y), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, inner-editW), dp(gtx, 22))}
-			return para(gtx, th, 15, 22, theme.Black, cl.Fg, d.sec.Label, 1)
+			return para(gtx, th, 15, 22, theme.Black, cl.Fg, i18n.L(d.sec.Label), 1)
 		})
 		y += dp(gtx, 22) + pad // margin-bottom 16
 		for j, r := range d.rows {

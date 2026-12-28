@@ -602,7 +602,7 @@ var (
 // or missing extension) to its chip look.
 func attKindOf(name string, data []byte) attKind {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
-	label := attLabels[ext]
+	label := i18n.L(attLabels[ext])
 	if label == "" {
 		label = strings.ToUpper(ext)
 	}

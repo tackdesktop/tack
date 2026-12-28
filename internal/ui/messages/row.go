@@ -3737,7 +3737,7 @@ func (r *row) failedLine(gtx layout.Context, rc *rowCtx, x, y int) int {
 		d := at(gtx, xx, y+dp(gtx, 2), func(gtx layout.Context) layout.Dimensions {
 			return btn.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				ls := textStyle{size: 13, weight: theme.Bold, col: c.Link, lineH: 20}
-				dd := label(gtx, rc.th, ls, txt)
+				dd := label(gtx, rc.th, ls, i18n.L(txt))
 				if btn.Hovered() {
 					base := dd.Size.Y - dd.Baseline
 					fill(gtx.Ops, image.Rect(0, base+dp(gtx, 1), dd.Size.X, base+dp(gtx, 2)), c.Link)

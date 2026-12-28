@@ -119,7 +119,7 @@ func (a *App) toggleDownloadAsk() {
 func (a *App) changeDownloadDir() {
 	e := a.explorer
 	if e == nil {
-		a.Toast("This computer has no folder chooser " + AppName + " can open")
+		a.Toast(nsApp.T("This computer has no folder chooser {app} can open", "app", AppName))
 		return
 	}
 	go func() {

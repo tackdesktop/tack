@@ -11,6 +11,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -633,6 +634,7 @@ func (m *Modal) Layout(gtx layout.Context) layout.Dimensions {
 					if title == "" && m.o.TitleIcon == "" && m.o.TitleAfter == "" {
 						return layout.Dimensions{} // a header-less dialog (showHeader false): shape nothing
 					}
+					title = i18n.L(title)
 					if titleLines > 1 {
 						return drawTitleLines(gtx, th, cl, titleSz, titleLH, maxW, wrapped)
 					}

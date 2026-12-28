@@ -254,7 +254,7 @@ func (v *KeyboardShortcuts) rowAt(gtx C, i int) D {
 		}
 		d := layout.Inset{Top: top, Left: 16, Right: 16}.Layout(gtx, func(gtx C) D {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			td := layout.Inset{Bottom: 4}.Layout(gtx, func(gtx C) D { return v.para(gtx, 18, 24, wBlack, v.p.Text, 1, r.title) })
+			td := layout.Inset{Bottom: 4}.Layout(gtx, func(gtx C) D { return v.para(gtx, 18, 24, wBlack, v.p.Text, 1, i18n.L(r.title)) })
 			hl := max(1, gtx.Dp(1))
 			fill(gtx, image.Rect(0, td.Size.Y, gtx.Constraints.Max.X, td.Size.Y+hl), v.p.Border)
 			return D{Size: image.Pt(gtx.Constraints.Max.X, td.Size.Y+hl)}

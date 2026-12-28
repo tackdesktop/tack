@@ -2250,7 +2250,7 @@ func (s *EditSectionModal) drawElem(gtx layout.Context, th *theme.Theme, cl *Col
 		lh := dp(gtx, 22)
 		at(gtx, image.Pt(0, 0), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(w, lh)}
-			return text(gtx, th, 15, theme.Bold, cl.Fg, e.meta.Label)
+			return text(gtx, th, 15, theme.Bold, cl.Fg, i18n.L(e.meta.Label))
 		})
 		y += lh + dp(gtx, 12)
 		sub := func(label string) {

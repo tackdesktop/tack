@@ -470,7 +470,7 @@ func (v *UserGroupView) body(gtx layout.Context, th *theme.Theme, cl *Colors, w,
 	tabs := [2]struct {
 		label string
 		n     int
-	}{{"Members", v.g.UserCount}, {"Channels", len(v.g.Channels)}}
+	}{{i18n.L("Members"), v.g.UserCount}, {i18n.L("Channels"), len(v.g.Channels)}}
 	tabH := dp(gtx, 40)
 	x := pad
 	for i, t := range tabs {

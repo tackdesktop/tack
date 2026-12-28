@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // An update's download progress, from the shell's downloader
@@ -61,13 +63,13 @@ func updateProgressText(tag string, p UpdateProgress) string {
 	name := AppName + " " + tag
 	switch p.Stage {
 	case UpdateVerifying:
-		s := name + " · Checking it against SHA256SUMS…"
+		s := name + " · " + i18n.L("Checking it against SHA256SUMS…")
 		if p.Total > 0 {
 			s += " " + strconv.Itoa(p.percent()) + "%"
 		}
 		return s
 	case UpdateStaging, UpdateStaged:
-		return name + " · Preparing…"
+		return name + " · " + i18n.L("Preparing…")
 	}
 	switch {
 	case p.Total > 0:
@@ -75,14 +77,14 @@ func updateProgressText(tag string, p UpdateProgress) string {
 	case p.Done > 0:
 		return name + " · " + updSize(p.Done) // size unknown: what's in so far
 	}
-	return name + " · Starting…"
+	return name + " · " + i18n.L("Starting…")
 }
 
 // updateMenuProgress is the menus' "Downloading Update" with its share
 // (whole percents, so a native menu retitles at most 100 times).
 func updateMenuProgress(p UpdateProgress) string {
 	if p.Stage == UpdateDownloading && p.Total > 0 {
-		return updMenuDownload + "… " + strconv.Itoa(p.percent()) + "%"
+		return i18n.L(updMenuDownload) + "… " + strconv.Itoa(p.percent()) + "%"
 	}
 	return updMenuDownload
 }
@@ -93,9 +95,9 @@ func updSizePair(done, total int64) string {
 	const k, m = 1024, 1024 * 1024
 	done = min(max(done, 0), total)
 	if total < m {
-		return fmt.Sprintf("%d of %d KB", (done+k/2)/k, (total+k/2)/k)
+		return nsApp.T("{done} of {total} KB", "done", strconv.FormatInt((done+k/2)/k, 10), "total", strconv.FormatInt((total+k/2)/k, 10))
 	}
-	return fmt.Sprintf("%.1f of %.1f MB", float64(done)/m, float64(total)/m)
+	return nsApp.T("{done} of {total} MB", "done", fmt.Sprintf("%.1f", float64(done)/m), "total", fmt.Sprintf("%.1f", float64(total)/m))
 }
 
 // updSize is one size: "512 KB", "12.1 MB".

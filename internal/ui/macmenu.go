@@ -60,7 +60,7 @@ func (a *App) macMenus() []menubar.Menu {
 	on := func(f func()) func() { return func() { a.Post(f) } }
 	nav := func(r string) func() { return on(func() { a.Navigate(r) }) }
 	app := []menubar.Item{
-		{ID: "menuitem-about-slack", Title: "About " + AppName, Role: "orderFrontStandardAboutPanel:"},
+		{ID: "menuitem-about-slack", Title: nsApp.T("About {app}", "app", AppName), Role: "orderFrontStandardAboutPanel:"},
 	}
 	if a.opts.CheckUpdate != nil {
 		// Slack's dY: Check for Updates…, Downloading Update, Restart to
@@ -73,7 +73,7 @@ func (a *App) macMenus() []menubar.Menu {
 		sep,
 		menubar.Item{ID: "menuitem-services", Title: "Services", Role: "services"},
 		sep,
-		menubar.Item{ID: "menuitem-hide-slack", Title: "Hide " + AppName, Key: "h", Mods: C, Role: "hide:"},
+		menubar.Item{ID: "menuitem-hide-slack", Title: nsApp.T("Hide {app}", "app", AppName), Key: "h", Mods: C, Role: "hide:"},
 		menubar.Item{ID: "menuitem-hide-others", Title: "Hide Others", Key: "h", Mods: O | C, Role: "hideOtherApplications:"},
 		menubar.Item{ID: "menuitem-show-all", Title: "Show All", Role: "unhideAllApplications:"},
 		sep,
@@ -81,7 +81,7 @@ func (a *App) macMenus() []menubar.Menu {
 			{ID: menuSignOutTeam, Title: "Sign Out", Do: on(a.signOut)}, // titled with the workspace (menuState)
 		}},
 		sep,
-		menubar.Item{ID: "menuitem-quit", Title: "Quit " + AppName, Key: "q", Mods: C, Do: func() { a.QuitBecause("Quit in the menu") }},
+		menubar.Item{ID: "menuitem-quit", Title: nsApp.T("Quit {app}", "app", AppName), Key: "q", Mods: C, Do: func() { a.QuitBecause("Quit in the menu") }},
 	)
 	return []menubar.Menu{
 		{Title: AppName, Kind: "app", Items: app},
@@ -157,7 +157,7 @@ func (a *App) macMenus() []menubar.Menu {
 			a.troubleshootingMenu(on), // appmenu.go: Slack's Help > Troubleshooting
 			sep,
 			{ID: "menuitem-release-notes", Title: "Release Notes", Do: func() { openURL(a.releasesURL()) }},
-			{ID: "menuitem-about-slack", Title: "About " + AppName, Role: "orderFrontStandardAboutPanel:"},
+			{ID: "menuitem-about-slack", Title: nsApp.T("About {app}", "app", AppName), Role: "orderFrontStandardAboutPanel:"},
 		}},
 	}
 }
@@ -319,7 +319,7 @@ func (a *App) menuKeyNow() menuKey {
 func (a *App) menuState(k menuKey) *menubar.State {
 	s := &menubar.State{Disabled: map[string]bool{}, Titles: map[string]string{}}
 	if k.update != "" { // also on the sign-in screen: the shell's own item
-		s.Titles[menuUpdate] = k.update
+		s.Titles[menuUpdate] = i18n.L(k.update)
 		s.Disabled[menuUpdate] = k.updateOff
 	}
 	if !k.signedIn {
@@ -331,7 +331,7 @@ func (a *App) menuState(k menuKey) *menubar.State {
 	s.Disabled["menuitem-navigate-back"] = !k.back
 	s.Disabled["menuitem-navigate-forward"] = !k.fwd
 	if k.sidebar {
-		s.Titles["menuitem-toggle-sidebar"] = "Show Sidebar"
+		s.Titles["menuitem-toggle-sidebar"] = i18n.L("Show Sidebar")
 	}
 	if k.team != "" {
 		s.Titles[menuSignOutTeam] = k.team

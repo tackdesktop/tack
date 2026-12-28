@@ -29,6 +29,10 @@ var prefsChain = i18n.NewChain("prefs", "huddles_audio_video_prefs", "huddles", 
 	"ai-translations", "channel_details", "quip_collab", "listbox_with_contextual_actions",
 	"client", "view", "ia4", "emoji")
 
+// nsApp has the phrases that name the app: whole, with {app} where its name
+// goes, so a language puts it where it belongs.
+var nsApp = i18n.NS("desktop")
+
 // pt is a Preferences string in the active locale.
 func pt(s string) string {
 	if s == "" {

@@ -950,7 +950,7 @@ func (v *SearchView) typeMenu(gtx layout.Context) {
 		}
 		sel := v.tab == i && v.wo.sel == ""
 		items = append(items, MenuItem{Key: srTabModules[i], Label: n, Checked: sel,
-			Widget: srSourceRow(th, n, count, sel), Do: func() { v.setTab(t) }})
+			Widget: srSourceRow(th, i18n.L(n), count, sel), Do: func() { v.setTab(t) }})
 	}
 	items = append(items, v.woMenuItems(th)...) // each app's work objects (search_workobjects.go)
 	v.openMenu(gtx, v.pillR[srPType], items, 280)

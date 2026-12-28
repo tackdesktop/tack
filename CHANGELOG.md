@@ -1,10 +1,11 @@
 # Changelog
 
-## Next
+## 0.8.3
 
 **Fixes**
 
-- Texts that were in English with the app in Portuguese: "Also send to" in threads, the groups of themes, and others.
+- About eighty texts that were in English with the app in Portuguese: who is active, new messages, who is typing, calls, a channel's details, availability, the search's tabs, dialogs' titles, the groups of themes, and others.
+- With the app in Portuguese, the dialog that asks to restart, the notices about the microphone and the camera, and Quit and Hide in the menu bar came half in English.
 - Preferences said that a meeting with a code never opens inside Tack. It does since 0.8.2.
 
 ## 0.8.2

@@ -358,11 +358,11 @@ func (a *App) installUpdate() {
 				}
 			case errors.Is(err, ErrUpdateManual):
 				u.phase = updManual
-				a.Toast("Finish installing " + AppName + " " + info.Tag + " in the window that opened, then restart " + AppName + ".")
+				a.Toast(nsApp.T("Finish installing {name} in the window that opened, then restart {app}.", "name", AppName+" "+info.Tag, "app", AppName))
 			default:
 				log.Printf("ui: update install: %v", err)
 				u.phase, u.err = updFailed, err.Error()
-				a.updateMessageBox("Couldn’t update "+AppName, u.err)
+				a.updateMessageBox(updRowFailed(), u.err)
 			}
 			a.Invalidate()
 		})

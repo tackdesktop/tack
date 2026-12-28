@@ -151,13 +151,13 @@ func (a *App) updateCardText() (title, desc string) {
 	title = AppName + " " + u.info.Tag
 	switch u.phase {
 	case updInstalling:
-		return title, "Installing " + AppName + " " + u.info.Tag + "…"
+		return title, nsApp.T("Installing {name}…", "name", title)
 	case updManual:
-		return title, "Finish installing in the window that opened, then restart " + AppName + "."
+		return title, nsApp.T("Finish installing in the window that opened, then restart {app}.", "app", AppName)
 	case updFailed:
-		return title, "Couldn’t install: " + u.err
+		return title, i18n.L("Couldn’t install: ") + u.err
 	}
-	return title, "Click to update to a new version of the app."
+	return title, i18n.L("Click to update to a new version of the app.")
 }
 
 // actionables is Slack's Actionables: .p-help_home__actionables_container
@@ -295,9 +295,9 @@ func (a *App) showUpdateDialog(enter bool) {
 	u.offered = u.info.Tag
 	d := &updateDialog{a: a}
 	d.notNow = &popups.ModalButton{Label: "Not Now", Kind: popups.BtnOutline}
-	d.restart = &popups.ModalButton{Label: "Restart " + AppName, Kind: popups.BtnPrimary, Do: func() bool { a.installUpdate(); return true }}
+	d.restart = &popups.ModalButton{Label: updRowRestart(), Kind: popups.BtnPrimary, Do: func() bool { a.installUpdate(); return true }}
 	d.modal = popups.NewModal(a, popups.ModalOpts{
-		Title:        "Restart and update " + AppName + "?",
+		Title:        nsApp.T("Restart and update {app}?", "app", AppName),
 		Body:         d.layout,
 		EnterSubmits: enter,
 		Buttons:      []*popups.ModalButton{d.notNow, d.restart},
@@ -325,7 +325,7 @@ func (d *updateDialog) layout(gtx layout.Context) layout.Dimensions {
 	a := d.a
 	c := &a.th.C
 	w := gtx.Constraints.Max.X
-	h := linkPara(gtx, a.th, w, 15, 22, c.Fg, c.Link, updDialogText, updDialogLink, &d.notes)
+	h := linkPara(gtx, a.th, w, 15, 22, c.Fg, c.Link, updDialogText(), i18n.L(updDialogLink), &d.notes)
 	if clicked(&d.notes) {
 		url := a.update.info.URL
 		if url == "" {
@@ -341,7 +341,7 @@ func (d *updateDialog) layout(gtx layout.Context) layout.Dimensions {
 		tx := pad + gtx.Dp(20) + gtx.Dp(8)
 		call, td := measured(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(max(0, w-tx-pad), 1<<20)}
-			return a.th.Para(gtx, 15, 22, theme.Regular, c.Fg, updHuddleAlert)
+			return a.th.Para(gtx, 15, 22, theme.Regular, c.Fg, updHuddleAlert())
 		})
 		bh := max(td.Size.Y, gtx.Dp(22)) + 2*pad
 		r := image.Rect(0, y, w, y+bh)

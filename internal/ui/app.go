@@ -65,7 +65,6 @@ func SetAppName(n string) {
 	AppName, popups.AppName, huddleui.AppName = n, n, n
 	popups.SetAppName(n)
 	views.SetAppName(n)
-	nameUpdateTexts()
 	clackNav.label, emptyModel.TeamName = n, n
 }
 

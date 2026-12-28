@@ -41,6 +41,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 type cdManageTabs struct {
@@ -180,7 +181,7 @@ func (d *ChannelDetails) manageTabRow(gtx C, m *cdManageTabs, order []core.TabSt
 					layout.Rigid(func(gtx C) D { return d.icon(gtx, cdTabIcon(t.Type), 16, colr) }),
 					hgap(4),
 					layout.Flexed(1, func(gtx C) D {
-						return dirFill(gtx, func(gtx C) D { return d.label(gtx, 15, wReg, colr, cdTabTitle(t, titles)) })
+						return dirFill(gtx, func(gtx C) D { return d.label(gtx, 15, wReg, colr, i18n.L(cdTabTitle(t, titles))) })
 					}),
 					layout.Rigid(func(gtx C) D {
 						if !(actions && hover) {

@@ -7,6 +7,7 @@ import (
 	"gioui.org/layout"
 	"github.com/go-text/typesetting/segmenter"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -166,7 +167,7 @@ func (m *Modal) titleLines(gtx layout.Context, th *theme.Theme, cl *Colors, sz, 
 	if o.TruncateTitle || o.Header != nil {
 		return nil
 	}
-	title := m.Title()
+	title := i18n.L(m.Title())
 	if title == "" && o.TitleIcon == "" && o.TitleAfter == "" {
 		return nil
 	}

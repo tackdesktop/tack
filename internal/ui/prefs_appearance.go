@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -259,7 +260,7 @@ func (p *prefsModal) hexField(f *prefsForm, x, w int, role, label, hex string, s
 	f.record("hex", "hex."+role, label+" "+hex, false, true)
 	y := f.y
 	at(gtx, image.Pt(x, y), image.Pt(w, gtx.Dp(20)), func(gtx layout.Context) layout.Dimensions {
-		return a.th.Label(gtx, 13, theme.Bold, c.Fg, label)
+		return a.th.Label(gtx, 13, theme.Bold, c.Fg, i18n.L(label))
 	})
 	ph := gtx.Dp(34)
 	col, _ := hexColor(hex)

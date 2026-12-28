@@ -465,7 +465,7 @@ func (d *ChannelDetails) cdFieldOf(gtx C, c *widget.Clickable, f cdFieldSpec) D 
 										if f.title != nil {
 											return f.title(gtx)
 										}
-										return d.para(gtx, 15, 22, wBold, textCol, 0, f.titleText)
+										return d.para(gtx, 15, 22, wBold, textCol, 0, i18n.L(f.titleText))
 									})
 								}),
 								layout.Rigid(func(gtx C) D {

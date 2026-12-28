@@ -26,10 +26,10 @@
 | Copy a link that opens in Tack (`tack://`) | 🧪 |
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
 | @channel, @everyone, @here (as @channel) and #channel | ✅ @channel and #channel; 🧪 @everyone |
-| Important and urgent messages: `/important`, `/urgent`, and marked when they arrive | 🧪 |
-| Who has seen a message, in chats | 🧪 |
+| Important and urgent messages: `/important`, `/urgent`, and marked when they arrive | ✅ `/important`; 🧪 `/urgent` |
+| Who has seen a message, in chats | ✅ |
 | Search on the server | ✅ |
-| Search by date, person and channel, up to 200 messages | ✅ dates and people checked, channels 🧪 |
+| Search by date, person and channel, up to 200 messages | ✅ |
 | "Is typing" | 🧪 |
 
 ## Replies and reactions

@@ -437,6 +437,26 @@ void cocoatest_post_key(uintptr_t viewRef, int code, int mods, int direct, char 
 	}
 }
 
+// cocoatest_type_key queues one press of the key at code as the window server
+// hands a keyboard's over: made from a CGEvent, whose characters AppKit works
+// out itself, so a dead key has none and opens a composition.
+void cocoatest_type_key(int code, int shift) {
+	@autoreleasepool {
+		for (int down = 1; down >= 0; down--) {
+			CGEventRef cg = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)code, down);
+			if (cg == NULL) {
+				return;
+			}
+			CGEventSetFlags(cg, shift ? kCGEventFlagMaskShift : 0);
+			NSEvent *e = [NSEvent eventWithCGEvent:cg];
+			CFRelease(cg);
+			if (e != nil) {
+				[NSApp postEvent:e atStart:NO];
+			}
+		}
+	}
+}
+
 void cocoatest_keyboard_layout(char *out, int n) {
 	@autoreleasepool {
 		out[0] = 0;

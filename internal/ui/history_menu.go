@@ -13,6 +13,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -491,7 +492,7 @@ func (d *historyDialog) body(gtx layout.Context) layout.Dimensions {
 				return layout.Dimensions{Size: image.Pt(w, gtx.Dp(16)+lh)}
 			case row.header != "":
 				return layout.Inset{Top: 4, Bottom: 4, Left: 24, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return a.th.Para(gtx, 13, 18, theme.Regular, cl.Fg3, row.header)
+					return a.th.Para(gtx, 13, 18, theme.Regular, cl.Fg3, i18n.L(row.header))
 				})
 			}
 			e, c := *row.entry, &d.click[i]

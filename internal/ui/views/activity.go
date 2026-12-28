@@ -2373,7 +2373,7 @@ func (v *Activity) actEmpty(gtx C) D {
 				})
 			}),
 			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx C) D { return v.centered(gtx, 16, wBold, v.p.Text, e.title) })
+				return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx C) D { return v.centered(gtx, 16, wBold, v.p.Text, i18n.L(e.title)) })
 			}),
 			layout.Rigid(func(gtx C) D {
 				return popups.TextBox(gtx, v.th, theme.TextStyle{Size: 15, LineHeight: 22, Color: v.p.Text, Align: text.Middle}, e.body)

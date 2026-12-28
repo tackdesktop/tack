@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"image"
 	"log"
 	"net"
@@ -14,6 +13,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -242,7 +242,7 @@ func (a *App) nudgeUpdates() {
 func (a *App) checkForUpdates(notify bool) {
 	if a.opts.CheckUpdate == nil {
 		if notify {
-			a.Toast("This build of " + AppName + " doesn’t check for updates.")
+			a.Toast(nsApp.T("This build of {app} doesn’t check for updates.", "app", AppName))
 		}
 		return
 	}
@@ -303,7 +303,7 @@ func (a *App) updateChecked(r updateResult) {
 		c.err, c.upToDate, c.at = "", false, r.at
 		c.pending, c.pendingTag = true, r.info.Tag
 		if notify {
-			a.updateMessageBox(updRowOnTheWay, updatePendingText(c.pendingTag))
+			a.updateMessageBox(i18n.L(updRowOnTheWay), updatePendingText(c.pendingTag))
 		}
 	case r.err != nil:
 		if !r.manual {
@@ -312,7 +312,7 @@ func (a *App) updateChecked(r updateResult) {
 		c.pending = false
 		c.err = updateErrText(r.err, r.at)
 		if notify { // Slack's yR
-			a.updateMessageBox("Couldn’t update "+AppName, c.err)
+			a.updateMessageBox(updRowFailed(), c.err)
 		}
 	case r.ok:
 		c.err, c.upToDate, c.pending, c.at = "", false, false, r.at
@@ -331,7 +331,7 @@ func (a *App) updateChecked(r updateResult) {
 	default:
 		c.err, c.upToDate, c.pending, c.at = "", true, false, r.at
 		if notify { // Slack's yI
-			a.updateMessageBox("You’re all good", "You’ve got the latest version of "+AppName+"; thanks for staying on the ball.")
+			a.updateMessageBox(i18n.L(updRowGood), nsApp.T("You’ve got the latest version of {app}; thanks for staying on the ball.", "app", AppName))
 		}
 	}
 	a.Invalidate()
@@ -348,32 +348,31 @@ func unixOrZero(t time.Time) int64 {
 func updateErrText(err error, now time.Time) string {
 	var rl retryAter
 	if errors.As(err, &rl) {
-		return "GitHub is limiting update checks from your network. Try again in " + waitText(rl.RetryAt().Round(0).Sub(now.Round(0))) + "."
+		return nsApp.T("GitHub is limiting update checks from your network. Try again in {time}.", "time", waitText(rl.RetryAt().Round(0).Sub(now.Round(0))))
 	}
 	var st interface{ HTTPStatus() string }
 	if errors.As(err, &st) {
-		return "GitHub couldn’t answer right now (" + st.HTTPStatus() + "). Try again later."
+		return nsApp.T("GitHub couldn’t answer right now ({status}). Try again later.", "status", st.HTTPStatus())
 	}
 	var ne net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout() {
-		return "GitHub didn’t answer in time. Check your internet connection and try again."
+		return i18n.L("GitHub didn’t answer in time. Check your internet connection and try again.")
 	}
 	var oe *net.OpError
 	var de *net.DNSError
 	if errors.As(err, &oe) || errors.As(err, &de) {
-		return "Couldn’t reach GitHub. Check your internet connection and try again."
+		return i18n.L("Couldn’t reach GitHub. Check your internet connection and try again.")
 	}
-	return "Couldn’t check for updates: " + err.Error()
+	return i18n.L("Couldn’t check for updates: ") + err.Error()
 }
 
 // updatePendingText is a manual check's answer when the newer release is
 // still uploading. tag is "v0.1.0-alpha.83", or "" when unknown.
 func updatePendingText(tag string) string {
-	what := "A new version of " + AppName
-	if tag != "" {
-		what = AppName + " " + tag
+	if tag == "" {
+		return nsApp.T("A new version of {app} is still being published. Try again in a minute.", "app", AppName)
 	}
-	return what + " is still being published. Try again in a minute."
+	return nsApp.T("{name} is still being published. Try again in a minute.", "name", AppName+" "+tag)
 }
 
 // waitText is a wait in minutes ("1 minute", "12 minutes", "2 hours").
@@ -381,11 +380,11 @@ func waitText(d time.Duration) string {
 	m := int((d + time.Minute - 1) / time.Minute)
 	switch {
 	case m <= 1:
-		return "a minute"
+		return i18n.L("a minute")
 	case m < 90:
-		return strconv.Itoa(m) + " minutes"
+		return nsApp.T("{n} minutes", "n", strconv.Itoa(m))
 	}
-	return strconv.Itoa((m+30)/60) + " hours"
+	return nsApp.T("{n} hours", "n", strconv.Itoa((m+30)/60))
 }
 
 // agoText is when something happened, relative to now.
@@ -393,15 +392,15 @@ func agoText(t, now time.Time) string {
 	d := now.Round(0).Sub(t.Round(0))
 	switch {
 	case d < time.Minute:
-		return "just now"
+		return i18n.L("just now")
 	case d < 2*time.Minute:
-		return "a minute ago"
+		return i18n.L("a minute ago")
 	case d < time.Hour:
-		return fmt.Sprintf("%d minutes ago", int(d/time.Minute))
+		return nsApp.T("{n} minutes ago", "n", strconv.Itoa(int(d/time.Minute)))
 	case d < 2*time.Hour:
-		return "an hour ago"
+		return i18n.L("an hour ago")
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d hours ago", int(d/time.Hour))
+		return nsApp.T("{n} hours ago", "n", strconv.Itoa(int(d/time.Hour)))
 	}
 	return "on " + t.Local().Format("Jan 2")
 }
@@ -423,16 +422,14 @@ type updateStatus struct {
 	frac float32
 }
 
-// The update's texts that name the app: SetAppName writes them again.
-var updRowFailed, updRowRestart, updDialogText, updHuddleAlert string
-
-func init() { nameUpdateTexts() }
-
-func nameUpdateTexts() {
-	updRowFailed = "Couldn’t update " + AppName
-	updRowRestart = "Restart " + AppName // AppUpdateDialog's button
-	updDialogText = "Just a quick restart and your " + AppName + " app will be all up to date. Curious what’s new? "
-	updHuddleAlert = "You’re currently in a huddle. Restarting " + AppName + " will disconnect you from the huddle."
+// The update's texts that name the app.
+func updRowFailed() string  { return nsApp.T("Couldn’t update {app}", "app", AppName) }
+func updRowRestart() string { return nsApp.T("Restart {app}", "app", AppName) } // AppUpdateDialog's button
+func updDialogText() string {
+	return nsApp.T("Just a quick restart and your {app} app will be all up to date. Curious what’s new? ", "app", AppName)
+}
+func updHuddleAlert() string {
+	return nsApp.T("You’re currently in a huddle. Restarting {app} will disconnect you from the huddle.", "app", AppName)
 }
 
 // Slack's labels for an update's steps (dY, yI, yR) and the row's buttons.
@@ -458,21 +455,21 @@ func (a *App) updateStatusAt(now time.Time) updateStatus {
 		case updAvailable:
 			switch {
 			case u.dlErr != "":
-				return updateStatus{title: updRowFailed, desc: "The download of " + name + " didn’t work: " + u.dlErr, button: updRowTry, primary: true, enabled: true}
+				return updateStatus{title: updRowFailed(), desc: nsApp.T("The download of {name} didn’t work: {why}", "name", name, "why", u.dlErr), button: updRowTry, primary: true, enabled: true}
 			case a.opts.DownloadUpdate == nil: // a package-managed install
-				return updateStatus{title: updMenuAvailable, desc: name + " is out: update it the way you installed " + AppName + ".", notes: true, button: updRowCheck, enabled: !c.checking}
+				return updateStatus{title: updMenuAvailable, desc: nsApp.T("{name} is out: update it the way you installed {app}.", "name", name, "app", AppName), notes: true, button: updRowCheck, enabled: !c.checking}
 			}
-			return updateStatus{title: updMenuAvailable, desc: name + " is ready to download.", notes: true, button: updRowGet, primary: true, enabled: true}
+			return updateStatus{title: updMenuAvailable, desc: nsApp.T("{name} is ready to download.", "name", name), notes: true, button: updRowGet, primary: true, enabled: true}
 		case updDownloading:
 			return updateStatus{title: updMenuDownload, desc: updateProgressText(u.info.Tag, u.prog), button: updRowCancel, enabled: true, bar: true, frac: u.prog.frac()}
 		case updReady:
-			return updateStatus{title: updMenuRestart, desc: name + " is ready. Curious what’s new? ", notes: true, button: updRowRestart, primary: true, enabled: true}
+			return updateStatus{title: updMenuRestart, desc: nsApp.T("{name} is ready. Curious what’s new? ", "name", name), notes: true, button: updRowRestart(), primary: true, enabled: true}
 		case updInstalling:
-			return updateStatus{title: updMenuRestart, desc: "Installing " + name + "…", button: updRowRestart, primary: true, bar: true, frac: -1}
+			return updateStatus{title: updMenuRestart, desc: nsApp.T("Installing {name}…", "name", name), button: updRowRestart(), primary: true, bar: true, frac: -1}
 		case updManual:
-			return updateStatus{title: updMenuRestart, desc: "Finish installing " + name + " in the window that opened, then restart " + AppName + "."}
+			return updateStatus{title: updMenuRestart, desc: nsApp.T("Finish installing {name} in the window that opened, then restart {app}.", "name", name, "app", AppName)}
 		case updFailed:
-			return updateStatus{title: updRowFailed, desc: "Couldn’t install " + name + ": " + u.err, button: updRowTry, primary: true, enabled: true}
+			return updateStatus{title: updRowFailed(), desc: nsApp.T("Couldn’t install {name}: {why}", "name", name, "why", u.err), button: updRowTry, primary: true, enabled: true}
 		}
 	}
 	st := check
@@ -482,15 +479,15 @@ func (a *App) updateStatusAt(now time.Time) updateStatus {
 	case c.pending:
 		st.title, st.desc = updRowOnTheWay, updatePendingText(c.pendingTag)
 	case c.err != "":
-		st.title, st.desc = updRowFailed, c.err
+		st.title, st.desc = updRowFailed(), c.err
 	case c.upToDate:
 		st.title = updRowGood
-		st.desc = AppName + " " + versionOr() + " is the latest. Checked " + agoText(c.at, now) + "."
+		st.desc = nsApp.T("{name} is the latest. Checked {when}.", "name", AppName+" "+versionOr(), "when", agoText(c.at, now))
 	default:
 		st.title = AppName + " " + versionOr()
-		st.desc = "Not checked yet."
+		st.desc = i18n.L("Not checked yet.")
 		if a.prefs.UpdateCheckedAt > 0 {
-			st.desc = "Last checked " + agoText(time.Unix(a.prefs.UpdateCheckedAt, 0), now) + "."
+			st.desc = nsApp.T("Last checked {when}.", "when", agoText(time.Unix(a.prefs.UpdateCheckedAt, 0), now))
 		}
 	}
 	return st
@@ -522,7 +519,7 @@ func (a *App) updateRowClick(label string) {
 		}
 	case updRowCancel:
 		a.cancelUpdateDownload()
-	case updRowRestart:
+	case updRowRestart():
 		a.installUpdate()
 	}
 	a.Invalidate()

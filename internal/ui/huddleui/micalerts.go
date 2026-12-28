@@ -10,6 +10,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/huddle/avperm"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -94,8 +95,8 @@ func deviceWarningModal(ph popups.Host) {
 			if link.Clicked(gtx) && page != "" {
 				_ = openurl.OpenSettings(page)
 			}
-			return linkPara(gtx, th, &link, "Allow microphone access in ", "system preferences",
-				". If you’ve already granted permissions, quit and reopen "+AppName+".", page != "")
+			return linkPara(gtx, th, &link, i18n.L("Allow microphone access in "), i18n.L("system preferences"),
+				nsHuddles.T(". If you’ve already granted permissions, quit and reopen {app}.", "app", AppName), page != "")
 		},
 		Buttons: []*popups.ModalButton{closeBtn},
 	}))

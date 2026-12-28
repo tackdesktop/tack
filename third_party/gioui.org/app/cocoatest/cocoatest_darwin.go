@@ -51,6 +51,7 @@ int cocoatest_screens(cocoatest_rect *frames, cocoatest_rect *visible, int limit
 void cocoatest_set_top_left(uintptr_t view, CGFloat x, CGFloat y);
 void cocoatest_zoom(uintptr_t view);
 void cocoatest_post_key(uintptr_t view, int code, int mods, int direct, char *chars, char *ign, int n);
+void cocoatest_type_key(int code, int shift);
 void cocoatest_trace_keys(uintptr_t view);
 char *cocoatest_key_trace(void);
 void cocoatest_keyboard_layout(char *out, int n);
@@ -302,6 +303,13 @@ func PostKey(view uintptr, code, mods int) (chars, ignoring string) {
 func SendKey(view uintptr, code, mods int) (chars, ignoring string) {
 	return postKey(view, code, mods, true)
 }
+
+// TypeKey queues one press of the key at code, with Shift or not, as the
+// window server hands a keyboard's over. PostKey gives a dead key the
+// character it would type alone, which AppKit inserts as it is; here it has
+// none and AppKit composes it with the next key. The events stay in this
+// program and go to its key window. Main thread.
+func TypeKey(code int, shift bool) { C.cocoatest_type_key(C.int(code), cint(shift)) }
 
 func postKey(view uintptr, code, mods int, direct bool) (string, string) {
 	var chars, ign [64]C.char

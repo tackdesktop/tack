@@ -1,11 +1,11 @@
 package ui
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -314,27 +314,27 @@ func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) {
 	switch u.phase {
 	case updDownloading:
 		if frac := u.prog.frac(); frac > 0 {
-			title = fmt.Sprintf("Downloading %s (%d%%)", u.info.Tag, int(frac*100+0.5))
+			title = nsApp.T("Downloading {name} ({n}%)", "name", u.info.Tag, "n", strconv.Itoa(int(frac*100+0.5)))
 		} else {
-			title = "Downloading " + u.info.Tag + "…"
+			title = nsApp.T("Downloading {name}…", "name", u.info.Tag)
 		}
-		sub = "Click to view progress"
+		sub = i18n.L("Click to view progress")
 	case updReady:
-		title = "Update ready · " + u.info.Tag
-		sub = "Click to restart and install"
+		title = nsApp.T("Update ready · {name}", "name", u.info.Tag)
+		sub = i18n.L("Click to restart and install")
 		ring = color.NRGBA{R: 0x2b, G: 0xac, B: 0x76, A: 0xff}
 	case updInstalling:
-		title = "Installing " + u.info.Tag + "…"
-		sub = AppName + " will restart shortly"
+		title = nsApp.T("Installing {name}…", "name", u.info.Tag)
+		sub = nsApp.T("{app} will restart shortly", "app", AppName)
 	case updAvailable:
-		title = "Update available · " + u.info.Tag
-		sub = "Click to download"
+		title = nsApp.T("Update available · {name}", "name", u.info.Tag)
+		sub = i18n.L("Click to download")
 		if a.opts.DownloadUpdate == nil {
-			sub = "Click to view update instructions"
+			sub = i18n.L("Click to view update instructions")
 		}
 	case updFailed:
-		title = "Update failed · " + u.info.Tag
-		sub = "Click to retry"
+		title = nsApp.T("Update failed · {name}", "name", u.info.Tag)
+		sub = i18n.L("Click to retry")
 		ring = color.NRGBA{R: 0xe0, G: 0x48, B: 0x62, A: 0xff}
 	default:
 		u.pop = updatePopover{}
@@ -366,7 +366,7 @@ func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) {
 	if clicked(btn) {
 		switch u.phase {
 		case updReady, updFailed:
-			a.updateRowClick(updRowRestart)
+			a.updateRowClick(updRowRestart())
 		case updAvailable:
 			if a.opts.DownloadUpdate != nil {
 				a.updateRowClick(updRowGet)

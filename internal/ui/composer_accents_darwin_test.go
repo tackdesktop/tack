@@ -62,7 +62,7 @@ func TestMacComposerAccents(t *testing.T) {
 		ma.onUI(t, func() { ed.SetDoc(composer.NewDoc()) })
 		time.Sleep(200 * time.Millisecond)
 		for _, k := range w.keys {
-			onMain(func() { cocoatest.PostKey(ma.view, k.code, k.mods) })
+			onMain(func() { cocoatest.TypeKey(k.code, k.mods == cocoatest.Shift) })
 			time.Sleep(120 * time.Millisecond) // frames between the keys, as a person's
 		}
 		var got string

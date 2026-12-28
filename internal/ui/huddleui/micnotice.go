@@ -43,35 +43,35 @@ func settingsLabel() string {
 
 func micNoteFor(st huddle.State) (micNote, bool) {
 	page := micSettings(avperm.Mic)
-	where := "your system's privacy settings"
+	where := i18n.L("your system's privacy settings")
 	switch micGOOS {
 	case "darwin":
-		where = "System Settings › Privacy & Security › Microphone"
+		where = i18n.L("System Settings › Privacy & Security › Microphone")
 	case "windows":
 		where = "Settings › Privacy › Microphone"
 	}
 	switch st.Mic {
 	case huddle.MicDenied:
-		return micNote{title: AppName + " can't access your microphone",
-			body: "Others can't hear you. Turn on " + AppName + " in " + where + ", then try again.", settings: page, retry: true}, true
+		return micNote{title: nsHuddles.T("{app} can't access your microphone", "app", AppName),
+			body: nsHuddles.T("Others can't hear you. Turn on {app} in {where}, then try again.", "app", AppName, "where", where), settings: page, retry: true}, true
 	case huddle.MicRestricted:
-		return micNote{title: "Your microphone is blocked",
-			body: "Its use is restricted on this computer (by an administrator or Screen Time), so others can't hear you."}, true
+		return micNote{title: i18n.L("Your microphone is blocked"),
+			body: i18n.L("Its use is restricted on this computer (by an administrator or Screen Time), so others can't hear you.")}, true
 	case huddle.MicNoUsage:
-		return micNote{title: AppName + " can't ask for your microphone",
+		return micNote{title: nsHuddles.T("{app} can't ask for your microphone", "app", AppName),
 			body: "This build's Info.plist has no microphone usage description. Install an official build."}, true
 	case huddle.MicFailed:
-		body := "Others can't hear you."
+		body := i18n.L("Others can't hear you.")
 		if st.MicErr != "" {
 			body = st.MicErr + "."
 		}
-		return micNote{title: AppName + " couldn't start your microphone", body: body, retry: true}, true
+		return micNote{title: nsHuddles.T("{app} couldn't start your microphone", "app", AppName), body: body, retry: true}, true
 	case huddle.MicSilent:
-		body := "Check your input device and that it isn't muted."
+		body := i18n.L("Check your input device and that it isn't muted.")
 		if page != "" {
-			body = "Check your input device, and that " + AppName + " is allowed in " + where + "."
+			body = nsHuddles.T("Check your input device, and that {app} is allowed in {where}.", "app", AppName, "where", where)
 		}
-		return micNote{title: "Your microphone isn't picking up any sound", body: body, settings: page, retry: true}, true
+		return micNote{title: i18n.L("Your microphone isn't picking up any sound"), body: body, settings: page, retry: true}, true
 	}
 	return micNote{}, false
 }

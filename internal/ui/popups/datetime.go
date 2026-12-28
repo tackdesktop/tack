@@ -1222,7 +1222,7 @@ func (t *dtTimeList) Layout(gtx layout.Context) layout.Dimensions {
 				at(gtx, image.Pt(lx, 0), func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, right-lx), rowH)}
 					return vcenter(gtx, rowH, func(gtx layout.Context) layout.Dimensions {
-						return text(gtx, th, 15, theme.Regular, fg, t.labels[i])
+						return text(gtx, th, 15, theme.Regular, fg, i18n.L(t.labels[i]))
 					})
 				})
 				return layout.Dimensions{Size: s}

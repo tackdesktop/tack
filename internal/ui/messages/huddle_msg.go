@@ -125,7 +125,7 @@ func huddleStatus(app *core.App, room *richtext.HuddleRoom, self string, dm, mis
 				if n-2 != 1 {
 					rest = strconv.Itoa(n-2) + i18n.L(" others")
 				}
-				return names[0] + ", " + names[1] + i18n.L(", and ") + rest + i18n.L(" are in the huddle.")
+				return i18n.NS("huddles").T("{first}, {second}, and {rest} are in the huddle.", "first", names[0], "second", names[1], "rest", rest)
 			}
 			return names[0] + i18n.L(" and ") + strconv.Itoa(n-1) + i18n.L(" others are in the huddle.")
 		}
