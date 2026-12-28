@@ -120,7 +120,7 @@ func insertedSpan(prev, cur string) string {
 	for i < len(prev) && i < len(cur) && prev[i] == cur[i] {
 		i++
 	}
-	for i > 0 && !utf8.RuneStart(cur[i]) {
+	for i > 0 && i < len(cur) && !utf8.RuneStart(cur[i]) { // at cur's end: text was only deleted
 		i--
 	}
 	j := 0

@@ -6,6 +6,10 @@
 
 - On a Mac, Tack opens again by itself, behind your windows, when an error closes it. Before, it stayed closed until you noticed.
 
+**Fixes**
+
+- Backspace in the fields to sign in to a Slack workspace could close Tack.
+
 ## 0.8.4
 
 **Connection**
