@@ -23,6 +23,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/taut"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -191,6 +192,7 @@ type Composer struct {
 	top           int           // context bar height above the box
 	ctxShowing    bool          // onIsContextBarShowing
 	barDrawn      bool          // a context bar was drawn over the box
+	quote         *quoting      // the message being answered (quote.go)
 	sbar          scheduledBar  // the scheduled-send context bar (schedule_bar.go)
 	cmdPick       core.Command  // the command last picked from the / list
 	fbar          floatBar      // the floating formatting bar (floatbar.go)
@@ -1672,6 +1674,10 @@ func (c *Composer) submit() {
 		o.gifs = c.att.takeGifs()
 		o.attachments = gifAttachments(o.gifs, gifPickerOn(c.api.a))
 	}
+	if !o.command {
+		o.quoting = c.quote
+		o.quote = c.takeQuote()
+	}
 	after := c.clearForSend()
 	switch {
 	case c.sendJS.ID != 0:
@@ -1700,6 +1706,8 @@ type outgoing struct {
 	// is its slashCommandAppId
 	command   bool
 	appID     string
+	quoting   *quoting        // what it answers, for the box to have again if it fails
+	quote     json.RawMessage // and its block
 	text      string
 	blocks    json.RawMessage
 	broadcast bool
@@ -1983,6 +1991,9 @@ func (j *sendJob) native(ctx context.Context, a prepareSendArgs) (any, error) {
 // deliver is prepareAndSendMessage's native: share the files with the
 // message as their comment, or post the message.
 func (j *sendJob) deliver(ctx context.Context, ch, ts, text string, blocks json.RawMessage, broadcast bool) error {
+	if j.o.quote != nil {
+		blocks = slack.WithQuote(j.o.quote, blocks)
+	}
 	if j.files {
 		comment := text
 		if j.o.doc.Empty() {
@@ -2171,7 +2182,12 @@ func (c *Composer) restoreSend(o *outgoing) {
 	if o.orig != nil {
 		d = o.orig // P.setContents(O): the input as it was
 	}
-	c.restoreWith(d, func() { c.att.putBackGifs(o.gifs) })
+	c.restoreWith(d, func() {
+		c.att.putBackGifs(o.gifs)
+		if c.quote == nil {
+			c.quote = o.quoting
+		}
+	})
 }
 
 // restoreWith is restore, running also (UI goroutine) once the message

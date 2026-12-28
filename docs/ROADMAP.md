@@ -16,6 +16,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Later
 
+- The Mac's own web view in place of a hidden Chrome window: nothing to close by mistake, and less memory. It depends on what each organization's sign-in accepts.
 - Opening with only Slack workspaces, without a Teams account.
 - Switching to an organization where you are a guest: it needs somebody who has one to try it.
 - Linux: a download, once somebody [uses it](LINUX.md) with a Teams account. Then Windows.

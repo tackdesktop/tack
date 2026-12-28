@@ -1,9 +1,13 @@
 package teams
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/huddle"
 )
@@ -65,5 +69,60 @@ func TestJoinAnswersARoom(t *testing.T) {
 	}
 	if to, conv := l.others(); len(to) != 1 || conv != chatID || to[0]["id"] == b.tenant.Self {
 		t.Errorf("%v %q", to, conv)
+	}
+}
+
+// A call waits for the calls' socket, and one that Teams can't answer any more
+// says so instead of staying mute.
+func TestCallNeedsItsSocket(t *testing.T) {
+	const at = `{"channel":"endpoint","endpointId":"e%d","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/%s//unifiedPresenceService"}`
+	was := socketBack
+	socketBack = 200 * time.Millisecond
+	defer func() { socketBack = was }()
+	b, _, _ := serveRemoteAs(t, true)
+	ctx := context.Background()
+	var told *huddle.CallError
+	if err := b.lines.wait(ctx); !errors.As(err, &told) {
+		t.Errorf("without a socket: %v", err)
+	}
+	b.rung(fmt.Sprintf(at, 1, "abc"))
+	if err := b.lines.wait(ctx); err != nil {
+		t.Errorf("with one: %v", err)
+	}
+	b.rung(`{"channel":"status","kind":"message_loss","detail":"messaging"}`)
+	if !b.lines.up() {
+		t.Error("a lost message isn't a lost socket")
+	}
+	b.rung(`{"channel":"status","kind":"disconnected","detail":"closed"}`)
+	if b.lines.up() {
+		t.Error("up without its socket")
+	}
+	l := b.newLine("D1")
+	if err := l.open(); err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	socketBack = 5 * time.Second
+	time.AfterFunc(100*time.Millisecond, func() { b.rung(fmt.Sprintf(at, 1, "abc")) })
+	if err := b.lines.wait(ctx); err != nil || len(l.events) != 0 {
+		t.Errorf("back at the same address: %v, %d events", err, len(l.events))
+	}
+	b.rung(fmt.Sprintf(at, 2, "def"))
+	select {
+	case e := <-l.events:
+		if e.scope != "own" || e.name != "moved" {
+			t.Errorf("%+v", e)
+		}
+	default:
+		t.Error("the call wasn't told of the new address")
+	}
+	b.Reconnected() // another page: the socket went with the one before
+	if b.lines.up() {
+		t.Error("up on a page that is gone")
+	}
+	stop, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := b.lines.wait(stop); !errors.Is(err, context.Canceled) {
+		t.Errorf("hung up while it waited: %v", err)
 	}
 }

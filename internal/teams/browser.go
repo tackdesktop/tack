@@ -53,6 +53,11 @@ type Browser struct {
 	reviving bool
 	falls    int
 	openedAt time.Time
+
+	replacing bool // the page was closed, another is on its way
+
+	making int             // pages being asked for
+	made   map[string]bool // those there are because we asked
 }
 
 type cdpReply struct {
@@ -141,8 +146,8 @@ func (b *Browser) Start() error {
 	if b.first {
 		page = obj{"url": teamsURL, "newWindow": true}
 	}
-	if err := b.call(ctx, "", "Target.createTarget", page, nil); err != nil {
-		if err := b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil); err != nil {
+	if err := b.create(ctx, page, nil); err != nil {
+		if err := b.create(ctx, obj{"url": teamsURL}, nil); err != nil {
 			b.Close()
 			return fmt.Errorf("abrir o Teams no navegador: %w", err)
 		}
@@ -200,10 +205,16 @@ func (b *Browser) launch() error {
 	}
 	b.mu.Lock()
 	b.cmd, b.in, b.dead, b.ended, b.openedAt = cmd, in, nil, make(chan struct{}), time.Now()
-	b.session, b.target, b.callWin, b.boundTo = "", "", "", ""
+	b.session, b.target, b.callWin, b.boundTo, b.replacing = "", "", "", "", false
+	b.making, b.made = 0, map[string]bool{}
 	ended, closing := b.ended, b.closing
 	b.mu.Unlock()
 	go b.read(out, cmd, ended)
+	go func() { // tells when a page is closed; the answer is read by read
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_ = b.send(ctx, "", "Target.setDiscoverTargets", obj{"discover": true}, nil)
+	}()
 	if closing { // Close came meanwhile, and saw the one before
 		in.Close()
 		return errClosed
@@ -287,7 +298,7 @@ func (b *Browser) reopen() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	err := b.call(ctx, "", "Target.createTarget", parked(), nil)
+	err := b.create(ctx, parked(), nil)
 	if err != nil {
 		b.mu.Lock()
 		in, ended := b.in, b.ended
@@ -322,8 +333,52 @@ func (b *Browser) checkPage(session, target string) {
 	log.Print("teams: a página do Teams parou de responder; abro outra")
 	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_ = b.call(ctx, "", "Target.createTarget", parked(), nil) // first, or the last window's end could end the browser
+	_ = b.create(ctx, parked(), nil) // first, or the last window's end could end the browser
 	_ = b.call(ctx, "", "Target.closeTarget", obj{"targetId": target}, nil)
+	back()
+}
+
+// closed is the end of a page. The one that keeps the session is replaced at
+// once: until there is another, nobody's call rings here.
+func (b *Browser) closed(target string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.made, target)
+	switch target {
+	case "":
+	case b.callWin:
+		b.callWin = ""
+	case b.target:
+		b.target, b.session = "", ""
+		if b.dead == nil && !b.closing && !b.signing && !b.replacing && b.back != nil {
+			b.replacing = true
+			go b.replace(b.back)
+		}
+	}
+}
+
+func (b *Browser) replace(back func()) {
+	log.Print("teams: a janela que fala com o Teams foi fechada; abro outra")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := b.create(ctx, parked(), nil)
+	b.mu.Lock()
+	b.replacing = false
+	b.mu.Unlock()
+	for err == nil {
+		if _, err = b.page(ctx); !errors.Is(err, errNoPage) {
+			break
+		}
+		select { // it is still loading
+		case <-ctx.Done():
+			err = ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+			err = nil
+		}
+	}
+	if err != nil {
+		log.Printf("teams: abrir a janela de novo: %v", err)
+	}
 	back()
 }
 
@@ -341,8 +396,12 @@ func (b *Browser) read(out *os.File, cmd *exec.Cmd, ended chan struct{}) {
 			continue
 		}
 		if m.ID == 0 { // an event
-			var c struct{ Name, Payload string }
-			if m.Method == "Runtime.bindingCalled" && json.Unmarshal(m.Params, &c) == nil {
+			var c struct{ Name, Payload, TargetID string }
+			if m.Method == "Target.targetDestroyed" && json.Unmarshal(m.Params, &c) == nil {
+				b.closed(c.TargetID)
+			} else if m.Method == "Target.targetCreated" {
+				b.opened(m.Params)
+			} else if m.Method == "Runtime.bindingCalled" && json.Unmarshal(m.Params, &c) == nil {
 				b.mu.Lock()
 				fn := b.listeners[c.Name]
 				b.mu.Unlock()
@@ -465,7 +524,7 @@ func (b *Browser) Reveal(ctx context.Context) (err error) {
 			return b.call(ctx, "", "Target.activateTarget", obj{"targetId": t.TargetID}, nil)
 		}
 	}
-	return b.call(ctx, "", "Target.createTarget", obj{"url": teamsURL}, nil)
+	return b.create(ctx, obj{"url": teamsURL}, nil)
 }
 
 func (b *Browser) call(ctx context.Context, session, method string, params, out any) error {
@@ -474,6 +533,11 @@ func (b *Browser) call(ctx context.Context, session, method string, params, out 
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	return b.send(ctx, session, method, params, out)
+}
+
+// send is call, for a browser that is only starting too.
+func (b *Browser) send(ctx context.Context, session, method string, params, out any) error {
 	b.mu.Lock()
 	if b.dead != nil {
 		b.mu.Unlock()
@@ -534,9 +598,9 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 	if err := b.call(ctx, "", "Target.getTargets", nil, &ts); err != nil {
 		return "", err
 	}
-	found, pages := "", 0
+	found, pages, parkedAt := "", 0, false
 	b.mu.Lock()
-	target, session, callWin, signing := b.target, b.session, b.callWin, b.signing
+	target, session, callWin, signing, replacing := b.target, b.session, b.callWin, b.signing, b.replacing
 	b.mu.Unlock()
 	for _, t := range ts.TargetInfos {
 		if t.Type != "page" || t.TargetID == callWin {
@@ -551,16 +615,16 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 			return session, nil
 		}
 		if found == "" {
-			found = t.TargetID
+			found, parkedAt = t.TargetID, t.URL == parkURL
 		}
 	}
-	if pages == 0 { // the window was closed but the browser still runs
+	if pages == 0 && !replacing { // the window was closed but the browser still runs
 		if signing { // the viewer won't sign in now: it comes up again when asked for
 			b.mu.Lock()
 			b.signing, b.shut = false, true
 			b.mu.Unlock()
 		}
-		if err := b.call(ctx, "", "Target.createTarget", parked(), nil); err != nil {
+		if err := b.create(ctx, parked(), nil); err != nil {
 			return "", err
 		}
 	}
@@ -576,7 +640,43 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 	b.mu.Lock()
 	b.target, b.session = found, at.SessionID
 	b.mu.Unlock()
+	if parkedAt {
+		go b.explain(at.SessionID)
+	}
 	return at.SessionID, nil
+}
+
+// explain has the parked window say what it is, to who finds it in the Dock.
+// The page answers before its text is there, and loading would undo this.
+func (b *Browser) explain(session string) {
+	title, _ := json.Marshal(tr("Tack: pode deixar minimizada"))
+	text, _ := json.Marshal(tr("O Tack usa esta janela para falar com o Teams: é por ela que chegam as mensagens e as ligações. Pode deixar minimizada. Se ela for fechada, o Tack abre outra."))
+	expr := `(() => {
+		if (location.href !== '` + parkURL + `' || document.readyState !== 'complete') return false;
+		document.title = ` + string(title) + `;
+		const p = document.createElement('p');
+		p.textContent = ` + string(text) + `;
+		p.style.cssText = 'font: 18px/1.5 system-ui; max-width: 34em; margin: 20vh auto; white-space: normal';
+		document.body.replaceChildren(p);
+		return true;
+	})()`
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for {
+		var r struct {
+			Result struct {
+				Value json.RawMessage `json:"value"`
+			} `json:"result"`
+		}
+		if b.call(ctx, session, "Runtime.evaluate", obj{"expression": expr, "returnByValue": true}, &r) != nil || string(r.Result.Value) != "false" {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 // eval runs an expression in the Teams page and decodes what it resolves to.
@@ -628,6 +728,7 @@ func (b *Browser) Park(ctx context.Context) error {
 	if err := b.call(ctx, s, "Page.navigate", obj{"url": parkURL}, nil); err != nil {
 		return err
 	}
+	go b.explain(s)
 	return b.window(ctx, "minimized")
 }
 

@@ -614,6 +614,8 @@ func railKey(id string) string {
 		return "activity"
 	case core.TabFiles:
 		return "files"
+	case core.TabCalendar:
+		return "calendar"
 	}
 	return id // home, dms, later, platform, browse
 }
@@ -631,6 +633,8 @@ func (a *App) railTabFor(id string) railTab {
 		rt.icon = "activity"
 	case core.TabFiles:
 		rt.icon = "files"
+	case core.TabCalendar:
+		rt.icon = "calendar"
 	case core.TabLater:
 		rt.icon = "bookmark"
 		if t.Label == "To-dos" {
@@ -644,7 +648,7 @@ func (a *App) railTabFor(id string) railTab {
 	if rt.label == "" { // before the first snapshot
 		rt.label = map[string]string{core.TabHome: "Home", core.TabDMs: "DMs", core.TabActivity: "Activity",
 			core.TabActivityInbox: "Activity", core.TabFiles: "Files", core.TabLater: "Later",
-			core.TabPlatform: "Tools", core.TabBrowse: "More"}[id]
+			core.TabPlatform: "Tools", core.TabBrowse: "More", core.TabCalendar: "Calendar"}[id]
 	}
 	rt.label = railNS.T(rt.label)
 	return rt

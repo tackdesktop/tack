@@ -39,6 +39,8 @@ const (
 	TabPlatform      = "platform"
 	TabPlayground    = "slack-kit-playground"
 	TabBrowse        = "browse" // More
+
+	TabCalendar = "tack-calendar" // not Slack's: only where HasCalendar
 )
 
 // railDefaultOrder is pl6F's Lk.
@@ -73,6 +75,7 @@ type railFacts struct {
 	agentforceAccess         bool // LxPK.TI (no Agentforce on Hack Club)
 	slackbotTab, todayTab    bool // Clack has neither view
 	salesHome, kitPlayground bool
+	calendar                 bool // HasCalendar
 }
 
 func (f railFacts) on(name string) bool { return f.exp(name) == "on" }
@@ -108,6 +111,8 @@ func (f railFacts) available(tab string) bool {
 		return f.todayTab
 	case TabSalesHome:
 		return f.salesHome
+	case TabCalendar:
+		return f.calendar
 	case TabPlayground:
 		return f.kitPlayground
 	}
@@ -136,17 +141,21 @@ func railForced(tab string) bool {
 }
 
 // railOrder is Ozeq.j.
-func railOrder(p store.Prefs) []string {
+func railOrder(p store.Prefs, calendar bool) []string {
+	known := slices.Clone(railDefaultOrder)
+	if calendar { // under Activity
+		known = slices.Insert(known, slices.Index(known, TabSearch), TabCalendar)
+	}
 	if !p.TabRailOrderSet {
-		return slices.Clone(railDefaultOrder)
+		return known
 	}
 	var out []string
 	for _, t := range p.TabRailOrder {
-		if slices.Contains(railDefaultOrder, t) && !slices.Contains(out, t) {
+		if slices.Contains(known, t) && !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
-	for i, t := range railDefaultOrder {
+	for i, t := range known {
 		if !slices.Contains(out, t) {
 			if i > len(out) {
 				i = len(out)
@@ -159,7 +168,7 @@ func railOrder(p store.Prefs) []string {
 
 func buildRail(f railFacts) RailState {
 	visible := []string{}
-	for _, t := range railOrder(f.prefs) {
+	for _, t := range railOrder(f.prefs, f.calendar) {
 		if f.available(t) {
 			visible = append(visible, t)
 		}
@@ -205,6 +214,7 @@ func railLabels(f railFacts) map[string]RailTab {
 		TabPlatform: platform,
 		TabAgents:   {ID: TabAgents, Label: "Agentforce", Subtitle: "Browse and team up with AI agents"},
 		TabBrowse:   {ID: TabBrowse, Label: "More"},
+		TabCalendar: {ID: TabCalendar, Label: "Calendar", Subtitle: "Your meetings, by day, week or month"},
 	}
 	for _, id := range []string{TabActivity, TabActivityInbox, TabActivityProto} {
 		t := activity
@@ -219,7 +229,7 @@ func (a *App) Rail() RailState {
 	a.S.RLock()
 	p := a.S.Prefs
 	a.S.RUnlock()
-	return buildRail(railFacts{exp: a.experiment, prefs: p})
+	return buildRail(railFacts{exp: a.experiment, prefs: p, calendar: a.HasCalendar})
 }
 
 // RailTabHeight is a tab's height budget in dp (4v2a: 68, 40 compact; some
@@ -369,6 +379,9 @@ func (a *App) RailCustomization() map[string]bool {
 	for _, t := range railDefaultOrder {
 		m[t] = f.railDefault(t)
 	}
+	if a.HasCalendar {
+		m[TabCalendar] = true
+	}
 	for t, v := range p.TabRailCustomization {
 		m[t] = v
 	}
@@ -386,7 +399,7 @@ func (a *App) RailOrder() []string {
 	a.S.RLock()
 	p := a.S.Prefs
 	a.S.RUnlock()
-	return railOrder(p)
+	return railOrder(p, a.HasCalendar)
 }
 
 // RailForced reports a tab Navigation can't turn off (cR2m).

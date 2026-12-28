@@ -127,10 +127,14 @@ func (b *Bridge) rung(payload string) {
 	if json.Unmarshal([]byte(payload), &e) != nil {
 		return
 	}
-	if e.Channel == "endpoint" {
-		b.lines.mu.Lock()
-		b.lines.endpoint, b.lines.base = e.Endpoint, strings.TrimRight(strings.TrimSuffix(e.Trouter, "/unifiedPresenceService"), "/")+"/"
-		b.lines.mu.Unlock()
+	switch e.Channel {
+	case "endpoint":
+		b.lines.connected(e.Endpoint, strings.TrimRight(strings.TrimSuffix(e.Trouter, "/unifiedPresenceService"), "/")+"/")
+		return
+	case "status":
+		if e.Kind == "disconnected" {
+			b.lines.lost(e.Detail)
+		}
 		return
 	}
 	if reply, mine := b.callPush(e); mine {
@@ -346,7 +350,7 @@ func (b *Browser) Call(ctx context.Context, u string, hidden bool) error {
 	var made struct {
 		TargetID string `json:"targetId"`
 	}
-	if err := b.call(ctx, "", "Target.createTarget", arg, &made); err != nil {
+	if err := b.create(ctx, arg, &made); err != nil {
 		return err
 	}
 	b.mu.Lock()

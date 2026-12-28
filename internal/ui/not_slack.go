@@ -10,12 +10,14 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/views"
 )
 
 // An app whose workspace isn't Slack's: its texts carry the app's name, and
 // its help and release notes are its own.
 
 func (a *App) brandFor(c *core.App) {
+	c.HasCalendar = c.NotSlack && a.opts.Agenda != nil
 	if c.NotSlack {
 		i18n.SetBrand(AppName)
 	} else {
@@ -25,6 +27,27 @@ func (a *App) brandFor(c *core.App) {
 
 // helpURL is where help is (openurl.Help).
 func helpURL(slacks string) string { return openurl.Help(slacks) }
+
+// calendarPage is the calendar's tab. What is done from there is told there:
+// the calendar's conversation, which tells it too, may never be opened.
+func (a *App) calendarPage() View {
+	src := a.opts.Agenda
+	if c := a.Core(); c == nil || !c.HasCalendar || src == nil {
+		return nil
+	}
+	v := views.NewCalendar(a, src)
+	src.OnChange(func(note string) {
+		v.Changed()
+		if note != "" {
+			a.Post(func() {
+				if a.router.Current().Page() == "calendar" {
+					a.Toast(note)
+				}
+			})
+		}
+	})
+	return v
+}
 
 func (a *App) releasesURL() string { return cmp.Or(a.opts.ReleasesURL, releasesPage) }
 

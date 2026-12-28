@@ -95,6 +95,9 @@ func (b *Bridge) locate(ctx context.Context, m meetingAt) (meetingAt, error) {
 		return at, nil
 	}
 	l := b.newLine("")
+	if err := b.lines.wait(ctx); err != nil {
+		return m, err
+	}
 	if err := l.open(); err != nil {
 		return m, err
 	}

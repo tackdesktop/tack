@@ -936,6 +936,9 @@ func (w *World) share(f url.Values) any {
 	if !ok {
 		return failMap("file_not_found")
 	}
+	if w.custom.Rewrite != nil {
+		m = w.custom.Rewrite(ch, m)
+	}
 	ts, stored, err := w.custom.Remote.Share(ch, m, files)
 	if err != nil {
 		return failMap("restricted_action")

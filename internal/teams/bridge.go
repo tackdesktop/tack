@@ -154,6 +154,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 			c.OnActivityRead = b.activityRead
 		}
 		c.Remote, c.Search = b, b.Search
+		c.Rewrite = b.requote
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start
 		c.Local, c.OnAction = func(ch string) bool { return ch == agentConv }, b.clicked
@@ -643,7 +644,7 @@ func emojiText(name string) string {
 // rewrite sends what the viewer wrote through Teams' format and back, so
 // Clack shows what Teams would hold, not what was typed.
 func (b *Bridge) rewrite(ch string, m slack.Message) slack.Message {
-	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+	content, ms := b.toTeamsIn(ch, m.Blocks, m.Text)
 	raw, _ := json.Marshal(ms)
 	m.Text, m.Blocks = toSlackWith(content, b.mentions(string(raw), b.teamsConv(ch)), b.orgEmojiNamed)
 	return m
@@ -669,7 +670,7 @@ func teamsID(ts string) string {
 }
 
 func (b *Bridge) onPost(ch string, m slack.Message) {
-	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+	content, ms := b.toTeamsIn(ch, m.Blocks, m.Text)
 	props := map[string]any{}
 	if len(ms) > 0 {
 		raw, _ := json.Marshal(ms)

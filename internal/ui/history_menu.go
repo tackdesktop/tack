@@ -271,6 +271,8 @@ func routeIconFallback(r Route) string {
 		return "files"
 	case "dms":
 		return "dms"
+	case "calendar":
+		return "calendar"
 	}
 	return "history"
 }

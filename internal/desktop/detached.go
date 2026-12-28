@@ -8,6 +8,9 @@ import (
 // FindProgram is name's path on PATH.
 func FindProgram(name string) (string, error) { return exec.LookPath(name) }
 
+// Detach has cmd, not started yet, outlive Clack.
+func Detach(cmd *exec.Cmd) { detach(cmd) }
+
 // StartDetached starts bin, with env added to Clack's environment, so
 // that it outlives Clack, and lets go of it.
 func StartDetached(bin string, env ...string) error {

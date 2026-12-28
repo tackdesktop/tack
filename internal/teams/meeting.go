@@ -99,31 +99,7 @@ func nextHalfHour(now time.Time) time.Time {
 func (b *Bridge) meetingForm(token, action, of string) {
 	now := time.Now()
 	if action == calNew {
-		teams := obj{"text": pt(tr("Reunião do Teams, com link"), 75), "value": "on"}
-		f := &timeForm{title: tr("Nova reunião"), send: tr("Criar"), at: nextHalfHour(now), blocks: func(turn int, at time.Time) []any {
-			return append(append([]any{field("title", tr("Título"), true, obj{"type": "plain_text_input", "max_length": 250}),
-				field("guests", tr("Convidados"), false, obj{"type": "multi_users_select", "placeholder": pt(tr("Escolha as pessoas"), 150)})},
-				append(whenFields(turn, at, 30), freeButton())...),
-				field("online", tr("Onde"), false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
-				field("text", tr("Descrição"), false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
-		}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
-			guests, missing := b.addresses(ctx, s["guests"]["v"].Users)
-			if missing != "" {
-				return nil, nil, tr("O Teams não informou o e-mail de ") + escape(missing) + "."
-			}
-			if len(guests) == 0 {
-				return nil, nil, tr("Escolha os convidados primeiro.")
-			}
-			mails := []string{b.ownMail(ctx)}
-			for _, g := range guests {
-				mails = append(mails, g.(obj)["emailAddress"].(obj)["address"].(string))
-			}
-			return mails, nil, ""
-		}, length: func(s formState) time.Duration {
-			n, _ := s.number("length")
-			return time.Duration(n) * time.Minute
-		}}
-		b.show(token, f.title, f.send, f.blocks(0, f.at), openedForm{ch: calConv, send: b.makeMeeting, time: f})
+		b.newMeeting(token, nextHalfHour(now), 30)
 		return
 	}
 	b.cal.mu.Lock()
@@ -135,6 +111,9 @@ func (b *Bridge) meetingForm(token, action, of string) {
 		if action == calMove && of == action && now.Sub(d.at) < doneFor { // likely the one just made
 			of = d.event.ID
 		}
+	}
+	if e, ok := b.cal.find(of); ok && len(ofID(all, of)) == 0 { // of another week
+		all = append(slices.Clone(all), e)
 	}
 	mine := movable(now, all)
 	b.cal.mu.Unlock()
@@ -191,6 +170,36 @@ func (b *Bridge) meetingForm(token, action, of string) {
 		return 0
 	}}
 	b.show(token, f.title, f.send, f.blocks(0, from), openedForm{ch: calConv, time: f, send: func(s formState) map[string]string { return b.moveMeeting(s, mine) }})
+}
+
+// newMeeting opens the form of a new meeting, at at for length minutes.
+func (b *Bridge) newMeeting(token string, at time.Time, length int) {
+	length = slices.MinFunc(lengths, func(x, y int) int { return cmp.Compare(max(x-length, length-x), max(y-length, length-y)) })
+	teams := obj{"text": pt(tr("Reunião do Teams, com link"), 75), "value": "on"}
+	f := &timeForm{title: tr("Nova reunião"), send: tr("Criar"), at: at, blocks: func(turn int, at time.Time) []any {
+		return append(append([]any{field("title", tr("Título"), true, obj{"type": "plain_text_input", "max_length": 250}),
+			field("guests", tr("Convidados"), false, obj{"type": "multi_users_select", "placeholder": pt(tr("Escolha as pessoas"), 150)})},
+			append(whenFields(turn, at, length), freeButton())...),
+			field("online", tr("Onde"), false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
+			field("text", tr("Descrição"), false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
+	}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
+		guests, missing := b.addresses(ctx, s["guests"]["v"].Users)
+		if missing != "" {
+			return nil, nil, tr("O Teams não informou o e-mail de ") + escape(missing) + "."
+		}
+		if len(guests) == 0 {
+			return nil, nil, tr("Escolha os convidados primeiro.")
+		}
+		mails := []string{b.ownMail(ctx)}
+		for _, g := range guests {
+			mails = append(mails, g.(obj)["emailAddress"].(obj)["address"].(string))
+		}
+		return mails, nil, ""
+	}, length: func(s formState) time.Duration {
+		n, _ := s.number("length")
+		return time.Duration(n) * time.Minute
+	}}
+	b.show(token, f.title, f.send, f.blocks(0, f.at), openedForm{ch: calConv, send: b.makeMeeting, time: f})
 }
 
 // formState is what a modal has in it, by block.
@@ -346,19 +355,21 @@ func (b *Bridge) did(d calDone) {
 	c := &b.cal
 	c.mu.Lock()
 	c.done = &d
-	c.events = d.over(now, c.events)
+	c.events = d.over(now, c.events, dayStart(now), dayStart(now).AddDate(0, 0, calDays))
+	c.respan(now)
 	c.mu.Unlock()
 	b.redrawAgenda(now)
+	b.tell(unmarked(d.head))
 	b.calendarChanged()
 }
 
 // over is the calendar with d in it: Graph's list may be some seconds behind.
-func (d *calDone) over(now time.Time, es []calEvent) []calEvent {
+func (d *calDone) over(now time.Time, es []calEvent, from, to time.Time) []calEvent {
 	if d == nil || d.event.ID == "" || now.Sub(d.at) > 2*time.Minute {
 		return es
 	}
 	es = slices.DeleteFunc(slices.Clone(es), func(e calEvent) bool { return e.ID == d.event.ID })
-	if s := d.event.Start.at(); !d.gone && s.Before(dayStart(now).AddDate(0, 0, calDays)) {
+	if !d.gone && d.event.Start.at().Before(to) && d.event.End.at().After(from) {
 		es = append(es, d.event)
 		slices.SortStableFunc(es, func(x, y calEvent) int { return cmp.Compare(x.Start.at().Unix(), y.Start.at().Unix()) })
 	}

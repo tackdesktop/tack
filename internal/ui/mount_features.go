@@ -90,6 +90,8 @@ func init() {
 			return views.NewHuddles(a)
 		case "later":
 			return views.NewLater(a)
+		case "calendar":
+			return a.calendarPage()
 		case "threads":
 			return views.NewThreads(a)
 		case "unreads":
@@ -310,7 +312,10 @@ func (a *App) ChannelPane(ch string) layout.Widget {
 // ThreadPane draws a thread (header, root + replies, composer).
 func (a *App) ThreadPane(ch, ts string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
-		return a.layoutConvo(gtx, a.convoFor(ch, ts), a.ptrWin)
+		// tooltips and menus are placed from it. Tracked over what it
+		// draws: under it, the list would keep the pointer to itself
+		defer a.tpOrigin.track(gtx, a)
+		return a.layoutConvo(gtx, a.convoFor(ch, ts), a.tpOrigin.get(a.primaryOrigin))
 	}
 }
 

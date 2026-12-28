@@ -34,6 +34,8 @@ type App struct {
 	// NotSlack is set where the workspace is another service's (Tack's
 	// Teams): what only Slack's servers can do isn't offered.
 	NotSlack bool
+	// HasCalendar is set where the service has one, which gets its own tab.
+	HasCalendar bool
 	// NetworkChanged, when set, is told of a wake from sleep and of another
 	// network, for the connections that aren't C's nor RTM's.
 	NetworkChanged func()

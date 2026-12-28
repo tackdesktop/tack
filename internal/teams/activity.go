@@ -448,7 +448,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	content := ""
 	var ms []Mention
 	if m.Text != "" || len(m.Blocks) > 0 {
-		content, ms = toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+		content, ms = b.toTeamsIn(ch, m.Blocks, m.Text)
 	}
 	content, attached, err := b.forwarded(ctx, conv, content)
 	if err != nil {

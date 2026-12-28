@@ -89,6 +89,19 @@ var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
 
 func (p *fakePage) eval(_ context.Context, expr string, out any) error {
 	m := argsRe.FindStringSubmatch(expr)
+	if strings.Contains(expr, "fetch(") && strings.Contains(expr, "/v1/objects/") { // a picture's
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for at, data := range p.files {
+			if strings.Contains(expr, at) {
+				raw, _ := json.Marshal(data)
+				return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"contentType":"image/png"}}]}`), out)
+			}
+		}
+		if p.files != nil {
+			return json.Unmarshal([]byte(`{"results":[{"status":404,"body":null}]}`), out)
+		}
+	}
 	if m == nil && strings.Contains(expr, "credentials: 'omit'") { // a file's own address
 		p.mu.Lock()
 		defer p.mu.Unlock()

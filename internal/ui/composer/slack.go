@@ -530,6 +530,9 @@ func (c *Composer) layoutContextBar(gtx layout.Context, p slackc.Props) layout.D
 	if c.noDraft() {
 		return layout.Dimensions{}
 	}
+	if c.quote != nil {
+		return c.layoutQuoteBar(gtx)
+	}
 	if ContextBar != nil {
 		if d := ContextBar(gtx, c.h, c.ch, c.ts); d.Size.Y > 0 {
 			return d

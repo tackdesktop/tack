@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -49,7 +52,21 @@ func init() {
 			made++
 			id := fmt.Sprint("T", made)
 			pages = append(pages, target{id, "page", m.Params.URL})
+			b, _ := json.Marshal(obj{"method": "Target.targetCreated", "params": obj{"targetInfo": pages[len(pages)-1]}})
+			_, _ = out.Write(append(b, 0)) // before its answer, as browsers do
 			res = obj{"targetId": id}
+		case "Test.link": // one that the system opens here
+			made++
+			p := target{fmt.Sprint("T", made), "page", m.Params.URL}
+			pages = append(pages, p)
+			b, _ := json.Marshal(obj{"method": "Target.targetCreated", "params": obj{"targetInfo": p}})
+			_, _ = out.Write(append(b, 0))
+		case "Target.getTargetInfo":
+			for _, p := range pages {
+				if p.ID == m.Params.TargetID {
+					res = obj{"targetInfo": p}
+				}
+			}
 		case "Target.closeTarget":
 			keep := pages[:0]
 			for _, p := range pages {
@@ -58,6 +75,8 @@ func init() {
 				}
 			}
 			pages = keep
+			b, _ := json.Marshal(obj{"method": "Target.targetDestroyed", "params": obj{"targetId": m.Params.TargetID}})
+			_, _ = out.Write(append(b, 0))
 		case "Target.getTargets":
 			res = obj{"targetInfos": pages}
 		case "Target.attachToTarget":
@@ -169,6 +188,73 @@ func TestCrashedPageIsReplaced(t *testing.T) {
 	}
 }
 
+// The window that talks to Teams, closed by the viewer, gives way to another
+// at once: nothing has to be asked of it first.
+func TestClosedWindowIsReplaced(t *testing.T) {
+	b, back, _ := fakeBrowser(t)
+	pid, _, _ := strings.Cut(whoAnswers(t, b), "S-")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, id := range []string{"T1", "T2"} {
+		if err := b.call(ctx, "", "Target.closeTarget", obj{"targetId": id}, nil); err != nil {
+			t.Fatal(err)
+		}
+		waitBack(t, back)
+	}
+	if got := whoAnswers(t, b); got != pid+"S-T3" {
+		t.Errorf("%s answers, want the third page of %s", got, pid)
+	}
+	if len(back) != 0 {
+		t.Errorf("came back %d times more", len(back))
+	}
+}
+
+// A link clicked anywhere on the computer may land in this browser. It goes on
+// to the viewer's own, and nothing of ours does.
+func TestLinkGoesToTheViewersBrowser(t *testing.T) {
+	got, was := make(chan string, 9), viewersBrowser
+	viewersBrowser = func(link string) error { got <- link; return nil }
+	b, back, _ := fakeBrowser(t)
+	t.Cleanup(func() { viewersBrowser = was })
+	mine := whoAnswers(t, b)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, c := range [][2]string{{"https://site.example/a?b=1#c", "https://site.example/a?b=1#c"}, {"file:///tmp/a.html", "file:///tmp/a.html"}, {"chrome://newtab/", ""}} {
+		if err := b.call(ctx, "", "Test.link", obj{"url": c[0]}, nil); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case to := <-got:
+			if to != c[1] {
+				t.Errorf("%s went on as %q", c[0], to)
+			}
+		case <-ctx.Done():
+			t.Fatalf("%s stayed here", c[0])
+		}
+	}
+	if err := b.call(ctx, "", "Test.link", obj{"url": "chrome://settings/"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Call(ctx, "https://teams.microsoft.com/l/meetup-join/x", false); err != nil { // ours
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if len(got) != 0 {
+		t.Errorf("%q went on too", <-got)
+	}
+	if now := whoAnswers(t, b); now != mine || len(back) != 0 {
+		t.Errorf("%s answers, was %s", now, mine)
+	}
+	for at, want := range map[string]string{parkURL: "", teamsURL: "", "javascript:alert(1)": "", "-x": "", "https:///a": "", "http://a": "http://a"} {
+		if to, wait := onward(at); to != want || wait {
+			t.Errorf("%s: %q %v", at, to, wait)
+		}
+	}
+	if _, wait := onward("about:blank"); !wait {
+		t.Error("a page that is only starting was left")
+	}
+}
+
 // An answer that takes too long isn't a reason to attach to the page again.
 func TestSlowAnswerKeepsTheSession(t *testing.T) {
 	b, back, _ := fakeBrowser(t)
@@ -273,5 +359,64 @@ func TestSignInWindowIsClosed(t *testing.T) {
 	}
 	if b.Shut() || !b.signing {
 		t.Error("asked for, it isn't up")
+	}
+}
+
+// The same with a real browser and the system's own way of opening links. It
+// opens windows and the machine's own profile: only for CI's machines.
+func TestLinkWithRealBrowser(t *testing.T) {
+	if os.Getenv("TACK_REAL_BROWSER") == "" {
+		t.Skip("TACK_REAL_BROWSER unset")
+	}
+	hits := make(chan string, 99)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/link") {
+			hits <- r.URL.Path
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+"/Default", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := OpenBrowser(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	b.KeepOpen(func() {}, func() {})
+	theirs := func() string { // browsers without a profile of ours
+		out, _ := exec.Command("sh", "-c", `ps -axo command= | grep 'MacOS/Google Chrome' | grep -v 'user-data-dir\|grep\|Helper'`).Output()
+		return strings.TrimSpace(string(out))
+	}
+	time.Sleep(5 * time.Second)
+	for i := range 4 {
+		began := time.Now()
+		link := fmt.Sprintf("%s/link%d", srv.URL, i)
+		if out, err := exec.Command("open", "-a", "Google Chrome", link).CombinedOutput(); err != nil {
+			t.Errorf("open: %v %s", err, out)
+		}
+		time.Sleep(12 * time.Second)
+		n := len(hits)
+		for range n {
+			<-hits
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var ts struct {
+			TargetInfos []targetInfo `json:"targetInfos"`
+		}
+		_ = b.call(ctx, "", "Target.getTargets", nil, &ts)
+		cancel()
+		here := 0
+		for _, p := range ts.TargetInfos {
+			if p.Type == "page" && p.URL != parkURL {
+				here++
+			}
+		}
+		t.Logf("link %d: asked %d times, %d pages that aren't ours left here, theirs: %q (%s)", i, n, here, theirs(), time.Since(began).Round(time.Second))
+		if n == 0 || here != 0 || theirs() == "" {
+			t.Errorf("link %d didn't get to the viewer's browser", i)
+		}
 	}
 }

@@ -459,6 +459,7 @@ func (t *tackRun) options(o *ui.Options) error {
 	switch {
 	case t.start.made:
 		o.DemoTitle, o.Demo = "Demonstração", "Empresa e pessoas inventadas, sem conexão com o Teams."
+		o.Agenda = t.bridge.MadeUpAgenda(time.Now())
 	case t.start.readOnly:
 		o.DemoTitle, o.Demo = "Só leitura", "O que você escrever aqui não é enviado ao Teams."
 	}
@@ -475,6 +476,7 @@ func (t *tackRun) options(o *ui.Options) error {
 	o.HelpURL, o.ReleasesURL = "https://tackdesktop.github.io/", "https://github.com/tackdesktop/tack/releases"
 	if t.browser != nil {
 		o.Service = service{t}
+		o.Agenda = t.bridge.Agenda()
 	}
 	// a language is a public file of Slack's: asked for once, when chosen,
 	// even with no Slack account

@@ -386,6 +386,13 @@ func (a *App) installAppCardHooks() {
 		_, ok := c.ChannelTabSlugPeek(ch, tab)
 		return ok
 	}
+	popups.QuoteMessage = func(m core.Message) {
+		if cv := a.convos[m.Channel+"/"]; cv != nil {
+			if q, ok := cv.comp.(interface{ Quote(core.Message) }); ok {
+				q.Quote(m)
+			}
+		}
+	}
 	popups.ComposerInsert = func(s string) bool {
 		ch := a.router.Current().Channel()
 		if ch == "" {

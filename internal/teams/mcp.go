@@ -356,7 +356,7 @@ func (b *Bridge) listMeetings(date string, days int) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
 	defer cancel()
-	events, err := b.remote.calendar(ctx, from, from.AddDate(0, 0, min(max(days, 1), 14)))
+	events, err := b.remote.calendar(ctx, from, from.AddDate(0, 0, min(max(days, 1), 14)), 100)
 	if err != nil {
 		return "", errors.New("não consegui ler a agenda agora")
 	}

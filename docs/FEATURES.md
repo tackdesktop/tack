@@ -37,7 +37,7 @@
 | | |
 |---|---|
 | Threads in channels | ✅ |
-| Replies in chats, as a quote | ✅ |
+| Replies in chats, as a quote | ✅ from a thread; 🧪 **Reply with quote**, straight in the conversation |
 | Add and remove reactions, see who reacted | ✅ |
 | An organization's own emoji, in messages and reactions | 🧪 the list and pictures are checked |
 
@@ -111,6 +111,8 @@
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
 | Camera and screen in a group call, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
 | Camera and screen in a meeting | ✅ in the Teams web window |
+| Calendar in a page of its own: day, work week, week and month | 🧪 |
+| Click or drag over free hours to make a meeting; open one to join, answer, move or cancel it | 🧪 |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |

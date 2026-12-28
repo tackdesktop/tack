@@ -81,10 +81,11 @@ type calEvent struct {
 	Response struct {
 		Response string `json:"response"`
 	} `json:"responseStatus"`
-	Link string `json:"webLink"`
+	Link    string `json:"webLink"`
+	Preview string `json:"bodyPreview"`
 }
 
-const calFields = "id,subject,start,end,isAllDay,isCancelled,isOrganizer,isReminderOn,reminderMinutesBeforeStart,organizer,attendees,onlineMeeting,location,responseStatus,webLink"
+const calFields = "id,subject,start,end,isAllDay,isCancelled,isOrganizer,isReminderOn,reminderMinutesBeforeStart,organizer,attendees,onlineMeeting,location,responseStatus,webLink,bodyPreview"
 
 type calendar struct {
 	panel  sync.Mutex // the day being drawn; taken before mu
@@ -96,6 +97,10 @@ type calendar struct {
 	shown  string            // its blocks as last drawn
 	byMail map[string]string // address -> member; under Bridge.umu
 	done   *calDone          // what the viewer just did, shown under the buttons
+
+	spans   map[calSpanKey]*calSpanRead // what the calendar's page looked at
+	turn    int                         // changes the viewer made
+	changed func(note string)
 }
 
 func (b *Bridge) calendarPeople() (slack.User, slack.Conversation) {
@@ -122,9 +127,9 @@ func (b *Bridge) apps() []string {
 	return out
 }
 
-func (r *Remote) calendar(ctx context.Context, from, to time.Time) ([]calEvent, error) {
+func (r *Remote) calendar(ctx context.Context, from, to time.Time, most int) ([]calEvent, error) {
 	const f = "2006-01-02T15:04:05Z"
-	q := url.Values{"startDateTime": {from.UTC().Format(f)}, "endDateTime": {to.UTC().Format(f)}, "$select": {calFields}, "$orderby": {"start/dateTime"}, "$top": {"100"}}
+	q := url.Values{"startDateTime": {from.UTC().Format(f)}, "endDateTime": {to.UTC().Format(f)}, "$select": {calFields}, "$orderby": {"start/dateTime"}, "$top": {fmt.Sprint(most)}}
 	var out struct {
 		Value []calEvent `json:"value"`
 	}
@@ -173,22 +178,11 @@ func dayStart(t time.Time) time.Time {
 
 func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 	today := dayStart(now)
-	events, err := b.remote.calendar(ctx, today, today.AddDate(0, 0, calDays))
+	events, err := b.remote.calendar(ctx, today, today.AddDate(0, 0, calDays), 100)
 	if err != nil {
 		return err
 	}
-	for i := range events {
-		if e := &events[i]; e.AllDay { // a date, not a moment: midnight here
-			for _, t := range []*calTime{&e.Start, &e.End} {
-				v := t.at()
-				t.DateTime = time.Date(v.Year(), v.Month(), v.Day(), 0, 0, 0, 0, now.Location()).UTC().Format("2006-01-02T15:04:05")
-			}
-			if !e.End.at().After(e.Start.at()) {
-				e.End.DateTime = e.Start.at().AddDate(0, 0, 1).Format("2006-01-02T15:04:05")
-			}
-		}
-	}
-	slices.SortStableFunc(events, func(x, y calEvent) int { return cmp.Compare(x.Start.at().Unix(), y.Start.at().Unix()) })
+	events = settled(events, now.Location())
 	near := slices.IndexFunc(events, func(e calEvent) bool { return !e.Start.at().Before(today.AddDate(0, 0, 2)) })
 	if near < 0 {
 		near = len(events)
@@ -197,7 +191,7 @@ func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 	c := &b.cal
 	c.mu.Lock()
 	old := c.events
-	events = c.done.over(now, events)
+	events = c.done.over(now, events, today, today.AddDate(0, 0, calDays))
 	c.events = events
 	var again []string
 	for ts, id := range c.posts {
@@ -211,6 +205,24 @@ func (b *Bridge) readCalendar(ctx context.Context, now time.Time) error {
 		b.redraw(ts)
 	}
 	return nil
+}
+
+// settled is a list as Graph gave it, in order and with whole days at midnight
+// here.
+func settled(events []calEvent, loc *time.Location) []calEvent {
+	for i := range events {
+		if e := &events[i]; e.AllDay { // a date, not a moment
+			for _, t := range []*calTime{&e.Start, &e.End} {
+				v := t.at()
+				t.DateTime = time.Date(v.Year(), v.Month(), v.Day(), 0, 0, 0, 0, loc).UTC().Format(calWall)
+			}
+			if !e.End.at().After(e.Start.at()) {
+				e.End.DateTime = e.Start.at().AddDate(0, 0, 1).Format(calWall)
+			}
+		}
+	}
+	slices.SortStableFunc(events, func(x, y calEvent) int { return cmp.Compare(x.Start.at().Unix(), y.Start.at().Unix()) })
+	return events
 }
 
 func ofID(events []calEvent, id string) []calEvent {
@@ -327,38 +339,14 @@ func titleOf(e calEvent) string {
 var rsvps = map[string]string{"accepted": "accepted", "organizer": "accepted", "declined": "declined", "tentativelyaccepted": "tentative"}
 
 func (b *Bridge) eventBlock(e calEvent) obj {
+	organizer, all := b.attending(e)
 	guests := []any{}
-	count := 0
-	mine := false
-	for _, g := range e.Guests {
-		if strings.EqualFold(g.Type, "resource") { // a room
-			continue
-		}
-		count++
-		rsvp := cmp.Or(rsvps[strings.ToLower(g.Status.Response)], "needs_action")
-		id := ""
-		if !mine && b.isSelf(g.calPerson) {
-			// the list lags behind the viewer's own answer
-			id, mine, rsvp = demo.SelfID, true, cmp.Or(rsvps[strings.ToLower(e.Response.Response)], rsvp)
-		} else {
-			id = b.guest(g.calPerson)
-		}
-		guests = append(guests, obj{"user_id": id, "rsvp": rsvp})
+	for _, g := range all {
+		guests = append(guests, obj{"user_id": g.user, "rsvp": g.answer})
 	}
-	if !mine && !e.Mine && count > 0 { // invited through a group
-		count++
-		guests = append(guests, obj{"user_id": demo.SelfID, "rsvp": cmp.Or(rsvps[strings.ToLower(e.Response.Response)], "needs_action")})
-	}
-	organizer := demo.SelfID
-	if !e.Mine {
-		organizer = b.guest(e.Organizer)
-	}
-	join, provider := e.Meeting.Join, "msft_teams"
-	if join == "" {
-		join, provider = e.Location.Name, ""
-		if u, err := url.Parse(join); err != nil || u.Scheme != "https" || u.Host == "" {
-			join = ""
-		}
+	join, provider := e.join(), "msft_teams"
+	if e.Meeting.Join == "" {
+		provider = ""
 	}
 	status := "confirmed"
 	if e.Cancelled {
@@ -366,7 +354,7 @@ func (b *Bridge) eventBlock(e calEvent) obj {
 	}
 	return obj{"type": "event", "block_id": slackID("ev", e.ID), "event_id": e.ID, "event": obj{
 		"title": titleOf(e), "start": obj{"date_time": e.Start.at().Unix()}, "end": obj{"date_time": e.End.at().Unix()},
-		"organizer": obj{"user_id": organizer}, "attendees": guests, "attendee_count": count, "app_type": "ocal",
+		"organizer": obj{"user_id": organizer}, "attendees": guests, "attendee_count": len(all), "app_type": "ocal",
 		"meeting_provider": provider, "meeting_url": join, "web_link": e.Link, "status": status, "copies": []any{}}}
 }
 
@@ -629,7 +617,7 @@ func (b *Bridge) Answer(id, rsvp string) error {
 	verb := map[string]string{"accepted": "accept", "declined": "decline", "tentative": "tentativelyAccept"}[rsvp]
 	c := &b.cal
 	c.mu.Lock()
-	known := len(ofID(c.events, id)) > 0
+	_, known := c.find(id)
 	c.mu.Unlock()
 	if verb == "" || !known {
 		return logged(errNotHere)
@@ -640,10 +628,8 @@ func (b *Bridge) Answer(id, rsvp string) error {
 		return err
 	}
 	c.mu.Lock()
-	c.events = slices.Clone(c.events)
-	if e := ofID(c.events, id); len(e) > 0 {
-		e[0].Response.Response = map[string]string{"accept": "accepted", "decline": "declined", "tentativelyAccept": "tentativelyAccepted"}[verb]
-	}
+	c.turn++
+	c.answered(id, map[string]string{"accept": "accepted", "decline": "declined", "tentativelyAccept": "tentativelyAccepted"}[verb])
 	var posts []string
 	for ts, of := range c.posts {
 		if of == id {
@@ -655,5 +641,6 @@ func (b *Bridge) Answer(id, rsvp string) error {
 	for _, ts := range posts {
 		b.redraw(ts)
 	}
+	b.tell("")
 	return nil
 }

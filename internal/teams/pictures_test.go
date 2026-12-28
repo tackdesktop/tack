@@ -1,8 +1,12 @@
 package teams
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/png"
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -95,5 +99,55 @@ func TestBotPicture(t *testing.T) {
 	b.photos = map[string]*photoSlot{}
 	if b.photo(id) != nil || !b.photos[id].done {
 		t.Error("an app without an icon is asked for again and again")
+	}
+}
+
+// A picture shows light in its conversation, and opens as it was sent.
+func TestPictureOpensWhole(t *testing.T) {
+	b, p, _ := serveRemote(t)
+	const at = "https://eu-prod.asyncgw.teams.microsoft.com/v1/objects/0-a/views/"
+	wide := func(w int) []byte {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, 2))); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	p.files = map[string][]byte{at + "imgo": wide(4), at + "imgpsh_fullsize_anim": wide(16)}
+	fs := b.pictures("1", `<p><img src="`+at+`imgo" width="1621" height="708"></p>`)
+	if len(fs) != 1 {
+		t.Fatalf("%d files", len(fs))
+	}
+	get := func(u string) int { // how wide it is
+		res, err := http.Get(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		cfg, _, err := image.DecodeConfig(res.Body)
+		if err != nil {
+			t.Errorf("%s: %d %v", u, res.StatusCode, err)
+		}
+		return cfg.Width
+	}
+	f := fs[0]
+	if s := get(f.Thumb720); s != 4 {
+		t.Errorf("in the conversation: %d", s)
+	}
+	if s := get(f.URLPrivate); s != 16 || f.URLPrivateDownload != f.URLPrivate {
+		t.Errorf("opened: %d", s)
+	}
+	for src, want := range map[string]string{at + "imgpsh_fullsize": at + "imgpsh_fullsize", at + "imgt1_anim": at + "imgpsh_fullsize_anim", at + "video": at + "video", "data:image/png;base64,AA": "data:image/png;base64,AA",
+		pictureProxy + "x%2Fviews%2Fimgo": pictureProxy + "x%2Fviews%2Fimgo"} {
+		if got := wholeAt(src); got != want {
+			t.Errorf("%s whole is %s", src, got)
+		}
+	}
+
+	// the whole one isn't there: the light one is better than none
+	b2, p2, _ := serveRemote(t)
+	p2.files = map[string][]byte{at + "imgo": wide(4)}
+	if s := get(b2.pictures("1", `<img src="`+at+`imgo">`)[0].URLPrivate); s != 4 {
+		t.Errorf("with no whole one: %d", s)
 	}
 }

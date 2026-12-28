@@ -192,6 +192,9 @@ func actMessageItems(h Host, m core.Message, o MessageMenuOpts) []MenuItem {
 	if f, ok := actFollowItem(h, m, conv, root); ok {
 		items = append(items, f)
 	}
+	if QuoteShown(app, &m, inThread) {
+		items = append(items, MenuItem{Action: "quote_message", Label: QuoteLabel, Icon: "quote", Do: func() { QuoteMessage(m) }})
+	}
 	items = append(items, Sep())
 	if copyLinkShown(app, &m) {
 		items = append(items, MenuItem{Action: "copy_link", Label: "Copy link", Icon: "link", Hint: "L", Keys: KeyCopyLink, DoCtx: func(gtx layout.Context) {

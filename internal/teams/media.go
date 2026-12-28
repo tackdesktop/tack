@@ -55,6 +55,21 @@ func pictureAt(src string) string {
 	return pictureProxy + url.QueryEscape(src)
 }
 
+// wholeSize ends the address of a picture as it was sent. The one a message
+// has is a copy, made lighter for the conversation.
+const wholeSize = "/full"
+
+var lightView = regexp.MustCompile(`/views/img[A-Za-z0-9_]*$`)
+
+// wholeAt is where the picture at src is as it was sent; src itself when there
+// is no other.
+func wholeAt(src string) string {
+	if !allowedMedia(src) || strings.Contains(src, "/views/imgpsh_fullsize") {
+		return src
+	}
+	return lightView.ReplaceAllString(src, "/views/imgpsh_fullsize_anim")
+}
+
 func dataPicture(src string) ([]byte, string, bool) {
 	head, data, ok := strings.Cut(strings.TrimPrefix(src, "data:"), ";base64,")
 	raw, err := base64.StdEncoding.DecodeString(data)
@@ -156,7 +171,7 @@ func (b *Bridge) pictures(msg, content string) []slack.File {
 			at := b.base + "img/teams/media/" + key
 			w, h := size(attr(n, "width"), 480), size(attr(n, "height"), 320)
 			f := slack.File{ID: slackID("F", msg+src), Name: "imagem.png", Title: "imagem.png", Mimetype: "image/png", Filetype: "png", PrettyType: "PNG",
-				Mode: "hosted", URLPrivate: at, URLPrivateDownload: at, OriginalW: w, OriginalH: h}
+				Mode: "hosted", URLPrivate: at + wholeSize, URLPrivateDownload: at + wholeSize, OriginalW: w, OriginalH: h}
 			if isGiphy(attr(n, "src")) {
 				f.Name, f.Title, f.Mimetype, f.Filetype, f.PrettyType = "giphy.gif", orDefault(attr(n, "alt"), "GIF"), "image/gif", "gif", "GIF"
 			}
@@ -183,6 +198,7 @@ func size(s string, unknown int) int {
 // media loads a picture a message showed. Only addresses found in messages
 // are known here.
 func (b *Bridge) media(key string) ([]byte, string, bool) {
+	key, full := strings.CutSuffix(key, wholeSize)
 	b.media1.Lock()
 	src := b.pics[key]
 	b.media1.Unlock()
@@ -194,6 +210,11 @@ func (b *Bridge) media(key string) ([]byte, string, bool) {
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 30*time.Second)
 	defer cancel()
+	if at := wholeAt(src); full && at != src {
+		if data, kind, err := b.remote.object(ctx, at); err == nil && len(data) > 0 {
+			return data, kind, true
+		}
+	}
 	data, kind, err := b.remote.object(ctx, src)
 	return data, kind, err == nil
 }

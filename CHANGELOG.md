@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.9.0
+
+**Calls**
+
+- Closing the minimized browser window left Tack deaf to calls: nobody's call rang, and a call you made stayed mute after the other side answered. Tack now opens another window at once, and the window says what it is for.
+- A call is only placed when Teams can reach Tack. If the connection drops at that moment, Tack says so.
+
+**Links**
+
+- Links you click, in Tack or in any other app, no longer stay in the browser window Tack keeps for Teams. When the system opens one there, Tack passes it on to your own browser.
+
+**Calendar**
+
+- A **Calendar** tab, with your meetings over the hours of the day, the work week, the week or the month. What overlaps goes side by side, whole days go on top, and a line shows what time it is.
+- Click a free hour, or drag over some, to make a meeting there. Click a meeting to see who is going, join it, answer it, change its time or cancel it.
+- Any week, past or to come. Before, only the next seven days showed.
+- The tab can be hidden or moved in Preferences, Navigation. Workspaces of Slack don't have it.
+
+**Pictures**
+
+- A picture opened or downloaded comes as it was sent. Before, it was the lighter copy the conversation shows, which blurs when you zoom in.
+
+**Replies**
+
+- **Reply with quote** in chats, as in Teams: in the buttons over a message, or in its menu. The answer goes to the conversation itself, with what it answers above it.
+
+**Fixes**
+
+- In a thread opened in Activity, the names of who reacted showed far above the reaction.
+- In Portuguese, the names of who reacted and the hint under the message box were still in English.
+
 ## 0.8.6
 
 **Pinned messages**

@@ -236,7 +236,7 @@ func (b *Bridge) send(ch string, m slack.Message, importance string) (string, er
 	if _, ok := b.convOf(ch); !ok {
 		return "", logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+	content, ms := b.toTeamsIn(ch, m.Blocks, m.Text)
 	return b.sendHTML(ch, m, content, ms, importance)
 }
 
@@ -300,12 +300,21 @@ func (b *Bridge) quoted(ch, ts string) string {
 	}
 	u, _ := b.person(m.User)
 	id := teamsID(ts)
+	text := preview(m)
+	return `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="` + id + `"><strong itemprop="mri" itemid="` + html.EscapeString(u.MRI) + `">` +
+		html.EscapeString(u.Name) + `</strong><span itemprop="time" itemid="` + id + `"></span><p itemprop="preview">` + html.EscapeString(text) + `</p></blockquote>`
+}
+
+// preview is what a quote of m says.
+func preview(m slack.Message) string {
 	text := []rune(plainText(m.Text))
 	if len(text) > 200 {
 		text = append(text[:200], '…')
 	}
-	return `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="` + id + `"><strong itemprop="mri" itemid="` + html.EscapeString(u.MRI) + `">` +
-		html.EscapeString(u.Name) + `</strong><span itemprop="time" itemid="` + id + `"></span><p itemprop="preview">` + html.EscapeString(string(text)) + `</p></blockquote>`
+	if len(text) == 0 && len(m.Files) > 0 {
+		return m.Files[0].Name
+	}
+	return string(text)
 }
 
 var slackLink = regexp.MustCompile(`<([^>|]+)(?:\|([^>]*))?>`)

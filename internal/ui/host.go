@@ -357,6 +357,8 @@ func (a *App) activeRail() string {
 		return "files"
 	case "later":
 		return "later"
+	case "calendar":
+		return "calendar"
 	case "more", "directories", "huddles", "workflows":
 		if p == "more" {
 			return "platform"
@@ -568,6 +570,8 @@ func pageTitle(r Route) string {
 		return "To-dos"
 	case "files":
 		return "Files"
+	case "calendar":
+		return "Calendar"
 	case "threads":
 		return "Threads"
 	case "huddles":

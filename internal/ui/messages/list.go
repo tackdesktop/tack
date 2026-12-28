@@ -76,6 +76,7 @@ const (
 	tbAddReact = iota
 	tbJump
 	tbReply
+	tbQuote // not Slack's: popups.QuoteShown
 	tbForward
 	tbTodo
 	tbList
@@ -83,9 +84,9 @@ const (
 	tbCount
 )
 
-var tbTips = [tbCount]string{"Add reaction…", "Open in channel", "Reply in thread", "Forward message…", "Add to-do", "Add to list…", "More actions"} // aria-labels of the live 2026 client
+var tbTips = [tbCount]string{"Add reaction…", "Open in channel", "Reply in thread", popups.QuoteLabel, "Forward message…", "Add to-do", "Add to list…", "More actions"} // aria-labels of the live 2026 client
 
-var tbIcons = [tbCount]string{"add-reaction", "arrow-right", "comment-lines", "forward-msg", "todo-add", "list-add", "kebab"}
+var tbIcons = [tbCount]string{"add-reaction", "arrow-right", "comment-lines", "quote", "forward-msg", "todo-add", "list-add", "kebab"}
 
 // listState is the per-conversation UI state shared by channel and thread
 // views. It is cached across view instances (UI goroutine only), so
@@ -2572,6 +2573,10 @@ func toolbarButtons(app *core.App, m *core.Message, thread bool, btns []int) (_ 
 				continue
 			}
 			label[i] = l
+		case tbQuote:
+			if !popups.QuoteShown(app, m, thread) {
+				continue
+			}
 		case tbForward:
 			l, q, ok := shareAction(app, m, thread)
 			if !ok {
@@ -2700,6 +2705,8 @@ func (s *listState) toolbarButton(gtx layout.Context, i int) layout.Dimensions {
 			// broadcast reply, and its box takes the focus as it mounts
 			popups.SetThreadFocusInput(h, m.Channel, threadRoot(&m))
 			h.OpenThread(m.Channel, threadRoot(&m))
+		case tbQuote:
+			popups.QuoteMessage(m)
 		case tbForward:
 			h.ShowOverlay(popups.NewForwardModal(h, m))
 		case tbTodo:

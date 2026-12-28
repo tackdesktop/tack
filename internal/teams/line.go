@@ -66,7 +66,63 @@ type lines struct {
 	mu       sync.Mutex
 	endpoint string
 	base     string // the calls' socket's address
+	down     bool   // that socket is gone, and what Teams sends there with it
 	on       map[string]*line
+}
+
+// connected takes the socket's address. When it is another one, the calls
+// going on hear nothing more from Teams.
+func (s *lines) connected(endpoint, base string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.down {
+		log.Print("teams: canal de chamadas de volta")
+	}
+	moved := s.base != "" && s.base != base
+	s.endpoint, s.base, s.down = endpoint, base, false
+	if !moved {
+		return
+	}
+	for _, l := range s.on {
+		select {
+		case l.events <- callEvent{scope: "own", name: "moved"}:
+		default:
+		}
+	}
+}
+
+func (s *lines) lost(why string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.base != "" && !s.down {
+		s.down = true
+		log.Printf("teams: canal de chamadas caiu %s", why)
+	}
+}
+
+func (s *lines) up() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.base != "" && !s.down
+}
+
+// socketBack is how long a call waits for the calls' socket; a var for tests.
+var socketBack = 20 * time.Second
+
+// wait returns once Teams can reach us. A call placed before that rings the
+// other side and never learns that they answered.
+func (s *lines) wait(ctx context.Context) error {
+	most := time.After(socketBack)
+	for !s.up() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-most:
+			return errNoSocket()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return nil
 }
 
 type callEvent struct {
@@ -228,6 +284,9 @@ func (b *Bridge) relays(ctx context.Context) ([]huddle.ICEServer, error) {
 // Run implements huddle.Line.
 func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	b := l.b
+	if err := b.lines.wait(ctx); err != nil {
+		return err
+	}
 	if err := l.open(); err != nil {
 		return err
 	}
@@ -269,6 +328,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	defer giveUp.Stop()
 	alive := time.NewTicker(10 * time.Minute)
 	defer alive.Stop()
+	heard := time.NewTicker(time.Second)
+	defer heard.Stop()
+	moved, silent := false, 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -276,6 +338,17 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 		case <-giveUp.C:
 			if !accepted {
 				return errDeclined()
+			}
+		case <-heard.C:
+			// Teams' word that it ended can't come any more: the sound's
+			// connection tells
+			if st := leg.State(); moved && (st == "disconnected" || st == "failed" || st == "closed") {
+				if silent++; silent >= 5 {
+					l.logf("encerrada (sem conexão)")
+					return nil
+				}
+			} else {
+				silent = 0
 			}
 		case <-alive.C:
 			if u := l.link("callLeg"); u != "" {
@@ -374,6 +447,11 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				}
 				if u := linkOf(a.A.Links["mediaAcknowledgement"]); u != "" {
 					_ = l.post(ctx, "confirmação de áudio", "POST", u, nil, nil)
+				}
+			case "own/moved":
+				l.logf("o canal mudou de endereço no meio da ligação (atendida: %v)", accepted)
+				if moved = true; !accepted {
+					return errNoSocket()
 				}
 			case "own/video":
 				err := l.changeVideo(ctx, leg)
@@ -1033,7 +1111,7 @@ func (b *Bridge) callable(ch string) bool {
 		return line != nil
 	}
 	b.lines.mu.Lock()
-	up := b.lines.base != ""
+	up := b.lines.base != "" // down for a moment, the call waits for it
 	b.lines.mu.Unlock()
 	if _, ok := b.meeting(ch); ok {
 		return up && b.remote.write
@@ -1106,6 +1184,9 @@ func (b *Bridge) callPush(e liveEvent) (reply string, mine bool) {
 // These are shown, in the language of the moment.
 func errDeclined() error {
 	return &huddle.CallError{Title: tr("Ligação não atendida"), Text: tr("A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo.")}
+}
+func errNoSocket() error {
+	return &huddle.CallError{Title: tr("A ligação não foi completada"), Text: tr("O Tack perdeu o contato com o Teams bem na hora. Ele já está reconectando: tente de novo em alguns segundos.")}
 }
 func errVideoRefused() error { return errors.New(tr("o Teams não aceitou o vídeo nesta ligação")) }
 func errVideoCrossed() error {

@@ -59,6 +59,7 @@ func newLive() *live {
 
 // Reconnected starts over with a new page: nothing of the old one's is there.
 func (b *Bridge) Reconnected() {
+	b.lines.lost("com a página")
 	b.live.mu.Lock()
 	b.live.up = false
 	b.live.mu.Unlock()

@@ -31,6 +31,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/x/explorer"
 
+	"github.com/some-du6e/clack/internal/agenda"
 	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
@@ -87,7 +88,9 @@ type Options struct {
 	// Clack, and Service what is behind its workspace (not_slack.go).
 	HelpURL, ReleasesURL string
 	Service              Service
-	ConfigDir            string
+	// Agenda is the service's calendar, for its tab. Nil: it has none.
+	Agenda    agenda.Source
+	ConfigDir string
 	// Notes shows notifications when macOS refuses the app's (notify_web.go).
 	Notes NoteService
 	Dark  bool
@@ -248,6 +251,7 @@ type App struct {
 	sbMenu          sbMenus            // sidebar row menus (slick_shell.go)
 	hdrCtx          map[string]*int    // channel header title right-click tags (channel.go)
 	secondaryOrigin image.Point        // window position of the secondary pane
+	tpOrigin        originTracker      // a thread's drawn in Activity (ThreadPane)
 	chBodyW         int                // >0: layoutChannel's messages+composer width (nested secondary pane)
 	convos          map[string]*convo
 	convoOrder      []string
@@ -1379,7 +1383,7 @@ func (a *App) layoutSecondaryColumn(gtx layout.Context, col panelColumns, panelO
 // view draws its own column (Files, DMs list) or uses the full width.
 func pageOwnsWorkspace(r Route) bool {
 	switch r.Page() {
-	case "files", "dms", "activity", "later":
+	case "files", "dms", "activity", "later", "calendar":
 		return true
 	}
 	return false
