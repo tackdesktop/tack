@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Tack
+GenericName=Chat client
+GenericName[pt_BR]=Cliente de mensagens
+Comment=Your Microsoft Teams, with another interface
+Comment[pt_BR]=O seu Microsoft Teams, com outra interface
+Exec=tack %u
+Icon=tack
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+MimeType=x-scheme-handler/tack;
+StartupWMClass=tack
+StartupNotify=true
+Keywords=Teams;chat;messaging;team;
