@@ -468,6 +468,28 @@ func (b *Bridge) loadMembers(ch string) ([]string, bool) {
 	return ids, true
 }
 
+// managers are who manages a channel: the owners of its team, or its own when
+// it is private or shared.
+func (b *Bridge) managers(ch string) []string {
+	c, t, ok := b.channel(ch)
+	if !ok {
+		return nil
+	}
+	of := t.ID
+	if c.Private || c.Shared {
+		of = c.ID
+	}
+	mris, err := b.remote.owners(b.ctx, of)
+	if err != nil {
+		log.Printf("teams: %v", err)
+	}
+	if len(mris) == 0 {
+		return nil
+	}
+	b.introduce(mris)
+	return b.userIDs(mris)
+}
+
 // introduce adds the people of mris that aren't known yet.
 func (b *Bridge) introduce(mris []string) {
 	var ask []string

@@ -1024,8 +1024,17 @@ func (r *Remote) oneChat(ctx context.Context, conv string) (rawChat, error) {
 
 // members are the people of a channel, at most a thousand of them.
 func (r *Remote) members(ctx context.Context, conv string) ([]string, error) {
+	return r.roster(ctx, conv, "User%7CAdmin%7CGuest")
+}
+
+// owners are the people of a team, or of a private channel, who run it.
+func (r *Remote) owners(ctx context.Context, conv string) ([]string, error) {
+	return r.roster(ctx, conv, "Admin")
+}
+
+func (r *Remote) roster(ctx context.Context, conv, roles string) ([]string, error) {
 	base := r.chat + "/v1/threads/" + url.PathEscape(conv) + "/members?"
-	query := "view=msnp24Equivalent&selectMemberRoles=User%7CAdmin%7CGuest&pageSize=200"
+	query := "view=msnp24Equivalent&selectMemberRoles=" + roles + "&pageSize=200"
 	var out []string
 	for range 5 {
 		var res struct {

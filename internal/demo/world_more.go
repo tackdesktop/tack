@@ -22,6 +22,12 @@ func (w *World) more(method string, f url.Values) (any, bool) {
 			users = []string{c.Creator}
 		}
 		w.mu.Unlock()
+		if w.custom != nil {
+			users = nil
+			if w.custom.Managers != nil {
+				users = w.custom.Managers(f.Get("entity_id"))
+			}
+		}
 		as := []any{}
 		if len(users) > 0 {
 			as = append(as, map[string]any{"role_id": "Rl0A", "entity_id": f.Get("entity_id"), "users": users})

@@ -91,6 +91,9 @@ type Custom struct {
 	Shelf func(ch string) []slack.File
 	// Members, when set, is asked for a conversation's people.
 	Members func(ch string) ([]string, bool)
+	// Managers, when set, is asked who manages a channel. It may take a while,
+	// and is asked without a lock.
+	Managers func(ch string) []string
 	// Load, when set, is called before a conversation's history is read;
 	// older asks for one more page than is loaded. It reports whether there
 	// is still more.

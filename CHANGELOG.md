@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+**Channels**
+
+- A channel's details say who manages it: the owners of its team, or its own when it is private.
+
 ## 0.8.3
 
 **Fixes**
