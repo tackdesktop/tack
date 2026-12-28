@@ -80,7 +80,7 @@
 
 | | |
 |---|---|
-| Your sections and favorites | ✅ reading them; 🧪 making, renaming, deleting and moving, kept in Teams |
+| Your sections and favorites, kept in Teams | ✅ reading, making, renaming and deleting them; 🧪 moving conversations between them |
 | A conversation's files and links | 🧪 as far back as you scroll |
 | A channel's folder in SharePoint, in its Files tab | ✅ the 200 changed last |
 | A channel's people | ✅ |
@@ -114,7 +114,7 @@
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
 | Find a time when all the guests are free, from the meeting's form | 🧪 |
-| Create, move or cancel a meeting | ✅ create; 🧪 move and cancel |
+| Create, move or cancel a meeting | ✅ without guests; 🧪 moving and cancelling with guests |
 
 ## Apps
 
@@ -157,4 +157,5 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Come back by itself when the network or the hidden browser fails | 🧪 |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
 | Notifications from the workspace that isn't open | 🧪 |
-| Windows, Linux | ⬜ |
+| Linux | 🟡 [built from source](LINUX.md): it opens and starts the sign-in; not used with an account yet |
+| Windows | ⬜ |
