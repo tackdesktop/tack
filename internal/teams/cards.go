@@ -227,7 +227,7 @@ func (w *cardWriter) opens(x map[string]any) {
 func (w *cardWriter) canAsk() bool {
 	for _, in := range w.inputs {
 		n := len(items(in["choices"]))
-		if str(in, "type") == "Input.Rating" || str(in, "type") == "Input.ChoiceSet" && (n == 0 || n > 100) {
+		if str(in, "type") == "Input.ChoiceSet" && (n == 0 || n > 100) {
 			return false
 		}
 	}
@@ -410,10 +410,16 @@ func (w *cardWriter) adaptive(o map[string]any) {
 		default:
 			w.say(t)
 		}
-	case "Input.Text", "Input.Number", "Input.Date", "Input.Time", "Input.Toggle", "Input.ChoiceSet", "Input.Rating":
+	case "Input.Text", "Input.Number", "Input.Date", "Input.Time", "Input.Toggle", "Input.ChoiceSet":
 		if str(o, "id") != "" {
 			w.inputs = append(w.inputs, o)
 		}
+	case "Input.Rating":
+		if str(o, "id") != "" {
+			w.inputs = append(w.inputs, starChoices(o))
+		}
+	case "Rating":
+		w.say(rating(o))
 	case "Image":
 		w.picture(str(o, "url"), str(o, "altText"), smallPicture(o, str(o, "size")))
 	case "ImageSet":

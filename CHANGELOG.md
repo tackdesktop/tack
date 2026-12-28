@@ -1,5 +1,15 @@
 # Changelog
 
+## Next
+
+**App cards**
+
+- Ratings show as stars, and a card that asks for one opens a form to choose it.
+
+**Fixes**
+
+- Three notices of the forms came in Portuguese with the app in English.
+
 ## 0.8.2
 
 **Updates**

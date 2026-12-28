@@ -221,9 +221,9 @@ func (s formState) start() (at time.Time, wrong map[string]string) {
 	at, err := time.ParseInLocation("2006-01-02 15:04", s["day"]["v"].Date+" "+s["time"]["v"].Time, time.Local)
 	switch {
 	case s["day"]["v"].Date == "":
-		return at, map[string]string{"day": "Escolha o dia."}
+		return at, map[string]string{"day": tr("Escolha o dia.")}
 	case err != nil:
-		return at, map[string]string{"time": "Escolha a hora."}
+		return at, map[string]string{"time": tr("Escolha a hora.")}
 	case at.Before(time.Now().Add(-5 * time.Minute)):
 		return at, map[string]string{"time": tr("Este horário já passou.")}
 	}

@@ -589,7 +589,7 @@ func filled(form []map[string]any, state json.RawMessage) (values map[string]any
 			}
 		}
 		if isTrue(in, "isRequired") && strings.TrimSpace(got) == "" {
-			wrong[block] = or(str(in, "errorMessage"), "Preencha este campo.")
+			wrong[block] = or(str(in, "errorMessage"), tr("Preencha este campo."))
 		}
 		values[str(in, "id")] = got
 	}
