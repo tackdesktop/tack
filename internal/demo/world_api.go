@@ -1253,6 +1253,9 @@ func (w *World) update(f url.Values) any {
 }
 
 func (w *World) pinsList(ch string) any {
+	if w.custom != nil && w.custom.Pins != nil {
+		w.custom.Pins(ch)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	items := []any{}
@@ -1260,11 +1263,13 @@ func (w *World) pinsList(ch string) any {
 	sort.Slice(ps, func(i, j int) bool { return ps[i].At > ps[j].At })
 	for _, p := range ps {
 		m, ok := w.findLocked(ch, p.TS)
-		if !ok {
+		if !ok && p.msg == nil {
 			continue
 		}
-		m.PinnedTo = []string{ch}
-		m.PinnedInfo = &slack.PinnedInfo{Channel: ch, PinnedBy: p.By, PinnedTS: p.At}
+		if !ok {
+			m = copyMsg(*p.msg)
+		}
+		m.PinnedTo, m.PinnedInfo = p.info(ch)
 		items = append(items, map[string]any{"type": "message", "channel": ch, "created": p.At, "created_by": p.By, "message": m})
 	}
 	return okMap("items", items)

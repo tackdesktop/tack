@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.6
+
+**Pinned messages**
+
+- Tack shows what is really pinned in a chat, however old, and who pinned it when Teams says so. Before, it missed messages that were pinned and showed some that no longer were.
+- A pin or an unpin somebody else makes shows up at once.
+- Pin a post in a channel.
+
 ## 0.8.5
 
 **If something goes wrong**

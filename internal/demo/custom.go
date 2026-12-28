@@ -86,6 +86,9 @@ type Custom struct {
 	OnSubmit func(view string, state json.RawMessage) (wrong map[string]string, known bool)
 	// Bookmarks, when set, are the links at the top of a conversation.
 	Bookmarks func(ch string) []Bookmark
+	// Pins, when set, is called before a conversation's pins are read, and
+	// tells them with SetPins. In a direct message only it says what is pinned.
+	Pins func(ch string)
 	// Shelf, when set, are the files kept for a conversation whether or not a
 	// message has them. It may take a while, and is asked without a lock.
 	Shelf func(ch string) []slack.File
@@ -590,6 +593,9 @@ func sameMsg(a, b slack.Message) bool {
 func (w *World) Sync(ch string, m slack.Message) {
 	w.mu.Lock()
 	old, known := w.findLocked(ch, m.TS)
+	if w.listsPins(ch) {
+		w.notePin(ch, &m)
+	}
 	w.mu.Unlock()
 	if !known {
 		w.post(ch, m, false)
@@ -945,6 +951,12 @@ func (w *World) share(f url.Values) any {
 // notePin keeps ch's pins as its messages say they are. w.mu is held.
 func (w *World) notePin(ch string, m *slack.Message) {
 	i := slices.IndexFunc(w.pins[ch], func(p livePin) bool { return p.TS == m.TS })
+	if w.listsPins(ch) {
+		if m.PinnedTo, m.PinnedInfo = nil, nil; i >= 0 {
+			m.PinnedTo, m.PinnedInfo = w.pins[ch][i].info(ch)
+		}
+		return
+	}
 	switch {
 	case m.PinnedInfo == nil && i >= 0:
 		w.pins[ch] = slices.Delete(w.pins[ch], i, i+1)

@@ -148,6 +148,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks, Shelf: b.onShelf}
 	if b.remote != nil {
 		c.ReadOnly, c.Load, c.LoadThread, c.Members, c.Managers = !b.remote.write, b.load, b.loadThread, b.loadMembers, b.managers
+		c.Pins = b.showPins
 		c.Early, c.Unsearched = b.early, calConv
 		if b.remote.write {
 			c.OnActivityRead = b.activityRead
@@ -473,6 +474,9 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 	out.Attachments = m.Attachments
 	if m.pinned > 0 {
 		out.PinnedInfo = &slack.PinnedInfo{PinnedTS: m.pinned}
+		if strings.HasPrefix(m.pinnedBy, "8:") {
+			out.PinnedInfo.PinnedBy = b.userID(m.pinnedBy)
+		}
 	}
 	b.keepActs(m.acts)
 	b.cardPictures(out.Attachments, m.pics)

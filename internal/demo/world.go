@@ -83,6 +83,7 @@ type World struct {
 type livePin struct {
 	TS, By string
 	At     int64
+	msg    *slack.Message // when it isn't in the history
 }
 
 func newWorld(fs *fakeslack.Server, ws *Workspace, opts Options) *World {

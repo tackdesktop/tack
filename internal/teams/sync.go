@@ -34,6 +34,7 @@ type loaded struct {
 	threads map[string]time.Time // threads read in full, and when
 	newest  string               // the last message id seen, and stored
 	just    []string             // the ids the last bring stored
+	pins    pins
 }
 
 const (
@@ -102,6 +103,9 @@ func (b *Bridge) page(ch string, older bool) (more bool, err error) {
 	missing := b.merge(ch, p.messages)
 	if !st.done {
 		b.archive.add(conv, p.messages, true)
+	}
+	if !st.done {
+		go b.showPins(ch)
 	}
 	st.done, st.older = true, p.older
 	for _, root := range missing { // replies whose post is on an older page
@@ -666,13 +670,16 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			later[raw.ID] = true
 		}
 	}
-	seen := map[string]bool{}
+	seen, pinned := map[string]bool{}, (*rawMessage)(nil)
 	var ms []slack.Message
 	for _, raw := range raws {
 		if seen[raw.ID] {
 			continue
 		}
 		seen[raw.ID] = true
+		if raw.MessageType == pinsNotice && later[raw.ID] && pinned == nil { // the newest
+			pinned = &raw
+		}
 		m, root, deleted, ok := b.translate(raw)
 		switch {
 		case deleted:
@@ -692,6 +699,9 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 	}
 	for i := len(ms) - 1; i >= 0; i-- { // oldest first
 		b.sess.World.Sync(ch, ms[i])
+	}
+	if pinned != nil {
+		go b.repin(ch, *pinned)
 	}
 	return failed
 }

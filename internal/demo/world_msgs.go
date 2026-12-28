@@ -365,15 +365,19 @@ func (w *World) validEmoji(name string) bool {
 func (w *World) setPin(user, ch, ts string, on bool) string {
 	w.mu.Lock()
 	p := w.msgPtrLocked(ch, ts)
-	if p == nil {
-		w.mu.Unlock()
-		return "message_not_found"
-	}
 	idx := -1
 	for i, x := range w.pins[ch] {
 		if x.TS == ts {
 			idx = i
 		}
+	}
+	if p == nil && idx >= 0 && w.pins[ch][idx].msg != nil { // an old one, from the list of pins
+		c := copyMsg(*w.pins[ch][idx].msg)
+		p = &c
+	}
+	if p == nil {
+		w.mu.Unlock()
+		return "message_not_found"
 	}
 	if on == (idx >= 0) {
 		w.mu.Unlock()
@@ -392,14 +396,9 @@ func (w *World) setPin(user, ch, ts string, on bool) string {
 		p.PinnedTo, p.PinnedInfo = nil, nil
 	}
 	m := copyMsg(*p)
-	typ := "pin_removed"
-	if on {
-		typ = "pin_added"
-	}
-	evTS := w.nextTSLocked()
+	ev := w.pinEventLocked(ch, user, m, now, on)
 	w.mu.Unlock()
-	w.fs.Push(map[string]any{"type": typ, "user": user, "channel_id": ch, "event_ts": evTS, "has_pins": on,
-		"item": map[string]any{"type": "message", "channel": ch, "created": now, "created_by": user, "message": m}})
+	w.fs.Push(ev)
 	return ""
 }
 

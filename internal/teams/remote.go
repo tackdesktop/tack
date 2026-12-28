@@ -643,13 +643,8 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		return out, false, false
 	}
 	out.Files = filesOf(m)
-	if raw := m.Properties["pinned"]; raw != nil {
-		var pin struct {
-			Time flexInt `json:"pinnedTime"`
-		}
-		inner(raw, &pin)
-		out.pinned = int64(pin.Time) / 1000
-	}
+	at, by := m.pinned()
+	out.pinned, out.pinnedBy = at/1000, by
 	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}

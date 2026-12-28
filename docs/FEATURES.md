@@ -87,7 +87,7 @@
 | The apps and pages pinned to a channel, as bookmarks | ✅ reading them; opening one 🧪 |
 | Add people to a team, for its owners | 🧪 |
 | Start a chat with someone new | 🧪 |
-| Pin a message in a chat | 🧪 |
+| Pin a message in a chat, or a post in a channel; see what is pinned | ✅ not a reply in a channel, which Teams doesn't pin |
 | Rename a group, add and remove people, leave | 🧪 |
 | Browse the channels you hide in Teams | ✅ |
 | Join and leave a channel (shows and hides it in Teams) | ✅ |

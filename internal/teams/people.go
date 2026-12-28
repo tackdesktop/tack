@@ -165,26 +165,3 @@ func (r *Remote) create(ctx context.Context, mris []string) (string, error) {
 	}
 	return id, nil
 }
-
-// Pin puts a message at the top of a chat, or takes it out.
-func (b *Bridge) Pin(ch, ts string, on bool) error {
-	conv, ok := b.convOf(ch)
-	if !ok || strings.HasPrefix(ch, "C") { // a channel's pins are of another kind
-		return logged(errNotHere)
-	}
-	id := teamsID(ts)
-	method, op := "POST", "add"
-	body := obj{"pinbarId": conv, "pinbarItemType": "pinmsg", "pinbarItemId": id, "pinbarParentItemId": "",
-		"pinnedMessageProperties": obj{"messageId": id, "rootMessageId": id}}
-	if on {
-		body["pinbarItemPosition"] = 0
-	} else {
-		method, op = "DELETE", "remove"
-	}
-	body["pinbarOperation"] = op
-	ctx, cancel := b.writing()
-	defer cancel()
-	return logged(b.remote.do(ctx, "fixar", method, audCSA, b.remote.csa+"/api/v1/chats/"+url.PathEscape(conv)+"/pinbar", body, nil))
-}
-
-var pinbarPath = regexp.MustCompile(`^/api/csa/[a-z0-9-]+/api/v1/chats/([^/]+)/pinbar$`)

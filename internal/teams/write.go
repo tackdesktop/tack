@@ -40,9 +40,8 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if r.only == "" && (allowedApps(method, u) || allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u) || allowedFolders(method, u)) {
 		return true
 	}
-	if p := pinbarPath.FindStringSubmatch(u.EscapedPath()); p != nil {
-		conv, err := url.PathUnescape(p[1])
-		return err == nil && (method == "POST" || method == "DELETE") && u.RawQuery == "" && strings.HasPrefix(conv, "19:") && (r.only == "" || conv == r.only)
+	if ok, known := r.allowedPins(method, u); known {
+		return ok
 	}
 	if r.only == "" && feedRead.MatchString(u.Path) {
 		return method == "PUT" && u.RawQuery == "name=isread"
