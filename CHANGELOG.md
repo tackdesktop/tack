@@ -1,15 +1,14 @@
 # Changelog
 
-## Next
+## 0.8.3
 
 **Channels**
 
 - A channel's details say who manages it: the owners of its team, or its own when it is private.
 
-## 0.8.3
-
 **Fixes**
 
+- Tack could close by itself when the same message was in two places of the window, as in Activity with the conversation open beside it.
 - About eighty texts that were in English with the app in Portuguese: who is active, new messages, who is typing, calls, a channel's details, availability, the search's tabs, dialogs' titles, the groups of themes, and others.
 - With the app in Portuguese, the dialog that asks to restart, the notices about the microphone and the camera, and Quit and Hide in the menu bar came half in English.
 - Preferences said that a meeting with a code never opens inside Tack. It does since 0.8.2.

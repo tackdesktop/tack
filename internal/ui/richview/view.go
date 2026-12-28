@@ -51,7 +51,7 @@ type View struct {
 	laidXp  uint64 // the expandables' generation it was made with (expander.go: collapsed previews)
 	dirty   bool
 
-	ops      op.Ops
+	ops      *op.Ops   // the recording: never written again, a frame may still call it
 	call     op.CallOp // the recording under the images it doesn't hold (liveImgs)
 	callTop  op.CallOp // … and over them
 	callEll  op.CallOp // a clamp's "…", over the components too
@@ -310,7 +310,7 @@ func (v *View) Release() {
 		return
 	}
 	v.d = display{}
-	v.ops = op.Ops{}
+	v.ops = nil
 	v.call, v.callTop, v.callEll = op.CallOp{}, op.CallOp{}, op.CallOp{}
 	v.recorded = false
 	v.pending, v.liveImgs = nil, nil
@@ -865,14 +865,19 @@ func (v *View) anyReady(st *Style) bool {
 // callTop, so an animated image drawn between them each frame keeps its
 // place in the stack (a gallery tile's outline, video pill and overflow
 // scrim over it).
+//
+// Each recording is a buffer of its own. Written over the last one, a message
+// drawn twice in a frame (Activity's list and the conversation beside it), or
+// let go of while a frame that shows it is shown again (quiet.go), left that
+// frame reading halfway into another operation, and the renderer panicked.
 func (v *View) record(st *Style) {
 	v.setClip() // giant.go: a tall View near the screen only
 	v.materialize(st)
-	v.ops.Reset()
 	v.pending = v.pending[:0]
 	v.live = v.live[:0]
 	v.liveImgs = v.liveImgs[:0]
-	ops := &v.ops
+	ops := new(op.Ops)
+	v.ops = ops
 	m := op.Record(ops)
 	v.paintBelow(ops, st, 0)
 	v.call = m.Stop()
