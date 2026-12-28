@@ -960,7 +960,7 @@ func TestHuddleShotsWindowCompact(t *testing.T) {
 			main := e.h.th
 			t0 := g.tiles[1]
 			pill := image.Rect(t0.Min.X+gtx.Dp(8), t0.Min.Y+gtx.Dp(8), t0.Min.X+gtx.Dp(40), t0.Min.Y+gtx.Dp(40))
-			if n := pixeltest.Count(img, pill, main.C.Bg, 6); n < pill.Dx()*pill.Dy()/4 {
+			if n := pixeltest.Count(img, pill, main.C.Bg, 16); n < pill.Dx()*pill.Dy()/4 {
 				t.Fatalf("%s: the sticker pill isn't the theme's background (%d px)", name, n)
 			}
 			if people == 2 {

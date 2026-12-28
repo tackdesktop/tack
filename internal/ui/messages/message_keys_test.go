@@ -190,7 +190,7 @@ func (k *keysEnv) settleFor(before effects, did func(b, a effects) bool) bool {
 func TestFocusedMessageKeysLikeSlack(t *testing.T) {
 	for _, c := range focusedKeys {
 		t.Run(strings.ReplaceAll(c.name, " ", "_"), func(t *testing.T) {
-			if c.copyC && richclip.Supported() {
+			if c.copyC && richclip.Supported() { // popups.CopyMessage, not CopyRich
 				t.Skip("Copy message writes the OS clipboard here (richclip)")
 			}
 			k := newKeysEnv(t, false)

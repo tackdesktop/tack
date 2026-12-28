@@ -35,6 +35,7 @@ import (
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -1174,7 +1175,7 @@ func testSearchInChannel(t *testing.T) {
 	d := &srDrv{size: image.Pt(420, 800), w: v}
 	x := d.scan()
 	name := e.h.a.ConvRef(ch).Name // the header's pieces: Search, in, the hash icon, the name
-	for _, want := range []string{"Search", "in", name, "Not searching in this channel?", "Go to full search (CTRL G)", "Nothing to show yet."} {
+	for _, want := range []string{"Search", "in", name, "Not searching in this channel?", "Go to full search (" + map[bool]string{false: "CTRL G", true: "⌘G"}[shortcut.Mac()] + ")", "Nothing to show yet."} {
 		if !srHas(x, want) {
 			t.Errorf("%q not drawn: %q", want, x)
 		}

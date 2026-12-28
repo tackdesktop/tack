@@ -11,6 +11,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 )
 
 // menuShape writes a menu as one line: "[Header]", "—" for separators,
@@ -201,7 +202,7 @@ func TestSectionMenuTemplates(t *testing.T) {
 			t.Errorf("Create menu row %q does nothing", it.Label)
 		}
 	}
-	if c := menuFind(t, got, "Canvas"); c.Hint != "Ctrl+Shift+N" || c.Subtitle != "Create and share content" {
+	if c := menuFind(t, got, "Canvas"); c.Hint != map[bool]string{false: "Ctrl+Shift+N", true: "⇧⌘N"}[shortcut.Mac()] || c.Subtitle != "Create and share content" {
 		t.Errorf("Canvas row %+v", c)
 	}
 	a.Core().SetExperimentGroup("meeting_assistant", "on")

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -916,7 +917,6 @@ var slackPages = map[string][]want{
 	"language_region": {
 		lg("Language"), sel("English (US)"), lg("Time zone"), ck("Set time zone automatically"), selOff("(UTC-08:00) Pacific Time (US and Canada)"),
 		lg("Keyboard layout"), selOff("English (US)"), lg("Spellcheck"), ck("Enable spellcheck on your messages and canvases"),
-		{"select", spell.Labels[spell.DefaultLanguages()[0]], false}, // the languages (Windows, Linux)
 	},
 	"accessibility": {
 		lg("Display"), lg("Simplified layout mode"), btn("Turn On"), lg("Alt text reminders"),
@@ -977,6 +977,9 @@ var invented = []string{
 func TestPrefsPagesMatchSlack(t *testing.T) {
 	a, _, _ := fakePrefsApp(t)
 	for id, ws := range slackPages {
+		if id == "language_region" && runtime.GOOS != "darwin" { // macOS picks the spellchecker's languages itself
+			ws = append(slices.Clone(ws), sel(spell.Labels[spell.DefaultLanguages()[0]]))
+		}
 		p := &prefsModal{a: a, clicks: map[string]*widget.Clickable{}}
 		rows := pageRows(t, a, p, id)
 		i := 0

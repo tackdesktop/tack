@@ -494,7 +494,7 @@ func TestBackspaceRemovesBlockFirst(t *testing.T) {
 	if e.doc.Lines[1].Kind != Quote {
 		t.Fatalf("lines %+v", e.doc.Lines)
 	}
-	edPress(e, key.NameHome, 0)
+	e.moveTo(e.doc.LineStart(1), false) // Home, where it isn't the whole message's start (macOS)
 	edPress(e, key.NameDeleteBackward, 0)
 	if e.doc.Text() != "x\na" || e.doc.Lines[1].Kind != Para {
 		t.Fatalf("first backspace: %q %+v", e.doc.Text(), e.doc.Lines)

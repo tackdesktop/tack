@@ -103,6 +103,10 @@ func (v *View) HTMLRange(a, b int32) (slackHTML, cleanHTML string) {
 	return `<meta charset="utf-8">` + s.String(), `<div style="margin: 0; padding: 0; color: ` + chText + `">` + c.String() + `</div>`
 }
 
+// OSClipboard is whether CopyRich goes to the system's clipboard. Tests say
+// no: theirs would be the clipboard of whoever runs them.
+var OSClipboard = richclip.Supported
+
 // CopyRich puts a copy on the clipboard: Slack's three types through
 // richclip where the platform has its rich clipboard (Windows, macOS),
 // else the text through Gio.
@@ -110,7 +114,7 @@ func CopyRich(gtx layout.Context, text, slackHTML, cleanHTML string) {
 	if text == "" {
 		return
 	}
-	if !richclip.Supported() {
+	if !OSClipboard() {
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(text))})
 		return
 	}
