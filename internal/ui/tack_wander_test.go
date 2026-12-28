@@ -42,7 +42,7 @@ func TestTackWander(t *testing.T) {
 	if err != nil {
 		long = time.Minute
 	}
-	b := teams.New(teams.Fixture(time.Now()), nil)
+	b := teams.New(teams.Fixture(time.Now()), func(string, string, any) {})
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
