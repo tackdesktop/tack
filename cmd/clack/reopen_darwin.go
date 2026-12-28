@@ -50,7 +50,8 @@ func waitForCrash(bundle, crash string, started time.Time, opener string) (*os.F
 	}
 	defer r.Close()
 	cmd := exec.Command("/bin/sh", "-c", reopenScript, "tack-reopen", bundle, crash, strconv.FormatInt(started.Unix(), 10), opener)
-	cmd.Stdin = r
+	cmd.Stdin = r // a file: nothing is copied, and Wait has nothing to wait for
+	cmd.WaitDelay = time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // it outlives the app
 	if err := cmd.Start(); err != nil {
 		w.Close()
