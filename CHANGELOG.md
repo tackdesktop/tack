@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+**If something goes wrong**
+
+- On a Mac, Tack opens again by itself, behind your windows, when an error closes it. Before, it stayed closed until you noticed.
+
 ## 0.8.4
 
 **Connection**

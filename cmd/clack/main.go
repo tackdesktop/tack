@@ -482,6 +482,9 @@ func runClient(run clientRun) {
 	// line about how the last one ended. Not when another Clack holds the
 	// socket: the record is that one's.
 	if !errors.Is(lerr, desktop.ErrAnotherInstance) {
+		if tack != nil {
+			go reopenAfterCrash(logs.Dir())
+		}
 		if prev := logs.StartRun(desktop.InstanceKey(cfg), fmt.Sprintf("clack %s %s/%s pid %d, started %s", version, runtime.GOOS, runtime.GOARCH, os.Getpid(), started.Format(time.RFC3339))); prev != "" {
 			log.Print(prev)
 			// a run that ended without saying why: what Windows recorded

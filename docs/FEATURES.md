@@ -156,6 +156,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |
 | Choose the microphone, the speakers and the camera | 🧪 |
 | Come back by itself when the network or the hidden browser fails, or after the computer sleeps | ✅ |
+| Open again by itself when an error closes it (macOS) | 🧪 |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
 | Notifications from the workspace that isn't open | 🧪 |
 | Linux | 🟡 [built from source](LINUX.md): it opens and starts the sign-in; not used with an account yet |
