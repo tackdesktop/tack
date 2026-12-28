@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -86,9 +87,9 @@ func bannerText(n int, known bool) string {
 	}
 	switch {
 	case n == 0, n == 1 && !known:
-		return "New messages"
+		return i18n.L("New messages")
 	case n == 1:
-		return "1 new message"
+		return i18n.L("1 new message")
 	}
 	return strconv.Itoa(n) + certainty + " new messages"
 }
@@ -359,7 +360,7 @@ func (s *listState) archivesBanner(gtx layout.Context, h Host, size image.Point)
 	th := h.Theme()
 	white := rgb(0xffffff)
 	ts := textStyle{size: 13, weight: theme.Bold, col: white, lineH: 28}
-	txt := "Latest messages"
+	txt := i18n.L("Latest messages")
 	sz := measure(gtx, th, ts, txt)
 	bh := dp(gtx, 28)
 	gs := dp(gtx, 13) // svg.is-inline: 1em

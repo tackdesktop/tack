@@ -204,7 +204,7 @@ func (v *KeyboardShortcuts) header(gtx C) D {
 			layout.Flexed(1, func(gtx C) D {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return layout.W.Layout(gtx, func(gtx C) D {
-					return v.para(gtx, 18, 24, wBlack, v.p.Text, 1, "Keyboard Shortcuts")
+					return v.para(gtx, 18, 24, wBlack, v.p.Text, 1, i18n.L("Keyboard Shortcuts"))
 				})
 			}),
 			layout.Rigid(func(gtx C) D { return v.iconButton(gtx, &v.close, "close", 28, 18, v.p.Sec) }),

@@ -409,7 +409,7 @@ func (rc *acRowCtx) member(it acItem) {
 	rc.line(acTextSize, font.Bold, acText, it.Name)
 	if it.Self {
 		rc.gap(4)
-		rc.line(acTextSize, font.Bold, acText, "(you)")
+		rc.line(acTextSize, font.Bold, acText, i18n.L("(you)"))
 	}
 	rc.gap(4)
 	if it.Kind == acUser && it.Atom != nil && it.Atom.Kind == AtomUser && !it.IsBot && rc.x < rc.right {

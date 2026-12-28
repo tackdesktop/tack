@@ -11,6 +11,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -114,7 +115,7 @@ func (p *helpPane) Layout(gtx layout.Context) layout.Dimensions {
 	hh := gtx.Dp(theme.HeaderH)
 	at(gtx, image.Pt(gtx.Dp(16), 0), image.Pt(sz.X-gtx.Dp(100), hh), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, hh, func(gtx layout.Context) layout.Dimensions {
-			return a.th.Label(gtx, 18, theme.Black, c.Fg, "Help")
+			return a.th.Label(gtx, 18, theme.Black, c.Fg, i18n.L("Help"))
 		})
 	})
 	bs := gtx.Dp(28)
@@ -176,7 +177,7 @@ func (p *helpPane) actionables(gtx layout.Context) layout.Dimensions {
 	})
 	at(gtx, image.Pt(x0+gtx.Dp(20), y), image.Pt(w-x0*2, lh), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
-			return a.th.Label(gtx, 13, theme.Bold, muted, "Take action")
+			return a.th.Label(gtx, 13, theme.Bold, muted, i18n.L("Take action"))
 		})
 	})
 	y += lh + gtx.Dp(14) - gtx.Dp(8) // the card's own margin-top: 8px

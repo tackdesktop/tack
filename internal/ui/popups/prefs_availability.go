@@ -315,7 +315,7 @@ func avText(gtx layout.Context, th *theme.Theme, x, cy int, size float32, w int,
 	return at(gtx, image.Pt(x, cy-dp(gtx, 12)), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, w), dp(gtx, 24))}
 		return vcenter(gtx, dp(gtx, 24), func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, size, wt, cl.Fg, s)
+			return text(gtx, th, size, wt, cl.Fg, i18n.L(s))
 		})
 	})
 }
@@ -386,7 +386,7 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 	cw := maxInt(1, bw-cx)
 	at(gtx, image.Pt(cx, dp(gtx, 32)-dp(gtx, 14)), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, dp(gtx, 28), func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 18, theme.Bold, cl.Fg, "Availability")
+			return text(gtx, th, 18, theme.Bold, cl.Fg, i18n.L("Availability"))
 		})
 	})
 	avText(gtx, th, cx, dp(gtx, 87), 15, cw, "Working hours", true)

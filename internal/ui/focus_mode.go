@@ -64,6 +64,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -98,7 +99,7 @@ func (a *App) focusCustomOn() bool {
 func (a *App) focusOptionList() []focusOption {
 	l := append([]focusOption(nil), focusOptions[:]...)
 	if a.focusCustomOn() {
-		l = append(l, focusOption{focusCustom, "Custom"})
+		l = append(l, focusOption{focusCustom, i18n.L("Custom")})
 	}
 	return l
 }
@@ -378,7 +379,7 @@ func (a *App) focusTheme() (theme.IATheme, bool) {
 // sidebar copy): "Notifications paused", or until a time.
 func focusSubLabel(exp int64, now time.Time) string {
 	if exp <= 0 || exp == focusForever {
-		return "Notifications paused"
+		return i18n.L("Notifications paused")
 	}
 	t := time.Unix(exp, 0).In(now.Location())
 	y1, m1, d1 := t.Date()
@@ -476,7 +477,7 @@ func (a *App) focusCard(gtx layout.Context) layout.Dimensions {
 	lh := gtx.Dp(22.5)
 	at(gtx, image.Pt(gtx.Dp(16), y), image.Pt(w, lh), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
-			return th.Label(gtx, 15, theme.Bold, c.Fg, "Duration")
+			return th.Label(gtx, 15, theme.Bold, c.Fg, i18n.L("Duration"))
 		})
 	})
 	y += lh + gtx.Dp(8)

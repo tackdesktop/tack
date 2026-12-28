@@ -142,7 +142,7 @@ func (v *ProfileView) Layout(gtx layout.Context) layout.Dimensions {
 	at(gtx, image.Pt(tx, 0), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, sz.X-tx-dp(gtx, 52)), hh)}
 		return vcenter(gtx, hh, func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 18, theme.Black, cl.Fg, "Profile")
+			return text(gtx, th, 18, theme.Black, cl.Fg, i18n.L("Profile"))
 		})
 	})
 	at(gtx, image.Pt(sz.X-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
@@ -405,11 +405,11 @@ func (v *ProfileView) body(gtx layout.Context, th *theme.Theme, cl *Colors, u co
 	if edit {
 		specs = []pfBtnSpec{
 			{c: &v.btn1, label: "Set a status"},
-			{c: &v.btn2, label: "View as", caret: true, rect: &v.hudBox},
+			{c: &v.btn2, label: i18n.L("View as"), caret: true, rect: &v.hudBox},
 		}
 	} else {
 		specs = []pfBtnSpec{
-			{c: &v.btn1, label: "Message", lead: "threads"},
+			{c: &v.btn1, label: i18n.L("Message"), lead: "threads"},
 			{c: &v.btn2, label: "Huddle", lead: "headphones", caret: true, rect: &v.hudBox},
 		}
 		if pfCanToggleVIP(v.h, u) { // renderVipButton: canToggleVip

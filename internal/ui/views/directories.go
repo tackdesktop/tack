@@ -2302,7 +2302,7 @@ func dirTabStripSel(b *base, gtx C, t *tabs, icons, selIcons, counts []string) D
 								}
 								return layout.Inset{Right: 4}.Layout(gtx, func(gtx C) D { return b.icon(gtx, ic, 16, fg) })
 							}),
-							layout.Rigid(func(gtx C) D { return b.label(gtx, 13, wBold, fg, t.label(i)) }),
+							layout.Rigid(func(gtx C) D { return b.label(gtx, 13, wBold, fg, i18n.L(t.label(i))) }),
 							layout.Rigid(func(gtx C) D {
 								if i >= len(counts) || counts[i] == "" {
 									return D{}
@@ -2634,7 +2634,7 @@ func (dd *dirDropdown) layoutSelectNative(gtx C, p slackc.Props) D {
 			if len(elem.Nodes) > 0 {
 				return layout.W.Layout(gtx, func(gtx C) D { return slackc.LayoutElement(gtx, elem) })
 			}
-			return layout.W.Layout(gtx, func(gtx C) D { return b.label(gtx, st.FontSize(15), wReg, fg, label) })
+			return layout.W.Layout(gtx, func(gtx C) D { return b.label(gtx, st.FontSize(15), wReg, fg, i18n.L(label)) })
 		})
 		dirAt(gtx, image.Pt(w-pad-chev, (h-chev)/2), func(gtx C) D { return b.icon(gtx, "chevron-down", 16, ic) })
 		return D{Size: r.Max}

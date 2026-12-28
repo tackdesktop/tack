@@ -11,6 +11,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/huddle/avperm"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -134,7 +135,7 @@ func layoutMicBanner(gtx C, th *theme.Theme, b *micBanner, n micNote, w int) D {
 		btns = append(btns, btn{&b.settings, settingsLabel()})
 	}
 	if n.retry {
-		btns = append(btns, btn{&b.retry, "Try again"})
+		btns = append(btns, btn{&b.retry, i18n.L("Try again")})
 	}
 	if len(btns) > 0 {
 		h += bh + pad

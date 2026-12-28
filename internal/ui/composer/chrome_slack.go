@@ -9,6 +9,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -1004,16 +1005,16 @@ func (c *chrome) layoutTypingNames(gtx layout.Context, p slackc.Props) layout.Di
 	}
 	switch {
 	case p.Bool("severalPeopleAreTyping"):
-		text("Several people are typing", false)
+		text(i18n.L("Several people are typing"), false)
 	case p.Has("firstTyper") && p.Has("secondTyper"):
 		name("firstTyper")
-		text(" and", false)
+		text(i18n.L(" and"), false)
 		x += sp
 		name("secondTyper")
-		text(" are typing", false)
+		text(i18n.L(" are typing"), false)
 	case p.Has("firstTyper"):
 		name("firstTyper")
-		text(" is typing", false)
+		text(i18n.L(" is typing"), false)
 	}
 	return flush()
 }

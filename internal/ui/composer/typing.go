@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The typing hub listens to core's realtime typing events once per
@@ -318,11 +319,11 @@ func typingLine(names []string) string {
 	}
 	switch len(names) {
 	case 1:
-		return names[0] + " is typing"
+		return names[0] + i18n.L(" is typing")
 	case 2:
-		return names[0] + " and " + names[1] + " are typing"
+		return names[0] + i18n.L(" and ") + names[1] + i18n.L(" are typing")
 	default:
-		return "Several people are typing"
+		return i18n.L("Several people are typing")
 	}
 }
 

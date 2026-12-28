@@ -1460,7 +1460,7 @@ func (r *row) layoutBackground(gtx layout.Context, p slackc.Props) layout.Dimens
 	// only the row's tint.
 	switch {
 	case eph:
-		y += r.labelLine(gtx, rc, cx, y, "eye", "Only visible to you")
+		y += r.labelLine(gtx, rc, cx, y, "eye", i18n.L("Only visible to you"))
 	case broadcast:
 		y += r.broadcastLabel(gtx, rc, y)
 	case m.Pinned:
@@ -2786,12 +2786,12 @@ func (r *row) broadcastLabel(gtx layout.Context, rc *rowCtx, y int) int {
 	if r.labelLink.Clicked(gtx) {
 		rc.h.Navigate("c/" + m.Channel + "/m/" + m.TS)
 	}
-	link := "Also sent to the channel"
+	link := i18n.L("Also sent to the channel")
 	if app := rc.h.Core(); app != nil {
 		if cv, ok := app.Conv(m.Channel); ok {
 			switch cv.Kind {
 			case "im":
-				link = "Also sent as direct message"
+				link = i18n.L("Also sent as direct message")
 			case "mpim":
 				link = "Also sent to the group"
 			}
@@ -3186,9 +3186,9 @@ func (r *row) expandButton(gtx layout.Context, kind, hidden int, sel bool) layou
 		r.rxCollapsed = kind != reactMore
 		rc.h.Invalidate()
 	}
-	txt := "Show less"
+	txt := i18n.L("Show less")
 	if kind == reactMore {
-		txt = strconv.Itoa(hidden) + " more"
+		txt = strconv.Itoa(hidden) + i18n.L(" more")
 	}
 	ts := textStyle{size: 12, weight: theme.Bold, col: c.Text, lineH: 16}
 	if sel {
@@ -3729,7 +3729,9 @@ func (r *row) failedLine(gtx layout.Context, rc *rowCtx, x, y int) int {
 	})
 	s := textStyle{size: 13, col: c.FailedText, lineH: 20}
 	xx := x + is + dp(gtx, 4)
-	d := at(gtx, xx, y+dp(gtx, 2), func(gtx layout.Context) layout.Dimensions { return label(gtx, rc.th, s, "Message failed to send.") })
+	d := at(gtx, xx, y+dp(gtx, 2), func(gtx layout.Context) layout.Dimensions {
+		return label(gtx, rc.th, s, i18n.L("Message failed to send."))
+	})
 	xx += d.Size.X + dp(gtx, 4)
 	link := func(btn *widget.Clickable, txt string) {
 		d := at(gtx, xx, y+dp(gtx, 2), func(gtx layout.Context) layout.Dimensions {
@@ -3751,7 +3753,7 @@ func (r *row) failedLine(gtx layout.Context, rc *rowCtx, x, y int) int {
 	if r.discardBtn.Clicked(gtx) && rc.onDiscard != nil {
 		rc.onDiscard(r)
 	}
-	link(&r.retryBtn, "Retry")
+	link(&r.retryBtn, i18n.L("Retry"))
 	d = at(gtx, xx, y+dp(gtx, 2), func(gtx layout.Context) layout.Dimensions { return label(gtx, rc.th, s, " · ") })
 	xx += d.Size.X
 	link(&r.discardBtn, "Delete")

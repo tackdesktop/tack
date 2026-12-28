@@ -745,7 +745,7 @@ func (k *cdPeoplePick) results(gtx C, d *ChannelDetails, w int) {
 		if !loaded || err != nil || len(us) == 0 {
 			msg := "No matches found"
 			if !loaded || k.res.busy() {
-				msg = "Searching…"
+				msg = i18n.L("Searching…")
 			}
 			return layout.Inset{Left: 24, Right: 24, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D { return d.para(gtx, 15, 22, wReg, d.p.Muted, 1, msg) })
 		}

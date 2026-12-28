@@ -13,6 +13,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -400,7 +401,7 @@ func (v *UserGroupView) Layout(gtx layout.Context) layout.Dimensions {
 	at(gtx, image.Pt(pad, 0), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, sz.X-pad-dp(gtx, 52)), hh)}
 		return vcenter(gtx, hh, func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 18, theme.Black, cl.Fg, "User Group")
+			return text(gtx, th, 18, theme.Black, cl.Fg, i18n.L("User Group"))
 		})
 	})
 	at(gtx, image.Pt(sz.X-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
@@ -524,7 +525,7 @@ func (v *UserGroupView) membersTab(gtx layout.Context, th *theme.Theme, cl *Colo
 				gtx.Constraints = layout.Constraints{Min: image.Pt(fw, 0), Max: image.Pt(fw, box.Dy())}
 				if v.search.Len() == 0 {
 					call, _ := record(gtx, func(gtx layout.Context) layout.Dimensions {
-						return text(gtx, th, 15, theme.Regular, cl.Placeholder, "Find members")
+						return text(gtx, th, 15, theme.Regular, cl.Placeholder, i18n.L("Find members"))
 					})
 					call.Add(gtx.Ops)
 				}

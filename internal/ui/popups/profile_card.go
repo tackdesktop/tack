@@ -646,7 +646,7 @@ func (p *ProfileCard) buttons(gtx layout.Context, th *theme.Theme, u core.User, 
 		specs = []pfBtnSpec{{c: &p.msgBtn, label: "Set a status", lead: "emoji"}}
 	default:
 		specs = []pfBtnSpec{
-			{c: &p.msgBtn, label: "Message", lead: "threads"},
+			{c: &p.msgBtn, label: i18n.L("Message"), lead: "threads"},
 			{c: &p.huddleBtn, label: "Huddle", lead: "headphones", caret: true, rect: &p.huddleLocal},
 		}
 		if pfCanToggleVIP(p.h, u) {
@@ -966,9 +966,9 @@ func pfPresenceNative(gtx layout.Context, th *theme.Theme, u core.User, dot floa
 		if !showText {
 			return layout.Dimensions{Size: image.Pt(col, rowH)}
 		}
-		label := "Away"
+		label := i18n.L("Away")
 		if active || pfIsSystemUser(u) { // getPresenceText (MSOq): a system user is "Active"
-			label = "Active"
+			label = i18n.L("Active")
 		}
 		x := dp(gtx, 28)
 		td := at(gtx, image.Pt(x, 0), func(gtx layout.Context) layout.Dimensions {

@@ -11,6 +11,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -103,7 +104,7 @@ func huddleStatus(app *core.App, room *richtext.HuddleRoom, self string, dm, mis
 	switch {
 	case room.Live && !youIn:
 		if topic != "" {
-			return topic + " is happening"
+			return topic + i18n.L(" is happening")
 		}
 		if dm && len(room.Active) > 0 {
 			names := make([]string, 0, 2)
@@ -116,32 +117,32 @@ func huddleStatus(app *core.App, room *richtext.HuddleRoom, self string, dm, mis
 			n := len(room.Active) // b0mi _5 (Slack members) + l (guests, none here)
 			switch {
 			case n == 1:
-				return names[0] + " is in the huddle."
+				return names[0] + i18n.L(" is in the huddle.")
 			case n == 2:
-				return names[0] + " and " + names[1] + " are in the huddle."
+				return names[0] + i18n.L(" and ") + names[1] + i18n.L(" are in the huddle.")
 			case redesign:
-				rest := "1 other"
+				rest := i18n.L("1 other")
 				if n-2 != 1 {
-					rest = strconv.Itoa(n-2) + " others"
+					rest = strconv.Itoa(n-2) + i18n.L(" others")
 				}
-				return names[0] + ", " + names[1] + ", and " + rest + " are in the huddle."
+				return names[0] + ", " + names[1] + i18n.L(", and ") + rest + i18n.L(" are in the huddle.")
 			}
-			return names[0] + " and " + strconv.Itoa(n-1) + " others are in the huddle."
+			return names[0] + i18n.L(" and ") + strconv.Itoa(n-1) + i18n.L(" others are in the huddle.")
 		}
-		return "A huddle is happening"
+		return i18n.L("A huddle is happening")
 	case room.Live:
 		if topic != "" {
-			return "You joined " + topic
+			return i18n.L("You joined ") + topic
 		}
-		return "You joined the huddle"
+		return i18n.L("You joined the huddle")
 	case missed:
-		return "You missed a huddle"
+		return i18n.L("You missed a huddle")
 	case topic != "" && len(room.All) > 0:
-		return topic + " happened"
+		return topic + i18n.L(" happened")
 	case topic != "":
-		return topic + " happened, but no one joined"
+		return topic + i18n.L(" happened, but no one joined")
 	}
-	return "A huddle happened"
+	return i18n.L("A huddle happened")
 }
 
 // memberName is eBtJ's name for a member: the display name, else the
@@ -207,7 +208,7 @@ func (r *row) huddleJoinButton(gtx layout.Context, rc *rowCtx, hm huddleMsg, p i
 		r.handler.JoinHuddle(hm.room.Channel)
 	}
 	ts := textStyle{size: 13, weight: theme.Bold, col: rgb(0xffffff)}
-	txt := "Join Huddle"
+	txt := i18n.L("Join Huddle")
 	tsz := measure(gtx, rc.th, ts, txt)
 	tw := tsz.X
 	bw := max(dp(gtx, 56), tw+2*dp(gtx, 12))

@@ -878,7 +878,7 @@ func (m *Menu) row(gtx layout.Context, th *theme.Theme, cl *Colors, i int, sz im
 		return st.Wrap(gtx, func(gtx layout.Context) layout.Dimensions {
 			return at(gtx, image.Pt(dp(gtx, 24), 0), func(gtx layout.Context) layout.Dimensions {
 				return vcenter(gtx, sz.Y, func(gtx layout.Context) layout.Dimensions {
-					return text(gtx, th, 13, theme.Bold, st.Color(cl.Fg3), it.Header)
+					return text(gtx, th, 13, theme.Bold, st.Color(cl.Fg3), i18n.L(it.Header))
 				})
 			})
 		})

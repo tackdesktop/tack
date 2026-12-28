@@ -1849,7 +1849,7 @@ func (d *Drafts) destLine(gtx C, dst draftDest) D {
 			if dst.prefix == "" {
 				return D{}
 			}
-			return d.para(gtx, 15, 22, wBold, d.p.Text, 1, dst.prefix)
+			return d.para(gtx, 15, 22, wBold, d.p.Text, 1, i18n.L(dst.prefix))
 		}),
 		layout.Rigid(func(gtx C) D {
 			if dst.glyph == "" {

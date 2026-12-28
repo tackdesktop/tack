@@ -497,7 +497,7 @@ func centerRow(gtx layout.Context, w layout.Widget) layout.Dimensions {
 // says that the click was heard.
 func (jp *joinPane) label() string {
 	if jp.joining {
-		return "Joining\u2026"
+		return i18n.L("Joining…")
 	}
 	return nsArchives.T("Join Channel")
 }
@@ -648,7 +648,7 @@ func (a *App) layoutArchivedBar(gtx layout.Context, c *convo, ci *convInfo) layo
 				t := op.Offset(image.Pt(x, 0)).Push(gtx.Ops)
 				d := jp.unarchive.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					pointer.CursorPointer.Add(gtx.Ops)
-					return th.Layout(gtx, theme.TextStyle{Size: 15, LineHeight: 22, Color: th.C.Link, MaxLines: 1}, "Unarchive")
+					return th.Layout(gtx, theme.TextStyle{Size: 15, LineHeight: 22, Color: th.C.Link, MaxLines: 1}, i18n.L("Unarchive"))
 				})
 				t.Pop()
 				x += d.Size.X

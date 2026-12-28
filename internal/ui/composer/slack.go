@@ -12,6 +12,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -867,7 +868,7 @@ func (c *Composer) roadblockWithLink(gtx layout.Context, s textStyle, msg string
 	g := gtx
 	g.Constraints.Min = image.Point{}
 	ld := c.rbClick.Layout(g, func(gtx layout.Context) layout.Dimensions {
-		d := label(gtx, th.Shaper, ls, c.rbLink)
+		d := label(gtx, th.Shaper, ls, i18n.L(c.rbLink))
 		defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
 		pointer.CursorPointer.Add(gtx.Ops)
 		return d
@@ -877,7 +878,7 @@ func (c *Composer) roadblockWithLink(gtx layout.Context, s textStyle, msg string
 	mg := gtx
 	mg.Constraints.Min = image.Point{}
 	mg.Constraints.Max.X = max(gtx.Constraints.Max.X-ld.Size.X-gap, 1)
-	md := label(mg, th.Shaper, s, msg)
+	md := label(mg, th.Shaper, s, i18n.L(msg))
 	t := op.Offset(image.Pt(md.Size.X+gap, 0)).Push(gtx.Ops)
 	lc.Add(gtx.Ops)
 	t.Pop()

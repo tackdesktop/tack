@@ -26,6 +26,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
@@ -653,7 +654,7 @@ func lbShown(imgs *imgcache.Cache, it lbItem) (paint.ImageOp, bool, string) {
 	if imgs.Failed(u, 0) && (u == it.img.URL || imgs.Failed(it.img.URL, 0)) {
 		return paint.ImageOp{}, false, "This image couldn't be loaded"
 	}
-	return paint.ImageOp{}, false, "Loading…"
+	return paint.ImageOp{}, false, i18n.L("Loading…")
 }
 
 // drawImage fits the current image into area (contain, at most natural
@@ -742,7 +743,7 @@ func (lb *Lightbox) header(gtx layout.Context, th *theme.Theme, panel image.Rect
 		}
 	}
 	if pfBlank(name) {
-		name = "Unknown"
+		name = i18n.L("Unknown")
 	}
 	p := panel.Min.Add(image.Pt(dp(gtx, 12), dp(gtx, 14)))
 	at(gtx, p, func(gtx layout.Context) layout.Dimensions {

@@ -7,6 +7,7 @@ import (
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/frecency"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // The @ # and / lists are ranked by Slack's Searcher, ported in
@@ -240,11 +241,11 @@ func groupItem(g core.Usergroup) acItem {
 func keywordHint(k string) string {
 	switch k {
 	case core.KeywordHere:
-		return "Notify every online member in this channel."
+		return i18n.L("Notify every online member in this channel.")
 	case core.KeywordChannel:
-		return "Notify everyone in this channel."
+		return i18n.L("Notify everyone in this channel.")
 	case core.KeywordEveryone:
-		return "Notify everyone in your workspace."
+		return i18n.L("Notify everyone in your workspace.")
 	}
 	return ""
 }

@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -535,7 +536,7 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 	at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		dl := text(gtx, th, 15, theme.Bold, cl.Fg, "Description")
 		at(gtx, image.Pt(dl.Size.X+dp(gtx, 4), 0), func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 15, theme.Regular, cl.Fg3, "(optional)")
+			return text(gtx, th, 15, theme.Regular, cl.Fg3, i18n.L("(optional)"))
 		})
 		return dl
 	})

@@ -2224,7 +2224,7 @@ func (d *ChannelDetails) addPeopleResults(gtx C) {
 				})
 			}
 			if !loaded || a.res.busy() {
-				msg = "Searching…"
+				msg = i18n.L("Searching…")
 			}
 			return layout.Inset{Left: 24, Right: 24, Top: 4, Bottom: 4}.Layout(gtx, func(gtx C) D { return d.para(gtx, 15, 22, wReg, d.p.Muted, 1, msg) })
 		}

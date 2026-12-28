@@ -169,7 +169,7 @@ func drawMenuTag(gtx layout.Context, th *theme.Theme, t *MenuTag, hl bool, right
 	rrect(gtx, r, dp(gtx, 4), bg)
 	at(gtx, image.Pt(r.Min.X+dp(gtx, 4), r.Min.Y), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, tagH, func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 12, theme.Regular, fg, t.Label)
+			return text(gtx, th, 12, theme.Regular, fg, i18n.L(t.Label))
 		})
 	})
 	return r.Min.X

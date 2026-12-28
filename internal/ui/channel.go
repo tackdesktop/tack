@@ -508,7 +508,7 @@ func (a *App) layoutHeaderTopic(gtx layout.Context, ch string, conv *convInfo, r
 	editable := a.canSetTopic(ch, conv)
 	editW := 0
 	if editable {
-		editW = a.th.Measure(gtx, 13, theme.Regular, "Edit")
+		editW = a.th.Measure(gtx, 13, theme.Regular, i18n.L("Edit"))
 	}
 	avail := r.Dx()
 	full := a.headerTopicWidth(gtx, conv)
@@ -561,7 +561,7 @@ func (a *App) layoutHeaderTopic(gtx layout.Context, ch string, conv *convInfo, r
 						}
 					}, func(gtx layout.Context) layout.Dimensions {
 						return vcenter(gtx, h, func(gtx layout.Context) layout.Dimensions {
-							return a.th.Label(gtx, 13, theme.Regular, c.Link, "Edit")
+							return a.th.Label(gtx, 13, theme.Regular, c.Link, i18n.L("Edit"))
 						})
 					})
 				})

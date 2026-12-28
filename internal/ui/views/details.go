@@ -1063,12 +1063,12 @@ func (d *ChannelDetails) editModal(gtx C, full image.Point) {
 		event.Op(gtx.Ops, &d.editPtr)
 	}()
 	w := min(gtx.Dp(520), full.X-gtx.Dp(32))
-	title, hint := "Edit topic", "Let people know what this channel is for."
+	title, hint := i18n.L("Edit topic"), i18n.L("Let people know what this channel is for.")
 	if d.editKind == cdEditTopic {
 		inf, _, _ := d.info.get()
 		hint = "Let people know what #" + inf.Conv.Name + " is focused on right now (ex. a project milestone). Topics are always visible in the header."
 	} else {
-		title = "Edit description"
+		title = i18n.L("Edit description")
 	}
 	hintCol := d.p.Muted
 	if d.editErr != "" {
@@ -1742,9 +1742,9 @@ func (d *ChannelDetails) leaveField(gtx C, inf core.ChannelDetails) D {
 		}
 		return d.cdButtonField(gtx, &d.joinRow, func(gtx C) D { return d.cdField(gtx, label, nil, nil) })
 	}
-	label := "Leave channel"
+	label := i18n.L("Leave channel")
 	if d.leavePending || d.x.leaveCount.busy() {
-		label = "Leaving…"
+		label = i18n.L("Leaving…")
 	}
 	return d.cdButtonField(gtx, &d.leaveRow, func(gtx C) D {
 		return layout.Inset{Top: 16, Bottom: 16, Left: 20, Right: 20}.Layout(gtx, func(gtx C) D {
@@ -2410,7 +2410,7 @@ func (d *ChannelDetails) tabsItems() []W {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return col(gtx,
 				layout.Rigid(func(gtx C) D {
-					return cdLine22(gtx, func(gtx C) D { return d.para(gtx, 15, 22, wBold, d.p.Text, 1, "Manage tabs") })
+					return cdLine22(gtx, func(gtx C) D { return d.para(gtx, 15, 22, wBold, d.p.Text, 1, i18n.L("Manage tabs")) })
 				}),
 				layout.Rigid(func(gtx C) D {
 					return d.para(gtx, 15, 22, wReg, d.p.Text, 0, "Reorder, add, remove, and hide the tabs that everyone sees in this channel.")
@@ -2448,13 +2448,13 @@ func (d *ChannelDetails) tabsItems() []W {
 						layout.Rigid(func(gtx C) D { return d.icon(gtx, t.icon, 16, col) }),
 						hgap(4),
 						layout.Flexed(1, func(gtx C) D {
-							return dirFill(gtx, func(gtx C) D { return d.label(gtx, 15, wReg, col, t.label) })
+							return dirFill(gtx, func(gtx C) D { return d.label(gtx, 15, wReg, col, i18n.L(t.label)) })
 						}),
 						layout.Rigid(func(gtx C) D {
 							if t.note == "" || t.note == "Always shown" {
 								return D{}
 							}
-							return d.label(gtx, 15, wReg, d.p.Muted, t.note)
+							return d.label(gtx, 15, wReg, d.p.Muted, i18n.L(t.note))
 						}),
 					)
 				})
@@ -2889,7 +2889,7 @@ func (d *ChannelDetails) managedField(gtx C, ids []string) D {
 	return d.cdFieldW(gtx, func(gtx C) D {
 		// Slack: "Managed by" and a 15px info icon in the link blue
 		return row(gtx, layout.Middle,
-			layout.Rigid(func(gtx C) D { return d.para(gtx, 15, 22, wBold, d.p.Text, 1, "Managed by") }),
+			layout.Rigid(func(gtx C) D { return d.para(gtx, 15, 22, wBold, d.p.Text, 1, i18n.L("Managed by")) }),
 			hgap(4),
 			layout.Rigid(func(gtx C) D { return d.icon(gtx, "info", 15, d.p.Link) }),
 		)

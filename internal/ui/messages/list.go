@@ -3578,9 +3578,9 @@ func (s *listState) layoutLoadError(gtx layout.Context, h Host, c *colors, size 
 	}
 	st := textStyle{size: 15, col: c.Text2, lineH: 22}
 	lk := textStyle{size: 15, weight: theme.Bold, col: c.Link, lineH: 22}
-	msg, sep, link := "Couldn't load messages", " · ", "Retry"
+	msg, sep, link := i18n.L("Couldn't load messages"), " · ", i18n.L("Retry")
 	if signedOut {
-		msg, link = "Your Slack session ended", "Sign in again"
+		msg, link = i18n.L("Your Slack session ended"), i18n.L("Sign in again")
 	}
 	w := measure(gtx, th, st, msg).X + measure(gtx, th, st, sep).X + measure(gtx, th, lk, link).X
 	x, y := (size.X-w)/2, size.Y/2-dp(gtx, 11)
