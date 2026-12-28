@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.8.4
 
 **Connection**
 
@@ -8,6 +8,7 @@
 
 **Fixes**
 
+- Tack could close by itself on Mark as Read, in Unreads.
 - More texts that were in English with the app in Portuguese: the dates of the search, the menus and optional fields of forms, the default microphone and camera, and Edit in the profile.
 
 ## 0.8.3

@@ -885,7 +885,8 @@ func (v *Unreads) body(gtx C) D {
 			gtx.Execute(key.FocusCmd{Tag: v})
 		}
 	}
-	d := v.scrollList(gtx, &v.list, len(v.rows), func(gtx C, i int) D { return v.rowAt(gtx, i) })
+	rows := v.rows // a click on one of them (Mark as Read) makes v.rows anew, shorter
+	d := v.scrollList(gtx, &v.list, len(rows), func(gtx C, i int) D { return v.rowAt(gtx, rows[i], i) })
 	v.listH = d.Size.Y
 	func() {
 		defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
@@ -920,8 +921,7 @@ func (v *Unreads) headerCount(f *unrFrame) int {
 	return 0
 }
 
-func (v *Unreads) rowAt(gtx C, i int) D {
-	r := v.rows[i]
+func (v *Unreads) rowAt(gtx C, r unrRow, i int) D {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	w := gtx.Constraints.Max.X
 	d := v.drawRow(gtx, r, i)
