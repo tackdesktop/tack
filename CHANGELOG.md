@@ -2,6 +2,10 @@
 
 ## Next
 
+**Updates**
+
+- Tack looks for a new version every time it opens, downloads it by itself, and asks to restart when it is ready. It never asks while you are typing, in a call or in another dialog, and only once per version; after Not Now, the update goes in when you quit.
+
 **Calls**
 
 - Being tested, for who opens meetings inside the app: a short link, with the meeting's number, opens there too when its conversation is yours.

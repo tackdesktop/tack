@@ -251,6 +251,7 @@ type updateState struct {
 	// dialog is the "Restart and update Clack?" dialog, box the last
 	// updater message box ("You’re all good") and boxTitle its title.
 	dialog   *updateDialog
+	offered  string // the tag whose dialog came up, by itself or not (offerUpdate)
 	box      Overlay
 	boxTitle string
 	// quit closes Clack after a successful InstallUpdate (tests replace it).

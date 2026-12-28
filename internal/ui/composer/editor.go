@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -1414,6 +1415,12 @@ type stolenKeys struct {
 	at   time.Time
 }
 
+// typedAt is when text last went into any editor, in Unix nanoseconds.
+var typedAt atomic.Int64
+
+// TypedAt is when text last went into any editor.
+func TypedAt() time.Time { return time.Unix(0, typedAt.Load()) }
+
 func (e *Editor) processKeys(gtx layout.Context) {
 	if len(e.stolen.keys) > 0 {
 		// keys the window redirected here before the focus came
@@ -1473,6 +1480,7 @@ func (e *Editor) processKeys(gtx layout.Context) {
 		case key.SnippetEvent:
 			e.updateSnippet(gtx, ev.Start, ev.End)
 		case key.EditEvent:
+			typedAt.Store(gtx.Now.UnixNano())
 			e.typed.hold = true
 			e.onEdit(ev)
 			e.typed.hold = false

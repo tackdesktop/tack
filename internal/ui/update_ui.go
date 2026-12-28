@@ -4,13 +4,17 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -252,7 +256,34 @@ func (d *updateDialog) open() bool { return d != nil && !d.modal.Dismissed() }
 
 // openAppUpdateDialog is Slack's openAppUpdateDialog (the Take action
 // card). Its Restart button is the user's choice to install.
-func (a *App) openAppUpdateDialog() {
+func (a *App) openAppUpdateDialog() { a.showUpdateDialog(true) }
+
+// updateQuiet is how long nobody has typed before the dialog comes up by
+// itself.
+const updateQuiet = 4 * time.Second
+
+// offerUpdate opens the dialog by itself once an update has downloaded
+// (Options.UpdateDialog), once per release: Not Now leaves the Help dot, and
+// the update goes in on quit. It waits while the viewer types, is in a
+// huddle or has another dialog open.
+func (a *App) offerUpdate(gtx layout.Context) {
+	u := &a.update
+	if !a.opts.UpdateDialog || u.phase != updReady || u.offered == u.info.Tag {
+		return
+	}
+	if a.login != nil || a.intro != nil || a.inHuddle() || a.overlayOpen() || slackc.ModalOpen() {
+		return // what ends each of them draws a frame
+	}
+	if at := composer.TypedAt().Add(updateQuiet); gtx.Now.Before(at) {
+		gtx.Execute(op.InvalidateCmd{At: at})
+		return
+	}
+	a.showUpdateDialog(false)
+}
+
+// showUpdateDialog: enter is whether Enter restarts, which it doesn't in a
+// dialog nobody asked for.
+func (a *App) showUpdateDialog(enter bool) {
 	u := &a.update
 	if u.phase != updReady && u.phase != updFailed {
 		return // nothing downloaded to restart into, or already restarting
@@ -260,13 +291,14 @@ func (a *App) openAppUpdateDialog() {
 	if u.dialog.open() {
 		return
 	}
+	u.offered = u.info.Tag
 	d := &updateDialog{a: a}
 	d.notNow = &popups.ModalButton{Label: "Not Now", Kind: popups.BtnOutline}
 	d.restart = &popups.ModalButton{Label: "Restart " + AppName, Kind: popups.BtnPrimary, Do: func() bool { a.installUpdate(); return true }}
 	d.modal = popups.NewModal(a, popups.ModalOpts{
 		Title:        "Restart and update " + AppName + "?",
 		Body:         d.layout,
-		EnterSubmits: true,
+		EnterSubmits: enter,
 		Buttons:      []*popups.ModalButton{d.notNow, d.restart},
 	})
 	u.dialog = d

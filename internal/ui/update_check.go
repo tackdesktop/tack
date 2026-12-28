@@ -56,17 +56,20 @@ type updateSched struct {
 	// found: the last check found a newer release this build isn't
 	// (Options' UpdateFound), so the launch check runs within the hour
 	found bool
+	// always: the launch check runs however recent the last one
+	// (Options.UpdateDialog)
+	always bool
 }
 
 // dueAtLaunch reports whether the check right after launch should run:
-// when due, or when the last session found an update it didn't restart
-// into (GitHub's rate limit still holds it).
+// when due, when the last session found an update it didn't restart into,
+// or always (GitHub's rate limit still holds it).
 func (s *updateSched) dueAtLaunch(now time.Time) bool {
 	if s.due(now) {
 		return true
 	}
 	_, lim := s.limited(now)
-	return s.found && !lim && !s.retryPending(now.Round(0))
+	return (s.found || s.always) && !lim && !s.retryPending(now.Round(0))
 }
 
 func (s *updateSched) retryPending(now time.Time) bool {
@@ -162,6 +165,7 @@ func (a *App) updateSchedule() updateSched {
 		s.Limited = time.Unix(a.prefs.UpdateLimitedUntil, 0)
 	}
 	s.found = a.prefs.UpdateFound != "" && a.prefs.UpdateFound != buildVersion
+	s.always = a.opts.UpdateDialog
 	return s
 }
 

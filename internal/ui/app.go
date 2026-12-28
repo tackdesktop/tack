@@ -144,6 +144,9 @@ type Options struct {
 	// downloaded update applies on quit, so a Clack that's quit and
 	// opened again runs it instead of downloading it once more.
 	InstallUpdateOnQuit func(u UpdateInfo) error
+	// UpdateDialog checks at every launch, and asks to restart as soon as an
+	// update has downloaded; Slack only puts a dot on Help.
+	UpdateDialog bool
 	// LaunchOnLogin and SetLaunchOnLogin are Preferences > Advanced >
 	// "Launch app on login" (Slack's DesktopPref launchOnStartup; cmd/clack:
 	// desktop's autostart entry or Run key). nil: the row is greyed.
@@ -1071,6 +1074,7 @@ func (a *App) frame(gtx layout.Context) {
 	}
 	a.keys.process(gtx, a)
 	a.typeSteal(gtx) // after the shortcuts: a key they take is no typing
+	a.offerUpdate(gtx)
 	a.updateTitle()
 
 	// Slack's ancestor chain for plugin CSS (.p-client_container > .p-ia…);
