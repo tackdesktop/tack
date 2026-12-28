@@ -103,14 +103,14 @@
 | Voice call inside the app | 🟡 checked with Teams' echo service, not between people |
 | Receive and decline a call | 🧪 |
 | A notice of every missed call | 🧪 reading the call log is checked |
-| Join a meeting | ✅ in a Teams web window; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |
+| Join a meeting | ✅ in Teams web, in your browser; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |
 | Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a call between people |
 | The transcript of a call with captions, kept only here | 🧪 |
 | Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |
 | The transcript Teams made of a recorded meeting, with who said what | ✅ |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
 | Camera and screen in a group call, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
-| Camera and screen in a meeting | ✅ in the Teams web window |
+| Camera and screen in a meeting | ✅ in Teams web, in your browser |
 | Calendar in a page of its own: day, work week, week and month | 🧪 |
 | Click or drag over free hours to make a meeting; open one to join, answer, move or cancel it | 🧪 |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |

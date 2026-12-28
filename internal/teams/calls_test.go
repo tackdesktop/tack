@@ -84,7 +84,7 @@ func TestCallWindowStaysOnTeams(t *testing.T) {
 			t.Errorf("%s was opened", u)
 		}
 	}
-	if u := webURL("https://teams.microsoft.com/l/call/0/0?users=a"); u != "https://teams.cloud.microsoft/_#/l/call/0/0?users=a" {
+	if u := WebURL("https://teams.microsoft.com/l/call/0/0?users=a"); u != "https://teams.cloud.microsoft/_#/l/call/0/0?users=a" {
 		t.Error(u)
 	}
 }

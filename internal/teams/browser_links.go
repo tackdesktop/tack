@@ -102,7 +102,7 @@ const newWindow = "new window"
 func onward(at string) (to string, wait bool) {
 	u, err := url.Parse(at)
 	switch {
-	case err != nil || at == parkURL || at == teamsURL: // ours, whose answer never came
+	case err != nil || at == parkURL: // ours, whose answer never came
 		return "", false
 	case at == "" || at == "about:blank":
 		return "", true

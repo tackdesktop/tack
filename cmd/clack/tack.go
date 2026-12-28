@@ -218,7 +218,14 @@ func (t *tackRun) open() error {
 		win := func(u string, hidden bool) {
 			cx, cancel := context.WithTimeout(t.ctx, 20*time.Second)
 			defer cancel()
-			if err := t.browser.Call(cx, u, hidden); err != nil {
+			err := t.browser.Call(cx, u, hidden)
+			if errors.Is(err, teams.ErrNoWindow) {
+				if !hidden {
+					openInBrowser(teams.WebURL(u))
+				}
+				return
+			}
+			if err != nil {
 				log.Printf("teams: janela de chamada: %v", err)
 			}
 		}

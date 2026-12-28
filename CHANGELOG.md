@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+**No more browser window**
+
+- The browser Tack keeps for Teams now runs without a window. There is nothing minimized in the Dock and nothing to close by mistake. A window shows only when you have to sign in, and stays minimized until Tack is next opened.
+- A meeting that isn't opened inside Tack now opens in your own browser.
+- Where the browser isn't allowed to run without a window, or keeps asking you to sign in, Tack goes back to a minimized one.
+- If that browser stops answering altogether, Tack starts it again by itself.
+
 ## 0.9.0
 
 **Calls**

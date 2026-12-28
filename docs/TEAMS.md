@@ -32,6 +32,15 @@ anterior precisa passar por ela, ou baixar a nova na página de versões.
       │ https, com o token da própria página
     serviços do Teams
 
+Esse navegador roda sem janela (`--headless=new`). Só o login precisa de uma:
+`Browser.withWindows` abre o navegador de novo com janela, e ele fica assim,
+minimizado, até o Tack reabrir. Fechar logo depois do login acabaria com a
+sessão de quem não pediu para continuar conectado. Se a empresa proíbe navegador
+sem janela, ou não aceita a sessão dele (`Browser.wantsWindow`), ele também volta
+a ter uma (`Browser.refused`). Link clicado em outro
+app pode cair nele, porque o sistema não o distingue do navegador da pessoa:
+`browser_links.go` passa adiante.
+
 O login é o da Microsoft, na janela do navegador. O token não sai da página:
 a ponte pede que ela faça a requisição e recebe só a resposta. O processo do
 app só fala com a internet para o som das ligações, a consulta de versão nova e,
@@ -66,7 +75,7 @@ outro para chamadas. Sem ele, a ponte volta a consultar a cada poucos segundos.
 Ligação em conversa direta ou em grupo toca e acontece no app, por voz
 (`line.go`, `huddle/line.go`): a página leva a sinalização, e o som vai direto
 deste processo (WebRTC, Opus) para a outra pessoa ou para os servidores do Teams.
-Reunião abre no Teams web, numa janela do navegador do app, com câmera e tela.
+Reunião abre no Teams web, no navegador da pessoa, com câmera e tela.
 
 Com uma pessoa, câmera e tela são duas linhas da própria conexão, e ligar ou
 desligar troca as descrições (`huddle/line_video.go`). Em grupo, quem distribui o
@@ -104,7 +113,7 @@ O Teams marca como `hidden` todo chat 1:1. Isso não quer dizer oculto.
 
 A lista completa está em [FEATURES.md](FEATURES.md).
 
-- Reunião dentro do app: abre na janela do Teams web, com câmera e tela.
+- Reunião dentro do app: abre no Teams web, com câmera e tela.
 - Criar canal. Canal novo só aparece ao reabrir. Chat novo aparece sozinho.
 - Notificação do macOS: o sistema recusa (`UNErrorDomain 1`) no app assinado sem
   certificado, no macOS 27. Falta testar com Developer ID.

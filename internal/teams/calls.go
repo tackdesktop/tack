@@ -305,9 +305,9 @@ func (b *Bridge) callURL(ch string) string {
 
 // ---- the window ----
 
-// webURL is a Teams link in the form Teams web opens by itself: as it comes,
+// WebURL is a Teams link in the form Teams web opens by itself: as it comes,
 // it leads to a page that offers the desktop app first.
-func webURL(u string) string {
+func WebURL(u string) string {
 	if rest, ok := strings.CutPrefix(u, "https://teams.microsoft.com/l/"); ok {
 		return "https://teams.cloud.microsoft/_#/l/" + rest
 	}
@@ -317,16 +317,22 @@ func webURL(u string) string {
 	return u
 }
 
+// ErrNoWindow: the browser runs without windows. The viewer's own has them.
+var ErrNoWindow = errors.New("teams: o navegador está sem janela")
+
 // Call opens u on Teams web in a window of its own; an empty u is Teams web
 // itself. hidden loads it without showing it: Call shows it later.
 func (b *Browser) Call(ctx context.Context, u string, hidden bool) error {
-	p, err := url.Parse(webURL(u))
+	p, err := url.Parse(WebURL(u))
 	if err != nil || p.Scheme != "https" || !teamsHost(p.Hostname()) {
 		return errors.New("endereço de chamada recusado")
 	}
 	b.mu.Lock()
-	target := b.callWin
+	target, windowed := b.callWin, b.windowed
 	b.mu.Unlock()
+	if !windowed {
+		return ErrNoWindow
+	}
 	if target != "" && u == "" { // there already
 		if b.windowOf(ctx, target, "normal") == nil {
 			return b.call(ctx, "", "Target.activateTarget", obj{"targetId": target}, nil)

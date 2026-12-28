@@ -18,12 +18,19 @@ import (
 
 // fakeBrowserEnv makes this test binary, started as the browser, speak just
 // enough of its protocol: a page that answers with its process id, ends the
-// process on "die", stops answering on "hang" and leaves "slow" unanswered.
+// process on "die", stops answering on "hang" (all of it on "hang all") and leaves "slow" unanswered.
 const fakeBrowserEnv = "TACK_FAKE_BROWSER"
 
 func init() {
 	if os.Getenv(fakeBrowserEnv) == "" {
 		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("Google Chrome 159.0.8154.113")
+		os.Exit(0)
+	}
+	if os.Getenv(fakeBrowserEnv) == "windows only" && strings.Contains(strings.Join(os.Args, " "), "--headless") {
+		os.Exit(1)
 	}
 	in, out := bufio.NewReader(os.NewFile(3, "in")), os.NewFile(4, "out")
 	type target struct {
@@ -89,6 +96,12 @@ func init() {
 			switch {
 			case m.Params.Expression == "die":
 				os.Exit(1)
+			case m.Params.Expression == "hang all":
+				time.Sleep(time.Hour)
+			case m.Params.Expression == "args":
+				b, _ := json.Marshal(obj{"id": m.ID, "result": obj{"result": obj{"value": strings.Join(os.Args, " ")}}})
+				_, _ = out.Write(append(b, 0))
+				continue
 			case m.Params.Expression == "hang":
 				hung[m.SessionID] = true
 			}
@@ -111,9 +124,9 @@ func fakeBrowser(t *testing.T) (b *Browser, back chan struct{}, lost *atomic.Int
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, after, answers := browserPath, reviveAfter, pageAnswers
+	path, after, answers, all := browserPath, reviveAfter, pageAnswers, browserAnswers
 	browserPath = func() (string, error) { return exe, nil }
-	reviveAfter, pageAnswers = time.Millisecond, 100*time.Millisecond
+	reviveAfter, pageAnswers, browserAnswers = time.Millisecond, 100*time.Millisecond, 300*time.Millisecond
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir+"/Default", 0o700); err != nil {
 		t.Fatal(err)
@@ -124,7 +137,7 @@ func fakeBrowser(t *testing.T) (b *Browser, back chan struct{}, lost *atomic.Int
 	}
 	t.Cleanup(func() {
 		b.Close()
-		browserPath, reviveAfter, pageAnswers = path, after, answers
+		browserPath, reviveAfter, pageAnswers, browserAnswers = path, after, answers, all
 	})
 	back, lost = make(chan struct{}, 9), &atomic.Int32{}
 	b.KeepOpen(func() { back <- struct{}{} }, func() { lost.Add(1) })
@@ -170,6 +183,21 @@ func TestBrowserComesBack(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if !b.Gone() || len(back) != 0 {
 		t.Error("it was opened again after Close")
+	}
+}
+
+// A browser that answers nothing gives way to another.
+func TestStuckBrowserIsReplaced(t *testing.T) {
+	b, back, _ := fakeBrowser(t)
+	pid, _, _ := strings.Cut(whoAnswers(t, b), "S-")
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := b.eval(ctx, "hang all", nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("eval: %v", err)
+	}
+	waitBack(t, back)
+	if now, _, _ := strings.Cut(whoAnswers(t, b), "S-"); now == pid {
+		t.Errorf("%s still answers", pid)
 	}
 }
 
@@ -235,7 +263,7 @@ func TestLinkGoesToTheViewersBrowser(t *testing.T) {
 	if err := b.call(ctx, "", "Test.link", obj{"url": "chrome://settings/"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.Call(ctx, "https://teams.microsoft.com/l/meetup-join/x", false); err != nil { // ours
+	if err := b.create(ctx, obj{"url": "https://teams.cloud.microsoft/x"}, nil); err != nil { // ours
 		t.Fatal(err)
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -245,7 +273,7 @@ func TestLinkGoesToTheViewersBrowser(t *testing.T) {
 	if now := whoAnswers(t, b); now != mine || len(back) != 0 {
 		t.Errorf("%s answers, was %s", now, mine)
 	}
-	for at, want := range map[string]string{parkURL: "", teamsURL: "", "javascript:alert(1)": "", "-x": "", "https:///a": "", "http://a": "http://a"} {
+	for at, want := range map[string]string{parkURL: "", "javascript:alert(1)": "", "-x": "", "https:///a": "", "http://a": "http://a"} {
 		if to, wait := onward(at); to != want || wait {
 			t.Errorf("%s: %q %v", at, to, wait)
 		}
@@ -288,6 +316,107 @@ func TestBrowserLostIsTold(t *testing.T) {
 		t.Errorf("told %d times", n)
 	}
 	whoAnswers(t, b)
+}
+
+// It runs without windows, and with them only while the viewer signs in.
+func TestBrowserHasNoWindow(t *testing.T) {
+	b, back, _ := fakeBrowser(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	args := func() (a string) {
+		t.Helper()
+		if err := b.eval(ctx, "args", &a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	if a := args(); !strings.Contains(a, "--headless=new") || !strings.Contains(a, "Chrome/159.0.0.0 Safari") || strings.Contains(a, "Headless") {
+		t.Errorf("at first: %s", a)
+	}
+	if err := b.Call(ctx, "https://teams.microsoft.com/l/meetup-join/x", false); !errors.Is(err, ErrNoWindow) {
+		t.Errorf("a meeting: %v", err)
+	}
+	if err := b.Call(ctx, "https://site.example/", false); err == nil || errors.Is(err, ErrNoWindow) {
+		t.Errorf("another site as a meeting: %v", err)
+	}
+	if err := b.Show(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitBack(t, back)
+	if a := args(); strings.Contains(a, "headless") || strings.Contains(a, "--user-agent") {
+		t.Errorf("to sign in: %s", a)
+	}
+	if err := b.Reveal(ctx); err != nil || len(back) != 0 { // it is up
+		t.Errorf("again: %v, %d", err, len(back))
+	}
+	if err := b.Park(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a := args(); strings.Contains(a, "--headless") { // a start now could end the session
+		t.Errorf("signed in: %s", a)
+	}
+	time.Sleep(50 * time.Millisecond)
+	var ts struct {
+		TargetInfos []targetInfo `json:"targetInfos"`
+	}
+	if err := b.call(ctx, "", "Target.getTargets", nil, &ts); err != nil || len(ts.TargetInfos) != 1 || len(back) != 0 {
+		t.Errorf("left with %v, %d times back, %v", ts.TargetInfos, len(back), err)
+	}
+}
+
+// Asked to sign in at one start after the other, it has a window for a while.
+func TestBrowserWithoutWindowsLosesTheSession(t *testing.T) {
+	dir := t.TempDir()
+	at := func(ago time.Duration) {
+		t.Helper()
+		when := time.Now().Add(-ago)
+		if err := os.Chtimes(NewBrowser(dir).signInMark(), when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wants := func(want bool, when string) {
+		t.Helper()
+		if NewBrowser(dir).wantsWindow() != want {
+			t.Errorf("%s: a window is %v", when, !want)
+		}
+	}
+	wants(false, "at first")
+	NewBrowser(dir).askedToSignIn()
+	wants(false, "asked once")
+	at(4 * 24 * time.Hour)
+	NewBrowser(dir).askedToSignIn()
+	wants(false, "asked again days later")
+	at(time.Hour)
+	NewBrowser(dir).askedToSignIn()
+	wants(true, "asked twice")
+	at(29 * 24 * time.Hour)
+	wants(true, "weeks later")
+	at(31 * 24 * time.Hour)
+	wants(false, "a month later")
+}
+
+// Where a policy forbids a browser without windows it has one, minimized.
+func TestBrowserThatNeedsWindows(t *testing.T) {
+	t.Setenv(fakeBrowserEnv, "windows only")
+	path := browserPath
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserPath = func() (string, error) { return exe, nil }
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+"/Default", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := OpenBrowser(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close(); browserPath = path })
+	whoAnswers(t, b)
+	if !b.windowed {
+		t.Error("it says it has no window")
+	}
 }
 
 // The window comes up only for what the viewer has to do.
@@ -391,7 +520,44 @@ func TestLinkWithRealBrowser(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	time.Sleep(5 * time.Second)
+	about := func(when string) {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		var got string
+		if err := b.ready(ctx); err != nil {
+			t.Errorf("%s: %v", when, err)
+		}
+		err := b.eval(ctx, `JSON.stringify([navigator.userAgent, navigator.userAgentData?.brands.map(b => b.brand).join(), localStorage.getItem('tack-test'), document.visibilityState])`, &got)
+		out, _ := exec.Command("sh", "-c", `ps -axo command= | grep 'MacOS/Google Chrome' | grep 'user-data-dir' | grep -v 'grep\|Helper' | grep -c -- --headless=new`).Output()
+		t.Logf("%s: windowed %v, processes without windows %s, %s %v", when, b.windowed, strings.TrimSpace(string(out)), got, err)
+		if err != nil || strings.Contains(got, "Headless") {
+			t.Errorf("%s: %s %v", when, got, err)
+		}
+	}
+	about("at first")
+	if b.windowed {
+		t.Error("it started with a window")
+	}
 	for i := range 4 {
+		if i == 2 { // the viewer signs in
+			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			var ok bool
+			if err := b.eval(ctx, `(localStorage.setItem('tack-test', 'kept'), true)`, &ok); err != nil {
+				t.Error(err)
+			}
+			time.Sleep(6 * time.Second) // storage reaches the disk in a while
+			began := time.Now()
+			if err := b.Show(ctx); err != nil {
+				t.Errorf("show: %v", err)
+			}
+			t.Logf("with a window in %s", time.Since(began).Round(time.Millisecond))
+			if err := b.Park(ctx); err != nil {
+				t.Errorf("park: %v", err)
+			}
+			t.Logf("parked in %s", time.Since(began).Round(time.Millisecond))
+			cancel()
+			about("after signing in")
+		}
 		began := time.Now()
 		link := fmt.Sprintf("%s/link%d", srv.URL, i)
 		if out, err := exec.Command("open", "-a", "Google Chrome", link).CombinedOutput(); err != nil {

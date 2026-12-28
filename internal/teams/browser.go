@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -58,6 +59,9 @@ type Browser struct {
 
 	making int             // pages being asked for
 	made   map[string]bool // those there are because we asked
+
+	windowed bool       // it runs with windows, for the viewer to sign in
+	turning  sync.Mutex // held while it is started again with them
 }
 
 type cdpReply struct {
@@ -128,6 +132,7 @@ func OpenBrowser(dir string) (*Browser, error) {
 
 // Start runs the browser.
 func (b *Browser) Start() error {
+	b.windowed = b.first || b.wantsWindow()
 	err := b.launch()
 	if err != nil {
 		b.mu.Lock()
@@ -142,11 +147,14 @@ func (b *Browser) Start() error {
 	defer cancel()
 	// a session that still holds needs neither a window nor Teams web, which
 	// takes seconds to load
-	page := parked()
+	page := b.parked()
 	if b.first {
 		page = obj{"url": teamsURL, "newWindow": true}
 	}
 	if err := b.create(ctx, page, nil); err != nil {
+		if b.refused() {
+			return b.reopen()
+		}
 		if err := b.create(ctx, obj{"url": teamsURL}, nil); err != nil {
 			b.Close()
 			return fmt.Errorf("abrir o Teams no navegador: %w", err)
@@ -160,8 +168,62 @@ func (b *Browser) Start() error {
 	return nil
 }
 
+// An organization may not take a session from a browser without windows, and
+// then every start would ask to sign in. Asked twice within days, the browser
+// has a window for a month.
+const (
+	signInsApart = 3 * 24 * time.Hour
+	windowFor    = 30 * 24 * time.Hour
+)
+
+func (b *Browser) signInMark() string { return filepath.Join(b.dir, "tack-sign-in") }
+
+func (b *Browser) askedToSignIn() {
+	mark := "once"
+	if at, err := os.Stat(b.signInMark()); err == nil && time.Since(at.ModTime()) < signInsApart {
+		mark = "again"
+	}
+	if err := os.WriteFile(b.signInMark(), []byte(mark), 0o600); err != nil {
+		log.Printf("teams: anotar o login: %v", err)
+	}
+}
+
+func (b *Browser) wantsWindow() bool {
+	at, err := os.Stat(b.signInMark())
+	if err != nil || time.Since(at.ModTime()) > windowFor {
+		return false
+	}
+	mark, _ := os.ReadFile(b.signInMark())
+	return string(mark) == "again"
+}
+
+// refused: the browser ended by itself instead of running without windows, as
+// where a company's policy forbids it. It runs with them from here on.
+func (b *Browser) refused() bool {
+	b.mu.Lock()
+	ended := b.ended
+	b.mu.Unlock()
+	select { // its end may show just after what was asked of it failed
+	case <-ended:
+	case <-time.After(2 * time.Second):
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.windowed || b.dead == nil || b.closing {
+		return false
+	}
+	log.Print("teams: o navegador não abre sem janela; uso uma minimizada")
+	b.windowed = true
+	return true
+}
+
 // parked is a page that keeps the session, out of the way.
-func parked() obj {
+func (b *Browser) parked() obj {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.windowed {
+		return obj{"url": parkURL}
+	}
 	return obj{"url": parkURL, "newWindow": true, "background": true, "windowState": "minimized"}
 }
 
@@ -184,12 +246,21 @@ func (b *Browser) launch() error {
 		in.Close()
 		return err
 	}
+	b.mu.Lock()
+	windowed := b.windowed
+	b.mu.Unlock()
 	cmd := exec.Command(path, "--remote-debugging-pipe", "--user-data-dir="+dir, "--no-first-run", "--no-default-browser-check",
 		"--disable-sync", "--window-size=1100,800",
 		// no window until there is something to show, and as little else
 		// running as the browser allows
 		"--no-startup-window", "--disable-background-networking", "--disable-component-update", "--disable-default-apps",
 		"--disable-features=Translate,OptimizationHints,MediaRouter,SpareRendererForSitePerProcess")
+	if !windowed { // nothing to see, or to close by mistake
+		cmd.Args = append(cmd.Args, "--headless=new")
+		if ua := userAgent(path); ua != "" { // else it says it has no window, and sites treat it as a robot
+			cmd.Args = append(cmd.Args, "--user-agent="+ua)
+		}
+	}
 	cmd.WaitDelay = 5 * time.Second
 	cmd.ExtraFiles = []*os.File{childIn, childOut} // fds 3 and 4, where the pipe mode looks
 	// Chrome touches its own bundle as it starts; in Tack's name, macOS warns
@@ -222,11 +293,38 @@ func (b *Browser) launch() error {
 	return nil
 }
 
+var versionRe = regexp.MustCompile(`\b(\d{2,4})\.\d+\.\d+`)
+
+// userAgent is the name the browser at path gives itself with a window; "" when
+// it doesn't say its version.
+func userAgent(path string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd.WaitDelay = time.Second
+	desktop.Apart(cmd)
+	out, err := cmd.Output()
+	m := versionRe.FindSubmatch(out)
+	if err != nil || m == nil {
+		return ""
+	}
+	on, edge := "X11; Linux x86_64", ""
+	if runtime.GOOS == "darwin" {
+		on = "Macintosh; Intel Mac OS X 10_15_7"
+	}
+	if strings.Contains(string(out), "Edge") {
+		edge = " Edg/" + string(m[1]) + ".0.0.0"
+	}
+	return "Mozilla/5.0 (" + on + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + string(m[1]) + ".0.0.0 Safari/537.36" + edge
+}
+
 var errClosed = errors.New("o navegador do Teams foi fechado")
 
 var (
 	reviveAfter = time.Second     // the first wait before opening it again
 	pageAnswers = 5 * time.Second // a page that takes longer to say "1" has crashed
+
+	browserAnswers = 20 * time.Second // and so has a browser, on a machine that may be busy
 )
 
 // KeepOpen has the browser opened again whenever it ends by itself: it
@@ -244,7 +342,7 @@ func (b *Browser) KeepOpen(back, trouble func()) {
 
 func (b *Browser) revive() {
 	b.mu.Lock()
-	if b.reviving || b.closing || b.back == nil {
+	if b.reviving || b.closing || b.back == nil || b.dead == nil {
 		b.mu.Unlock()
 		return
 	}
@@ -298,7 +396,7 @@ func (b *Browser) reopen() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	err := b.create(ctx, parked(), nil)
+	err := b.create(ctx, b.parked(), nil)
 	if err != nil {
 		b.mu.Lock()
 		in, ended := b.in, b.ended
@@ -308,12 +406,29 @@ func (b *Browser) reopen() error {
 		case <-ended:
 		case <-time.After(5 * time.Second):
 		}
+		b.refused() // the next try is with a window
 	}
 	return err
 }
 
+// stuck ends a browser that answers nothing at all, as when the system holds
+// it: no page would open in it.
+func (b *Browser) stuck() bool {
+	b.mu.Lock()
+	cmd := b.cmd
+	b.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), browserAnswers)
+	defer cancel()
+	if err := b.call(ctx, "", "Browser.getVersion", nil, nil); !errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	log.Print("teams: o navegador do Teams parou de responder; abro outro")
+	_ = cmd.Process.Kill()
+	return true
+}
+
 // checkPage replaces the page when it no longer answers at all, which the
-// browser itself survives.
+// browser itself mostly survives.
 func (b *Browser) checkPage(session, target string) {
 	ctx, cancel := context.WithTimeout(context.Background(), pageAnswers)
 	defer cancel()
@@ -330,10 +445,13 @@ func (b *Browser) checkPage(session, target string) {
 	if !mine {
 		return
 	}
+	if b.stuck() {
+		return // its end has another opened
+	}
 	log.Print("teams: a página do Teams parou de responder; abro outra")
 	ctx, cancel = context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_ = b.create(ctx, parked(), nil) // first, or the last window's end could end the browser
+	_ = b.create(ctx, b.parked(), nil) // first, or the last window's end could end the browser
 	_ = b.call(ctx, "", "Target.closeTarget", obj{"targetId": target}, nil)
 	back()
 }
@@ -350,7 +468,7 @@ func (b *Browser) closed(target string) {
 		b.callWin = ""
 	case b.target:
 		b.target, b.session = "", ""
-		if b.dead == nil && !b.closing && !b.signing && !b.replacing && b.back != nil {
+		if b.dead == nil && !b.closing && !b.signing && !b.replacing && !b.reviving && b.back != nil {
 			b.replacing = true
 			go b.replace(b.back)
 		}
@@ -361,25 +479,86 @@ func (b *Browser) replace(back func()) {
 	log.Print("teams: a janela que fala com o Teams foi fechada; abro outra")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	err := b.create(ctx, parked(), nil)
+	err := b.create(ctx, b.parked(), nil)
 	b.mu.Lock()
 	b.replacing = false
 	b.mu.Unlock()
-	for err == nil {
-		if _, err = b.page(ctx); !errors.Is(err, errNoPage) {
-			break
-		}
-		select { // it is still loading
-		case <-ctx.Done():
-			err = ctx.Err()
-		case <-time.After(50 * time.Millisecond):
-			err = nil
-		}
+	if err == nil {
+		err = b.ready(ctx)
 	}
 	if err != nil {
 		log.Printf("teams: abrir a janela de novo: %v", err)
 	}
 	back()
+}
+
+// ready waits for the page that was asked for to be Teams'.
+func (b *Browser) ready(ctx context.Context) error {
+	for {
+		if _, err := b.page(ctx); !errors.Is(err, errNoPage) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// withWindows starts the browser again with windows: it can't change while it
+// runs. It keeps them until Tack starts again: another start here would end a
+// session whose sign-in wasn't told to last. turned: it had none.
+func (b *Browser) withWindows(ctx context.Context) (turned bool, err error) {
+	b.turning.Lock()
+	defer b.turning.Unlock()
+	b.mu.Lock()
+	for b.reviving && !b.closing { // it is on its way up already
+		b.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+		b.mu.Lock()
+	}
+	if b.windowed || b.closing || b.cmd == nil {
+		b.mu.Unlock()
+		return false, nil
+	}
+	b.windowed, b.reviving = true, true // nobody else opens it
+	in, ended, back, cmd := b.in, b.ended, b.back, b.cmd
+	b.mu.Unlock()
+	log.Print("teams: abro o navegador do Teams com janela, para o login")
+	b.askedToSignIn()
+	began := time.Now()
+	bye, cancel := context.WithTimeout(ctx, 2*time.Second)
+	_ = b.call(bye, "", "Browser.close", nil, nil)
+	cancel()
+	in.Close()
+	select {
+	case <-ended:
+	case <-time.After(4 * time.Second):
+		_ = cmd.Process.Kill()
+		<-ended
+	}
+	closed := time.Since(began)
+	if err == nil {
+		err = b.reopen()
+	}
+	log.Printf("teams: navegador fechado em %s, aberto com janela em %s: %v", closed.Round(time.Millisecond), time.Since(began).Round(time.Millisecond), err)
+	b.mu.Lock()
+	b.reviving = false
+	b.mu.Unlock()
+	if err != nil {
+		go b.revive()
+		return true, err
+	}
+	err = b.ready(ctx)
+	if back != nil {
+		back()
+	}
+	return true, err
 }
 
 func (b *Browser) read(out *os.File, cmd *exec.Cmd, ended chan struct{}) {
@@ -507,6 +686,15 @@ func (b *Browser) Reveal(ctx context.Context) (err error) {
 			b.mu.Unlock()
 		}
 	}()
+	turned, err := b.withWindows(ctx)
+	if err != nil {
+		return err
+	}
+	if turned { // to where they sign in
+		if err := b.Load(ctx); err != nil {
+			return err
+		}
+	}
 	var ts struct {
 		TargetInfos []struct {
 			TargetID string `json:"targetId"`
@@ -624,7 +812,7 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 			b.signing, b.shut = false, true
 			b.mu.Unlock()
 		}
-		if err := b.create(ctx, parked(), nil); err != nil {
+		if err := b.create(ctx, b.parked(), nil); err != nil {
 			return "", err
 		}
 	}
@@ -757,6 +945,12 @@ func (b *Browser) window(ctx context.Context, state string) error {
 }
 
 func (b *Browser) windowOf(ctx context.Context, target, state string) error {
+	b.mu.Lock()
+	windowed := b.windowed
+	b.mu.Unlock()
+	if !windowed {
+		return nil
+	}
 	var w struct {
 		WindowID int `json:"windowId"`
 	}
