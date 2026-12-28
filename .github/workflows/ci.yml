@@ -23,7 +23,7 @@ jobs:
       - run: go vet ./internal/teams ./internal/demo ./internal/desktop ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
       - run: go test ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
       - run: ARCHS="arm64 amd64" packaging/macos/build-tack.sh 0.0.0
-  # the window's own tests, which draw it without a screen
+  # the window's own tests, which draw it without a screen, in software
   ui:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -39,8 +39,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev pkg-config
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev pkg-config libgl1-mesa-dri libegl-mesa0 libgles2
       - run: packaging/ci/ui.sh ${{ matrix.part }}
+        env: # CLACK_PIXEL_TESTS: a renderer that doesn't open is a failure, not a skipped test
+          CLACK_PIXEL_TESTS: "1"
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          GALLIUM_DRIVER: llvmpipe
   # Tack on Linux: it builds, its window opens and the sign-in browser starts
   linux:
     runs-on: ubuntu-latest

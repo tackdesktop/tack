@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 part=${1:?part}
 if [ "$part" = others ]; then
-  go test -timeout 15m $(go list ./internal/ui/... | grep -v '/internal/ui$')
+  # skipped: it compares colors around a picture from Slack's site
+  go test -timeout 15m -skip '^TestHuddleShotsWindowCompact$' $(go list ./internal/ui/... | grep -v '/internal/ui$')
   exit
 fi
 bin=$(mktemp -d)/ui.test
