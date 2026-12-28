@@ -15,6 +15,7 @@
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
 | Quick Look (macOS) and download of a document | 🧪 |
+| Accents typed before their letter (`'` then `e`), on keyboards that have them | ✅ |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Translate a message, with Teams' own translation | ✅ |
 | GIFs: find one with `/giphy`, see it before sending; the ones that arrive move | ✅ |
@@ -106,7 +107,7 @@
 | Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |
 | The transcript Teams made of a recorded meeting, with who said what | ✅ |
 | Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
-| Camera and screen in a group call, inside the app: up to nine cameras at once | 🧪 |
+| Camera and screen in a group call, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
 | Camera and screen in a meeting | ✅ in the Teams web window |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
 | A message before each meeting starts | 🧪 |

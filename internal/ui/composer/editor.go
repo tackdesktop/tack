@@ -274,6 +274,7 @@ type Editor struct {
 		snipEnd     int
 		composition key.Range
 	}
+	typed typedText // what processKeys typed, until it's known to be more than an accent (typedText)
 
 	// Layout state from the last Layout call.
 	st        EditorStyle
@@ -798,7 +799,13 @@ func (e *Editor) typeAt(lo, hi int, s string) {
 		// Typing elsewhere than the caret (IME replacement, selection).
 		brk = true
 	}
-	e.begin(edTyping, brk)
+	if e.composing() && e.lastKind == edTyping && e.lastVer == e.version && edNormRange(e.ime.composition) == (key.Range{Start: lo, End: hi}) {
+		// The marked text's next form (an accent, then its letter): the
+		// step that began with it goes on, so Undo leaves no bare accent.
+		e.redo = e.redo[:0]
+	} else {
+		e.begin(edTyping, brk)
+	}
 	// A divider holds no text; typing on it turns it back into a paragraph.
 	if ln := d.LineOf(lo); ln < len(d.Lines) && d.Lines[ln].Kind == Divider {
 		d.Lines[ln] = Line{}
@@ -809,6 +816,40 @@ func (e *Editor) typeAt(lo, hi int, s string) {
 	e.lastSpace = edSpace(last) || last == '\n'
 	e.pendingOK = false
 	e.commit()
+	if e.typed.hold {
+		e.typed = typedText{hold: true, open: true, lo: lo, hi: end, s: s, ver: e.version}
+		return
+	}
+	e.typedConverts(lo, end, s)
+}
+
+// typedText is text an input method's edit put in, whose conversions
+// (smart quotes, live markdown, emoji) wait for what comes after the edit:
+// the window says only then that the text is a composition's (key.EditEvent,
+// then key.CompositionEvent). A dead key's accent is one, and ', ", ` and ~
+// are accents on many layouts: converting them there changed the text under
+// the composition, the window gave it up, and ' then e made ’e, not é.
+type typedText struct {
+	hold   bool // typeAt leaves its conversions here
+	open   bool
+	lo, hi int
+	s      string
+	ver    uint64
+}
+
+// settleTyped runs the conversions typeAt left, unless the text is still
+// being composed or changed since.
+func (e *Editor) settleTyped() {
+	t := e.typed
+	e.typed = typedText{}
+	if t.open && !e.composing() && t.ver == e.version {
+		e.typedConverts(t.lo, t.hi, t.s)
+	}
+}
+
+// typedConverts is what typing s, now at [lo, end), sets off.
+func (e *Editor) typedConverts(lo, end int, s string) {
+	first, _ := utf8.DecodeRuneInString(s)
 	// The full-width markers sit in the Halfwidth and Fullwidth Forms
 	// block, which MayHaveEmoji takes for possible emoji; they're
 	// SlackMarkdown's (XmNU), so they take the live markdown path.
@@ -1389,9 +1430,15 @@ func (e *Editor) processKeys(gtx layout.Context) {
 	for {
 		ev, ok := e.nextKeyEvent(gtx)
 		if !ok {
+			e.settleTyped()
 			break
 		}
 		e.blinkStart = gtx.Now
+		switch ev.(type) {
+		case key.SnippetEvent, key.CompositionEvent:
+		default:
+			e.settleTyped()
+		}
 		switch ev := ev.(type) {
 		case key.FocusEvent:
 			e.inactive = !ev.Focus
@@ -1415,6 +1462,7 @@ func (e *Editor) processKeys(gtx layout.Context) {
 				lo, hi := min(was.Start, was.End), max(was.Start, was.End)
 				e.convertEmoji(lo, hi)
 			}
+			e.settleTyped()
 		case key.Event:
 			if !gtx.Focused(e) || ev.State != key.Press {
 				break
@@ -1425,7 +1473,9 @@ func (e *Editor) processKeys(gtx layout.Context) {
 		case key.SnippetEvent:
 			e.updateSnippet(gtx, ev.Start, ev.End)
 		case key.EditEvent:
+			e.typed.hold = true
 			e.onEdit(ev)
+			e.typed.hold = false
 		case transfer.DataEvent:
 			e.scrollCaret = true
 			e.scroller.Stop()

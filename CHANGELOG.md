@@ -4,11 +4,15 @@
 
 **Calls**
 
-- Camera and screen in a group call, inside the app: turn yours on, and see up to nine cameras and the screen someone shows. With more cameras than that, the ones who spoke last show. Each is asked for in the size it needs, and one nobody sees costs nothing.
+- Camera and screen in a group call, inside the app: turn yours on, and see up to nine cameras and the screen someone shows. With more cameras than that, the ones who spoke last show. Each is asked for in the size it needs, and one nobody sees costs nothing. Still being tested between people.
 - When someone joins a call between two, your camera stays on.
 - A call no longer drops when the other side, or the service, answers it without video.
 - Choose the camera, in the call's Video settings or in Preferences › Audio & video. During a call it switches at once.
 - Being tested, and off until you turn it on in Preferences › Tack: join a meeting inside the app, with the huddle button of its conversation or its link. In the lobby, a notice says so.
+
+**Writing**
+
+- Accents work on keyboards where they are typed before the letter (Brazilian Pro, US International and others): `'` then `e` is é. The accent became a curly quote before its letter came, and the word got ’e.
 
 **Files**
 
