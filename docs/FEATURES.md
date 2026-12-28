@@ -15,6 +15,7 @@
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
 | Quick Look (macOS) and download of a document | 🧪 |
+| Files and text from other apps (macOS): the Dock's icon and the Services menu | 🧪 |
 | Accents typed before their letter (`'` then `e`), on keyboards that have them | ✅ |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Translate a message, with Teams' own translation | ✅ |

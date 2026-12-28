@@ -10,6 +10,10 @@
 
 - Being tested, for who opens meetings inside the app: a short link, with the meeting's number, opens there too when its conversation is yours.
 
+**macOS**
+
+- Send to Tack from other apps: drop a file on Tack's icon in the Dock, or choose **Send with Tack** in the Services menu of a file or a selected text. Pick the conversation, and it waits in the message box until you send it.
+
 ## 0.8.1
 
 **Calls**

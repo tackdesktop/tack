@@ -539,4 +539,12 @@ func (t *tackRun) ready(a *ui.App) {
 	a.SetHuddleLine(t.bridge.Line)
 	a.SetHuddleListen(t.bridge.Hear)
 	t.bridge.StartCall = a.CallHere
+	desktop.OnShare(func(text, path string) {
+		a.Raise()
+		if path != "" {
+			a.ShareIn("", []string{path})
+			return
+		}
+		a.ShareIn(text, nil)
+	})
 }

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -454,6 +455,10 @@ func runClient(run clientRun) {
 	// is Slack's browser handing "the Slack app" a sign-in: that signs in
 	// (on the sign-in screen only; see ui.App.SignInWithLink).
 	openLink := func(u string) {
+		if f, err := url.Parse(u); err == nil && f.Scheme == "file" { // dropped on the Dock's icon
+			a.ShareIn("", []string{f.Path})
+			return
+		}
 		if slack.IsMagicLink(u) {
 			a.SignInWithLink(u)
 			return

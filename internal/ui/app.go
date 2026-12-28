@@ -442,6 +442,7 @@ type App struct {
 	bbmListBase   color.NRGBA      // its list surface, opaque (bbm_views.go)
 	teamIconShown string           // the last workspace icon URL that drew (kept while a new one loads)
 	ownLink       string           // a tack:// link waiting for the window
+	shared        *sharedIn        // what another app handed over (share_in.go)
 	reportsShown  bool             // the question about reports was shown in this run
 	quick         quickMenus       // the menu bar icon and the Dock menu (quickmenu.go)
 	mbar          menuBar          // the macOS menu bar's state (macmenu.go)
@@ -1037,6 +1038,7 @@ func (a *App) frame(gtx layout.Context) {
 	a.syncQuickMenus()
 	a.askReports()
 	a.openOwnLink()
+	a.placeShared()
 	if c := a.Core(); c != nil {
 		c.SetBBMMode(a.bbmOn()) // megaphone loads ask for the critical ones only (critical_only)
 	}

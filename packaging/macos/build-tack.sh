@@ -32,6 +32,9 @@ for arch in ${ARCHS:-$here}; do
   cp assets/tackicon/tack.icns LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
   cp third_party/rusty-teams/LICENSE "$app/Contents/Resources/LICENSE-rusty-teams"
   sed "s/@VERSION@/$version/g" packaging/macos/Info-Tack.plist > "$app/Contents/Info.plist"
+  mkdir -p "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/pt-BR.lproj"
+  echo '"Send with Tack" = "Send with Tack";' > "$app/Contents/Resources/en.lproj/ServicesMenu.strings"
+  echo '"Send with Tack" = "Enviar com o Tack";' > "$app/Contents/Resources/pt-BR.lproj/ServicesMenu.strings"
   printf 'APPL????' > "$app/Contents/PkgInfo"
   plutil -lint -s "$app/Contents/Info.plist"
   for part in "$app/Contents/MacOS/tack-listen" "$app"; do

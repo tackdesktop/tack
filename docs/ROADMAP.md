@@ -12,8 +12,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Next
 
 - **Channels:** see who moderates, and change who is in a private one.
-- **Calls:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings with a code, and those of people outside your conversations.
-- **More of macOS:** sharing to Tack from other apps.
+- **Calls:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings of people outside your conversations.
 
 ## Later
 
