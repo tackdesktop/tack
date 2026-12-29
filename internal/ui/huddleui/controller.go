@@ -129,6 +129,7 @@ type Controller struct {
 
 	alone  aloneTimer // huddles_alone_timeout (alone.go)
 	tick   sessionTick
+	sounds callSounds  // callsounds.go
 	mic    micAlerts   // the mic button's permission, NoAudioDetected, "You’re muted." (micalerts.go)
 	popout popoutState // huddles_screenshare_popout (popout.go)
 	share  shareUI     // your screen share: the picker, alerts, border, mini panel (share.go)
@@ -139,6 +140,7 @@ type Controller struct {
 type sessionTick struct {
 	s         *huddle.Session
 	connected bool
+	entered   bool // in it, or ringing whoever was called
 	remote    int
 }
 
@@ -642,10 +644,24 @@ func (c *Controller) peersTick(s *huddle.Session, st huddle.State) {
 	if joined {
 		t.connected = true
 	}
-	n := remotePeers(st)
-	peers := n != t.remote
+	n, was := remotePeers(st), t.remote
+	peers := n != was
 	t.remote = n
+	entered := !t.entered && (joined || st.Ringing)
+	if entered {
+		t.entered = true
+	}
+	inside := t.entered && c.leaving != s && st.Phase != huddle.Ended // your own way out empties it too
 	c.mu.Unlock()
+	switch { // callsounds.go
+	case entered:
+		readySounds()
+		c.callSound(s, youJoinedSound)
+	case inside && n > was:
+		c.callSound(s, theyJoinedSound)
+	case inside && n < was:
+		c.callSound(s, theyLeftSound)
+	}
 	if joined {
 		c.startAloneTimer(s)
 		c.startMicChecks(s)
@@ -669,6 +685,11 @@ func (c *Controller) Leave() {
 // is stopEventLog (the captions' transcription, when on), then the
 // media leave.
 func (c *Controller) leave(s *huddle.Session) {
+	c.mu.Lock()
+	if c.s == s {
+		c.leaving = s
+	}
+	c.mu.Unlock()
 	tt := c.taut()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -685,7 +706,7 @@ func (c *Controller) leave(s *huddle.Session) {
 // ended runs once the session is over (you left, it ended, or it failed).
 func (c *Controller) ended(err error) {
 	c.mu.Lock()
-	s := c.s
+	s, left := c.s, c.leaving == c.s
 	c.s = nil
 	c.leaving = nil
 	w := c.win
@@ -693,6 +714,11 @@ func (c *Controller) ended(err error) {
 	c.mu.Unlock()
 	if s == nil {
 		return
+	}
+	if err == nil && !left { // who was there hung up, which ends it
+		c.callSound(nil, theyLeftSound)
+	} else {
+		c.callSound(nil, youLeftSound)
 	}
 	c.clearInvite(s.Channel()) // the leave's cleanup: clearInviteForChannelId
 	c.sessionEnded()
@@ -721,6 +747,9 @@ func (c *Controller) ended(err error) {
 
 // Close leaves any huddle (app shutdown). Blocks up to ~2 s.
 func (c *Controller) Close() {
+	c.sounds.mu.Lock()
+	c.sounds.closed = true
+	c.sounds.mu.Unlock()
 	if s := c.Session(); s != nil {
 		s.Leave()
 	}

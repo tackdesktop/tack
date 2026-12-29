@@ -36,6 +36,9 @@ type CallError struct{ Title, Text string }
 
 func (e *CallError) Error() string { return "huddle: " + e.Title }
 
+// ErrNoAnswer is the end of a call that wasn't answered.
+var ErrNoAnswer = errors.New("huddle: nobody answered")
+
 // ICEServer is a relay for a Line's audio.
 type ICEServer = webrtc.ICEServer
 

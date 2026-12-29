@@ -28,6 +28,11 @@ var synths = map[string][]note{
 	"hummus":                     {{hz: 330, long: .5}, {hz: 415.3, at: .08, long: .45}},
 	"boop":                       {{hz: 392, long: .16, bend: 1.3}},
 	"boop_remix":                 {{hz: 392, long: .14, bend: 1.3}, {hz: 523.3, at: .16, long: .2, bend: 1.3}},
+	// who comes goes up, who leaves goes down
+	"you_joined_call_v2":  {{hz: 523.3, long: .2}, {hz: 784, at: .12, long: .6}},
+	"you_left_call_v2":    {{hz: 784, long: .2}, {hz: 523.3, at: .12, long: .6}},
+	"they_joined_call_v2": {{hz: 659.3, long: .18}, {hz: 880, at: .1, long: .45}},
+	"they_left_call_v2":   {{hz: 880, long: .18}, {hz: 659.3, at: .1, long: .45}},
 }
 
 // ringing is what rings for a call: any other sound of the build's.

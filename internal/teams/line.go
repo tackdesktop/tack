@@ -337,7 +337,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			return nil
 		case <-giveUp.C:
 			if !accepted {
-				return errDeclined()
+				return huddle.ErrNoAnswer
 			}
 		case <-heard.C:
 			// Teams' word that it ended can't come any more: the sound's
@@ -494,7 +494,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				_ = json.Unmarshal(e.body, &end)
 				l.logf("encerrada (%d/%d %s)", end.Call.Code, end.Call.Sub, end.Call.Phrase)
 				if !accepted {
-					return errDeclined()
+					return huddle.ErrNoAnswer
 				}
 				return nil
 			}
@@ -1198,9 +1198,6 @@ func (b *Bridge) callPush(e liveEvent) (reply string, mine bool) {
 }
 
 // These are shown, in the language of the moment.
-func errDeclined() error {
-	return &huddle.CallError{Title: tr("Huddle não atendido"), Text: tr("A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo.")}
-}
 func errNoSocket() error {
 	return &huddle.CallError{Title: tr("O huddle não foi completado"), Text: tr("O Tack perdeu o contato com o Teams bem na hora. Ele já está reconectando: tente de novo em alguns segundos.")}
 }

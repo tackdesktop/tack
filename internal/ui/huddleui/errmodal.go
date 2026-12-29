@@ -42,11 +42,11 @@ func joinErrorModal(err error) errModal {
 }
 
 // endedModal is HuddleErrorModal for a huddle that went away under you:
-// nil (you left) shows nothing.
+// nil (you left) and nobody answering show nothing.
 func endedModal(err error) (errModal, bool) {
 	var call *huddle.CallError
 	switch {
-	case err == nil:
+	case err == nil, errors.Is(err, huddle.ErrNoAnswer): // the window closes with a sound, and the line in the conversation tells
 		return errModal{}, false
 	case errors.As(err, &call):
 		return errModal{title: call.Title, body: call.Text, button: "OK"}, true

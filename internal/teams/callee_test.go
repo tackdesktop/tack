@@ -435,3 +435,36 @@ func TestHuddleWithSomeone(t *testing.T) {
 		t.Errorf("over: %+v", h)
 	}
 }
+
+// Nobody answers: it ends by itself, with the reason that has no dialog, and
+// the line in the conversation has only who called.
+func TestHuddleNobodyAnswers(t *testing.T) {
+	b, page, call := serveRemoteAs(t, true)
+	p := newCallee(t, b)
+	page.mu.Lock()
+	page.hook = p.hook
+	page.mu.Unlock()
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	dm, ended := b.byConv[chatID], make(chan error, 1)
+	s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: &ear{stop: make(chan struct{})},
+		Line:  func(string) huddle.Line { return b.newLine(dm) },
+		OnEnd: func(err error) { ended <- err }, Logf: t.Logf}, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Leave)
+	eventually(t, "it doesn't ring", func() bool { return s.State().Ringing })
+	p.push("end", obj{"callEnd": obj{"code": 480, "subCode": 10114, "phrase": "no answer"}})
+	select {
+	case err := <-ended:
+		if !errors.Is(err, huddle.ErrNoAnswer) {
+			t.Errorf("it ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it goes on")
+	}
+	eventually(t, "the line says it goes on", func() bool {
+		hs, _ := huddlesIn(t, call, dm)
+		return len(hs) == 1 && hs[0].Room.Ended && slices.Equal(hs[0].Room.Who, []string{demo.SelfID})
+	})
+}
