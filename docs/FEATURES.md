@@ -102,6 +102,7 @@
 |---|---|
 | Huddle with someone, sound | 🟡 what each side hears is measured between two connections here, and with Teams' echo service; not between people yet |
 | No echo through the speakers (macOS) | 🟡 measured on a machine whose output is wired to its input |
+| The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |
 | Receive and decline a huddle | 🧪 |
 | A notice of every missed huddle | 🧪 reading the call log is checked |
 | Join a meeting | ✅ in Teams web, in your browser; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |

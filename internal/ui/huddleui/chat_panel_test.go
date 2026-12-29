@@ -1,0 +1,78 @@
+package huddleui
+
+import (
+	"image"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/messages"
+	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
+)
+
+// Open thread shows what is written beside the huddle in its own window, next
+// to the call, and a second press puts it away.
+func TestHuddleChatPanel(t *testing.T) {
+	const W, H = 960, 600
+	e, _ := windowShotEnv(t, false, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	c := slack.New(slack.Creds{Token: "xoxc-test", Cookie: "xoxd-test", UserID: huddle.FakeSelfUser, TeamURL: srv.URL + "/", EnterpriseURL: srv.URL + "/"})
+	c.EdgeURL = srv.URL + "/edge/" // never Slack's own
+	e.h.app.C = c
+	e.h.app.ServeOffline()
+	e.h.app.S.SetLatest(hcChannel, []slack.Message{
+		{Type: "message", TS: "1700000001.000000", User: huddle.FakeRemoteUser, Text: "the link I was talking about"},
+		{Type: "message", TS: "1700000002.000000", User: huddle.FakeSelfUser, Text: "got it, thanks"},
+	}, false)
+	settle(t, e, W, H)
+	render(t, "window-chat-closed", W, H, func(gtx C) { e.w.layout(gtx) })
+	bar := e.w.moreBtn
+	e.w.toggleChat()
+	img := render(t, "window-chat", W, H, func(gtx C) { e.w.layout(gtx) })
+	if _, ok := e.w.chat.list.(*messages.ThreadView); !ok {
+		t.Errorf("the huddle has a thread, and it shows %T", e.w.chat.list)
+	}
+	if e.w.chat.list == nil || e.w.chat.comp == nil || e.w.chat.ch != hcChannel {
+		t.Fatalf("no conversation: %+v", e.w.chat.ch)
+	}
+	if e.w.moreBtn.Max.X >= bar.Max.X {
+		t.Error("the call didn't make room")
+	}
+	if e.w.chat.compH <= 0 || e.w.chat.compH > H*shotScale/2 {
+		t.Errorf("the composer is %d px high", e.w.chat.compH)
+	}
+	side := image.Rect((W-chatPanelW)*shotScale, 0, W*shotScale, H*shotScale)
+	if n := pixeltest.Count(img, side, e.h.th.C.Bg, 6); n < side.Dx()*side.Dy()/2 {
+		t.Errorf("the panel isn't the theme's background (%d px)", n)
+	}
+	// a huddle with no thread, as in a chat: the conversation itself
+	tweak := e.w.tweak
+	e.w.tweak = func(st *huddle.State) { tweak(st); st.ThreadTS = "" }
+	render(t, "window-chat-conversation", W, H, func(gtx C) { e.w.layout(gtx) })
+	if _, ok := e.w.chat.list.(*messages.ChannelView); !ok {
+		t.Errorf("no thread, and it shows %T", e.w.chat.list)
+	}
+	rows := 0
+	for end := time.Now().Add(10 * time.Second); rows < 2 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		render(t, "window-chat-conversation", W, H, func(gtx C) { e.w.layout(gtx) })
+		if v, ok := e.w.chat.list.(*messages.ChannelView); ok {
+			rows = len(v.VisibleRows())
+		}
+	}
+	if rows < 2 {
+		t.Errorf("%d rows of the conversation", rows)
+	}
+	e.w.tweak = tweak
+	e.w.toggleChat()
+	render(t, "window-chat-again", W, H, func(gtx C) { e.w.layout(gtx) })
+	if e.w.chat.comp != nil || e.w.moreBtn != bar {
+		t.Error("it stayed")
+	}
+}

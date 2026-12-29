@@ -5,6 +5,9 @@
 **Huddles**
 
 - On a Mac, the others no longer hear themselves through your speakers. Tack takes what it plays out of what your microphone hears, the way FaceTime does. If your microphone gives nothing that way, Tack goes back to the plain one by itself.
+- The conversation opens beside the huddle, in the huddle's own window, with everything written there and a box to write in. **Open thread** shows it and puts it away.
+- When the other person leaves, the huddle ends right away on your side too, even if the camera or the connection is slow to close.
+- After this computer stalls for a moment, what you were saying goes out whole, without a gap in the middle.
 
 ## 0.9.2
 

@@ -68,6 +68,8 @@ type window struct {
 
 	shareAlert alertState // the screen share alert's link and close (share.go)
 	panel      panelState // the Captions side panel (captions_panel.go)
+	chat       chatPanel  // chat_panel.go
+	split      bool       // the call is drawn beside the chat: its popups go over both
 	theme      bgShown    // the huddle theme on the stage (background.go)
 	bg         themeBg    // .p-theme_background behind it all (window_theme.go)
 	themeGen   uint64     // the main window's theme it took last (syncTheme)
@@ -206,6 +208,7 @@ func (w *window) run() {
 			w.mu.Unlock()
 			w.insp.close()
 			patch.Close()
+			w.chat.drop() // its draft is kept
 			if w.popout != "" {
 				w.c.popoutGone(w)
 				return
@@ -331,6 +334,24 @@ const (
 
 func (w *window) layout(gtx C) {
 	w.syncTheme() // your light or dark mode and theme colours (window_theme.go)
+	// what is written beside the huddle, over the captions when both are on
+	if pw := w.chatPanelWidth(gtx); pw > 0 {
+		if ss := w.c.Session(); ss != nil {
+			st := ss.State()
+			if w.tweak != nil {
+				w.tweak(&st)
+			}
+			full := gtx.Constraints.Max
+			g := gtx
+			g.Constraints = layout.Exact(image.Pt(full.X-pw, full.Y))
+			w.split = true
+			w.layoutCall(g)
+			w.split = false
+			w.layoutChat(gtx, st, image.Rect(full.X-pw, 0, full.X, full.Y))
+			w.layoutOverlays(gtx) // over both
+			return
+		}
+	}
 	// the Captions side panel, while the event log's side-by-side view is
 	// on (captions_panel.go): the call keeps the rest of the window
 	if pw := w.captionsPanelW(gtx); pw > 0 {
@@ -495,7 +516,9 @@ func (w *window) layoutCall(gtx C) {
 	w.cameraNotice(gtx, st, stage)
 	w.toolbarTip(gtx, bar)
 	w.layoutMore(gtx)
-	w.layoutOverlays(gtx)
+	if !w.split {
+		w.layoutOverlays(gtx)
+	}
 }
 
 // bgOverlayDark is .p-huddle_background__overlay--dark.
@@ -556,19 +579,8 @@ func (w *window) handle(gtx C, s *huddle.Session, st huddle.State) {
 	if w.click("more").Clicked(gtx) {
 		w.toggleMore(s, st)
 	}
-	if w.click("thread").Clicked(gtx) {
-		h := w.c.h
-		open := func() {
-			openTalk(h, st)
-			h.Invalidate()
-		}
-		// The main window's state belongs to its UI goroutine: hand it over
-		// (this is the huddle window's goroutine).
-		if p, ok := h.(interface{ Post(func()) }); ok {
-			p.Post(open)
-		} else {
-			open()
-		}
+	if w.click("thread").Clicked(gtx) || w.click("chat-close").Clicked(gtx) {
+		w.toggleChat()
 	}
 	if w.click("leave").Clicked(gtx) {
 		w.c.Leave()
@@ -860,6 +872,9 @@ func (w *window) toolbar(gtx C, st huddle.State, r image.Rectangle) {
 	sticks := ctl{id: "stickers", icon: caret, on: w.stick != nil || mine != "", tip: nsHuddles.T("Choose sticker"), seg: segCaret}
 	react := ctl{id: "react", icon: "emoji", hover: "emoji-filled", on: w.quick != nil, tip: nsHuddles.T("Add reaction")}
 	thread := ctl{id: "thread", icon: "threads", tip: nsHuddles.T("Open thread")}
+	if w.chat.open {
+		thread.on, thread.icon, thread.tip = true, "threads-filled", nsHuddles.T("Close thread")
+	}
 	more := ctl{id: "more", icon: "ellipsis-vertical-filled", on: w.more != nil, tip: nsHuddles.T("More actions")}
 	compact := w.popout == ""
 	ctls := append(mics, w.c.cameraCtls(st, w.video != nil)...)
