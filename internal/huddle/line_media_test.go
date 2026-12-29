@@ -505,7 +505,7 @@ func TestLineOffersCross(t *testing.T) {
 			l.leg.Withdraw()
 			accept()
 			crossed <- true
-			return "", errLineVideo
+			return "", ErrCrossed
 		}
 		return p.answer(offer), nil
 	}
@@ -518,8 +518,9 @@ func TestLineOffersCross(t *testing.T) {
 	both(t, "after the offers crossed", card, p)
 	l.on(accept)
 	both(t, "after another offer of theirs", card, p)
-	s.SetCamera(true)
-	time.Sleep(700 * time.Millisecond)
+	if st := s.CameraStatus(); st.State != CameraOn {
+		t.Errorf("the camera didn't try again: %v %s", st.State, st.Err)
+	}
 	both(t, "with the camera on", card, p)
 	p.mu.Lock()
 	defer p.mu.Unlock()

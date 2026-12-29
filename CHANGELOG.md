@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.2
+
+**Huddles**
+
+- **Your voice reached the others as loud static.** The part that packs the voice was broken in one of its modes, the one huddles used, and turned speech into noise at full volume. Every sound Tack records now goes through the mode that is clean, and nothing in the broken one can leave the app. If you were in a huddle with an earlier version, please apologize to their ears for us.
+- You hear the other person again. The first packet that wasn't speech, such as the background noise Teams sends between words, used to end the sound for the rest of the huddle.
+- It connects even when whoever answers takes a while to be ready. Tack used to give up after a second and a half.
+- When both sides turn something on at the same time, the camera tries again by itself. It used to fail and leave the huddle stuck.
+- It rings in your ear while you wait for someone to answer.
+- If the sound can't connect, the huddle ends and says so, instead of staying open and mute.
+- **Open thread** brings the conversation to the front, ready to write, when the huddle has no thread of its own.
+- In Portuguese they are called huddles too, as in Slack.
+
 ## 0.9.1
 
 **No more browser window**

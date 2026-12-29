@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -214,8 +215,23 @@ func (s *Session) renegotiate() error {
 	}
 	s.lineNeg.Lock()
 	defer s.lineNeg.Unlock()
-	return v.Renegotiate()
+	for try := 1; ; try++ {
+		err := v.Renegotiate()
+		if !errors.Is(err, ErrCrossed) || try == 5 {
+			return err
+		}
+		s.logf("huddle: both sides changed something at once, trying again")
+		select { // not at the same time as theirs again
+		case <-time.After(time.Duration(300+rand.IntN(700)) * time.Millisecond):
+		case <-s.ctx.Done():
+			return err
+		}
+	}
 }
+
+// ErrCrossed is Renegotiate's when the other side was changing something at
+// that moment, and theirs went first.
+var ErrCrossed = errors.New("huddle: the other side changed something at the same time")
 
 // recvVideo shows a video line of the other person's.
 func (l *Leg) recvVideo(track *webrtc.TrackRemote, recv *webrtc.RTPReceiver, p *legPeer) {

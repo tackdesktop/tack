@@ -1,0 +1,401 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/pion/rtp"
+	"github.com/pion/webrtc/v4"
+
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/huddle"
+)
+
+// callee is Teams and one person in it, for a huddle straight to them: a
+// connection of their own, which hears and says a tone, and the messages
+// Teams passes between the two sides.
+type callee struct {
+	t  *testing.T
+	b  *Bridge
+	pc *webrtc.PeerConnection
+
+	turn    sync.Mutex
+	mu      sync.Mutex
+	offer   string            // ours, the last one
+	links   map[string]string // where we want to be told
+	theirs  string            // their last description
+	posts   []string
+	cross   bool // the next change of ours meets one of theirs
+	moved   bool // Opus is 104 for them, and 111 another codec
+	pcm     []int16
+	numbers map[string]int // packets heard, by kind and payload number
+	answers chan string
+}
+
+const (
+	personAt       = "https://api.flightproxy.teams.microsoft.com/api/v2/ep/person/"
+	ourHz, theirHz = 440, 700
+)
+
+// their description as Teams passes it on, and ours as their connection
+// takes it: pion never changes its own numbers.
+func (p *callee) out(sdp string) string {
+	if p.moved {
+		sdp = strings.NewReplacer("RTP/SAVP 111", "RTP/SAVP 111 104", "a=rtpmap:111 ", "a=rtpmap:111 SIREN/16000\r\na=rtpmap:104 ", "a=fmtp:111 ", "a=fmtp:104 ", "a=rtcp-fb:111 ", "a=rtcp-fb:104 ").Replace(sdp)
+	}
+	return sdp
+}
+
+func (p *callee) in(sdp string) string {
+	return strings.NewReplacer("SAVPF 104", "SAVPF 111", ":104 ", ":111 ").Replace(sdp)
+}
+
+func (p *callee) push(name string, body any) {
+	raw, _ := json.Marshal(body)
+	p.b.callPush(liveEvent{Path: strings.TrimPrefix(p.links[name], p.b.lines.base), Body: string(raw)})
+}
+
+func (p *callee) settle(d webrtc.SessionDescription, err error) string {
+	if err != nil {
+		p.t.Error(err)
+		return ""
+	}
+	done := webrtc.GatheringCompletePromise(p.pc)
+	if err := p.pc.SetLocalDescription(d); err != nil {
+		p.t.Error(err)
+		return ""
+	}
+	<-done
+	return p.pc.LocalDescription().SDP
+}
+
+// takes answers our description.
+func (p *callee) takes(ours string) string {
+	shape := shapeOf(ours, true)
+	plain, err := plainSDP(ours, shape, false)
+	if err == nil {
+		err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: p.in(plain)})
+	}
+	if err != nil {
+		p.t.Errorf("%v\n%s", err, ours)
+		return ""
+	}
+	sdp, err := teamsSDP(p.settle(p.pc.CreateAnswer(nil)), true, shape, ours, true)
+	if err != nil {
+		p.t.Error(err)
+	}
+	p.theirs = sdp
+	return p.out(sdp)
+}
+
+func (p *callee) hook(method, u, body string, _ bool) (int, string) {
+	var o struct {
+		Call, Again, Reply struct {
+			Links map[string]string
+			Media struct{ Blob string } `json:"mediaContent"`
+		}
+	}
+	body = strings.NewReplacer(`"callInvitation"`, `"Call"`, `"mediaNegotiation"`, `"Again"`, `"mediaAnswer":{"call`, `"Reply":{"call`, `"mediaAnswer":{"client`, `"Reply":{"client`).Replace(body)
+	_ = json.Unmarshal([]byte(body), &o)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	switch {
+	case u == relayTokens:
+		return 200, `{"relay":[{"username":"u","password":"p"}]}`
+	case method == "POST" && u == callService:
+		p.offer, p.links = o.Call.Media.Blob, o.Call.Links
+	case u == personAt+"change":
+		p.links["mediaAnswer"] = o.Again.Links["mediaAnswer"]
+		go p.changed(o.Again.Media.Blob)
+	case u == personAt+"answer":
+		p.answers <- o.Reply.Media.Blob
+	case !strings.HasPrefix(u, personAt):
+		return 0, ""
+	}
+	p.posts = append(p.posts, strings.TrimPrefix(u, personAt))
+	return 200, `{"links":{"leave":"` + personAt + `leave"}}`
+}
+
+// changed is a change of ours reaching them.
+func (p *callee) changed(ours string) {
+	p.turn.Lock() // one thing after the other, as a client does
+	defer p.turn.Unlock()
+	p.mu.Lock()
+	cross := p.cross
+	p.cross = false
+	p.mu.Unlock()
+	if !cross {
+		p.push("mediaAnswer", obj{"mediaAnswer": obj{"links": obj{}, "mediaContent": obj{"blob": p.takes(ours)}}})
+		return
+	}
+	shape := shapeOf(p.theirs, true)
+	sdp, err := teamsSDP(p.settle(p.pc.CreateOffer(nil)), true, shape, p.offer, false)
+	if err != nil {
+		p.t.Error(err)
+	}
+	p.mu.Lock()
+	p.moved = true
+	p.mu.Unlock()
+	raw, _ := json.Marshal(obj{"mediaNegotiation": obj{"links": obj{"mediaAnswer": personAt + "answer"}, "mediaContent": obj{"blob": p.out(sdp)}}})
+	at := strings.Replace(strings.TrimPrefix(p.links["acceptance"], p.b.lines.base), "/acceptance", "/mediaRenegotiation", 1)
+	p.b.callPush(liveEvent{Path: at, Body: string(raw)})
+	plain, err := plainSDP(<-p.answers, shape, true)
+	if err == nil {
+		err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: p.in(plain)})
+	}
+	if err != nil {
+		p.t.Errorf("our answer: %v", err)
+	}
+}
+
+// numbered is a voice under whatever number it is given.
+type numbered struct {
+	mu   sync.Mutex
+	w    webrtc.TrackLocalWriter
+	ssrc webrtc.SSRC
+}
+
+func (v *numbered) Bind(c webrtc.TrackLocalContext) (webrtc.RTPCodecParameters, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.w, v.ssrc = c.WriteStream(), c.SSRC()
+	return c.CodecParameters()[0], nil
+}
+func (v *numbered) Unbind(webrtc.TrackLocalContext) error { return nil }
+func (v *numbered) ID() string                            { return "mic" }
+func (v *numbered) RID() string                           { return "" }
+func (v *numbered) StreamID() string                      { return "ana" }
+func (v *numbered) Kind() webrtc.RTPCodecType             { return webrtc.RTPCodecTypeAudio }
+func (v *numbered) send(h rtp.Header, pkt []byte) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if h.SSRC = uint32(v.ssrc); v.w != nil {
+		_, _ = v.w.WriteRTP(&h, pkt)
+	}
+}
+
+func newCallee(t *testing.T, b *Bridge) *callee {
+	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &callee{t: t, b: b, pc: pc, numbers: map[string]int{}, answers: make(chan string, 4)}
+	voice := &numbered{}
+	if _, err = pc.AddTrack(voice); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop); _ = pc.Close() })
+	pc.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
+		dec, _ := huddle.NewOpusDecoder(1)
+		defer dec.Close()
+		for buf := make([]byte, 1600); ; {
+			n, _, err := tr.Read(buf)
+			if err != nil && !errors.Is(err, webrtc.ErrCodecNotFound) {
+				return
+			}
+			pkt := &rtp.Packet{}
+			if pkt.Unmarshal(buf[:n]) != nil {
+				continue
+			}
+			p.mu.Lock()
+			p.numbers[fmt.Sprint(tr.Kind(), pkt.PayloadType)]++
+			if tr.Kind() == webrtc.RTPCodecTypeAudio {
+				if pcm, err := dec.Decode(pkt.Payload); err == nil {
+					p.pcm = append(p.pcm, pcm...)
+				}
+			}
+			p.mu.Unlock()
+		}
+	})
+	go func() {
+		enc, _ := huddle.NewOpusEncoder(1, 32000, true)
+		defer enc.Close()
+		tick := time.NewTicker(20 * time.Millisecond)
+		defer tick.Stop()
+		for n, seq := 0, uint16(0); ; seq++ {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+			}
+			pcm := make([]int16, 960)
+			for i := range pcm {
+				pcm[i] = int16(6000 * math.Sin(2*math.Pi*theirHz*float64(n)/48000))
+				n++
+			}
+			if pkt, err := enc.Encode(pcm, 960, make([]byte, 0, 1500)); err == nil {
+				p.mu.Lock()
+				number := uint8(111)
+				if p.moved {
+					number = 104
+				}
+				p.mu.Unlock()
+				voice.send(rtp.Header{Version: 2, PayloadType: number, SequenceNumber: seq, Timestamp: uint32(n)}, pkt)
+			}
+		}
+	}()
+	return p
+}
+
+// ear is a sound card: a tone at the microphone, and what the speakers play.
+type ear struct {
+	stop chan struct{}
+	once sync.Once
+	mu   sync.Mutex
+	pcm  []int16
+}
+
+func (e *ear) Start(capture, playback func([]int16)) error {
+	go func() {
+		tick := time.NewTicker(10 * time.Millisecond)
+		defer tick.Stop()
+		in, out := make([]int16, 480), make([]int16, 960)
+		for n := 0; ; {
+			select {
+			case <-e.stop:
+				return
+			case <-tick.C:
+			}
+			for i := range in {
+				in[i] = int16(6000 * math.Sin(2*math.Pi*ourHz*float64(n)/48000))
+				n++
+			}
+			capture(in)
+			playback(out)
+			e.mu.Lock()
+			for i := 0; i < len(out); i += 2 {
+				e.pcm = append(e.pcm, out[i])
+			}
+			e.mu.Unlock()
+		}
+	}()
+	return nil
+}
+func (e *ear) Close() { e.once.Do(func() { close(e.stop) }) }
+
+func take(mu *sync.Mutex, pcm *[]int16) []int16 {
+	mu.Lock()
+	defer mu.Unlock()
+	p := *pcm
+	*pcm = nil
+	return p
+}
+
+// toneIn is how much of pcm is at hz and how much is not, in dBFS.
+func toneIn(pcm []int16, hz float64) (at, rest float64) {
+	const win = 4800
+	var in, all float64
+	n := 0.0
+	for ; len(pcm) >= win; pcm = pcm[win:] {
+		var c, s float64
+		for i, v := range pcm[:win] {
+			f, a := float64(v)/32768, 2*math.Pi*hz*float64(i)/48000
+			c, s, all = c+f*math.Cos(a), s+f*math.Sin(a), all+f*f/win
+		}
+		in += 2 * (c*c + s*s) / (win * win)
+		n++
+	}
+	db := func(v float64) float64 { return 10 * math.Log10(max(v/max(n, 1), 1e-10)) }
+	return db(in), db(all - in)
+}
+
+// A huddle with one person, from the click to the end, as Teams runs it: it
+// rings, their client answers twice before they pick up, both sides hear each
+// other, and then the camera goes on just as they change something and give
+// Opus another number.
+func TestHuddleWithSomeone(t *testing.T) {
+	b, page, _ := serveRemoteAs(t, true)
+	p := newCallee(t, b)
+	page.mu.Lock()
+	page.hook = p.hook
+	page.mu.Unlock()
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	dm, card := b.byConv[chatID], &ear{stop: make(chan struct{})}
+	ended := make(chan error, 1)
+	s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: card, AGC: true,
+		Line:       func(string) huddle.Line { return b.newLine(dm) },
+		OpenCamera: func(func(string, ...any)) (huddle.Camera, error) { return huddle.NewTestCamera(160, 90, 15), nil },
+		OnEnd:      func(err error) { ended <- err }, Logf: t.Logf}, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Leave)
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(15 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				t.Fatalf("%s: %+v, %v", what, s.State().Camera, p.posts)
+			}
+		}
+	}
+	both := func(when string) {
+		t.Helper()
+		var ours, theirs []int16
+		for range 6 { // a machine too busy to keep a sound card's time gets another go
+			time.Sleep(400 * time.Millisecond)
+			take(&card.mu, &card.pcm)
+			take(&p.mu, &p.pcm)
+			time.Sleep(1200 * time.Millisecond)
+			if ours, theirs = take(&card.mu, &card.pcm), take(&p.mu, &p.pcm); len(ours) > 52800 && len(ours) < 62400 {
+				break
+			}
+		}
+		if at, rest := toneIn(ours, theirHz); at < -30 || rest > at-15 {
+			t.Errorf("%s: we hear %.0f dB of them and %.0f of noise", when, at, rest)
+		}
+		if at, rest := toneIn(theirs, ourHz); at < -30 || rest > at-15 {
+			t.Errorf("%s: they hear %.0f dB of us and %.0f of noise", when, at, rest)
+		}
+	}
+
+	until("nobody was called", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.offer != "" })
+	take(&card.mu, &card.pcm)
+	time.Sleep(700 * time.Millisecond)
+	if at, _ := toneIn(take(&card.mu, &card.pcm), 425); at < -45 || at > -20 {
+		t.Errorf("it rings at %.0f dB", at)
+	}
+	sdp := p.takes(p.offer)
+	for range 2 {
+		p.push("mediaAnswer", obj{"mediaAnswer": obj{"links": obj{"mediaAcknowledgement": personAt + "ack"}, "mediaContent": obj{"blob": sdp}}})
+	}
+	time.Sleep(200 * time.Millisecond)
+	p.push("acceptance", obj{"callAcceptance": obj{"links": obj{"mediaRenegotiation": personAt + "change", "callLeg": personAt + "leg"},
+		"acceptedBy": obj{"id": "8:orgid:ana"}, "mediaContent": obj{"blob": sdp, "fromMixer": false}}})
+	until("not connected", func() bool { return s.State().Phase == huddle.Connected })
+	both("once they answered")
+
+	p.mu.Lock()
+	p.cross = true
+	p.mu.Unlock()
+	s.SetCamera(true)
+	until("the camera didn't go on", func() bool { return s.State().Camera.State == huddle.CameraOn })
+	p.mu.Lock()
+	clear(p.numbers)
+	p.mu.Unlock()
+	both("with the camera, and Opus renumbered")
+	p.mu.Lock()
+	if p.numbers["audio 111"] != 0 || p.numbers["audio 104"] == 0 || len(p.numbers) < 2 {
+		t.Errorf("they got %v", p.numbers)
+	}
+	p.mu.Unlock()
+
+	p.push("end", obj{"callEnd": obj{"code": 0, "phrase": "bye"}})
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("it ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("they left and it goes on")
+	}
+}

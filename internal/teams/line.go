@@ -342,7 +342,12 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 		case <-heard.C:
 			// Teams' word that it ended can't come any more: the sound's
 			// connection tells
-			if st := leg.State(); moved && (st == "disconnected" || st == "failed" || st == "closed") {
+			if st := leg.State(); accepted && !moved && st == "failed" {
+				if silent++; silent >= 5 { // a mute huddle that looks fine helps nobody
+					l.logf("encerrada (o som não conectou)")
+					return errNoSound()
+				}
+			} else if moved && (st == "disconnected" || st == "failed" || st == "closed") {
 				if silent++; silent >= 5 {
 					l.logf("encerrada (sem conexão)")
 					return nil
@@ -621,6 +626,9 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	}, &a)
 	if err != nil {
 		return err
+	}
+	if len(to) > 0 {
+		leg.Ringing()
 	}
 	l.joined(a)
 	return nil
@@ -1190,5 +1198,13 @@ func errNoSocket() error {
 }
 func errVideoRefused() error { return errors.New(tr("o Teams não aceitou o vídeo neste huddle")) }
 func errVideoCrossed() error {
-	return errors.New(tr("a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo"))
+	return crossed{errors.New(tr("a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo"))}
+}
+
+type crossed struct{ error }
+
+func (crossed) Is(target error) bool { return target == huddle.ErrCrossed }
+
+func errNoSound() error {
+	return &huddle.CallError{Title: tr("O som não conectou"), Text: tr("O caminho do som entre os dois lados não abriu ou caiu. Tente de novo. Se repetir, uma das redes pode estar bloqueando.")}
 }

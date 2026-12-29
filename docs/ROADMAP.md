@@ -7,12 +7,12 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 - **Slack and Teams side by side.** Both stay connected. Needs more use with real accounts.
 - **Notifications you can trust.** Through macOS itself, checked on Macs other than the maintainer's.
 - **Trying against real Teams** what only has tests so far (🧪 in the list).
-- **Help in calls.** Captions, the transcript and Claude: they need trying in calls between people, and in groups.
+- **Help in huddles.** Captions, the transcript and Claude: they need trying in huddles between people, and in groups.
 
 ## Next
 
 - **Channels:** change who is in a private one, and who manages it.
-- **Calls:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings of people outside your conversations.
+- **Huddles:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings of people outside your conversations.
 
 ## Later
 

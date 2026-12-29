@@ -96,20 +96,20 @@
 | Only what the team lets you do is offered | ✅ |
 | A channel created or renamed while Tack is open | 🧪 |
 
-## Calls and meetings
+## Huddles and meetings
 
 | | |
 |---|---|
-| Voice call inside the app | 🟡 checked with Teams' echo service, not between people |
-| Receive and decline a call | 🧪 |
-| A notice of every missed call | 🧪 reading the call log is checked |
+| Huddle with someone, sound | 🟡 what each side hears is measured between two connections here, and with Teams' echo service; not between people yet |
+| Receive and decline a huddle | 🧪 |
+| A notice of every missed huddle | 🧪 reading the call log is checked |
 | Join a meeting | ✅ in Teams web, in your browser; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |
-| Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a call between people |
-| The transcript of a call with captions, kept only here | 🧪 |
+| Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a huddle between people |
+| The transcript of a huddle with captions, kept only here | 🧪 |
 | Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |
 | The transcript Teams made of a recorded meeting, with who said what | ✅ |
-| Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test call, not tried between people |
-| Camera and screen in a group call, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
+| Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test huddle, not tried between people |
+| Camera and screen in a group huddle, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
 | Camera and screen in a meeting | ✅ in Teams web, in your browser |
 | Calendar in a page of its own: day, work week, week and month | 🧪 |
 | Click or drag over free hours to make a meeting; open one to join, answer, move or cancel it | 🧪 |
@@ -137,7 +137,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | | |
 |---|---|
 | Ask about your conversations, in a conversation only you see | 🧪 |
-| Ask about a call while it goes on, or have it summarized after | 🧪 needs captions on |
+| Ask about a huddle while it goes on, or have it summarized after | 🧪 needs captions on |
 | Messages it writes wait for you to send them | 🧪 |
 | Ask about your calendar | 🧪 |
 | Summarize a thread, or what you haven't read (`/summarize`), only for you | 🧪 checked with Claude Code and a made-up conversation |

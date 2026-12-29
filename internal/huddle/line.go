@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/webrtc/v4"
@@ -59,7 +60,7 @@ type legPeer struct {
 	done  chan struct{}
 	relay chan struct{} // closed when a relay answered
 	asked string        // Reoffer's, until it is answered or withdrawn
-	began time.Time
+	began atomic.Int64  // connecting, in Unix nanoseconds
 
 	api            *webrtc.API
 	camera, screen *webrtc.RTPTransceiver // nil without video
@@ -86,7 +87,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &legPeer{api: api, pc: pc, track: &voiceTrack{logf: l.s.logf}, began: time.Now(), done: make(chan struct{}), relay: make(chan struct{})}
+	p := &legPeer{api: api, pc: pc, track: &voiceTrack{logf: l.s.logf}, done: make(chan struct{}), relay: make(chan struct{})}
 	var once sync.Once
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c != nil && c.Typ == webrtc.ICECandidateTypeRelay {
@@ -109,8 +110,11 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 		}
 	})
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
-		if st == webrtc.PeerConnectionStateConnected {
-			l.s.logf("huddle: peer connection connected in %v, %s", time.Since(p.began).Round(10*time.Millisecond), route(pc))
+		switch st {
+		case webrtc.PeerConnectionStateConnecting:
+			p.began.Store(time.Now().UnixNano())
+		case webrtc.PeerConnectionStateConnected:
+			l.s.logf("huddle: peer connection connected in %v, %s", time.Since(time.Unix(0, p.began.Load())).Round(10*time.Millisecond), route(pc))
 			return
 		}
 		l.s.logf("huddle: peer connection %s", st)
