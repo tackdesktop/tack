@@ -103,13 +103,7 @@ func (s *Session) openAudio() func(func(string, ...any)) (Device, error) {
 // the huddle only while outGen is gen: from the swap that installs it
 // (installSpeakers) until the next one.
 func (s *Session) openSpeakers(gen uint64) Device {
-	pull := func(out []int16) {
-		if s.outGen.Load() != gen {
-			clear(out)
-			return
-		}
-		s.play.pull(out)
-	}
+	pull := s.pull(gen)
 	if open := s.openAudio(); open != nil {
 		d, err := open(s.logf)
 		if err == nil {
@@ -123,6 +117,16 @@ func (s *Session) openSpeakers(gen uint64) Device {
 	d := newNullDevice() // drains playback at real time
 	_ = d.Start(nil, pull)
 	return d
+}
+
+func (s *Session) pull(gen uint64) func([]int16) {
+	return func(out []int16) {
+		if s.outGen.Load() != gen {
+			clear(out)
+			return
+		}
+		s.play.pull(out)
+	}
 }
 
 func (s *Session) micAccess() <-chan avperm.Status {
@@ -146,6 +150,9 @@ func (s *Session) openMic() {
 		s.setMic(m, "")
 		return
 	}
+	if s.voiced() && s.openVoice() {
+		return
+	}
 	open := s.openAudio()
 	if open == nil {
 		s.setMic(MicFailed, "this build has no audio support")
@@ -164,6 +171,11 @@ func (s *Session) openMic() {
 		s.setMic(MicFailed, err.Error())
 		return
 	}
+	s.installMic(dev)
+}
+
+// installMic makes dev the microphone and closes the one it replaces.
+func (s *Session) installMic(dev Device) {
 	s.mu.Lock()
 	if s.ended {
 		s.mu.Unlock()
@@ -201,6 +213,9 @@ func (s *Session) checkMic(now time.Time) {
 	}
 	silent, why := s.mic.silent(now)
 	switch {
+	case silent && cur == MicOK && s.voiced():
+		s.mic.started(now) // looked at again later
+		go s.checkVoice()
 	case silent && cur == MicOK:
 		s.setMic(MicSilent, why)
 	case !silent && cur == MicSilent:

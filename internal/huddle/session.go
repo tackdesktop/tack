@@ -219,6 +219,8 @@ type Session struct {
 	lineShare  atomic.Pointer[lineShare]
 	seats      map[string]*seat // a mixer's lines and who is on them; under mu
 	dev        Device           // speakers (and the microphone for Options.Device)
+	voiceMu    sync.Mutex       // openVoice
+	noVoice    atomic.Bool      // it didn't open
 	micDev     Device           // the default microphone, once the OS allowed it
 	play       playBuffer
 	// outReq numbers the speakers' opens (the join's, each Speaker pick:
@@ -282,7 +284,8 @@ type Session struct {
 	changeT  *time.Timer
 
 	stats struct {
-		outPeak, inPeak              float64 // since the diary's last line
+		outPeak, inPeak              float64   // since the diary's last line
+		heardAt                      time.Time // the other side made a sound
 		audioIn, audioOut, audioLost int64
 		inLevel                      float64
 	}
@@ -1335,6 +1338,9 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 		audioIn := s.stats.audioIn
 		s.stats.inLevel = lv
 		s.stats.inPeak = max(s.stats.inPeak, lv)
+		if lv > .003 {
+			s.stats.heardAt = time.Now()
+		}
 		s.talkLocked(pkt.CSRC, lv, time.Now())
 		s.mu.Unlock()
 		if debugLog && time.Since(logAt) > 3*time.Second {

@@ -19,6 +19,10 @@ import (
 // (openMic, after the OS permission). A session on one test device
 // (Options.Device, CLACK_HUDDLE_TONE) has nothing to switch.
 func (s *Session) SwitchAudio(speakers, mic bool) {
+	if (speakers || mic) && s.voiced() && s.canSwitch() {
+		go s.openMic() // both
+		return
+	}
 	if speakers {
 		s.SwitchSpeakers(nil)
 	}
@@ -42,6 +46,14 @@ func (s *Session) SwitchSpeakers(then func()) {
 		if then != nil {
 			go then()
 		}
+		return
+	}
+	if s.voiced() {
+		go func() {
+			if s.openMic(); then != nil {
+				then()
+			}
+		}()
 		return
 	}
 	gen := s.outReq.Add(1) // this pick; a later one replaces it

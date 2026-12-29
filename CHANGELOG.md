@@ -1,10 +1,16 @@
 # Changelog
 
+## 0.9.3
+
+**Huddles**
+
+- On a Mac, the others no longer hear themselves through your speakers. Tack takes what it plays out of what your microphone hears, the way FaceTime does. If your microphone gives nothing that way, Tack goes back to the plain one by itself.
+
 ## 0.9.2
 
 **Huddles**
 
-- **Your voice reached the others as loud static.** The part that packs the voice was broken in one of its modes, the one huddles used, and turned speech into noise at full volume. Every sound Tack records now goes through the mode that is clean, and nothing in the broken one can leave the app. If you were in a huddle with an earlier version, please apologize to their ears for us.
+- **Your voice reached the others as loud static.** The part that packs the voice was broken in one of its modes, the one huddles used, and turned speech into noise at full volume. Every sound Tack records now goes through the mode that is clean, and nothing in the broken one can leave the app. Please update before your next huddle.
 - You hear the other person again. The first packet that wasn't speech, such as the background noise Teams sends between words, used to end the sound for the rest of the huddle.
 - It connects even when whoever answers takes a while to be ready. Tack used to give up after a second and a half.
 - When both sides turn something on at the same time, the camera tries again by itself. It used to fail and leave the huddle stuck.
