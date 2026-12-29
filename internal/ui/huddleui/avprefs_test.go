@@ -254,3 +254,25 @@ func TestHuddleLoungeMusic(t *testing.T) {
 		t.Fatal("music with huddles_play_music_when_last off")
 	}
 }
+
+// A call that rings has the music from the start, whatever the delay: it
+// rings for less. Answered, it stops, and doesn't come back.
+func TestMusicWhileItRings(t *testing.T) {
+	installAVHooks(t)
+	e := newShotEnv(t, false)
+	setPrefs(e.h.app, map[string]any{"huddles_play_music_when_last": true, "huddles_play_music_timeout": 60})
+	s := avJoin(t, e)
+	e.c.sessionStarted(s)
+	me := huddle.Participant{UserID: huddle.FakeSelfUser, Self: true}
+	e.c.musicTick(s, huddle.State{Phase: huddle.Connecting, Participants: []huddle.Participant{me}})
+	time.Sleep(100 * time.Millisecond)
+	if e.c.MusicPlaying() {
+		t.Fatal("music before anybody was called")
+	}
+	e.c.musicTick(s, huddle.State{Phase: huddle.Connecting, Ringing: true, Participants: []huddle.Participant{me}})
+	avWaitFor(t, "the music", func() bool { return e.c.MusicPlaying() && s.LocalPlaying() })
+	e.c.musicTick(s, huddle.State{Phase: huddle.Connected, Participants: []huddle.Participant{me, {UserID: huddle.FakeRemoteUser}}})
+	if e.c.MusicPlaying() || s.LocalPlaying() {
+		t.Fatal("the music goes on after they answered")
+	}
+}

@@ -303,7 +303,7 @@ func (c *Controller) aloneDelay(together bool) time.Duration {
 
 // musicTick follows the huddle's people (onSession).
 func (c *Controller) musicTick(s *huddle.Session, st huddle.State) {
-	if st.Phase != huddle.Connected {
+	if st.Phase != huddle.Connected && !st.Ringing {
 		return
 	}
 	others := 0
@@ -338,6 +338,9 @@ func (c *Controller) musicTick(s *huddle.Session, st huddle.State) {
 	}
 	c.av.alone = true
 	d := c.aloneDelay(c.av.together)
+	if st.Ringing { // a call rings for less than the delay: silence would look broken
+		d = 0
+	}
 	c.av.musicStart = time.Now()
 	c.av.musicT = time.AfterFunc(d, func() { c.startMusic(s) })
 	c.av.mu.Unlock()

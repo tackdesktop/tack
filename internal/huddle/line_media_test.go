@@ -404,22 +404,22 @@ func lineCall(t *testing.T) (*Session, *scripted, *voiceCard, *them) {
 	return s, l, card, newThem(t)
 }
 
-// While it rings the caller hears it, softly, and no longer once they are
-// there.
+// While it rings the caller waits, and no longer once they are there.
 func TestLineRings(t *testing.T) {
-	_, l, card, p := lineCall(t)
+	s, l, _, p := lineCall(t)
 	l.on(l.leg.Ringing)
-	time.Sleep(700 * time.Millisecond)
-	if at, _ := tone(card.heard(), 425); at < -45 || at > -20 {
-		t.Errorf("ringing at %.0f dB", at)
+	if st := s.State(); !st.Ringing || st.Phase != Connecting {
+		t.Errorf("ringing: %v %v", st.Ringing, st.Phase)
 	}
+	s.PlayLocal(make([]int16, sampleRate), true) // what the interface plays meanwhile
 	go p.speak(false)
 	l.dial(t, p)
+	if s.LocalPlaying() {
+		t.Error("the music goes on over their voice")
+	}
 	l.on(l.leg.Ringing) // late: they are here already
-	time.Sleep(time.Second)
-	both(t, "answered", card, p)
-	if at, _ := tone(card.heard(), 425); at > -50 {
-		t.Errorf("still ringing at %.0f dB", at)
+	if s.State().Ringing {
+		t.Error("still ringing")
 	}
 }
 

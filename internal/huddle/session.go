@@ -101,6 +101,7 @@ type Caption struct {
 // State is a snapshot of the session.
 type State struct {
 	Phase         Phase
+	Ringing       bool // someone is being called, and nobody answered yet
 	Err           error
 	RoomID        string
 	Channel       string
@@ -239,6 +240,7 @@ type Session struct {
 
 	mu            sync.Mutex
 	phase         Phase
+	ringing       bool
 	err           error
 	muted         bool
 	deafened      bool
@@ -426,7 +428,7 @@ func (s *Session) State() State {
 	sharePic := s.share.preview.has()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := State{Phase: s.phase, Err: s.err, RoomID: s.join.RoomID, Channel: s.join.Channel,
+	st := State{Phase: s.phase, Ringing: s.ringing, Err: s.err, RoomID: s.join.RoomID, Channel: s.join.Channel,
 		ThreadChannel: s.join.ThreadCh, ThreadTS: s.join.ThreadTS, Name: s.join.Name, Background: s.join.Background,
 		SelfAttendee: s.join.Attendee.AttendeeID, Muted: s.muted, Deafened: s.deafened, CaptionsOn: s.captions,
 		Mic: s.micStatus, MicErr: s.micErr}

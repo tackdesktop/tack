@@ -337,6 +337,11 @@ func loadSound(file string) ([]int16, error) {
 	}
 	sounds.mu.Unlock()
 	b, err := soundBytes(file)
+	if err != nil {
+		if pcm := ownTune(file); pcm != nil {
+			return pcm, nil
+		}
+	}
 	if errors.Is(err, tlsfp.ErrNotLoopback) { // no Slack account: its files stay where they are
 		return synth(file), nil
 	}

@@ -270,7 +270,7 @@ func (l *Leg) Connected() {
 	s := l.s
 	s.mu.Lock()
 	rang := s.phase == Connecting
-	s.phase = Connected
+	s.phase, s.ringing = Connected, false
 	s.mu.Unlock()
 	if rang {
 		s.play.playLocal(nil, false)
