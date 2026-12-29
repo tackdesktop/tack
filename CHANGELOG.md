@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.6
+
+**Huddles**
+
+- Slack's own sounds when you get in or leave, and when somebody else does.
+- When nobody answers, the huddle closes with its sound, without a message to dismiss. The line in the conversation tells what happened.
+
+**Updates**
+
+- Tack's version is in the top bar, beside Help. Click it to check for an update: the answer shows right there, and a new version starts downloading.
+
 ## 0.9.5
 
 **Huddles**

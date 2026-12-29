@@ -149,6 +149,9 @@ type Options struct {
 	// UpdateDialog checks at every launch, and asks to restart as soon as an
 	// update has downloaded; Slack only puts a dot on Help.
 	UpdateDialog bool
+	// ShowVersion has the version beside Help, where a click checks for an
+	// update (version_label.go).
+	ShowVersion bool
 	// LaunchOnLogin and SetLaunchOnLogin are Preferences > Advanced >
 	// "Launch app on login" (Slack's DesktopPref launchOnStartup; cmd/clack:
 	// desktop's autostart entry or Run key). nil: the row is greyed.

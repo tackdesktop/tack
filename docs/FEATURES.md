@@ -107,6 +107,7 @@
 | A notice of every missed huddle | 🧪 reading the call log is checked |
 | A line in the conversation for each huddle, past ones too | 🧪 checked against a made-up call log |
 | The huddle's music while it rings | 🧪 |
+| Slack's sounds as people come and go | 🧪 |
 | Join a meeting | ✅ in Teams web, in your browser; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |
 | Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a huddle between people |
 | The transcript of a huddle with captions, kept only here | 🧪 |
@@ -158,6 +159,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | macOS, Apple silicon and Intel | ✅ |
 | Opens before Teams answers | ✅ in about a second, two on a busy Mac; the first time after an update takes longer |
 | Error reports and start times, only after you say yes | ✅ |
+| The version in the top bar, where a click checks for an update | 🧪 |
 | Signed updates | ✅ from 0.7.16 on; an older one is updated by hand once |
 | Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
 | The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |

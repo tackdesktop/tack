@@ -297,17 +297,20 @@ func (a *App) layoutTopNav(gtx layout.Context, width int) {
 	if clicked(a.clicks.get("nav.help")) {
 		a.helpClick() // update_ui.go: the Help flexpane while an update waits
 	}
-	a.layoutTopNavUpdate(gtx, sorg.X+sw+gtx.Dp(8), width-gtx.Dp(8)-wco-d.Size.X-gtx.Dp(6), h)
+	end := width - gtx.Dp(8) - wco - d.Size.X - gtx.Dp(6)
+	end -= a.layoutTopNavUpdate(gtx, sorg.X+sw+gtx.Dp(8), end, h)
+	a.layoutVersion(gtx, sorg.X+sw+gtx.Dp(8), end, h) // version_label.go
 }
 
 // layoutTopNavUpdate draws a compact circular update icon button (like T3's)
 // in the top nav bar just left of the Help (?) button whenever an update is
-// available, downloading, or ready, with a hover popover.
-func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) {
+// available, downloading, or ready, with a hover popover. It returns the
+// width it took.
+func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) int {
 	u := &a.update
 	if u.info.Tag == "" {
 		u.pop = updatePopover{}
-		return
+		return 0
 	}
 	var title, sub string
 	ring := color.NRGBA{R: 0x3b, G: 0x9e, B: 0xe8, A: 0xff}
@@ -338,12 +341,12 @@ func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) {
 		ring = color.NRGBA{R: 0xe0, G: 0x48, B: 0x62, A: 0xff}
 	default:
 		u.pop = updatePopover{}
-		return
+		return 0
 	}
 	sz := gtx.Dp(26)
 	if maxX-minX < sz {
 		u.pop = updatePopover{}
-		return
+		return 0
 	}
 	x := maxX - sz
 	y := (h - sz) / 2
@@ -364,18 +367,24 @@ func (a *App) layoutTopNavUpdate(gtx layout.Context, minX, maxX, h int) {
 		a.layoutUpdatePopover(gtx, rect, h, title, sub)
 	}
 	if clicked(btn) {
-		switch u.phase {
-		case updReady, updFailed:
-			a.updateRowClick(updRowRestart())
-		case updAvailable:
-			if a.opts.DownloadUpdate != nil {
-				a.updateRowClick(updRowGet)
-				return
-			}
-			a.openPrefsSection("clack")
-		case updDownloading:
-			a.openPrefsSection("clack")
+		a.navUpdateClick()
+	}
+	return sz + gtx.Dp(6)
+}
+
+// navUpdateClick is a click on the update button.
+func (a *App) navUpdateClick() {
+	switch a.update.phase {
+	case updReady, updFailed:
+		a.updateRowClick(updRowRestart())
+	case updAvailable:
+		if a.opts.DownloadUpdate != nil {
+			a.updateRowClick(updRowGet)
+			return
 		}
+		a.openPrefsSection("clack")
+	case updDownloading:
+		a.openPrefsSection("clack")
 	}
 }
 
@@ -417,11 +426,15 @@ func (p *updatePopover) update(gtx layout.Context, onButton bool) bool {
 // layoutUpdatePopover draws the card under the update button at btn, over
 // everything: the status, then the release notes, scrolling past 360dp.
 func (a *App) layoutUpdatePopover(gtx layout.Context, btn image.Rectangle, navH int, title, sub string) {
-	pop := &a.update.pop
+	a.layoutNavCard(gtx, &a.update.pop, btn, navH, title, sub, a.update.info.Notes)
+}
+
+// layoutNavCard is that card for any button of the top nav's right end.
+func (a *App) layoutNavCard(gtx layout.Context, pop *updatePopover, btn image.Rectangle, navH int, title, sub, notesText string) {
 	m := op.Record(gtx.Ops)
 	padX, padY := gtx.Dp(14), gtx.Dp(10)
 	tw := max(a.th.Measure(gtx, 13, theme.Bold, title), a.th.Measure(gtx, 12, theme.Regular, sub))
-	noteItems := parseUpdateNotes(a.update.info.Notes)
+	noteItems := parseUpdateNotes(notesText)
 	if len(noteItems) > 0 {
 		tw = max(tw, gtx.Dp(380))
 	}

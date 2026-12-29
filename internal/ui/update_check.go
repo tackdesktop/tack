@@ -276,10 +276,13 @@ type updateCheckState struct {
 // updateChecked takes a check's result (UI goroutine).
 func (a *App) updateChecked(r updateResult) {
 	c := &a.update.check
-	notify := false
+	notify, asked := false, false
 	if r.manual {
 		notify = c.notify
 		c.checking, c.notify = false, false
+		v := &a.update.version
+		asked = v.asked
+		v.asked, v.answer, v.until = false, asked, time.Time{}
 	}
 	// persist the schedule, and what it found
 	last, lim := unixOrZero(r.sched.Last), unixOrZero(r.sched.Limited)
@@ -317,7 +320,7 @@ func (a *App) updateChecked(r updateResult) {
 	case r.ok:
 		c.err, c.upToDate, c.pending, c.at = "", false, false, r.at
 		a.updateFound(r.info, r.manual)
-		if notify && a.update.phase == updAvailable {
+		if (notify || asked) && a.update.phase == updAvailable {
 			// Slack's manual check downloads what it finds; Clack's
 			// does too when automatic downloads are off. Without a
 			// downloader (a package-managed install), Preferences > Clack

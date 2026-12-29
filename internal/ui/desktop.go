@@ -248,6 +248,7 @@ type updateState struct {
 	// release notes link.
 	card, keys, close, notesRow widget.Clickable
 	pop                         updatePopover // the top nav button's (chrome.go)
+	version                     versionLabel  // beside it (version_label.go)
 	// dialog is the "Restart and update Clack?" dialog, box the last
 	// updater message box ("You’re all good") and boxTitle its title.
 	dialog   *updateDialog

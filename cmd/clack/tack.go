@@ -533,7 +533,7 @@ func (t *tackRun) options(o *ui.Options) error {
 	u := newUpdates(filepath.Join(t.start.dir, "updates"))
 	u.dl.Transport = desktop.UpdateTransport()
 	o.CheckUpdate, o.DownloadUpdate, o.InstallUpdate = u.check, u.download, u.install
-	o.InstallUpdateOnQuit, o.UpdateDialog = u.installOnQuit, true
+	o.InstallUpdateOnQuit, o.UpdateDialog, o.ShowVersion = u.installOnQuit, true, true
 	return nil
 }
 
