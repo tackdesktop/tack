@@ -61,7 +61,9 @@ func cardsOf(b *Bridge) (cards, texts []slack.Message) {
 	for _, m := range b.sess.World.Latest(callsConv, 50) {
 		if m.ThreadTS == "" || m.ThreadTS == m.TS {
 			cards = append(cards, m)
-			texts = append(texts, b.sess.World.ThreadOf(callsConv, m.TS)[1:]...)
+			if thread := b.sess.World.ThreadOf(callsConv, m.TS); len(thread) > 1 { // it may be deleted by now
+				texts = append(texts, thread[1:]...)
+			}
 		}
 	}
 	return
