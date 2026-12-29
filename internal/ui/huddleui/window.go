@@ -349,6 +349,7 @@ func (w *window) layout(gtx C) {
 			w.split = true
 			w.layoutCall(g)
 			w.split = false
+			w.chat.window = full
 			w.layoutChat(gtx, st, image.Rect(full.X-pw, 0, full.X, full.Y))
 			w.layoutOverlays(gtx) // over both
 			return

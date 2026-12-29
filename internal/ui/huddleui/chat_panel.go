@@ -37,6 +37,7 @@ type chatPanel struct {
 	comp    *composer.Composer
 	app     *core.App
 	compH   int
+	window  image.Point // its size
 	widened bool
 }
 
@@ -173,6 +174,9 @@ func (w *window) chatHeader(gtx C, th *theme.Theme, sz image.Point) int {
 // chatHost is the panel's window for its list and composer. What needs the
 // room of the main window opens there.
 type chatHost struct{ winHost }
+
+// WindowSize is this window's, for what the composer keeps inside it.
+func (h chatHost) WindowSize() image.Point { return h.w.chat.window }
 
 // BesideMain is messages.BesideHost.
 func (h chatHost) BesideMain() {}

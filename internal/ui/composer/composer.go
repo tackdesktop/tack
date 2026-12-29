@@ -763,6 +763,21 @@ func (c *Composer) emojiImage(url string, px int) (paint.ImageOp, bool) {
 	return c.h.Images().Get(url, px)
 }
 
+// popupLeft is where a popup w wide goes in a composer avail wide, itself at
+// origin in a window: at left, else as far right as it fits. In a composer
+// narrower than it, the huddle's side panel's, it stays in the window (0: its
+// width isn't known) by going over what is on the left.
+func popupLeft(left, w, avail, origin, window int) int {
+	left = max(left, 0)
+	if left+w > avail {
+		left = max(avail-w, 0)
+	}
+	if window > 0 && origin+left+w > window {
+		left = max(window-w-origin, -origin)
+	}
+	return left
+}
+
 func (c *Composer) layoutPopup(gtx layout.Context) {
 	org := c.ui.InputOffset().Add(image.Pt(0, c.top))
 	r := c.ed.PosRect(c.ac.Anchor())
@@ -779,10 +794,7 @@ func (c *Composer) layoutPopup(gtx layout.Context) {
 	if d.Size.Y == 0 {
 		return
 	}
-	left = max(left, 0)
-	if left+d.Size.X > avail.X {
-		left = max(avail.X-d.Size.X, 0)
-	}
+	left = popupLeft(left, d.Size.X, avail.X, c.Origin.X, c.windowWidth())
 	off := op.Offset(image.Pt(left, bottom-d.Size.Y)).Push(gtx.Ops)
 	op.Defer(gtx.Ops, call)
 	off.Pop()
