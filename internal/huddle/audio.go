@@ -250,15 +250,17 @@ func level(pcm []int16) float64 {
 // uintptr, and on any other goroutine a stack that grows mid-call turns
 // the frame into noise.
 
+// voiceBps is what a voice gets, Teams' own maxaveragebitrate.
+const voiceBps = 48000
+
 type opusEnc struct{ e *opus.Encoder }
 
 func newOpusEnc() (enc *opusEnc, err error) {
 	codecCall(func() {
 		var e *opus.Encoder
-		if e, err = opus.NewEncoder(sampleRate, 1, opus.ApplicationVoIP); err != nil {
+		if e, err = openEncoder(1, voiceBps); err != nil {
 			return
 		}
-		_ = e.SetBitrate(32000)
 		_ = e.SetComplexity(5)
 		enc = &opusEnc{e: e}
 	})
@@ -276,8 +278,7 @@ func (o *opusEnc) encode(pcm []int16, out []byte) (pkt []byte, err error) {
 			}
 		}
 	}()
-	var n int
-	codecCall(func() { n, err = o.e.Encode(pcm, frameSamples, out[:cap(out)]) })
+	n, err := encodeOpus(o.e, pcm, frameSamples, out[:cap(out)])
 	if err != nil {
 		return nil, err
 	}

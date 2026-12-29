@@ -36,7 +36,7 @@ func NewEncoder(channels, bps int) (*Encoder, error) {
 	if channels < 1 || channels > 2 { // third_party/libopus: up to 2
 		return nil, errors.New("clip: 1 or 2 channels")
 	}
-	enc, err := huddle.NewOpusEncoder(channels, huddle.OpusApplicationAudio, bps, true)
+	enc, err := huddle.NewOpusEncoder(channels, bps, true)
 	if err != nil {
 		return nil, err
 	}

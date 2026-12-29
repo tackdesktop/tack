@@ -270,7 +270,7 @@ type Session struct {
 	conn     *websocket.Conn
 	wmu      sync.Mutex
 	pc       *webrtc.PeerConnection
-	audio    *webrtc.TrackLocalStaticSample
+	audio    func(pkt []byte) error // sends 20 ms of the microphone
 	waiters  map[int][]chan *signalFrame
 	negMu    sync.Mutex
 	slots    []uint32          // video m-section -> subscribed stream id
@@ -996,6 +996,10 @@ func newAPI() (*webrtc.API, error) {
 		return nil, err
 	}
 	se := webrtc.SettingEngine{}
+	// Whoever picks up may not be reachable yet: their client is still opening
+	// the microphone. Seven tries, the default, give up on every address
+	// within a second and a half, for good; these last half a minute.
+	se.SetICEMaxBindingRequests(150)
 	// Chime's audio server only speaks AES-CM: with GCM it drops you.
 	se.SetSRTPProtectionProfiles(dtls.SRTP_AES128_CM_HMAC_SHA1_80)
 	testSettingsMu.Lock()
@@ -1043,7 +1047,9 @@ func (s *Session) setupMedia(turn *turnCreds) error {
 		s.logf("huddle: peer connection %s", st)
 	})
 	s.wmu.Lock()
-	s.pc, s.audio = pc, track
+	s.pc, s.audio = pc, func(pkt []byte) error {
+		return track.WriteSample(media.Sample{Data: pkt, Duration: 20 * time.Millisecond})
+	}
 	s.wmu.Unlock()
 	s.negMu.Lock()
 	s.slots = []uint32{0}
@@ -1142,29 +1148,29 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 	buf := make([]byte, 0, 1500)
 	t := time.NewTicker(20 * time.Millisecond)
 	defer t.Stop()
-	var lvlAt time.Time
+	var lvlAt, micAt time.Time
 	var win levelWindow // Slack's 300 ms level updates (devices.go)
 	for {
+		// The microphone sets the pace: a clock of our own beside its would
+		// put silence between two words whenever one runs ahead. Ours goes on
+		// when there is no microphone.
+		pcm := silence
+		captured := false
 		var now time.Time
 		select {
 		case <-done:
 			return
 		case now = <-t.C:
 			s.checkMic(now)
-		}
-		pcm := silence
-		captured := false
-		select {
-		case f := <-s.mic.out:
-			pcm = f
-			for len(s.mic.out) > 3 { // drift: stay near real time
-				pcm = <-s.mic.out
+			if now.Sub(micAt) < 60*time.Millisecond {
+				continue
 			}
+		case pcm = <-s.mic.out:
+			now = time.Now()
 			// gain control and noise suppression run on every captured
 			// frame, muted or not, so their state is warm on unmute
 			s.apm.process(pcm)
-			captured = true
-		default:
+			captured, micAt = true, now
 		}
 		s.mu.Lock()
 		muted := s.muted
@@ -1191,9 +1197,9 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 			continue
 		}
 		s.wmu.Lock()
-		tr := s.audio
+		send := s.audio
 		s.wmu.Unlock()
-		if tr != nil && tr.WriteSample(media.Sample{Data: pkt, Duration: 20 * time.Millisecond}) == nil {
+		if send != nil && send(pkt) == nil {
 			s.mu.Lock()
 			s.stats.audioOut++
 			s.mu.Unlock()
@@ -1207,7 +1213,7 @@ func (s *Session) onTrack(track *webrtc.TrackRemote, recv *webrtc.RTPReceiver) {
 	done := s.connDone
 	s.wmu.Unlock()
 	if track.Kind() == webrtc.RTPCodecTypeAudio {
-		go s.recvAudio(track, done)
+		go s.recvAudio(track, nil, done)
 		return
 	}
 	s.negMu.Lock()
@@ -1256,7 +1262,9 @@ func (s *Session) onTrack(track *webrtc.TrackRemote, recv *webrtc.RTPReceiver) {
 	}()
 }
 
-func (s *Session) recvAudio(track *webrtc.TrackRemote, done <-chan struct{}) {
+// recvAudio plays track. speech says which payload number is Opus now; nil:
+// whatever the track's codec says.
+func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8) bool, done <-chan struct{}) {
 	dec, err := newOpusDec()
 	if err != nil {
 		s.logf("huddle: opus decoder: %v", err)
@@ -1275,10 +1283,15 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, done <-chan struct{}) {
 		_ = track.SetReadDeadline(time.Now().Add(2 * time.Second))
 		pkt, _, err := track.ReadRTP()
 		if err != nil {
-			if isTimeout(err) {
+			// comfort noise, tones: numbers that weren't described are not
+			// speech, and not the end of it
+			if isTimeout(err) || errors.Is(err, webrtc.ErrCodecNotFound) {
 				continue
 			}
 			return
+		}
+		if !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) || speech != nil && !speech(pkt.PayloadType) {
+			continue
 		}
 		if have {
 			gap := pkt.SequenceNumber - last - 1

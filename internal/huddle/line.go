@@ -55,9 +55,10 @@ type Leg struct {
 
 type legPeer struct {
 	pc    *webrtc.PeerConnection
-	track *webrtc.TrackLocalStaticSample
+	track *voiceTrack
 	done  chan struct{}
 	relay chan struct{} // closed when a relay answered
+	asked string        // Reoffer's, until it is answered or withdrawn
 
 	api            *webrtc.API
 	camera, screen *webrtc.RTPTransceiver // nil without video
@@ -84,18 +85,14 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &legPeer{api: api, pc: pc, done: make(chan struct{}), relay: make(chan struct{})}
+	p := &legPeer{api: api, pc: pc, track: &voiceTrack{}, done: make(chan struct{}), relay: make(chan struct{})}
 	var once sync.Once
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c != nil && c.Typ == webrtc.ICECandidateTypeRelay {
 			once.Do(func() { close(p.relay) })
 		}
 	})
-	p.track, err = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2}, "audio", "clack")
-	if err == nil {
-		_, err = pc.AddTrack(p.track)
-	}
-	if err != nil {
+	if _, err = pc.AddTrack(p.track); err != nil {
 		_ = pc.Close()
 		return nil, err
 	}
@@ -103,7 +100,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 		l.s.logf("huddle: remote %s track, codec %s", t.Kind(), t.Codec().MimeType)
 		switch mid := p.midOf(r); {
 		case t.Kind() == webrtc.RTPCodecTypeAudio:
-			go l.s.recvAudio(t, p.done)
+			go l.s.recvAudio(t, p.track.speaks, p.done)
 		case p.seated != nil:
 			go l.recvSeat(t, mid, p)
 		default:
@@ -150,7 +147,9 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 	if ld == nil {
 		return "", errors.New("huddle: peer connection closed during ICE gathering")
 	}
-	return ld.SDP, nil
+	p.track.mu.Lock()
+	defer p.track.mu.Unlock()
+	return onlyOpus(ld.SDP, p.track.number), nil
 }
 
 // Offer makes a new connection and returns its offer. The one before keeps
@@ -193,6 +192,7 @@ func (l *Leg) Answer(sdp string) error {
 	if err := l.next.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp}); err != nil {
 		return fmt.Errorf("huddle: answer: %w", err)
 	}
+	l.next.track.agree(sdp)
 	l.swap()
 	return nil
 }
@@ -203,9 +203,11 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	remote := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}
 	if l.cur != nil {
 		if rd := l.cur.pc.RemoteDescription(); rd != nil && ufrag(rd.SDP) == ufrag(offer) {
+			l.Withdraw()
 			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
 				return "", fmt.Errorf("huddle: offer: %w", err)
 			}
+			l.cur.track.agree(offer)
 			if l.cur.find(m); l.cur.camera != nil && !l.s.lineVideo.Load() {
 				l.attachVideo() // the other side brought the video lines now
 			}
@@ -221,6 +223,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	if err := p.pc.SetRemoteDescription(remote); err != nil {
 		return "", fmt.Errorf("huddle: offer: %w", err)
 	}
+	p.track.agree(offer)
 	p.find(m)
 	sdp, err := l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
 	if err != nil {
@@ -241,7 +244,7 @@ func (l *Leg) swap() {
 	old := l.cur
 	l.cur, l.next = l.next, nil
 	s.wmu.Lock()
-	s.pc, s.audio = l.cur.pc, l.cur.track
+	s.pc, s.audio = l.cur.pc, l.cur.track.send
 	s.wmu.Unlock()
 	s.mu.Lock()
 	for _, st := range s.seats {

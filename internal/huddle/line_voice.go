@@ -1,0 +1,144 @@
+package huddle
+
+import (
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/pion/rtp"
+	"github.com/pion/webrtc/v4"
+)
+
+// voiceTrack sends the microphone under the number the other side's last
+// description gave Opus. pion keeps the first one it agreed on, and a number
+// that has come to mean something else is decoded as that: static in their
+// ear. Without a number for Opus nothing is sent at all.
+type voiceTrack struct {
+	mu     sync.Mutex
+	number uint8 // 0: none
+	out    webrtc.TrackLocalWriter
+	ssrc   uint32
+	seq    uint16
+	ts     uint32
+}
+
+func (v *voiceTrack) Bind(c webrtc.TrackLocalContext) (webrtc.RTPCodecParameters, error) {
+	for _, p := range c.CodecParameters() {
+		if strings.EqualFold(p.MimeType, webrtc.MimeTypeOpus) {
+			v.mu.Lock()
+			defer v.mu.Unlock()
+			v.out, v.ssrc = c.WriteStream(), uint32(c.SSRC())
+			return p, nil
+		}
+	}
+	return webrtc.RTPCodecParameters{}, webrtc.ErrUnsupportedCodec
+}
+
+func (v *voiceTrack) Unbind(webrtc.TrackLocalContext) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.out = nil
+	return nil
+}
+
+func (v *voiceTrack) ID() string                { return "audio" }
+func (v *voiceTrack) RID() string               { return "" }
+func (v *voiceTrack) StreamID() string          { return "clack" }
+func (v *voiceTrack) Kind() webrtc.RTPCodecType { return webrtc.RTPCodecTypeAudio }
+
+var errNoVoice = errors.New("huddle: the other side has no number for Opus")
+
+// send is one frame of the microphone.
+func (v *voiceTrack) send(pkt []byte) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.ts += frameSamples
+	if v.out == nil || v.number == 0 {
+		return errNoVoice
+	}
+	v.seq++
+	_, err := v.out.WriteRTP(&rtp.Header{Version: 2, PayloadType: v.number, SequenceNumber: v.seq, Timestamp: v.ts, SSRC: v.ssrc}, pkt)
+	return err
+}
+
+// agree takes the number out of the other side's description.
+func (v *voiceTrack) agree(theirs string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.number = opusNumber(theirs)
+}
+
+func (v *voiceTrack) speaks(number uint8) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.number != 0 && v.number == number
+}
+
+// soundLines calls each with the lines of the description's first sound.
+func soundLines(sdp string, each func(line string)) {
+	in := false
+	for line := range strings.SplitSeq(sdp, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "m=") {
+			if in {
+				return
+			}
+			in = strings.HasPrefix(line, "m=audio ")
+		}
+		if in {
+			each(line)
+		}
+	}
+}
+
+// opusNumber is the number sdp's sound has for Opus, 0 without one.
+func opusNumber(sdp string) uint8 {
+	offered, number := map[string]bool{}, uint8(0)
+	soundLines(sdp, func(line string) {
+		if rest, ok := strings.CutPrefix(line, "m=audio "); ok {
+			if f := strings.Fields(rest); len(f) > 2 && f[0] != "0" {
+				for _, n := range f[2:] {
+					offered[n] = true
+				}
+			}
+		}
+		n, codec, _ := strings.Cut(strings.TrimPrefix(line, "a=rtpmap:"), " ")
+		if number == 0 && offered[n] && strings.HasPrefix(line, "a=rtpmap:") && strings.EqualFold(strings.TrimSpace(codec), "opus/48000/2") {
+			if v, err := strconv.ParseUint(n, 10, 7); err == nil {
+				number = uint8(v)
+			}
+		}
+	})
+	return number
+}
+
+// onlyOpus leaves number as the only format of the sound in sdp, a
+// description of ours: pion lists every number it ever agreed on, and the
+// other side would take the first.
+func onlyOpus(sdp string, number uint8) string {
+	if number == 0 {
+		return sdp
+	}
+	keep := strconv.Itoa(int(number))
+	var b strings.Builder
+	sound, done := false, false
+	for line := range strings.SplitAfterSeq(sdp, "\n") {
+		if strings.HasPrefix(line, "m=") {
+			done = done || sound
+			if sound = !done && strings.HasPrefix(line, "m=audio "); sound {
+				if f := strings.Fields(line); len(f) > 3 {
+					line = strings.Join(append(f[:3:3], keep), " ") + "\r\n"
+				}
+			}
+		}
+		if sound {
+			name, rest, _ := strings.Cut(line, ":")
+			if n, _, _ := strings.Cut(rest, " "); (name == "a=rtpmap" || name == "a=fmtp" || name == "a=rtcp-fb") && n != keep && n != "*" {
+				continue
+			}
+		}
+		b.WriteString(line)
+	}
+	return b.String()
+}

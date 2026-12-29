@@ -103,12 +103,21 @@ func (l *Leg) Sends() (camera, screen bool) {
 }
 
 // Reoffer offers again on the connection there is, after what is sent
-// changed.
-func (l *Leg) Reoffer(ctx context.Context) (string, error) {
+// changed. The connection itself doesn't know until the answer is there: an
+// offer it was told of can't be taken back (pion has no rollback), and the
+// other side may refuse it, or be making its own.
+func (l *Leg) Reoffer(context.Context) (string, error) {
 	if l.cur == nil {
 		return "", errors.New("huddle: no connection to change")
 	}
-	return l.local(ctx, l.cur, false, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateOffer(nil) })
+	o, err := l.cur.pc.CreateOffer(nil)
+	if err != nil {
+		return "", err
+	}
+	l.cur.asked = o.SDP
+	l.cur.track.mu.Lock()
+	defer l.cur.track.mu.Unlock()
+	return onlyOpus(o.SDP, l.cur.track.number), nil
 }
 
 // Reanswered completes Reoffer.
@@ -116,19 +125,26 @@ func (l *Leg) Reanswered(sdp string) error {
 	if l.cur == nil {
 		return errors.New("huddle: no connection to change")
 	}
+	offer := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: l.cur.asked}
+	if offer.SDP == "" {
+		return errors.New("huddle: an answer to an offer taken back")
+	}
+	l.cur.asked = ""
+	if err := l.cur.pc.SetLocalDescription(offer); err != nil {
+		return fmt.Errorf("huddle: our offer: %w", err)
+	}
 	if err := l.cur.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp}); err != nil {
 		return fmt.Errorf("huddle: answer: %w", err)
 	}
+	l.cur.track.agree(sdp)
 	return nil
 }
 
 // Withdraw takes back a Reoffer the other side refused or crossed with its
 // own.
 func (l *Leg) Withdraw() {
-	if l.cur != nil && l.cur.pc.SignalingState() == webrtc.SignalingStateHaveLocalOffer {
-		if err := l.cur.pc.SetLocalDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeRollback}); err != nil {
-			l.s.logf("huddle: taking an offer back: %v", err)
-		}
+	if l.cur != nil {
+		l.cur.asked = ""
 	}
 }
 

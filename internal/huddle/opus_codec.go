@@ -1,6 +1,7 @@
 package huddle
 
 import (
+	"errors"
 	"fmt"
 
 	opus "github.com/kazzmir/opus-go/opus"
@@ -10,25 +11,52 @@ import (
 // internal/media/goaudio): the huddle's transpiled libopus with every call on
 // the codec goroutine (codecstack.go).
 
-// Opus applications (opus_encoder_create's application argument).
-const (
-	OpusApplicationVoIP  = opus.ApplicationVoIP
-	OpusApplicationAudio = opus.ApplicationAudio
-)
+// openEncoder makes every encoder of the app. Opus is two codecs: SILK, which
+// models a voice, and CELT, which codes any sound. The transpiled encoder's
+// SILK is broken (opus-go v1.4.0): a clean tone at -18 dB leaves it at -5 dB
+// with noise as loud as itself, and a voice becomes static at full scale in
+// the other person's ear, whoever decodes it. Its CELT is as clean as the C
+// library's, and so are both of its decoders. The restricted low-delay
+// application is the one that never uses SILK, whatever the bitrate, the
+// complexity or the sound. Call it on the codec goroutine.
+func openEncoder(channels, bps int) (*opus.Encoder, error) {
+	e, err := opus.NewEncoder(sampleRate, channels, opus.ApplicationRestrictedLowDelay)
+	if err != nil {
+		return nil, err
+	}
+	if err := e.SetBitrate(bps); err != nil {
+		_ = e.Close()
+		return nil, err
+	}
+	return e, nil
+}
+
+var errBrokenMode = errors.New("opus encoder: a packet in the broken mode, not sent")
+
+// encodeOpus is one frame through enc on the codec goroutine
+// (codecstack.go), a libopus abort turned into a panic there for the caller
+// to recover. A packet with SILK in it (its first bit is 0) never leaves.
+func encodeOpus(enc *opus.Encoder, pcm []int16, frame int, out []byte) (n int, err error) {
+	codecCall(func() { n, err = enc.Encode(pcm, frame, out) })
+	if err == nil && n > 0 && out[0]&0x80 == 0 {
+		return 0, errBrokenMode
+	}
+	return n, err
+}
 
 // OpusEncoder is libopus's 48 kHz encoder with every call on the codec
 // goroutine (codecstack.go), for voice clips.
 type OpusEncoder struct {
-	e             *opus.Encoder
-	channels, app int
-	bps           int
-	vbr           bool
+	e        *opus.Encoder
+	channels int
+	bps      int
+	vbr      bool
 }
 
 // NewOpusEncoder makes a 48 kHz encoder for channels (1 or 2) with
 // OPUS_SET_BITRATE(bps) and OPUS_SET_VBR(vbr).
-func NewOpusEncoder(channels, application, bps int, vbr bool) (*OpusEncoder, error) {
-	o := &OpusEncoder{channels: channels, app: application, bps: bps, vbr: vbr}
+func NewOpusEncoder(channels, bps int, vbr bool) (*OpusEncoder, error) {
+	o := &OpusEncoder{channels: channels, bps: bps, vbr: vbr}
 	if err := o.reset(); err != nil {
 		return nil, err
 	}
@@ -38,10 +66,7 @@ func NewOpusEncoder(channels, application, bps int, vbr bool) (*OpusEncoder, err
 func (o *OpusEncoder) reset() (err error) {
 	codecCall(func() {
 		var e *opus.Encoder
-		if e, err = opus.NewEncoder(sampleRate, o.channels, o.app); err != nil {
-			return
-		}
-		if err = e.SetBitrate(o.bps); err != nil {
+		if e, err = openEncoder(o.channels, o.bps); err != nil {
 			return
 		}
 		if err = e.SetVBR(o.vbr); err != nil {
@@ -63,8 +88,7 @@ func (o *OpusEncoder) Encode(pcm []int16, frame int, out []byte) (pkt []byte, er
 			_ = o.reset()
 		}
 	}()
-	var n int
-	codecCall(func() { n, err = o.e.Encode(pcm, frame, out[:cap(out)]) })
+	n, err := encodeOpus(o.e, pcm, frame, out[:cap(out)])
 	if err != nil {
 		return nil, err
 	}

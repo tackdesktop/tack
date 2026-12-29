@@ -462,17 +462,13 @@ func (c *contentConn) systemAudio(pcm []int16) {
 // SDK's synthesized silent track: Chime lists an attendee once its audio
 // flows, which is how the others' clients learn the share started).
 func (c *contentConn) sendAudio(done <-chan struct{}) {
-	ch, app, bps := 1, opus.ApplicationVoIP, 32000
+	ch, bps := 1, voiceBps
 	if c.stereo {
-		ch, app, bps = 2, opus.ApplicationAudio, shareAudioBps
+		ch, bps = 2, shareAudioBps
 	}
 	var enc *opus.Encoder
 	var err error
-	codecCall(func() { // the transpiled libopus runs on the codec goroutine (codecstack.go)
-		if enc, err = opus.NewEncoder(sampleRate, ch, app); err == nil {
-			_ = enc.SetBitrate(bps)
-		}
-	})
+	codecCall(func() { enc, err = openEncoder(ch, bps) })
 	if err != nil {
 		c.s.logf("huddle: screen share opus encoder: %v", err)
 		return
@@ -504,7 +500,7 @@ func (c *contentConn) sendAudio(done <-chan struct{}) {
 			}
 		default:
 		}
-		n, err := encodeOpus(enc, pcm, buf)
+		n, err := encodeShare(enc, pcm, buf)
 		if err != nil {
 			continue
 		}
@@ -517,15 +513,13 @@ func (c *contentConn) sendAudio(done <-chan struct{}) {
 	}
 }
 
-// encodeOpus is one frame through enc on the codec goroutine
-// (codecstack.go), a libopus abort turned into an error (the transpiled
-// libopus panics on its assertions).
-func encodeOpus(enc *opus.Encoder, pcm []int16, out []byte) (n int, err error) {
+// encodeShare is encodeOpus with a libopus abort turned into an error (the
+// transpiled libopus panics on its assertions).
+func encodeShare(enc *opus.Encoder, pcm []int16, out []byte) (n int, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			n, err = 0, fmt.Errorf("opus encoder: %v", r)
 		}
 	}()
-	codecCall(func() { n, err = enc.Encode(pcm, frameSamples, out) })
-	return n, err
+	return encodeOpus(enc, pcm, frameSamples, out)
 }
