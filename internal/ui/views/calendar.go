@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -46,6 +47,7 @@ const (
 	calGutter = 60 // dp of the hours' names
 	calSnap   = 30 // minutes a click falls on
 	calStep   = 15 // minutes a drag falls on
+	calSlop   = 6  // minutes a press may slip and still be a click
 	calBarH   = 22 // dp a whole day's line takes
 	calBars   = 4  // lines of those shown
 )
@@ -78,6 +80,8 @@ type Calendar struct {
 	modes    []widget.Clickable
 	grid     int // the pointer's tag
 	pull     calPull
+	drag     calDrag
+	grabs    map[string]*calGrab
 }
 
 // calPull is a new meeting being drawn over the hours.
@@ -96,6 +100,59 @@ func (p calPull) span() (from, to int) {
 	}
 	a, b := min(p.from, p.to), max(p.from, p.to)
 	return a / calStep * calStep, min((b+calStep-1)/calStep*calStep, 24*60)
+}
+
+// calGrab is an event's tag for the pointer that drags it.
+type calGrab struct{ _ byte }
+
+// calDrag is a meeting of the viewer's taken somewhere else, or, by its lower
+// edge, made longer or shorter.
+type calDrag struct {
+	on, edge, moved bool
+	key             string
+	id              pointer.ID
+	e               agenda.Event
+	day             int       // where it is
+	from, to        int       // minutes
+	press           f32.Point // where it was taken, over the hours
+	toDay           int       // where it would go
+	at, end         int
+}
+
+// movable is whether the viewer may take e somewhere else: theirs, on one
+// day, and not over.
+func (v *Calendar) movable(e agenda.Event, now time.Time) bool {
+	return e.Mine && !e.Cancelled && !e.Long() && e.End.After(now) && sameDay(e.Start, e.End.Add(-1)) && v.src.Writes()
+}
+
+// goTo takes the meeting where the pointer at p, over the hours, has it.
+func (d *calDrag) goTo(p f32.Point, cols []int, hourH int) {
+	by := int(p.Y-d.press.Y) * 60 / hourH
+	if by > -calSlop && by < calSlop && calColumn(cols, p.X) == d.day && !d.moved {
+		return
+	}
+	d.moved = true
+	snap := func(m int) int { return (m + calStep/2) / calStep * calStep }
+	if d.edge {
+		d.at, d.end = d.from, min(max(snap(d.to+by), d.from+calStep), 24*60)
+		return
+	}
+	length := d.to - d.from
+	d.toDay = calColumn(cols, p.X)
+	d.at = snap(min(max(d.from+by, 0), 24*60-length))
+	if d.at+length > 24*60 {
+		d.at -= calStep
+	}
+	d.end = d.at + length
+}
+
+// calColumn is the day x is over.
+func calColumn(cols []int, x float32) int {
+	day := 0
+	for day+2 < len(cols) && int(x) >= cols[day+1] {
+		day++
+	}
+	return day
 }
 
 // CalendarNow is the calendar's clock; a var for tests.
@@ -420,7 +477,7 @@ func (v *Calendar) hours(gtx C, now time.Time) {
 			continue
 		}
 		r := image.Rect(cols[b.First]+gtx.Dp(2), y+b.Line*bh, cols[b.Last+1]-gtx.Dp(2), y+(b.Line+1)*bh-gtx.Dp(2))
-		v.event(gtx, fmt.Sprintf("ev:bar:%s", b.ID), b.Event, r, now, false)
+		v.event(gtx, fmt.Sprintf("ev:bar:%s", b.ID), b.Event, r, now, false, nil)
 	}
 	y += shown * bh
 	if hidden := v.lines - shown; hidden > 0 {
@@ -473,8 +530,16 @@ func (v *Calendar) hours(gtx C, now time.Time) {
 			for _, b := range boxes {
 				x := cols[i] + gtx.Dp(2)
 				r := image.Rect(x+cw*b.Col/b.Of, b.From*hourH/60+line, x+cw*(b.Col+b.Span)/b.Of-gtx.Dp(1), b.To*hourH/60-line)
-				v.event(gtx, fmt.Sprintf("ev:%d:%s", i, b.ID), b.Event, r, now, true)
+				key := fmt.Sprintf("ev:%d:%s", i, b.ID)
+				var over func(gtx C)
+				if v.movable(b.Event, now) {
+					over = v.grab(gtx, key, b, i, r, cols, hourH)
+				}
+				v.event(gtx, key, b.Event, r, now, true, over)
 			}
+		}
+		if d := &v.drag; d.on && d.moved && d.toDay < n {
+			v.ghost(gtx, cols, hourH, d.toDay, d.at, d.end, cmp.Or(d.e.Title, nsAgenda.T("(no title)")))
 		}
 		if v.pull.on && v.pull.day < n {
 			v.pulled(gtx, cols, hourH)
@@ -542,12 +607,7 @@ func (v *Calendar) pointer(gtx C, cols []int, hourH int, now time.Time) {
 			if pe.Source == pointer.Mouse && pe.Buttons != pointer.ButtonPrimary || v.pull.on {
 				continue
 			}
-			x := int(pe.Position.X)
-			day := 0
-			for day+2 < len(cols) && x >= cols[day+1] {
-				day++
-			}
-			v.pull = calPull{on: true, id: pe.PointerID, day: day, from: minute, to: minute}
+			v.pull = calPull{on: true, id: pe.PointerID, day: calColumn(cols, pe.Position.X), from: minute, to: minute}
 		case pointer.Drag:
 			if v.pull.on && pe.PointerID == v.pull.id {
 				v.pull.to = minute
@@ -569,13 +629,107 @@ func (v *Calendar) pointer(gtx C, cols []int, hourH int, now time.Time) {
 
 func (v *Calendar) pulled(gtx C, cols []int, hourH int) {
 	from, to := v.pull.span()
-	i := v.pull.day
+	v.ghost(gtx, cols, hourH, v.pull.day, from, to, "")
+}
+
+// ghost is a meeting where it would be.
+func (v *Calendar) ghost(gtx C, cols []int, hourH, i, from, to int, title string) {
 	r := image.Rect(cols[i]+gtx.Dp(2), from*hourH/60, cols[i+1]-gtx.Dp(6), to*hourH/60)
 	rrect(gtx, r, gtx.Dp(6), theme.Mix(v.p.Bg, v.p.Link, .25))
 	border(gtx, r, gtx.Dp(6), max(1, gtx.Dp(1)), v.p.Link)
 	d := v.days[i]
 	at := func(m int) string { return clock(time.Date(d.Year(), d.Month(), d.Day(), 0, m, 0, 0, d.Location())) }
-	put(gtx, r.Inset(gtx.Dp(4)), func(gtx C) D { return v.label(gtx, 12, wBold, v.p.Text, at(from)+" – "+at(to)) })
+	s := at(from) + " – " + at(to)
+	if title != "" && r.Dy() < gtx.Dp(38) { // one line: when matters more
+		s, title = s+", "+title, ""
+	}
+	put(gtx, r.Inset(gtx.Dp(4)), func(gtx C) D {
+		return col(gtx,
+			layout.Rigid(func(gtx C) D { return v.label(gtx, 12, wBold, v.p.Text, s) }),
+			layout.Rigid(func(gtx C) D {
+				if title == "" {
+					return D{}
+				}
+				return v.label(gtx, 12, wReg, v.p.Text, title)
+			}))
+	})
+}
+
+// grab follows a drag of the event key, drawn at r over the hours of day i.
+// It reads the pointer before the event does, which so knows a drag's end
+// from a click; what it returns is laid out inside the event.
+func (v *Calendar) grab(gtx C, key string, b agenda.Box, i int, r image.Rectangle, cols []int, hourH int) func(gtx C) {
+	tag := v.grabs[key]
+	if tag == nil {
+		if v.grabs == nil {
+			v.grabs = map[string]*calGrab{}
+		}
+		tag = new(calGrab)
+		v.grabs[key] = tag
+	}
+	edge := min(gtx.Dp(8), r.Dy()/3)
+	over := func(gtx C) {
+		defer clip.Rect{Max: r.Size()}.Push(gtx.Ops).Pop()
+		event.Op(gtx.Ops, tag)
+		defer clip.Rect(image.Rect(0, r.Dy()-edge, r.Dx(), r.Dy())).Push(gtx.Ops).Pop()
+		pointer.CursorRowResize.Add(gtx.Ops)
+	}
+	for {
+		ev, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
+		if !ok {
+			return over
+		}
+		pe, ok := ev.(pointer.Event)
+		if !ok {
+			continue
+		}
+		p := pe.Position.Add(f32.Pt(float32(r.Min.X), float32(r.Min.Y)))
+		d := &v.drag
+		mine := d.on && d.key == key && pe.PointerID == d.id
+		switch pe.Kind {
+		case pointer.Press:
+			if d.on || pe.Source == pointer.Mouse && pe.Buttons != pointer.ButtonPrimary {
+				continue
+			}
+			length := int(b.End.Sub(b.Start) / time.Minute)
+			*d = calDrag{on: true, key: key, id: pe.PointerID, e: b.Event, day: i, toDay: i, press: p,
+				edge: int(pe.Position.Y) >= r.Dy()-edge, from: b.Start.Hour()*60 + b.Start.Minute()}
+			d.to = d.from + length
+			d.at, d.end = d.from, d.to
+		case pointer.Drag:
+			if mine {
+				d.goTo(p, cols, hourH)
+			}
+		case pointer.Release:
+			if !mine {
+				continue
+			}
+			d.goTo(p, cols, hourH)
+			v.drop()
+		case pointer.Cancel:
+			if d.key == key {
+				d.on = false
+			}
+		}
+	}
+}
+
+// drop asks to move the meeting where it was left. moved stays, for the
+// click the same release makes.
+func (v *Calendar) drop() {
+	d := &v.drag
+	d.on = false
+	c := v.h.Core()
+	if c == nil || !d.moved || d.toDay >= len(v.days) || d.toDay == d.day && d.at == d.from && d.end == d.to {
+		return
+	}
+	day, length := v.days[d.toDay], time.Duration(0)
+	if d.edge {
+		length = time.Duration(d.end-d.at) * time.Minute
+	}
+	token, id := c.Interactive().ClientToken(), d.e.ID
+	at := time.Date(day.Year(), day.Month(), day.Day(), 0, d.at, 0, 0, day.Location())
+	go v.src.Move(token, id, at, length)
 }
 
 // ---- an event ----
@@ -605,15 +759,23 @@ func (v *Calendar) look(e agenda.Event, now time.Time) calLook {
 	return l
 }
 
-func (v *Calendar) event(gtx C, key string, e agenda.Event, r image.Rectangle, now time.Time, timed bool) {
+// event draws e at r; over is laid out on it, inside its button.
+func (v *Calendar) event(gtx C, key string, e agenda.Event, r image.Rectangle, now time.Time, timed bool, over func(gtx C)) {
 	if r.Dx() < 4 || r.Dy() < 4 {
 		return
 	}
 	c := v.clk(key)
 	for c.Clicked(gtx) {
+		if v.drag.moved && v.drag.key == key { // the end of a drag
+			v.drag.moved = false
+			continue
+		}
 		v.details(e)
 	}
 	l := v.look(e, now)
+	if v.drag.on && v.drag.moved && v.drag.key == key { // it is elsewhere now
+		l.bg, l.edge, l.fg = theme.Mix(v.p.Bg, l.bg, .55), theme.Mix(v.p.Bg, l.edge, .5), v.p.Muted
+	}
 	defer op.Offset(r.Min).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(r.Size())
 	c.Layout(gtx, func(gtx C) D {
@@ -670,6 +832,9 @@ func (v *Calendar) event(gtx C, key string, e agenda.Event, r image.Rectangle, n
 					})}
 				return col(gtx, ch...)
 			})
+		}
+		if over != nil {
+			over(gtx)
 		}
 		return D{Size: size}
 	})
@@ -746,7 +911,7 @@ func (v *Calendar) month(gtx C, now time.Time) {
 		}
 		for k, e := range on[:show] {
 			r := image.Rect(cell.Min.X+gtx.Dp(3), top+k*rowH, cell.Max.X-gtx.Dp(4), top+(k+1)*rowH-gtx.Dp(2))
-			v.event(gtx, fmt.Sprintf("ev:%d:%s", i, e.ID), e, r, now, !e.Long())
+			v.event(gtx, fmt.Sprintf("ev:%d:%s", i, e.ID), e, r, now, !e.Long(), nil)
 		}
 		if rest := len(on) - show; rest > 0 && fit > 0 {
 			more := v.clk("more:" + strconv.Itoa(i))

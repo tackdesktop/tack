@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.4
+
+**Calendar**
+
+- Drag a meeting of yours to another day or hour, or pull its lower edge to make it longer or shorter. The form opens with the new time filled in, and nothing changes until you confirm. In the day, work week and week views.
+
+**Fixes**
+
+- Tack no longer closes by itself when a click opens a page while the one before is still being drawn.
+
 ## 0.9.3
 
 **Huddles**

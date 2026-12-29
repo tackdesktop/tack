@@ -69,10 +69,16 @@ var lengths = []int{15, 30, 45, 60, 90, 120, 180, 240}
 func whenFields(turn int, at time.Time, length int) []any {
 	var opts []any
 	var first obj
-	for _, m := range lengths {
+	offered := lengths
+	if i, ok := slices.BinarySearch(lengths, length); !ok && length > 0 {
+		offered = slices.Insert(slices.Clone(lengths), i, length)
+	}
+	for _, m := range offered {
 		text := strconv.Itoa(m) + " min"
-		if m >= 60 {
-			text = strings.TrimSuffix(strconv.FormatFloat(float64(m)/60, 'f', 1, 64), ".0") + " h"
+		if m > 60 && m%30 != 0 {
+			text = strconv.Itoa(m/60) + " h " + strconv.Itoa(m%60) + " min"
+		} else if m >= 60 {
+			text = strings.TrimSuffix(strconv.FormatFloat(float64(m)/60, 'f', -1, 64), ".0") + " h"
 		}
 		o := obj{"text": pt(strings.Replace(text, ".", ",", 1), 75), "value": strconv.Itoa(m)}
 		if opts = append(opts, o); m == length {
@@ -95,8 +101,9 @@ func nextHalfHour(now time.Time) time.Time {
 }
 
 // meetingForm opens the form of one of the buttons. of is the meeting whose
-// button it was, when it is one's.
-func (b *Bridge) meetingForm(token, action, of string) {
+// button it was, when it is one's; at and length are what to move it to, when
+// that is known already (agenda.Source.Move).
+func (b *Bridge) meetingForm(token, action, of string, at time.Time, length int) {
 	now := time.Now()
 	if action == calNew {
 		b.newMeeting(token, nextHalfHour(now), 30)
@@ -129,6 +136,9 @@ func (b *Bridge) meetingForm(token, action, of string) {
 			choose["initial_option"], from = o, e.Start.at().In(now.Location())
 		}
 	}
+	if !at.IsZero() {
+		from = at.In(now.Location())
+	}
 	choose["options"] = opts
 	which := field("which", tr("Reunião"), true, choose)
 	if action == calDrop {
@@ -144,7 +154,7 @@ func (b *Bridge) meetingForm(token, action, of string) {
 		return nil
 	}
 	f := &timeForm{title: tr("Mudar horário"), send: tr("Mudar"), at: from, blocks: func(turn int, at time.Time) []any {
-		when := whenFields(turn, at, 0)
+		when := whenFields(turn, at, length)
 		when[2].(obj)["optional"] = true
 		when[2].(obj)["hint"] = pt("Vazia, continua a mesma.", 100)
 		return append(append([]any{which}, when...), freeButton())

@@ -76,9 +76,9 @@ func (a *madeUpAgenda) Details(id string) (agenda.Details, bool) {
 	return agenda.Details{Organizer: a.organizer[i], Guests: a.guests[id]}, true
 }
 
-func (*madeUpAgenda) OnChange(func(string))                {}
-func (*madeUpAgenda) Writes() bool                         { return false }
-func (*madeUpAgenda) New(string, time.Time, time.Duration) {}
-func (*madeUpAgenda) Move(string, string)                  {}
-func (*madeUpAgenda) Cancel(string, string)                {}
-func (*madeUpAgenda) Answer(string, string) error          { return errNotHere }
+func (*madeUpAgenda) OnChange(func(string))                         {}
+func (*madeUpAgenda) Writes() bool                                  { return false }
+func (*madeUpAgenda) New(string, time.Time, time.Duration)          {}
+func (*madeUpAgenda) Move(string, string, time.Time, time.Duration) {}
+func (*madeUpAgenda) Cancel(string, string)                         {}
+func (*madeUpAgenda) Answer(string, string) error                   { return errNotHere }

@@ -81,7 +81,7 @@ func (c *calCard) actions(gtx C) {
 		}
 	}
 	for c.move.Clicked(gtx) {
-		form(v.src.Move)
+		form(func(token, id string) { v.src.Move(token, id, time.Time{}, 0) })
 	}
 	for c.cancel.Clicked(gtx) {
 		form(v.src.Cancel)

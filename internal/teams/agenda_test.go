@@ -107,7 +107,7 @@ func TestAgendaPage(t *testing.T) {
 		t.Fatal("no form")
 		return "", ""
 	}
-	form(func() { src.Move("web-1", "minha") })
+	form(func() { src.Move("web-1", "minha", time.Time{}, 0) })
 	b.cal.mu.Lock()
 	e, _ := b.cal.find("minha")
 	b.cal.mu.Unlock()

@@ -269,6 +269,8 @@ func (b *Bridge) attending(e calEvent) (organizer string, out []attendee) {
 func (p calendarPage) New(token string, at time.Time, length time.Duration) {
 	p.b.newMeeting(token, at, int(length/time.Minute))
 }
-func (p calendarPage) Move(token, id string)          { p.b.meetingForm(token, calMove, id) }
-func (p calendarPage) Cancel(token, id string)        { p.b.meetingForm(token, calDrop, id) }
+func (p calendarPage) Move(token, id string, at time.Time, length time.Duration) {
+	p.b.meetingForm(token, calMove, id, at, int(length/time.Minute))
+}
+func (p calendarPage) Cancel(token, id string)        { p.b.meetingForm(token, calDrop, id, time.Time{}, 0) }
 func (p calendarPage) Answer(id, answer string) error { return p.b.Answer(id, answer) }

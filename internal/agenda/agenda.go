@@ -44,7 +44,9 @@ type Source interface {
 	Writes() bool
 	// New, Move and Cancel open their form in the client that made token.
 	New(token string, at time.Time, length time.Duration)
-	Move(token, id string)
+	// Move's has the event at at for length already: the zero time leaves it
+	// where it is, and no length as long as it is.
+	Move(token, id string, at time.Time, length time.Duration)
 	Cancel(token, id string)
 	Answer(id, answer string) error
 }

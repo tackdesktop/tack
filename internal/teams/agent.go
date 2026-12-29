@@ -588,7 +588,7 @@ func (b *Bridge) clicked(ch, ts, action, value, token string) {
 		return
 	}
 	if ch == calConv && (action == calNew || action == calMove || action == calDrop) {
-		b.meetingForm(token, action, value)
+		b.meetingForm(token, action, value, time.Time{}, 0)
 		return
 	}
 	if action == gifSend || action == gifNext || action == gifDrop {

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"net"
 	"os"
@@ -44,7 +45,13 @@ func (*writableAgenda) Writes() bool { return true }
 func (a *writableAgenda) New(token string, at time.Time, length time.Duration) {
 	a.made <- made{at, length}
 }
-func (a *writableAgenda) Move(_, id string)             { a.did <- "move" }
+func (a *writableAgenda) Move(_, id string, at time.Time, length time.Duration) {
+	if at.IsZero() {
+		a.did <- "move"
+		return
+	}
+	a.did <- "move " + at.Format("Mon 15:04") + " " + length.String()
+}
 func (a *writableAgenda) Cancel(_, id string)           { a.did <- "cancel" }
 func (a *writableAgenda) Answer(_, answer string) error { a.did <- answer; return nil }
 func (a *writableAgenda) OnChange(f func(string))       { a.told = f }
@@ -129,13 +136,15 @@ func TestCalendarPage(t *testing.T) {
 		t.Error("the click asked for nothing")
 	}
 	// a drag, for what it covers
+	drags := 0
 	drag := func(from, to image.Point) {
 		at := func(p image.Point) f32.Point { return e.surface(f32.Pt(float32(p.X), float32(p.Y))) }
 		e.r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at(from)})
 		e.settle(50 * time.Millisecond)
 		e.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at(to)})
 		e.settle(50 * time.Millisecond)
-		shot("drag")
+		drags++
+		shot(fmt.Sprintf("drag-%d", drags))
 		e.r.Queue(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at(to)})
 		e.settle(200 * time.Millisecond)
 	}
@@ -153,6 +162,38 @@ func TestCalendarPage(t *testing.T) {
 		t.Errorf("asked twice: %v", m)
 	default:
 	}
+
+	// the viewer's own meeting is taken to another day and hour, and made
+	// longer by its lower edge; somebody else's stays where it is
+	asked := func(want string) {
+		t.Helper()
+		got := ""
+		select {
+		case got = <-src.did:
+		case m := <-src.made:
+			got = "new " + m.at.String()
+		default:
+		}
+		if got != want {
+			t.Errorf("asked for %q, want %q", got, want)
+		}
+		if len(e.a.overlays) != 0 {
+			t.Error("the drag opened the meeting")
+			e.a.closeOverlays()
+			e.settle(100 * time.Millisecond)
+		}
+	}
+	drag(image.Pt(1280, 605), image.Pt(1280+460, 605+96))
+	asked("move Thu 11:00 0s")
+	drag(image.Pt(1280, 670), image.Pt(1280, 670+48)) // its lower edge
+	asked("move Wed 10:00 1h30m0s")
+	drag(image.Pt(1280, 605), image.Pt(1282, 607))
+	e.a.closeOverlays() // it was a click
+	e.settle(100 * time.Millisecond)
+	drag(image.Pt(780, 605), image.Pt(780+460, 605+96))
+	e.a.closeOverlays()
+	e.settle(100 * time.Millisecond)
+	asked("")
 
 	// a meeting opens, and is answered
 	v := e.a.views["calendar"].(*views.Calendar)
