@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -81,6 +82,8 @@ func TestLiveThemeSwitchMatchesFresh(t *testing.T) {
 						e.a.Invalidate()
 					}
 					e.frames(10)
+					time.Sleep(400 * time.Millisecond) // the new line hint fades in
+					e.frames(3)
 					return pixeltest.Render(t, e.sz.X, e.sz.Y, &e.ops)
 				}
 				live, fresh := shot(!dark), shot(dark)
