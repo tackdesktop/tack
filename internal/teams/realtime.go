@@ -398,9 +398,12 @@ func (b *Bridge) refresh(ctx context.Context, conv string) (failed error) {
 		}
 	}()
 	conv, _, _ = strings.Cut(conv, ";")
-	if conv == savedConv {
+	switch conv {
+	case savedConv:
 		b.syncSaved(ctx)
 		return nil
+	case callLogID:
+		return b.readCallLog(ctx)
 	}
 	ch, ok := b.idOf(conv)
 	if !ok {

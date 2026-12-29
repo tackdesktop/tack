@@ -595,7 +595,7 @@ func (w *World) unreadLocked(c *slack.Conversation) (unread, mentions int) {
 		if !tsBefore(lr, m.TS) {
 			break
 		}
-		if m.User == SelfID || m.Hidden {
+		if m.User == SelfID || m.Hidden || w.custom != nil && m.Subtype == "huddle_thread" {
 			continue
 		}
 		unread++

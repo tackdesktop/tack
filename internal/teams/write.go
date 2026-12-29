@@ -295,7 +295,7 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 // answered goes along as a quote.
 func (b *Bridge) quoted(ch, ts string) string {
 	m, ok := b.sess.World.Message(ch, ts)
-	if !ok {
+	if !ok || b.isHuddleRow(ch, ts) { // nothing to quote on the other side
 		return ""
 	}
 	u, _ := b.person(m.User)
@@ -367,7 +367,7 @@ func (b *Bridge) Delete(ch, ts string) error {
 func (b *Bridge) React(ch, ts, name string, add bool) error {
 	conv, ok := b.convOf(ch)
 	key, known := b.reactionKey(name)
-	if !ok || !known {
+	if !ok || !known || b.isHuddleRow(ch, ts) {
 		return logged(errNotHere)
 	}
 	ctx, cancel := b.writing()

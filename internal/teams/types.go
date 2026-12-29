@@ -32,6 +32,7 @@ type Message struct {
 	pics        map[string]string  // and where their pictures are
 	pinned      int64              // when, in seconds
 	pinnedBy    string             // MRI
+	call        *callNote          // a call that ended, in a group
 }
 
 // Properties are the message properties the bridge reads. Mentions is a

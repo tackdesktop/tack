@@ -54,6 +54,7 @@ type Bridge struct {
 	WarmCall  func()
 	ringing   ringing
 	lines     lines
+	huddles   huddleRows
 	// Outgoing gets every request the bridge would send to Teams.
 	outgoing func(method, path string, body any)
 	// reply lets the made-up tenant answer the viewer.
@@ -494,6 +495,10 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed)
 		out.Files = append(b.pictures(m.ID, content), m.Files...)
 	case "ThreadActivity/CallStarted":
+		if m.call != nil {
+			b.noted(&out, m)
+			break
+		}
 		out.User = appID
 		out.Text, out.Blocks = toSlack(m.Content, nil)
 	default:

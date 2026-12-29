@@ -105,6 +105,8 @@
 | The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |
 | Receive and decline a huddle | 🧪 |
 | A notice of every missed huddle | 🧪 reading the call log is checked |
+| A line in the conversation for each huddle, past ones too | 🧪 checked against a made-up call log |
+| The huddle's music while it rings | 🧪 |
 | Join a meeting | ✅ in Teams web, in your browser; 🧪 inside the app, from its conversation or its link, when turned on in Preferences › Tack |
 | Captions, made on this computer (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with recorded voices, not in a huddle between people |
 | The transcript of a huddle with captions, kept only here | 🧪 |

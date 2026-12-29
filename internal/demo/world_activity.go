@@ -114,7 +114,7 @@ func nestedInt(v any, path ...string) int {
 // activityForPostLocked is what a new message adds to the viewer's
 // Activity: a mention, a reply in a thread they're in, a DM.
 func (w *World) activityForPostLocked(ch string, m slack.Message, parent *slack.Message) []any {
-	if m.User == SelfID || m.Hidden {
+	if m.User == SelfID || m.Hidden || m.Subtype == "huddle_thread" {
 		return nil
 	}
 	c, _ := w.convLocked(ch)

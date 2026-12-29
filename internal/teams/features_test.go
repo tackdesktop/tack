@@ -295,14 +295,6 @@ func TestMessageParts(t *testing.T) {
 	if len(x.Attachments) != 1 || x.Attachments[0].Title != "Página" || x.Attachments[0].ServiceName != "contoso.example" {
 		t.Errorf("preview: %+v", x.Attachments)
 	}
-	for content, want := range map[string]string{
-		`<ended/><partlist><part identity="a"><duration>754</duration></part></partlist>`: "<p>📞 Huddle encerrado · 13 min</p>",
-		`<partlist alt=""></partlist>`: "<p>📞 Huddle iniciado</p>",
-	} {
-		if c, _, _ := (rawMessage{MessageType: "Event/Call", Content: content}).message(); c.Content != want {
-			t.Errorf("call: %q", c.Content)
-		}
-	}
 	rec := rawMessage{MessageType: "RichText/Media_CallRecording", Content: `<URIObject><RecordingStatus status="Success"></RecordingStatus><a href="https://contoso.example/v">Play</a></URIObject>`}
 	if c, _, ok := rec.message(); !ok || !strings.Contains(c.Content, "https://contoso.example/v") {
 		t.Errorf("recording: %+v", c)

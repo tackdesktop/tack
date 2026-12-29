@@ -1102,6 +1102,14 @@ func (l *line) show(event string, ended bool) {
 		room["participants"], room["has_ended"], room["date_end"] = []string{}, true, time.Now().Unix()
 	}
 	l.b.sess.World.Push(map[string]any{"type": event, "user": demo.SelfID, "room": room, "huddle": room})
+	if l.meet != nil || !strings.HasPrefix(l.ch, "D") { // Teams writes about a group's
+		return
+	}
+	by, start := demo.SelfID, l.room
+	if l.in != nil {
+		by, start = l.b.userID(l.in.Caller), l.in.at
+	}
+	l.b.going(l.ch, by, start, who, up, ended)
 }
 
 func roomOf(ch string, start time.Time) obj {

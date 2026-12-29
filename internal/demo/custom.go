@@ -588,6 +588,49 @@ func sameMsg(a, b slack.Message) bool {
 	return errX == nil && errY == nil && bytes.Equal(x, y)
 }
 
+// Place puts m where its time has it, or in the place of the copy there is.
+// The client shows it there and tells the viewer nothing: it isn't news.
+func (w *World) Place(ch string, m slack.Message) {
+	m = copyMsg(m)
+	w.mu.Lock()
+	var was *slack.Message
+	if p := w.msgPtrLocked(ch, m.TS); p != nil {
+		old := copyMsg(*p)
+		if sameMsg(old, m) {
+			w.mu.Unlock()
+			return
+		}
+		was, *p = &old, m
+	} else {
+		w.hist[ch] = append(w.hist[ch], m)
+		sortNewestFirst(w.hist[ch])
+	}
+	w.mu.Unlock()
+	w.fs.Push(changedEvent(ch, copyMsg(m), was))
+}
+
+// Covers reports whether ts is of a time already loaded of ch: not before the
+// oldest message there, huddles aside.
+func (w *World) Covers(ch, ts string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for i := len(w.hist[ch]) - 1; i >= 0; i-- {
+		if m := w.hist[ch][i]; m.Subtype != "huddle_thread" {
+			return !tsBefore(ts, m.TS)
+		}
+	}
+	return false
+}
+
+// SetHuddles are the past huddles of the Huddles page, newest first.
+func (w *World) SetHuddles(rooms []map[string]any) {
+	hs := make([]fakeslack.HuddleFixture, 0, len(rooms))
+	for _, r := range rooms {
+		hs = append(hs, r)
+	}
+	w.fs.SetHuddleHistory(hs)
+}
+
 // Sync brings ch up to date with m as the server has it now and pushes
 // what changed: a new message, an edit, reactions.
 func (w *World) Sync(ch string, m slack.Message) {
@@ -602,9 +645,12 @@ func (w *World) Sync(ch string, m slack.Message) {
 		return
 	}
 	pinned := (old.PinnedInfo != nil) != (m.PinnedInfo != nil)
-	if old.Text != m.Text || !bytes.Equal(old.Blocks, m.Blocks) || !reflect.DeepEqual(old.Attachments, m.Attachments) || pinned {
+	if old.Text != m.Text || !bytes.Equal(old.Blocks, m.Blocks) || !bytes.Equal(old.Room, m.Room) || !reflect.DeepEqual(old.Attachments, m.Attachments) || pinned {
 		w.change(ch, m.TS, func(o *slack.Message) {
 			w.notePin(ch, &m)
+			if len(m.Room) > 0 {
+				o.Subtype, o.Room = m.Subtype, m.Room
+			}
 			o.Text, o.Blocks, o.Edited, o.Attachments, o.PinnedInfo, o.PinnedTo = m.Text, m.Blocks, m.Edited, m.Attachments, m.PinnedInfo, m.PinnedTo
 		})
 	}
@@ -648,12 +694,16 @@ func (w *World) Summaries() []Summary {
 	out := make([]Summary, 0, len(w.convs))
 	for _, c := range w.convs {
 		s := Summary{ID: c.ID}
-		if h := w.hist[c.ID]; len(h) > 0 {
-			if s.Latest = h[0].TS; tsBefore(s.Latest, h[len(h)-1].TS) {
-				s.Latest = h[len(h)-1].TS
+		said := "" // the last message that isn't a huddle's line
+		for _, m := range w.hist[c.ID] {
+			if tsBefore(s.Latest, m.TS) {
+				s.Latest = m.TS
 			}
-			s.Unread = tsBefore(w.lastRead[c.ID], s.Latest)
+			if m.Subtype != "huddle_thread" && tsBefore(said, m.TS) {
+				said = m.TS
+			}
 		}
+		s.Unread = said != "" && tsBefore(w.lastRead[c.ID], said)
 		out = append(out, s)
 	}
 	return out

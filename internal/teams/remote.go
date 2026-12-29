@@ -608,20 +608,10 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	switch {
 	case m.MessageType == "RichText/Html", m.MessageType == "Text", m.MessageType == "RichText":
 	case m.MessageType == "Event/Call":
-		what := "Huddle iniciado"
-		if strings.Contains(m.Content, "<ended/>") || strings.Contains(m.Content, "callEnded") {
-			what = "Huddle encerrado"
-			longest := 0.0
-			for _, d := range callLength.FindAllStringSubmatch(m.Content, -1) {
-				if v, err := strconv.ParseFloat(d[1], 64); err == nil {
-					longest = max(longest, v)
-				}
-			}
-			if longest >= 60 {
-				what += fmt.Sprintf(" · %d min", int(longest/60+0.5))
-			}
+		out.MessageType, out.Content = "ThreadActivity/CallStarted", "<p>📞 "+say("A huddle started", "Huddle iniciado")+"</p>"
+		if n, ended := noteOf(m.Content); ended {
+			out.call = &n
 		}
-		out.MessageType, out.Content = "ThreadActivity/CallStarted", "<p>📞 "+what+"</p>"
 	case m.MessageType == "RichText/Media_CallRecording":
 		link, ok := recordingOf(m)
 		if !ok {

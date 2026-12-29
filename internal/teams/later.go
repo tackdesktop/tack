@@ -368,5 +368,8 @@ func (b *Bridge) syncSaved(ctx context.Context) {
 func (b *Bridge) Belongings(ctx context.Context) {
 	b.syncSaved(ctx)
 	b.syncScheduled(ctx)
+	if err := b.readCallLog(ctx); err != nil {
+		log.Printf("teams: registro de chamadas: %v", err)
+	}
 	b.loadEmoji(ctx)
 }

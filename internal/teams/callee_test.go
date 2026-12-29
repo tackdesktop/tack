@@ -332,7 +332,7 @@ func steady(pcm []int16, hz float64) (at, rest float64) {
 // other, and then the camera goes on just as they change something and give
 // Opus another number.
 func TestHuddleWithSomeone(t *testing.T) {
-	b, page, _ := serveRemoteAs(t, true)
+	b, page, call := serveRemoteAs(t, true)
 	p := newCallee(t, b)
 	page.mu.Lock()
 	page.hook = p.hook
@@ -340,6 +340,14 @@ func TestHuddleWithSomeone(t *testing.T) {
 	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
 	dm, card := b.byConv[chatID], &ear{stop: make(chan struct{})}
 	ended := make(chan error, 1)
+	line := func() (h shownHuddle) { // what the conversation says of it
+		t.Helper()
+		hs, _ := huddlesIn(t, call, dm)
+		if len(hs) != 1 {
+			t.Fatalf("%d lines in the conversation", len(hs))
+		}
+		return hs[0]
+	}
 	s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: card, AGC: true,
 		Line:       func(string) huddle.Line { return b.newLine(dm) },
 		OpenCamera: func(func(string, ...any)) (huddle.Camera, error) { return huddle.NewTestCamera(160, 90, 15), nil },
@@ -379,10 +387,10 @@ func TestHuddleWithSomeone(t *testing.T) {
 	}
 
 	until("nobody was called", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.offer != "" })
-	take(&card.mu, &card.pcm)
-	time.Sleep(700 * time.Millisecond)
-	if at, _ := toneIn(take(&card.mu, &card.pcm), 425); at < -45 || at > -20 {
-		t.Errorf("it rings at %.0f dB", at)
+	until("it doesn't ring", func() bool { return s.State().Ringing })
+	until("no line", func() bool { hs, _ := huddlesIn(t, call, dm); return len(hs) == 1 })
+	if h := line(); h.Room.Ended || !slices.Equal(h.Room.Now, []string{demo.SelfID}) {
+		t.Errorf("while it rings: %+v", h)
 	}
 	sdp := p.takes(p.offer)
 	for range 2 {
@@ -393,6 +401,9 @@ func TestHuddleWithSomeone(t *testing.T) {
 		"acceptedBy": obj{"id": "8:orgid:ana"}, "mediaContent": obj{"blob": sdp, "fromMixer": false}}})
 	until("not connected", func() bool { return s.State().Phase == huddle.Connected })
 	both("once they answered")
+	if h := line(); h.Room.Ended || !slices.Equal(h.Room.Now, []string{demo.SelfID, b.userID("8:orgid:ana")}) || s.State().Ringing {
+		t.Errorf("once they answered: %+v", h)
+	}
 
 	p.mu.Lock()
 	p.cross = true
@@ -418,5 +429,9 @@ func TestHuddleWithSomeone(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("they left and it goes on")
 		_ = pprof.Lookup("goroutine").WriteTo(os.Stderr, 1) // what it waits for
+	}
+	until("the line says it goes on", func() bool { return line().Room.Ended })
+	if h := line(); len(h.Room.Who) != 2 {
+		t.Errorf("over: %+v", h)
 	}
 }

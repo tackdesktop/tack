@@ -107,7 +107,9 @@ func (b *Bridge) page(ch string, older bool) (more bool, err error) {
 	if !st.done {
 		go b.showPins(ch)
 	}
-	st.done, st.older = true, p.older
+	if st.done, st.older = true, p.older; p.older == "" {
+		b.fillHuddles(ch, true)
+	}
 	for _, root := range missing { // replies whose post is on an older page
 		if err := b.readThread(ch, conv, root, nil); err != nil {
 			log.Printf("teams: abrir thread: %v", err)
@@ -202,9 +204,9 @@ func (b *Bridge) translate(raw rawMessage) (m slack.Message, root string, delete
 func (b *Bridge) merge(ch string, raws []rawMessage) (missing []string) {
 	var posts []slack.Message
 	replies, have := map[string][]slack.Message{}, map[string]bool{}
-	seen := map[string]bool{}
+	seen, over := map[string]bool{}, began(raws)
 	for _, raw := range raws { // newest version first
-		if seen[raw.ID] {
+		if seen[raw.ID] || over[raw.ID] {
 			continue
 		}
 		seen[raw.ID] = true
@@ -221,6 +223,8 @@ func (b *Bridge) merge(ch string, raws []rawMessage) (missing []string) {
 	}
 	w := b.sess.World
 	w.Merge(ch, posts, replies)
+	b.dropBegan(ch, over)
+	b.fillHuddles(ch, false)
 	for root := range replies {
 		if !have[root] && !w.Has(ch, root) {
 			missing = append(missing, teamsID(root))
@@ -271,7 +275,7 @@ func (b *Bridge) Keep(path string) (others bool) {
 	_, off := time.Now().Zone()
 	tz := localZone()
 	w := b.sess.World
-	w.SetPrefs(map[string]any{"time24": true, "tz": tz, "tz_offset": off, "dnd_enabled": false, "frecency": "", "emoji_use": ""})
+	w.SetPrefs(map[string]any{"time24": true, "tz": tz, "tz_offset": off, "dnd_enabled": false, "frecency": "", "emoji_use": "", "huddles_play_music_when_last": true})
 	b.statePath = path
 	mine := OwnState(path, b.tenant.Self) // set aside when another account signed in
 	raw, err := os.ReadFile(path)
@@ -590,6 +594,11 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 	open, first := b.open, !b.polled
 	b.polled = true
 	b.mu.Unlock()
+	if all && !first { // what rang meanwhile
+		if err := b.readCallLog(ctx); err != nil {
+			log.Printf("teams: registro de chamadas: %v", err)
+		}
+	}
 	refreshed := false
 	var failed error
 	for _, c := range recent {
@@ -670,7 +679,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			later[raw.ID] = true
 		}
 	}
-	seen, pinned := map[string]bool{}, (*rawMessage)(nil)
+	seen, pinned, over := map[string]bool{}, (*rawMessage)(nil), began(raws)
 	var ms []slack.Message
 	for _, raw := range raws {
 		if seen[raw.ID] {
@@ -679,6 +688,9 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 		seen[raw.ID] = true
 		if raw.MessageType == pinsNotice && later[raw.ID] && pinned == nil { // the newest
 			pinned = &raw
+		}
+		if over[raw.ID] {
+			continue
 		}
 		m, root, deleted, ok := b.translate(raw)
 		switch {
@@ -700,6 +712,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 	for i := len(ms) - 1; i >= 0; i-- { // oldest first
 		b.sess.World.Sync(ch, ms[i])
 	}
+	b.dropBegan(ch, over)
 	if pinned != nil {
 		go b.repin(ch, *pinned)
 	}

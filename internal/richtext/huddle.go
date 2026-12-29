@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // A huddle_thread message's body, as Slack's HuddleMsgText draws it
@@ -147,91 +149,96 @@ func HuddleMsgText(r Resolver, h *HuddleRoom, o HuddleTextOpts, now time.Time) [
 		return out
 	}
 	text := func(s string) []Span { return []Span{{Kind: Text, Text: s}} }
+	tr := i18n.NS("huddles").T
+	// one is for a name alone, many for more
+	say := func(ids []string, one, many string) []Span {
+		if len(ids) == 1 {
+			many = one
+		}
+		return text(tr(many, "people", listed(names(ids), o.Redesign), "duration", huddleDuration(h, now)))
+	}
 	dur := huddleDuration(h, now)
 	switch {
 	case h.Live && !youIn: // getAlreadyThereText
 		if dm || len(active) == 0 {
 			return nil
 		}
-		return text(listed(names(active), o.Redesign, "is", "are") + " already there.")
+		return say(active, "{people} is already there.", "{people} are already there.")
 	case h.Live && youIn:
 		if len(active) == 0 && (!o.IM || partnerLeft) {
 			if o.Redesign {
-				return text("Enjoy the tranquility, or invite someone.")
+				return text(tr("Enjoy the tranquility, or invite someone."))
 			}
-			return text("You’re the only one here. Enjoy the tranquility, or invite someone.")
+			return text(tr("You’re the only one here. Enjoy the tranquility, or invite someone."))
 		}
 		if len(active) == 0 && o.IM && !partnerLeft {
-			return text(name(o.Partner) + " has received a notification to join")
+			return text(tr("{person} has received a notification to join", "person", name(o.Partner)))
 		}
-		return text(listed(names(active), o.Redesign, "is", "are") + " here too.")
+		return say(active, "{people} is here too.", "{people} are here too.")
 	case !h.Live && youWere && len(all) == 0:
-		out := text("You were in the huddle by yourself for " + dur + ". A nice, meditative session ")
+		out := text(tr("You were in the huddle by yourself for {duration}. A nice, meditative session", "duration", dur) + " ")
 		if e, ok := emojiSpan(r, "tea"); ok {
 			return append(out, e)
 		}
 		return append(out, Span{Kind: Text, Text: ":tea:"})
 	case !h.Live && youWere:
-		return text(youAnd(names(all), o.Redesign) + " in the huddle for " + dur + ".")
+		return text(tr("{people} were in the huddle for {duration}.", "people", youAnd(names(all), o.Redesign), "duration", dur))
 	case (!h.Live && !youWere) || missed:
-		return text(listed(names(all), o.Redesign, "was", "were") + " in the huddle for " + dur + ".")
+		return say(all, "{people} was in the huddle for {duration}.", "{people} were in the huddle for {duration}.")
 	}
 	return nil
 }
 
 // listed is the "{participants, plural, =0 {{a} is} =1 {{a} and {b} are}
-// other {…}}" part: "{a} and N others" (the N others carry the rest's
-// names in a tooltip in Slack), or with the redesign "{a}, {b}, and N
+// other {…}}" part's people: "{a} and N others" (the N others carry the
+// rest's names in a tooltip in Slack), or with the redesign "{a}, {b}, and N
 // others" / "1 other".
-func listed(ns []string, redesign bool, one, many string) string {
-	switch len(ns) {
-	case 0:
+func listed(ns []string, redesign bool) string {
+	tr := i18n.NS("huddles").T
+	switch {
+	case len(ns) == 0:
 		return ""
-	case 1:
-		return ns[0] + " " + one
-	case 2:
-		return ns[0] + " and " + ns[1] + " " + many
+	case len(ns) == 1:
+		return ns[0]
+	case len(ns) == 2:
+		return tr("{a} and {b}", "a", ns[0], "b", ns[1])
+	case !redesign:
+		return tr("{a} and {n} others", "a", ns[0], "n", strconv.Itoa(len(ns)-1))
+	case len(ns) == 3:
+		return tr("{a}, {b}, and 1 other", "a", ns[0], "b", ns[1])
 	}
-	if redesign {
-		rest := len(ns) - 2
-		other := strconv.Itoa(rest) + " others"
-		if rest == 1 {
-			other = "1 other"
-		}
-		return ns[0] + ", " + ns[1] + ", and " + other + " " + many
-	}
-	return ns[0] + " and " + strconv.Itoa(len(ns)-1) + " others " + many
+	return tr("{a}, {b}, and {n} others", "a", ns[0], "b", ns[1], "n", strconv.Itoa(len(ns)-2))
 }
 
-// youAnd is "You and {a} were", "You, {a}, and {b} were", and the longer
-// forms.
+// youAnd is "You and {a}", "You, {a}, and {b}", and the longer forms.
 func youAnd(ns []string, redesign bool) string {
-	switch len(ns) {
-	case 1:
-		return "You and " + ns[0] + " were"
-	case 2:
-		return "You, " + ns[0] + ", and " + ns[1] + " were"
+	tr := i18n.NS("huddles").T
+	switch {
+	case len(ns) == 1:
+		return tr("You and {a}", "a", ns[0])
+	case len(ns) == 2:
+		return tr("You, {a}, and {b}", "a", ns[0], "b", ns[1])
+	case !redesign:
+		return tr("You, {a}, and {n} others", "a", ns[0], "n", strconv.Itoa(len(ns)-1))
+	case len(ns) == 3:
+		return tr("You, {a}, {b}, and 1 other", "a", ns[0], "b", ns[1])
 	}
-	if redesign {
-		rest := len(ns) - 2
-		other := strconv.Itoa(rest) + " others"
-		if rest == 1 {
-			other = "1 other"
-		}
-		return "You, " + ns[0] + ", " + ns[1] + ", and " + other + " were"
-	}
-	return "You, " + ns[0] + ", and " + strconv.Itoa(len(ns)-1) + " others were"
+	return tr("You, {a}, {b}, and {n} others", "a", ns[0], "b", ns[1], "n", strconv.Itoa(len(ns)-2))
 }
 
 // huddleDuration is HuddleDuration (A6NG over b0mi Tm): whole minutes
 // from date_start to date_end (or now), "{hours}h {minutes}m" from an
-// hour on, else "{minutes}m".
+// hour on, else "{minutes}m". Under a minute it is in seconds, where Slack
+// says 0m.
 func huddleDuration(h *HuddleRoom, now time.Time) string {
 	end := h.DateEnd
 	if end == 0 {
 		end = now.Unix()
 	}
 	m := max(end-h.DateStart, 0) / 60
+	if m == 0 {
+		return strconv.FormatInt(max(end-h.DateStart, 0), 10) + "s"
+	}
 	if m >= 60 {
 		return strconv.FormatInt(m/60, 10) + "h " + strconv.FormatInt(m%60, 10) + "m"
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -15,28 +16,42 @@ import (
 const callLogID = "48:calllogs"
 
 type loggedCall struct {
-	ID, Peer, Thread, State string
-	In, Connected           bool
-	Start                   time.Time
+	ID, Peer, To, Thread, State string // Peer called To
+	In, Connected               bool
+	Start, Answered, End        time.Time
 }
 
 func callsIn(ms []rawMessage) []loggedCall {
 	var out []loggedCall
 	for _, m := range ms {
 		var l struct {
-			CallID, ThreadID, CallDirection, CallState, StartTime, ConnectTime, Originator string
-			OriginatorParticipant                                                          struct{ ID string }
+			CallID, ThreadID, CallDirection, CallState, StartTime, ConnectTime, EndTime, Originator, Target string
+			OriginatorParticipant, TargetParticipant                                                        struct{ ID string }
 		}
 		inner(m.Properties["call-log"], &l)
 		start, err := time.Parse(time.RFC3339, l.StartTime)
 		if err != nil {
 			continue
 		}
-		answered, _ := time.Parse(time.RFC3339, l.ConnectTime)
-		out = append(out, loggedCall{ID: l.CallID, Peer: or(l.OriginatorParticipant.ID, l.Originator), Thread: l.ThreadID, State: l.CallState,
-			In: l.CallDirection == "incoming", Connected: answered.Year() > 1, Start: start})
+		out = append(out, loggedCall{ID: l.CallID, Peer: or(l.OriginatorParticipant.ID, l.Originator), To: or(l.TargetParticipant.ID, l.Target),
+			Thread: l.ThreadID, State: strings.ToLower(l.CallState), In: strings.EqualFold(l.CallDirection, "incoming"),
+			Start: start, Answered: timeOf(l.ConnectTime), End: timeOf(l.EndTime)})
+		c := &out[len(out)-1]
+		c.Connected = !c.Answered.IsZero()
+		if ms, err := strconv.ParseInt(m.ID, 10, 64); err == nil && c.End.IsZero() && ms > start.UnixMilli() {
+			c.End = time.UnixMilli(ms) // the log is written as the call ends
+		}
 	}
 	return out
+}
+
+// timeOf reads a time of the log, which writes one that never came as year 1.
+func timeOf(s string) time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil || t.Year() <= 1 {
+		return time.Time{}
+	}
+	return t
 }
 
 func (c loggedCall) missed() bool {
@@ -53,8 +68,8 @@ func (c loggedCall) is(in incoming, at time.Time) bool {
 	return c.In && d > -time.Minute && d < time.Minute && c.Peer == in.Caller
 }
 
-func (r *Remote) callLog(ctx context.Context) ([]loggedCall, error) {
-	p, err := r.messages(ctx, r.chat+"/v1/users/ME/conversations/"+url.PathEscape(callLogID)+"/messages?view=msnp24Equivalent&pageSize=20")
+func (r *Remote) callLog(ctx context.Context, size int) ([]loggedCall, error) {
+	p, err := r.messages(ctx, r.chat+"/v1/users/ME/conversations/"+url.PathEscape(callLogID)+"/messages?view=msnp24Equivalent&pageSize="+strconv.Itoa(size))
 	return callsIn(p.messages), err
 }
 
@@ -71,7 +86,7 @@ func (b *Bridge) rangOut(ch string, in incoming, at time.Time) {
 			return
 		case <-time.After(d):
 		}
-		calls, err := b.remote.callLog(b.ctx)
+		calls, err := b.remote.callLog(b.ctx, 20)
 		if err != nil {
 			log.Printf("teams: registro de chamadas: %v", err)
 			continue
@@ -80,6 +95,7 @@ func (b *Bridge) rangOut(ch string, in incoming, at time.Time) {
 			if !c.is(in, at) {
 				continue
 			}
+			b.logged(calls)
 			if c.missed() {
 				b.missedNotice(ch, in)
 			}

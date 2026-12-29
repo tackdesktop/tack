@@ -218,7 +218,7 @@ func (b *Bridge) readPins(ch, conv, by string, st *pins) error {
 // Pin puts a message at the top of a chat or a channel, or takes it out.
 func (b *Bridge) Pin(ch, ts string, on bool) error {
 	conv, ok := b.convOf(ch)
-	if !ok || conv == notesID {
+	if !ok || conv == notesID || b.isHuddleRow(ch, ts) {
 		return logged(errNotHere)
 	}
 	id := teamsID(ts)

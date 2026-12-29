@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.5
+
+**Huddles**
+
+- While it rings you hear the huddle's music, as in Slack, in place of a telephone's tone. It stops as soon as they answer. The name of the song, in the huddle's window, opens the other ones and the way to turn it off. With only Teams in Tack the music is Tack's own.
+- Every huddle leaves a line in its conversation: who was in it and for how long, or that you missed it. The latest ones from before are there too, from Teams' call log, and so are those made on the phone or in Teams.
+- The Huddles page lists your past huddles.
+
 ## 0.9.4
 
 **Calendar**
