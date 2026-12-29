@@ -559,11 +559,7 @@ func (w *window) handle(gtx C, s *huddle.Session, st huddle.State) {
 	if w.click("thread").Clicked(gtx) {
 		h := w.c.h
 		open := func() {
-			if st.ThreadTS != "" {
-				h.OpenThread(firstNonEmpty(st.ThreadChannel, st.Channel), st.ThreadTS)
-			} else {
-				h.Navigate("c/" + st.Channel)
-			}
+			openTalk(h, st)
 			h.Invalidate()
 		}
 		// The main window's state belongs to its UI goroutine: hand it over
@@ -576,6 +572,23 @@ func (w *window) handle(gtx C, s *huddle.Session, st huddle.State) {
 	}
 	if w.click("leave").Clicked(gtx) {
 		w.c.Leave()
+	}
+}
+
+// openTalk shows what is written beside the huddle: its thread, else the
+// conversation it is in, ready to write. That one is often open already,
+// behind this window.
+func openTalk(h Host, st huddle.State) {
+	if st.ThreadTS != "" {
+		h.OpenThread(firstNonEmpty(st.ThreadChannel, st.Channel), st.ThreadTS)
+	} else {
+		h.Navigate("c/" + st.Channel)
+	}
+	if m, ok := h.(interface{ RaiseMainWindow() }); ok {
+		m.RaiseMainWindow()
+	}
+	if m, ok := h.(interface{ FocusComposer() }); ok && st.ThreadTS == "" {
+		m.FocusComposer()
 	}
 }
 

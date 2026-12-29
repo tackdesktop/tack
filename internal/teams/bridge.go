@@ -432,7 +432,7 @@ func presenceOf(p string) (presence, status, statusEmoji string) {
 	case "InAMeeting", "InAConferenceCall":
 		return "active", tr("Em reunião"), ":spiral_calendar_pad:"
 	case "InACall":
-		return "active", tr("Em chamada"), ":telephone_receiver:"
+		return "active", tr("Em um huddle"), ":telephone_receiver:"
 	case "Presenting":
 		return "active", tr("Apresentando"), ":no_entry:"
 	case "DoNotDisturb":

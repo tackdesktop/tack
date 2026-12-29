@@ -608,9 +608,9 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	switch {
 	case m.MessageType == "RichText/Html", m.MessageType == "Text", m.MessageType == "RichText":
 	case m.MessageType == "Event/Call":
-		what := "Chamada iniciada"
+		what := "Huddle iniciado"
 		if strings.Contains(m.Content, "<ended/>") || strings.Contains(m.Content, "callEnded") {
-			what = "Chamada encerrada"
+			what = "Huddle encerrado"
 			longest := 0.0
 			for _, d := range callLength.FindAllStringSubmatch(m.Content, -1) {
 				if v, err := strconv.ParseFloat(d[1], 64); err == nil {

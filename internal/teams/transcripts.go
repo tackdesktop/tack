@@ -79,9 +79,9 @@ type records struct {
 }
 
 func (b *Bridge) callsPeople() (slack.User, slack.Conversation) {
-	name := say("Calls", "Ligações")
+	name := say("Huddles", "Huddles")
 	u := slack.User{ID: callsUser, TeamID: demo.TeamID, Name: "calls", RealName: name, IsBot: true, Presence: "active", Updated: time.Now().Unix(),
-		Profile: slack.Profile{RealName: name, DisplayName: name, FirstName: name, Title: say("Transcripts of your calls. Only you see this conversation", "Transcrições das suas ligações. Só você vê esta conversa"), APIAppID: "A0TACKCALLS", BotID: "B0TACKCALLS", Team: demo.TeamID, Fields: json.RawMessage(`{}`)}}
+		Profile: slack.Profile{RealName: name, DisplayName: name, FirstName: name, Title: say("Transcripts of your huddles. Only you see this conversation", "Transcrições dos seus huddles. Só você vê esta conversa"), APIAppID: "A0TACKCALLS", BotID: "B0TACKCALLS", Team: demo.TeamID, Fields: json.RawMessage(`{}`)}}
 	b.setAvatar(&u)
 	return u, slack.Conversation{ID: callsConv, IsIM: true, User: callsUser, IsOpen: true, ContextTeamID: demo.TeamID, Created: time.Now().Unix()}
 }
@@ -364,7 +364,7 @@ func (b *Bridge) callMessage(c *call, ts string) slack.Message {
 	for _, l := range c.Lines {
 		words += len(strings.Fields(l.Text))
 	}
-	head := fmt.Sprintf(say("*Call: %s*\n%s, %s · %d words", "*Ligação: %s*\n%s, %s · %d palavras"), slackText(c.Title), c.start().Format("02/01 15:04"), minutes(c.length()), words)
+	head := fmt.Sprintf(say("*Huddle: %s*\n%s, %s · %d words", "*Huddle: %s*\n%s, %s · %d palavras"), slackText(c.Title), c.start().Format("02/01 15:04"), minutes(c.length()), words)
 	b.records.mu.Unlock()
 	button := func(action, text, style string) obj {
 		o := obj{"type": "button", "action_id": action, "value": c.ID, "text": obj{"type": "plain_text", "text": text}}
@@ -381,7 +381,7 @@ func (b *Bridge) callMessage(c *call, ts string) slack.Message {
 		obj{"type": "context", "elements": []any{obj{"type": "mrkdwn", "text": b.callsStay(c)}}},
 		obj{"type": "actions", "block_id": "k" + c.ID, "elements": []any{
 			button(callSum, say("Summarize with Claude", "Resumir com o Claude"), "primary"), button(callSave, say("Save as text", "Salvar como texto"), ""), drop}}})
-	return slack.Message{Type: "message", TS: ts, User: callsUser, BotID: "B0TACKCALLS", AppID: "A0TACKCALLS", Text: say("Transcript of the call: ", "Transcrição da ligação: ") + slackText(c.Title), Blocks: raw}
+	return slack.Message{Type: "message", TS: ts, User: callsUser, BotID: "B0TACKCALLS", AppID: "A0TACKCALLS", Text: say("Transcript of the huddle: ", "Transcrição do huddle: ") + slackText(c.Title), Blocks: raw}
 }
 
 func (b *Bridge) callsStay(c *call) string {
@@ -507,7 +507,7 @@ func (b *Bridge) callClicked(action, id string) {
 		}
 		b.callSay(id, say("The summary is on its way, in the conversation with Claude.", "O resumo está a caminho, na conversa com o Claude."))
 		go b.ask(fmt.Sprintf(say("Summarize the call %q (id %s): what was decided, what each person is to do and what is still open. Read it with read_call. Say so if the transcript is unclear.",
-			"Resuma a ligação %q (id %s): o que foi decidido, o que cada pessoa ficou de fazer e o que ainda está em aberto. Leia com read_call. Avise se a transcrição não estiver clara."), c.Title, c.ID))
+			"Resuma o huddle %q (id %s): o que foi decidido, o que cada pessoa ficou de fazer e o que ainda está em aberto. Leia com read_call. Avise se a transcrição não estiver clara."), c.Title, c.ID))
 	}
 }
 
@@ -541,7 +541,7 @@ func (b *Bridge) saveCall(c *call) (string, error) {
 			return '-'
 		}
 		return r
-	}, say("Call ", "Ligação ")+title)
+	}, say("Huddle ", "Huddle ")+title)
 	if r := []rune(name); len(r) > 80 {
 		name = string(r[:80])
 	}
@@ -577,7 +577,7 @@ func (b *Bridge) listCalls() string {
 		fmt.Fprintf(&t, "%s\t%s\t%s\t%s\n", c.ID, c.Title, c.start().Format("2006-01-02 15:04"), state)
 	}
 	if t.Len() == 0 {
-		return "nenhuma ligação transcrita"
+		return "nenhum huddle transcrito"
 	}
 	return t.String()
 }
@@ -594,9 +594,9 @@ func (b *Bridge) readCall(id string) (string, error) {
 		if c.End == 0 {
 			state = "acontecendo agora; o fim do texto é o que acabou de ser dito"
 		}
-		return "Ligação: " + c.Title + " (" + c.start().Format("2006-01-02 15:04") + ", " + state + ")\nTranscrição automática: nomes e termos podem estar errados.\n\n" + strings.Join(c.text(""), "\n"), nil
+		return "Huddle: " + c.Title + " (" + c.start().Format("2006-01-02 15:04") + ", " + state + ")\nTranscrição automática: nomes e termos podem estar errados.\n\n" + strings.Join(c.text(""), "\n"), nil
 	}
-	return "", errors.New("não há transcrição dessa ligação: ela só existe quando a pessoa liga as legendas")
+	return "", errors.New("não há transcrição desse huddle: ela só existe quando a pessoa liga as legendas")
 }
 
 // ---- its language ----

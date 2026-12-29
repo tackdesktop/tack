@@ -15,6 +15,7 @@ import (
 // that has come to mean something else is decoded as that: static in their
 // ear. Without a number for Opus nothing is sent at all.
 type voiceTrack struct {
+	logf   func(string, ...any)
 	mu     sync.Mutex
 	number uint8 // 0: none
 	out    webrtc.TrackLocalWriter
@@ -66,7 +67,11 @@ func (v *voiceTrack) send(pkt []byte) error {
 func (v *voiceTrack) agree(theirs string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.number = opusNumber(theirs)
+	n := opusNumber(theirs)
+	if n != v.number && v.logf != nil {
+		v.logf("huddle: Opus is %d for them (0: none, we stay silent)", n)
+	}
+	v.number = n
 }
 
 func (v *voiceTrack) speaks(number uint8) bool {

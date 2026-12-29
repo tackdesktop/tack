@@ -160,7 +160,7 @@ func (b *Bridge) recording(ch, ts string) (string, error) {
 	if !ok {
 		return "", errNotHere
 	}
-	done := say("The transcript is in the Calls conversation.", "A transcrição está na conversa Ligações.")
+	done := say("The transcript is in the Huddles conversation.", "A transcrição está na conversa Huddles.")
 	id := teamsID(ts)
 	if b.callOf(id) != nil {
 		return done, nil

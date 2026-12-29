@@ -93,6 +93,6 @@ func (b *Bridge) missedNotice(ch string, in incoming) {
 	from, now := b.userID(in.Caller), time.Now()
 	ts := fmt.Sprintf("%d.%06d", now.Unix(), now.Nanosecond()/1000)
 	team := b.sess.World.Team()
-	b.sess.World.Push(map[string]any{"type": "desktop_notification", "title": b.nameOf(from), "subtitle": "", "content": "Chamada perdida",
+	b.sess.World.Push(map[string]any{"type": "desktop_notification", "title": b.nameOf(from), "subtitle": "", "content": "Huddle perdido",
 		"msg": ts, "ts": ts, "channel": ch, "user": from, "is_channel_invite": true, "launchUri": "slack://channel?id=" + ch + "&team=" + team})
 }

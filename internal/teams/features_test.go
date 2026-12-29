@@ -296,8 +296,8 @@ func TestMessageParts(t *testing.T) {
 		t.Errorf("preview: %+v", x.Attachments)
 	}
 	for content, want := range map[string]string{
-		`<ended/><partlist><part identity="a"><duration>754</duration></part></partlist>`: "<p>📞 Chamada encerrada · 13 min</p>",
-		`<partlist alt=""></partlist>`: "<p>📞 Chamada iniciada</p>",
+		`<ended/><partlist><part identity="a"><duration>754</duration></part></partlist>`: "<p>📞 Huddle encerrado · 13 min</p>",
+		`<partlist alt=""></partlist>`: "<p>📞 Huddle iniciado</p>",
 	} {
 		if c, _, _ := (rawMessage{MessageType: "Event/Call", Content: content}).message(); c.Content != want {
 			t.Errorf("call: %q", c.Content)

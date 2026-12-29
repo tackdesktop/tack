@@ -838,7 +838,7 @@ func (b *Browser) page(ctx context.Context) (string, error) {
 // The page answers before its text is there, and loading would undo this.
 func (b *Browser) explain(session string) {
 	title, _ := json.Marshal(tr("Tack: pode deixar minimizada"))
-	text, _ := json.Marshal(tr("O Tack usa esta janela para falar com o Teams: é por ela que chegam as mensagens e as ligações. Pode deixar minimizada. Se ela for fechada, o Tack abre outra."))
+	text, _ := json.Marshal(tr("O Tack usa esta janela para falar com o Teams: é por ela que chegam as mensagens e os huddles. Pode deixar minimizada. Se ela for fechada, o Tack abre outra."))
 	expr := `(() => {
 		if (location.href !== '` + parkURL + `' || document.readyState !== 'complete') return false;
 		document.title = ` + string(title) + `;

@@ -265,7 +265,7 @@ func (b *Bridge) hear(text string) {
 		return
 	case "ajuda", "help", "?":
 		b.say(say("Ask about your conversations: _what haven't I read today?_, _summarize the deploys channel_, _tell Ana yes_, _what meetings do I have tomorrow?_ In a call with captions on, ask about it too. I read and propose, and only you send.\n• *brief* tells what you haven’t read and today’s meetings\n• *new* starts another conversation with me\n• *stop* interrupts the answer\n• *mcp on* lets other agents on this computer use Tack; *mcp off* closes it",
-			"Pergunte sobre as suas conversas: _o que não li hoje?_, _resuma o canal deploys_, _responda à Ana que sim_, _que reuniões tenho amanhã?_ Numa ligação com legendas, pergunte sobre ela também. Eu leio e proponho, e só você envia.\n• *resumo do dia* diz o que você não leu e as reuniões de hoje\n• *nova* começa outra conversa comigo\n• *parar* interrompe a resposta\n• *ligar mcp* deixa outros agentes deste computador usarem o Tack; *desligar mcp* fecha"), nil)
+			"Pergunte sobre as suas conversas: _o que não li hoje?_, _resuma o canal deploys_, _responda à Ana que sim_, _que reuniões tenho amanhã?_ Num huddle com legendas, pergunte sobre ele também. Eu leio e proponho, e só você envia.\n• *resumo do dia* diz o que você não leu e as reuniões de hoje\n• *nova* começa outra conversa comigo\n• *parar* interrompe a resposta\n• *ligar mcp* deixa outros agentes deste computador usarem o Tack; *desligar mcp* fecha"), nil)
 		return
 	case "nova", "novo", "new":
 		a.mu.Lock()
@@ -380,9 +380,9 @@ func toolSays(name string) string {
 	case "list_meetings":
 		return say("is looking at the calendar…", "está olhando a agenda…")
 	case "list_calls":
-		return say("is looking at the calls…", "está olhando as ligações…")
+		return say("is looking at the huddles…", "está olhando os huddles…")
 	case "read_call":
-		return say("is reading the call…", "está lendo a ligação…")
+		return say("is reading the huddle…", "está lendo o huddle…")
 	}
 	return ""
 }

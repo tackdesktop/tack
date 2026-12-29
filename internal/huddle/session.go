@@ -282,6 +282,7 @@ type Session struct {
 	changeT  *time.Timer
 
 	stats struct {
+		outPeak, inPeak              float64 // since the diary's last line
 		audioIn, audioOut, audioLost int64
 		inLevel                      float64
 	}
@@ -1183,9 +1184,10 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 		if l := s.listening(); l != nil && captured && !muted {
 			l.Mine(pcm)
 		}
+		lvl := 0.0
 		if muted {
 			pcm = silence
-		} else if lv := level(pcm); lv > 0.02 && time.Since(lvlAt) > 100*time.Millisecond {
+		} else if lvl = level(pcm); lvl > 0.02 && time.Since(lvlAt) > 100*time.Millisecond {
 			lvlAt = time.Now()
 			s.mu.Lock()
 			s.person(s.o.SelfID).SpokeAt = lvlAt
@@ -1202,6 +1204,7 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 		if send != nil && send(pkt) == nil {
 			s.mu.Lock()
 			s.stats.audioOut++
+			s.stats.outPeak = max(s.stats.outPeak, lvl)
 			s.mu.Unlock()
 		}
 	}
@@ -1331,6 +1334,7 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 		s.stats.audioIn++
 		audioIn := s.stats.audioIn
 		s.stats.inLevel = lv
+		s.stats.inPeak = max(s.stats.inPeak, lv)
 		s.talkLocked(pkt.CSRC, lv, time.Now())
 		s.mu.Unlock()
 		if debugLog && time.Since(logAt) > 3*time.Second {

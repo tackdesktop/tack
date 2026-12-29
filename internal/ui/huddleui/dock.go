@@ -800,11 +800,7 @@ func (c *Controller) dockClick(gtx C, id string, s *huddle.Session, st huddle.St
 		c.dock.quick = newQuickPicker(ph, r, false, func(name string) { _ = s.React(name, "") })
 		ph.ShowOverlay(c.dock.quick)
 	case "thread":
-		if st.ThreadTS != "" {
-			c.h.OpenThread(firstNonEmpty(st.ThreadChannel, st.Channel), st.ThreadTS)
-		} else {
-			c.h.Navigate("c/" + st.Channel)
-		}
+		openTalk(c.h, st)
 	case "more":
 		if ph == nil {
 			return

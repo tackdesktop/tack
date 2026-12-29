@@ -28,7 +28,7 @@ type Line interface {
 const LineScheme = "line:"
 
 // errLineVideo: this call's connection carries sound only.
-var errLineVideo = errors.New("esta ligação só tem som: a câmera e a tela ainda não estão prontas nela")
+var errLineVideo = errors.New("este huddle só tem som: a câmera e a tela ainda não estão prontas nele")
 
 // CallError is an end of a Line's call to tell the viewer about, in words.
 type CallError struct{ Title, Text string }
@@ -59,6 +59,7 @@ type legPeer struct {
 	done  chan struct{}
 	relay chan struct{} // closed when a relay answered
 	asked string        // Reoffer's, until it is answered or withdrawn
+	began time.Time
 
 	api            *webrtc.API
 	camera, screen *webrtc.RTPTransceiver // nil without video
@@ -85,7 +86,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &legPeer{api: api, pc: pc, track: &voiceTrack{}, done: make(chan struct{}), relay: make(chan struct{})}
+	p := &legPeer{api: api, pc: pc, track: &voiceTrack{logf: l.s.logf}, began: time.Now(), done: make(chan struct{}), relay: make(chan struct{})}
 	var once sync.Once
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c != nil && c.Typ == webrtc.ICECandidateTypeRelay {
@@ -108,6 +109,10 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 		}
 	})
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
+		if st == webrtc.PeerConnectionStateConnected {
+			l.s.logf("huddle: peer connection connected in %v, %s", time.Since(p.began).Round(10*time.Millisecond), route(pc))
+			return
+		}
 		l.s.logf("huddle: peer connection %s", st)
 	})
 	return p, nil
@@ -260,8 +265,12 @@ func (l *Leg) swap() {
 func (l *Leg) Connected() {
 	s := l.s
 	s.mu.Lock()
+	rang := s.phase == Connecting
 	s.phase = Connected
 	s.mu.Unlock()
+	if rang {
+		s.play.playLocal(nil, false)
+	}
 	s.changed()
 }
 
@@ -334,8 +343,10 @@ func (l *Leg) State() string {
 func (s *Session) runLine() {
 	done := make(chan struct{})
 	go s.sendAudio(done)
+	go s.diary(done)
 	leg := &Leg{s: s}
 	err := s.line.Run(s.ctx, leg)
+	s.play.playLocal(nil, false)
 	close(done)
 	leg.next.close()
 	leg.cur.close()

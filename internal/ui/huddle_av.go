@@ -31,6 +31,9 @@ func (a *App) SetHuddleAudioPrefs(agc, ns bool) { a.setHuddleAudio(agc, ns) }
 // the main window forward, as Slack's main process does.
 func (a *App) RaiseMainWindow() { a.Raise() }
 
+// FocusComposer puts the cursor where the open conversation is written.
+func (a *App) FocusComposer() { a.focusComposer() }
+
 // HuddleVideoEffect is huddleui.VideoPrefsHost: Slack's localStorage
 // prefs.video.effect, kept in ui.json.
 func (a *App) HuddleVideoEffect() huddle.VideoEffect {

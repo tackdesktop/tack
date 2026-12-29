@@ -386,6 +386,25 @@ func lineCall(t *testing.T) (*Session, *scripted, *voiceCard, *them) {
 	return s, l, card, newThem(t)
 }
 
+// While it rings the caller hears it, softly, and no longer once they are
+// there.
+func TestLineRings(t *testing.T) {
+	_, l, card, p := lineCall(t)
+	l.on(l.leg.Ringing)
+	time.Sleep(700 * time.Millisecond)
+	if at, _ := tone(card.heard(), 425); at < -45 || at > -20 {
+		t.Errorf("ringing at %.0f dB", at)
+	}
+	go p.speak(false)
+	l.dial(t, p)
+	l.on(l.leg.Ringing) // late: they are here already
+	time.Sleep(time.Second)
+	both(t, "answered", card, p)
+	if at, _ := tone(card.heard(), 425); at > -50 {
+		t.Errorf("still ringing at %.0f dB", at)
+	}
+}
+
 // dial has the session call them.
 func (l *scripted) dial(t *testing.T, p *them) {
 	t.Helper()

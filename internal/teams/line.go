@@ -1183,12 +1183,12 @@ func (b *Bridge) callPush(e liveEvent) (reply string, mine bool) {
 
 // These are shown, in the language of the moment.
 func errDeclined() error {
-	return &huddle.CallError{Title: tr("Ligação não atendida"), Text: tr("A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo.")}
+	return &huddle.CallError{Title: tr("Huddle não atendido"), Text: tr("A pessoa não atendeu ou recusou. Você pode mandar uma mensagem ou tentar de novo.")}
 }
 func errNoSocket() error {
-	return &huddle.CallError{Title: tr("A ligação não foi completada"), Text: tr("O Tack perdeu o contato com o Teams bem na hora. Ele já está reconectando: tente de novo em alguns segundos.")}
+	return &huddle.CallError{Title: tr("O huddle não foi completado"), Text: tr("O Tack perdeu o contato com o Teams bem na hora. Ele já está reconectando: tente de novo em alguns segundos.")}
 }
-func errVideoRefused() error { return errors.New(tr("o Teams não aceitou o vídeo nesta ligação")) }
+func errVideoRefused() error { return errors.New(tr("o Teams não aceitou o vídeo neste huddle")) }
 func errVideoCrossed() error {
 	return errors.New(tr("a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo"))
 }

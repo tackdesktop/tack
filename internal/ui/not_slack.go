@@ -99,8 +99,8 @@ var callLanguages = [][2]string{{"pt-BR", "Português (Brasil)"}, {"en-US", "Eng
 
 // agentRows are the settings of calls' captions, of Claude and of other agents.
 func (p *prefsModal) agentRows(f *prefsForm, s Service) {
-	f.subheading(quickText("Captions in calls", "Legendas nas ligações"))
-	f.para(quickText("Made on this computer, in the language spoken in the call. No sound leaves it. Tell the others when you turn them on.", "Feitas neste computador, no idioma falado na ligação. Nenhum som sai daqui. Avise as outras pessoas quando ligar."))
+	f.subheading(quickText("Captions in huddles", "Legendas nos huddles"))
+	f.para(quickText("Made on this computer, in the language spoken in the huddle. No sound leaves it. Tell the others when you turn them on.", "Feitas neste computador, no idioma falado no huddle. Nenhum som sai daqui. Avise as outras pessoas quando ligar."))
 	now := s.CallLanguage()
 	label := now
 	var items []MenuItem
@@ -127,7 +127,7 @@ func (p *prefsModal) agentRows(f *prefsForm, s Service) {
 		})
 	}
 	f.option("claude", quickText("Show the conversation with Claude", "Mostrar a conversa com o Claude"),
-		quickText("It uses the Claude Code and the account of this computer: it reads conversations and calls to answer you, and only you send messages.", "Usa o Claude Code e a conta deste computador: ele lê conversas e ligações para responder a você, e só você envia mensagens."), on, false, func() {
+		quickText("It uses the Claude Code and the account of this computer: it reads conversations and huddles to answer you, and only you send messages.", "Usa o Claude Code e a conta deste computador: ele lê conversas e huddles para responder a você, e só você envia mensagens."), on, false, func() {
 			go func() { told(s.SetClaude(!on), "") }()
 		})
 	if on {
