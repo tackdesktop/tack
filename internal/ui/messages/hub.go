@@ -122,7 +122,8 @@ type model struct {
 
 	// drawn is the frame (gtx.Now) a list last drew the model at; the
 	// hub's mu guards it (markDrawn, onScreen)
-	drawn time.Time
+	drawn   time.Time
+	drawnIn [2]time.Time // in each window
 
 	// dropped: the hub let the model go (evict) and its list kept it.
 	// Out of the hub it took none of core's events, its "evicted" ones
@@ -207,6 +208,7 @@ type typingEntry struct {
 
 type hub struct {
 	h      Host
+	beside Host // the window beside the main one while it shows a list (beside.go)
 	app    *core.App
 	mu     sync.Mutex
 	chans  map[string]*model
@@ -221,8 +223,8 @@ type hub struct {
 	authFailed atomic.Bool
 	// frame is the latest frame a list drew at (markDrawn): the models
 	// drawn then are the ones on screen; prevFrame the one before it
-	// (latestFrames)
-	frame, prevFrame time.Time
+	// (latestFrames). Each window has its own.
+	clocks [2]frameClock
 	// reconvMu runs one reconvertIn at a time (hub.run's, a landed
 	// load's): each converts after the last one wrote, so a conversion
 	// that read the store before a change can't land after the one made
@@ -238,13 +240,13 @@ type hub struct {
 // model for the conversation meanwhile, which is the one to draw then. A
 // window (newWindow) is the list's own, apart from the conversation's
 // models: it's the one to draw.
-func (hb *hub) markDrawn(m *model, at time.Time) *model {
+func (hb *hub) markDrawn(m *model, at time.Time, w int) *model {
 	hb.mu.Lock()
-	if at.After(hb.frame) {
-		hb.prevFrame, hb.frame = hb.frame, at
+	if c := &hb.clocks[w]; at.After(c.frame) {
+		c.prev, c.frame = c.frame, at
 	}
 	if m.win {
-		m.used, m.drawn = time.Now(), at
+		m.used, m.drawn, m.drawnIn[w] = time.Now(), at, at
 		hb.mu.Unlock()
 		return m
 	}
@@ -257,7 +259,7 @@ func (hb *hub) markDrawn(m *model, at time.Time) *model {
 		cur = m
 		ms[k] = m
 	}
-	cur.used, cur.drawn = time.Now(), at
+	cur.used, cur.drawn, cur.drawnIn[w] = time.Now(), at, at
 	if !kept {
 		hb.evict(ms) // drawn now: another one goes
 	}
@@ -270,28 +272,29 @@ func (hb *hub) markDrawn(m *model, at time.Time) *model {
 	return cur
 }
 
-// latestFrames is the latest frame a list drew at and the one before it.
-func (hb *hub) latestFrames() (latest, before time.Time) {
+// latestFrames is the latest frame a list drew at in window w and the one
+// before it.
+func (hb *hub) latestFrames(w int) (latest, before time.Time) {
 	hb.mu.Lock()
 	defer hb.mu.Unlock()
-	return hb.frame, hb.prevFrame
+	return hb.clocks[w].frame, hb.clocks[w].prev
 }
 
 // onScreen reports whether a list of ch (the channel or one of its
-// threads) drew in the latest frame a list drew.
+// threads) drew in the latest frame a list drew, in either window.
 func (hb *hub) onScreen(ch string) bool {
 	hb.mu.Lock()
 	defer hb.mu.Unlock()
-	if m := hb.chans[ch]; m != nil && m.drawn.Equal(hb.frame) {
+	if m := hb.chans[ch]; m != nil && hb.drewNow(m) {
 		return true
 	}
 	for _, m := range hb.thread {
-		if m.ch == ch && m.drawn.Equal(hb.frame) {
+		if m.ch == ch && hb.drewNow(m) {
 			return true
 		}
 	}
 	for m := range hb.wins {
-		if m.ch == ch && m.drawn.Equal(hb.frame) {
+		if m.ch == ch && hb.drewNow(m) {
 			return true
 		}
 	}
@@ -324,12 +327,17 @@ func (hb *hub) drawsMember(ev core.Event) bool {
 	// that ran while the latest frame laid its rows out found the sender's
 	// read in the frame before, and the rename never redrew the row
 	hb.mu.Lock()
-	frame := hb.prevFrame
-	if frame.IsZero() {
-		frame = hb.frame
+	defer hb.mu.Unlock()
+	for w, c := range hb.clocks {
+		frame := c.prev
+		if frame.IsZero() {
+			frame = c.frame
+		}
+		if frame.IsZero() && w == 0 || !frame.IsZero() && seen.UnixMilli() >= frame.UnixMilli() {
+			return true
+		}
 	}
-	hb.mu.Unlock()
-	return frame.IsZero() || seen.UnixMilli() >= frame.UnixMilli()
+	return false
 }
 
 // readMember reports whether a row resolved ev's member as its sender
@@ -394,10 +402,11 @@ func hubFor(h Host) *hub {
 	hubsMu.Lock()
 	defer hubsMu.Unlock()
 	if hb, ok := hubs[app]; ok {
-		hb.h = h
+		hb.shows(h)
 		return hb
 	}
-	hb := &hub{h: h, app: app, chans: map[string]*model{}, thread: map[string]*model{}}
+	hb := &hub{app: app, chans: map[string]*model{}, thread: map[string]*model{}}
+	hb.shows(h)
 	hubs[app] = hb
 	if app != nil {
 		evs, _ := app.Subscribe()
@@ -406,15 +415,18 @@ func hubFor(h Host) *hub {
 	return hb
 }
 
-// invalidate asks the current host for a frame. hubFor swaps hb.h under
+// invalidate asks the current hosts for a frame. hubFor swaps hb.h under
 // hubsMu on the UI goroutine while load goroutines call this, so the read
 // takes the lock too (polish-1113: -race caught it in TestChannelLinkTargets).
 func (hb *hub) invalidate() {
 	hubsMu.Lock()
-	h := hb.h
+	h, beside := hb.h, hb.beside
 	hubsMu.Unlock()
 	if h != nil {
 		h.Invalidate()
+	}
+	if beside != nil {
+		beside.Invalidate()
 	}
 }
 

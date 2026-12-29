@@ -44,7 +44,7 @@ type openHold struct {
 // also sees the list come back from a view without one (Activity).
 func (s *listState) noteShown(at time.Time) {
 	seq := slackc.FrameSeq()
-	latest, before := s.hb.latestFrames()
+	latest, before := s.hb.latestFrames(s.window)
 	if !s.wasShown || !s.shownAt.Equal(latest) && !s.shownAt.Equal(before) || seq-s.shownSeq > 1 {
 		s.opening, s.holdTil = !s.thread, time.Time{}
 	}

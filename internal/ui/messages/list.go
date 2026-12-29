@@ -112,6 +112,7 @@ type listState struct {
 	// paneID is the list's slackc pane (its listCache key): the plugin
 	// roots it draws are its own, never another list's (slackc.Pane)
 	paneID string
+	window int // which window draws it (beside.go)
 
 	snap   snap
 	rows   map[string]*row
@@ -498,7 +499,7 @@ func stateIn(h Host, ch, ts, pane string) *listState {
 		return s
 	}
 	// a new core (signed in again, another account): fresh state
-	s := &listState{hb: hb, ch: ch, ts: ts, thread: ts != "", container: pane, paneID: key, rows: map[string]*row{}, hoverIdx: -1, tbFor: -1}
+	s := &listState{hb: hb, ch: ch, ts: ts, thread: ts != "", container: pane, window: windowOf(h), paneID: key, rows: map[string]*row{}, hoverIdx: -1, tbFor: -1}
 	if ts != "" {
 		s.m = hb.threadModel(ch, ts)
 	} else {
@@ -677,7 +678,7 @@ func (s *listState) prepare(h Host, frame time.Time) {
 // MessageBackground clears the highlight on unmount. Before the frame
 // marks the list drawn (adopt).
 func (s *listState) endUnmountedFlash() {
-	if latest, before := s.hb.latestFrames(); s.hlSeen && s.laidOut && !s.laidAt.Equal(latest) && !s.laidAt.Equal(before) {
+	if latest, before := s.hb.latestFrames(s.window); s.hlSeen && s.laidOut && !s.laidAt.Equal(latest) && !s.laidAt.Equal(before) {
 		s.highlight, s.hlSeen = "", false
 	}
 }
@@ -709,13 +710,13 @@ func (s *listState) adopt(at time.Time) {
 		if s.hb.wantsWindowBack(s.win) {
 			s.hb.takeBackWindow(s.win, s.reloadAt())
 		}
-		s.hb.markDrawn(s.win, at)
+		s.hb.markDrawn(s.win, at, s.window)
 		if s.chm != nil {
-			s.chm = s.hb.markDrawn(s.chm, at)
+			s.chm = s.hb.markDrawn(s.chm, at, s.window)
 		}
 		return
 	}
-	m := s.hb.markDrawn(s.m, at)
+	m := s.hb.markDrawn(s.m, at, s.window)
 	if s.chm == s.m && s.chm != nil {
 		s.chm = m
 	}
@@ -3213,7 +3214,7 @@ func (s *listState) placeThreadJump(now time.Time) {
 // rows are mounted, so a repeat jump finds its flash running. A list off
 // screen since mounts its rows anew, and their flash starts over.
 func (s *listState) mounted() bool {
-	latest, before := s.hb.latestFrames()
+	latest, before := s.hb.latestFrames(s.window)
 	return s.laidOut && (s.laidAt.Equal(latest) || s.laidAt.Equal(before))
 }
 
@@ -3425,7 +3426,7 @@ func (s *listState) itemOfKey(key string) int {
 // lists drew (or the one before, when another list already drew this
 // frame). A list off screen since, or rebuilt since, doesn't know.
 func (s *listState) topOnScreen(key string) bool {
-	latest, before := s.hb.latestFrames()
+	latest, before := s.hb.latestFrames(s.window)
 	if !s.laidOut || s.laidBuilt != s.built || s.laidAt.IsZero() || !s.laidAt.Equal(latest) && !s.laidAt.Equal(before) {
 		return false
 	}

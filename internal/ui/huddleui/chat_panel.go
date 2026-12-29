@@ -35,6 +35,7 @@ type chatPanel struct {
 	ch, ts  string
 	list    chatList
 	comp    *composer.Composer
+	app     *core.App
 	compH   int
 	widened bool
 }
@@ -55,10 +56,11 @@ func (w *window) toggleChat() {
 	w.invalidate()
 }
 
-// drop lets the conversation go, its draft kept.
+// drop lets the conversation go, its draft kept. Under the frame lock.
 func (p *chatPanel) drop() {
 	if p.comp != nil {
 		p.comp.Close()
+		messages.CloseBeside(p.app)
 	}
 	p.list, p.comp, p.ch, p.ts, p.compH = nil, nil, "", "", 0
 }
@@ -92,7 +94,7 @@ func (w *window) layoutChat(gtx C, st huddle.State, r image.Rectangle) {
 	}
 	if p.ch != ch || p.ts != ts || p.list == nil {
 		p.drop()
-		p.ch, p.ts = ch, ts
+		p.ch, p.ts, p.app = ch, ts, h.Core()
 		if ts == "" {
 			p.list = messages.NewChannelViewIn(h, ch, "huddle")
 		} else {
@@ -171,6 +173,9 @@ func (w *window) chatHeader(gtx C, th *theme.Theme, sz image.Point) int {
 // chatHost is the panel's window for its list and composer. What needs the
 // room of the main window opens there.
 type chatHost struct{ winHost }
+
+// BesideMain is messages.BesideHost.
+func (h chatHost) BesideMain() {}
 
 func (h chatHost) Theme() *theme.Theme { return h.w.panelTheme() }
 

@@ -208,7 +208,9 @@ func (w *window) run() {
 			w.mu.Unlock()
 			w.insp.close()
 			patch.Close()
+			slackc.LockFrame()
 			w.chat.drop() // its draft is kept
+			slackc.UnlockFrame()
 			if w.popout != "" {
 				w.c.popoutGone(w)
 				return
