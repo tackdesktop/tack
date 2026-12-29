@@ -10,5 +10,5 @@ import "gioui.org/internal/ops"
 // higher density than the window. Like a recorded macro, it is invalid
 // once o is Reset.
 func (o *Ops) Whole() CallOp {
-	return CallOp{ops: &o.Internal, end: ops.PCFor(&o.Internal)}
+	return CallOp{ops: &o.Internal, end: ops.PCFor(&o.Internal), version: o.Internal.Version()}
 }

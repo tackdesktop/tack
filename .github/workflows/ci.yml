@@ -43,6 +43,7 @@ jobs:
       - run: packaging/ci/ui.sh ${{ matrix.part }}
         env: # CLACK_PIXEL_TESTS: a renderer that doesn't open is a failure, not a skipped test
           CLACK_PIXEL_TESTS: "1"
+          CLACK_STRICT_OPS: "1" # a drawing used after its list was cleared is a failure (Gio patch 70)
           EGL_PLATFORM: surfaceless
           LIBGL_ALWAYS_SOFTWARE: "1"
           GALLIUM_DRIVER: llvmpipe

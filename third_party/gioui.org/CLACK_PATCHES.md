@@ -22,7 +22,7 @@ It should show only `gpu/gpu.go`, `widget/index.go`, `widget/editor.go`,
 `app/clack_bounds*.go`, `app/internal/windows/clack_bounds.go`,
 `app/cocoatest/`, `app/clack_cursors/`, `app/os_unix.go`, `app/os_darwin.go`, `app/os_android.go`,
 `app/os_js.go`, `gesture/clack_autoscroll.go`, `io/input/clack_values.go`,
-`internal/ops/clack_size.go`, `internal/ops/reader.go`, `op/clack_size.go`, `op/clip/clack_size.go`, `op/clack_whole.go`,
+`internal/ops/clack_size.go`, `internal/ops/clack_stale.go`, `internal/ops/reader.go`, `op/clack_stale_test.go`, `op/clack_size.go`, `op/clip/clack_size.go`, `op/clack_whole.go`,
 `io/input/clack_hover.go`, `io/input/clack_hover_test.go`,
 `font/opentype/opentype.go`, `io/input/pointer.go`, `io/input/key.go`,
 `io/input/clack_release_test.go`, `gpu/clack_release_test.go`,
@@ -3542,3 +3542,23 @@ whole-pixel offset, nearly all of them, keeps upstream's arithmetic.
 Tests: `internal/ui/theme/pixeltest` (`TestGradientFollowsTransform`) and
 `internal/ui/popups` (`TestSearchClippedBodyFades`, a card at 1x, at 2x,
 and laid out at 1x and drawn at 2x).
+
+## 70. op: a recording used after its Ops was reset draws nothing
+
+`op/op.go`, `internal/ops/ops.go`, `internal/ops/reader.go`,
+`internal/ops/clack_stale.go`, `app/window.go`. A macro is a range of its
+Ops' data, and `Reset` rewrites that range. Upstream's `CallOp.Add` says it
+panics if the Ops "has been reset", but nothing checks: the reader starts in
+the middle of whatever is there now, which draws the wrong thing or panics
+in `drawOps.collectOps` ("index out of range [0] with length 0"), ending the
+app. Tack 0.7.18 did, on a click that opened Activity.
+
+A `CallOp` (`Whole`'s, of patch 31, too), and the call written to the Ops, now carry the version of the
+Ops they were recorded in (4 bytes more per call). One that no longer
+matches is left out, when it's added or when it's read, and
+`op.OnStaleCall` is told; the client logs who added it. With
+`CLACK_STRICT_OPS=1`, which CI sets for the window's tests, it panics there
+instead.
+
+Tests: `op/clack_stale_test.go` and `internal/ui`
+(`TestClickNavigatesMidFrame`).

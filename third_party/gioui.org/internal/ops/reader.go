@@ -38,6 +38,8 @@ type macroOp struct {
 	ops   *Ops
 	start PC
 	end   PC
+	// version is the Ops' when the macro was recorded (Clack patch 70)
+	version uint32
 }
 
 // PC is an instruction counter for an operation list.
@@ -145,6 +147,13 @@ func (r *Reader) Decode() (EncodedOp, bool) {
 			retPC := r.pc
 			retPC.data += n
 			retPC.refs += nrefs
+			if op.ops.Stale(op.version, op.end) {
+				// its Ops was Reset since: what is there now isn't the
+				// macro (Clack patch 70)
+				stale(false)
+				r.pc = retPC
+				continue
+			}
 			r.stack = append(r.stack, macro{
 				ops:   r.ops,
 				retPC: retPC,
@@ -193,4 +202,5 @@ func (m *macroOp) decode(data []byte, refs []any) {
 	m.start.refs = bo.Uint32(data[5:])
 	m.end.data = bo.Uint32(data[9:])
 	m.end.refs = bo.Uint32(data[13:])
+	m.version = bo.Uint32(data[17:])
 }

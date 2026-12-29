@@ -93,6 +93,8 @@ type CallOp struct {
 	ops   *ops.Ops
 	start ops.PC
 	end   ops.PC
+	// version is ops' when the macro was recorded (Clack patch 70)
+	version uint32
 }
 
 // InvalidateCmd requests a redraw at the given time. Use
@@ -181,20 +183,27 @@ func (m MacroOp) Stop() CallOp {
 	return CallOp{
 		ops: m.ops,
 		// Skip macro header.
-		start: m.pc.Add(ops.TypeMacro),
-		end:   ops.PCFor(m.ops),
+		start:   m.pc.Add(ops.TypeMacro),
+		end:     ops.PCFor(m.ops),
+		version: m.ops.Version(),
 	}
 }
 
-// Add the recorded list of operations. Add
-// panics if the Ops containing the recording
-// has been reset.
+// Add the recorded list of operations. A recording whose Ops has been
+// reset since draws nothing (Clack patch 70, see OnStaleCall).
 func (c CallOp) Add(o *Ops) {
 	if c.ops == nil {
 		return
 	}
-	ops.AddCall(&o.Internal, c.ops, c.start, c.end)
+	ops.AddCall(&o.Internal, c.ops, c.start, c.end, c.version)
 }
+
+// OnStaleCall sets what is told of a recording used after its Ops was
+// reset (Clack patch 70), which is then left out of the drawing: adding is
+// true in CallOp.Add, whose caller is the one at fault, and false when it
+// was added in time and its Ops was reset before the frame was drawn. f
+// may be called on any goroutine.
+func OnStaleCall(f func(adding bool)) { ops.OnStale(f) }
 
 // Offset converts an offset to a TransformOp.
 func Offset(off image.Point) TransformOp {

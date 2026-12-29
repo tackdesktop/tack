@@ -138,7 +138,7 @@ const (
 
 const (
 	TypeMacroLen            = 1 + 4 + 4
-	TypeCallLen             = 1 + 4 + 4 + 4 + 4
+	TypeCallLen             = 1 + 4 + 4 + 4 + 4 + 4
 	TypeDeferLen            = 1
 	TypeTransformLen        = 1 + 1 + 4*6
 	TypePopTransformLen     = 1
@@ -279,7 +279,11 @@ func FillMacro(o *Ops, startPC PC) {
 	bo.PutUint32(data[5:], uint32(pc.refs))
 }
 
-func AddCall(o *Ops, callOps *Ops, pc PC, end PC) {
+func AddCall(o *Ops, callOps *Ops, pc PC, end PC, version uint32) {
+	if callOps.Stale(version, end) {
+		stale(true)
+		return
+	}
 	data := Write1(o, TypeCallLen, callOps)
 	data[0] = byte(TypeCall)
 	bo := binary.LittleEndian
@@ -287,6 +291,7 @@ func AddCall(o *Ops, callOps *Ops, pc PC, end PC) {
 	bo.PutUint32(data[5:], uint32(pc.refs))
 	bo.PutUint32(data[9:], uint32(end.data))
 	bo.PutUint32(data[13:], uint32(end.refs))
+	bo.PutUint32(data[17:], version)
 }
 
 func PushOp(o *Ops, kind StackKind) (StackID, uint32) {

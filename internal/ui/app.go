@@ -706,6 +706,7 @@ func (a *App) Run() error {
 		a.data.start(a)
 	}
 	var ops, coverOps op.Ops
+	noteStaleCalls()
 	uiguard.MarkUI() // this goroutine handles every window event (uiguard)
 	wd := newWatchdog(a.opts.ConfigDir, a.opts.Started)
 	if d := freezeDir(a.opts.LogDir, a.opts.ConfigDir); d != wd.dir {
