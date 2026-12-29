@@ -352,8 +352,7 @@ func (s *Session) runLine() {
 	err := s.line.Run(s.ctx, leg)
 	s.play.playLocal(nil, false)
 	close(done)
-	leg.next.close()
-	leg.cur.close()
+	s.within("closing the connection", func() { leg.next.close(); leg.cur.close() })
 	s.wmu.Lock()
 	s.pc = nil
 	s.wmu.Unlock()

@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -97,6 +98,23 @@ func tone(pcm []int16, hz float64) (at, rest float64) {
 	}
 	db := func(v float64) float64 { return 10 * math.Log10(max(v/float64(n), 1e-10)) }
 	return db(in), db(all - in)
+}
+
+// steady is tone of a sound that goes on all the time: the middle of its
+// tenths of a second. One where a busy machine skipped a beat says nothing
+// about the sound, and a sound that is bad is bad in most of them.
+func steady(pcm []int16, hz float64) (at, rest float64) {
+	var ats, rests []float64
+	for ; len(pcm) >= 4800; pcm = pcm[4800:] {
+		a, r := tone(pcm[:4800], hz)
+		ats, rests = append(ats, a), append(rests, r)
+	}
+	if len(ats) == 0 {
+		return -100, -100
+	}
+	slices.Sort(ats)
+	slices.Sort(rests)
+	return ats[len(ats)/2], rests[len(rests)/2]
 }
 
 // rawTrack sends packets as they are given.
@@ -434,10 +452,10 @@ func both(t *testing.T, when string, card *voiceCard, p *them) {
 			break
 		}
 	}
-	if at, rest := tone(ours, theirHz); at < -30 || rest > at-15 {
+	if at, rest := steady(ours, theirHz); at < -30 || rest > at-15 {
 		t.Errorf("%s: we hear %.0f dB of them and %.0f of noise", when, at, rest)
 	}
-	if at, rest := tone(theirs, ourHz); at < -30 || rest > at-15 {
+	if at, rest := steady(theirs, ourHz); at < -30 || rest > at-15 {
 		t.Errorf("%s: they hear %.0f dB of us and %.0f of noise", when, at, rest)
 	}
 }

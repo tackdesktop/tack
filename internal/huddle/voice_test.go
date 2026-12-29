@@ -81,3 +81,17 @@ func TestVoiceThatGivesNothing(t *testing.T) {
 		s.Leave()
 	}
 }
+
+// A huddle ends though part of it is slow to close.
+func TestEndDoesNotWait(t *testing.T) {
+	ended := make(chan error, 1)
+	s := &Session{o: Options{OnEnd: func(err error) { ended <- err }, Logf: t.Logf}, doneCh: make(chan struct{}), cancel: func() {}}
+	s.cam.encMu.Lock() // a picture that takes forever to pack
+	defer s.cam.encMu.Unlock()
+	go s.finish(nil)
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it waits for the camera")
+	}
+}

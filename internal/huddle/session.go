@@ -681,6 +681,21 @@ func (s *Session) Leave() {
 	s.finish(nil)
 }
 
+// within runs f, part of the end, and waits a second for it at the most: a
+// camera or a connection slow to close goes on closing by itself, and the
+// huddle is over for whoever is looking at it.
+func (s *Session) within(what string, f func()) {
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	t := time.NewTimer(time.Second)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+		s.logf("huddle: %s takes long, the huddle ends without it", what)
+	}
+}
+
 func (s *Session) finish(err error) {
 	s.mu.Lock()
 	if s.ended {
@@ -692,9 +707,9 @@ func (s *Session) finish(err error) {
 	s.err = err
 	s.mu.Unlock()
 	s.cancel()
-	s.closeCamera()
-	s.closeShare()
-	s.closeConn()
+	s.within("closing the camera", s.closeCamera)
+	s.within("closing the screen share", s.closeShare)
+	s.within("closing the connection", s.closeConn)
 	s.stopListening()
 	s.mu.Lock()
 	mic := s.micDev
@@ -1166,8 +1181,8 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 			return
 		case now = <-t.C:
 			s.checkMic(now)
-			if now.Sub(micAt) < 60*time.Millisecond {
-				continue
+			if now.Sub(micAt) < 60*time.Millisecond || len(s.mic.out) > 0 {
+				continue // it is there, or its words are, waiting after a stall
 			}
 		case pcm = <-s.mic.out:
 			now = time.Now()

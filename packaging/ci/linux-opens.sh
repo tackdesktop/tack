@@ -24,7 +24,7 @@ opens() {
     sleep 0.5
   done
   if ! HOME_DIR=$home bash -c "$what"; then
-    echo "it didn't get there: $what"; tail -40 "$home/out" "$home"/logs/*.log; return 1
+    echo "it didn't get there: $what"; tail -n 40 "$home/out" "$home"/logs/*.log; return 1
   fi
   sleep 2
   kill -TERM $pid

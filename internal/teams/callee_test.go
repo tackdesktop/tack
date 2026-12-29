@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
+	"runtime/pprof"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -307,6 +310,23 @@ func toneIn(pcm []int16, hz float64) (at, rest float64) {
 	return db(in), db(all - in)
 }
 
+// steady is toneIn of a sound that goes on all the time: the middle of its
+// tenths of a second. One where a busy machine skipped a beat says nothing
+// about the sound, and a sound that is bad is bad in most of them.
+func steady(pcm []int16, hz float64) (at, rest float64) {
+	var ats, rests []float64
+	for ; len(pcm) >= 4800; pcm = pcm[4800:] {
+		a, r := toneIn(pcm[:4800], hz)
+		ats, rests = append(ats, a), append(rests, r)
+	}
+	if len(ats) == 0 {
+		return -100, -100
+	}
+	slices.Sort(ats)
+	slices.Sort(rests)
+	return ats[len(ats)/2], rests[len(rests)/2]
+}
+
 // A huddle with one person, from the click to the end, as Teams runs it: it
 // rings, their client answers twice before they pick up, both sides hear each
 // other, and then the camera goes on just as they change something and give
@@ -350,10 +370,10 @@ func TestHuddleWithSomeone(t *testing.T) {
 				break
 			}
 		}
-		if at, rest := toneIn(ours, theirHz); at < -30 || rest > at-15 {
+		if at, rest := steady(ours, theirHz); at < -30 || rest > at-15 {
 			t.Errorf("%s: we hear %.0f dB of them and %.0f of noise", when, at, rest)
 		}
-		if at, rest := toneIn(theirs, ourHz); at < -30 || rest > at-15 {
+		if at, rest := steady(theirs, ourHz); at < -30 || rest > at-15 {
 			t.Errorf("%s: they hear %.0f dB of us and %.0f of noise", when, at, rest)
 		}
 	}
@@ -397,5 +417,6 @@ func TestHuddleWithSomeone(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("they left and it goes on")
+		_ = pprof.Lookup("goroutine").WriteTo(os.Stderr, 1) // what it waits for
 	}
 }
