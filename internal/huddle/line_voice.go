@@ -5,7 +5,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
@@ -146,4 +148,47 @@ func onlyOpus(sdp string, number uint8) string {
 		b.WriteString(line)
 	}
 	return b.String()
+}
+
+// hearReports reads what the other side says of the sound we send.
+func (s *Session) hearReports(sender *webrtc.RTPSender) {
+	for {
+		pkts, _, err := sender.ReadRTCP()
+		if err != nil {
+			if closed(err) {
+				return
+			}
+			continue
+		}
+		now := time.Now()
+		for _, p := range pkts {
+			switch p := p.(type) {
+			case *rtcp.ReceiverReport:
+				s.reported(p.Reports, now)
+			case *rtcp.SenderReport:
+				s.reported(p.Reports, now)
+			}
+		}
+	}
+}
+
+func (s *Session) reported(rs []rtcp.ReceptionReport, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range rs {
+		s.stats.theirLost = max(s.stats.theirLost, float64(r.FractionLost)/256)
+		s.stats.theirJitter = max(s.stats.theirJitter, time.Duration(r.Jitter)*time.Second/sampleRate)
+		if r.LastSenderReport != 0 {
+			// RFC 3550 6.4.1, in 1/65536 s
+			if d := int32(ntp32(now) - r.LastSenderReport - r.Delay); d >= 0 {
+				s.stats.roundTrip = time.Duration(d) * time.Second / 65536
+			}
+		}
+	}
+}
+
+// ntp32 is the middle of an NTP time, as reports count.
+func ntp32(t time.Time) uint32 {
+	n := t.UnixNano()
+	return uint32((n/1e9+2208988800)<<16) | uint32((n%1e9)<<16/1e9)
 }

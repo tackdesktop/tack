@@ -383,6 +383,9 @@ func TestMicFailedSurfaces(t *testing.T) {
 }
 
 func TestMicZerosThenSound(t *testing.T) {
+	was := lidClosed // the computer the test runs on may have it closed
+	lidClosed = func() bool { return false }
+	t.Cleanup(func() { lidClosed = was })
 	dev := &micDevice{loud: make(chan struct{}), stop: make(chan struct{})}
 	s := joinMic(t, Options{MicAccess: answer(avperm.Authorized, 0),
 		OpenAudio: func(func(string, ...any)) (Device, error) {

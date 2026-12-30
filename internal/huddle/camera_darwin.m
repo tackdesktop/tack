@@ -4,9 +4,12 @@
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <Foundation/Foundation.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define CAM_FPS 15
 
 extern void clackCamFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w, int hh, int full);
 
@@ -14,12 +17,18 @@ extern void clackCamFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w
 // unlock. Go never blocks here (a full channel drops the frame).
 @interface ClackCamDelegate : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
 @property(nonatomic) uintptr_t handle;
+@property(nonatomic) double next; // the earliest the next picture is wanted
 @end
 
 @implementation ClackCamDelegate
 - (void)captureOutput:(AVCaptureOutput *)output
     didOutputSampleBuffer:(CMSampleBufferRef)sb
            fromConnection:(AVCaptureConnection *)conn {
+	double at = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb));
+	if (at < self.next - .005) { // a camera that gives more than was asked
+		return;
+	}
+	self.next = fmax(self.next + 1.0 / CAM_FPS, at);
 	CVImageBufferRef pb = CMSampleBufferGetImageBuffer(sb);
 	if (pb == NULL || CVPixelBufferGetPlaneCount(pb) != 2) {
 		return;
@@ -36,6 +45,8 @@ extern void clackCamFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w
 	CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
 }
 @end
+
+#define MOST_PIXELS (1280.0 * 720.0)
 
 typedef struct {
 	void *session;  // AVCaptureSession, retained
@@ -144,6 +155,16 @@ void *clack_cam_open(uintptr_t h, const char *uid, char **err) {
 			[dev unlockForConfiguration];
 		}
 		[s commitConfiguration];
+		// A preset is a wish: some webcams give 1920x1080 at 30 a second all
+		// the same. The size is made by the system, before it is copied.
+		CMVideoDimensions dim = CMVideoFormatDescriptionGetDimensions(dev.activeFormat.formatDescription);
+		if (dim.width > 0 && dim.height > 0 && (double)dim.width * dim.height > MOST_PIXELS) {
+			double by = sqrt(MOST_PIXELS / ((double)dim.width * dim.height));
+			NSMutableDictionary *at = [o.videoSettings mutableCopy];
+			at[(id)kCVPixelBufferWidthKey] = @((int)(dim.width * by + .5) & ~1);
+			at[(id)kCVPixelBufferHeightKey] = @((int)(dim.height * by) & ~1);
+			o.videoSettings = at;
+		}
 		[s startRunning];
 		if (!s.running) {
 			[o setSampleBufferDelegate:nil queue:NULL];

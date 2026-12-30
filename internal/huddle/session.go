@@ -289,7 +289,12 @@ type Session struct {
 		outPeak, inPeak              float64   // since the diary's last line
 		heardAt                      time.Time // the other side made a sound
 		audioIn, audioOut, audioLost int64
-		inLevel                      float64
+
+		// what the other side says of our voice (line_voice.go)
+		theirLost   float64 // the worst share lost, 0 to 1
+		theirJitter time.Duration
+		roundTrip   time.Duration
+		inLevel     float64
 	}
 	doneCh   chan struct{}
 	doneOnce sync.Once
@@ -340,6 +345,7 @@ func Join(ctx context.Context, o Options, channel string) (*Session, error) {
 	s.cam.fx.set(o.VideoEffect)
 	s.share.preview.plain = true
 	s.ctx, s.cancel = context.WithCancel(context.Background())
+	live.Add(1)
 	if o.SelfID != "" {
 		s.person(o.SelfID).Self = true
 	}
@@ -705,6 +711,7 @@ func (s *Session) finish(err error) {
 		return
 	}
 	s.ended = true
+	live.Add(-1)
 	s.phase = Ended
 	s.err = err
 	s.mu.Unlock()
@@ -1156,6 +1163,16 @@ func countVideo(pc *webrtc.PeerConnection) int {
 	return n
 }
 
+var live atomic.Int32
+
+// Live reports a huddle going on in this process: what stops everything for a
+// moment is heard in it, and can wait.
+func Live() bool { return live.Load() > 0 }
+
+// micBehind is how many frames may wait for sendAudio before it leaves out
+// those in which nobody speaks.
+const micBehind = 5
+
 // micGone is how long after its last sound a microphone counts as gone.
 const micGone = time.Second
 
@@ -1168,6 +1185,7 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 		s.logf("huddle: opus encoder: %v", err)
 		return
 	}
+	soundThread()
 	silence := make([]int16, frameSamples)
 	buf := make([]byte, 0, 1500)
 	t := time.NewTicker(20 * time.Millisecond)
@@ -1193,10 +1211,15 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 			}
 		case pcm = <-s.mic.out:
 			now = time.Now()
+			// what waited here is late for them too: the pauses go first
+			skip := len(s.mic.out) > micBehind && level(pcm) < quiet
 			// gain control and noise suppression run on every captured
 			// frame, muted or not, so their state is warm on unmute
 			s.apm.process(pcm)
 			captured, micAt = true, now
+			if skip {
+				continue
+			}
 		}
 		s.mu.Lock()
 		muted := s.muted
@@ -1298,6 +1321,7 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 		s.logf("huddle: opus decoder: %v", err)
 		return
 	}
+	soundThread()
 	var last uint16
 	var have bool
 	var peak float64

@@ -16,7 +16,18 @@ const (
 	sampleRate    = 48000
 	frameSamples  = sampleRate / 50 // 20 ms
 	playChannels  = 2
-	maxPlayBuffer = sampleRate * playChannels / 4 // 250 ms
+	maxPlayBuffer = sampleRate * playChannels / 2 // 500 ms
+
+	playMs   = sampleRate * playChannels / 1000
+	playGoal = 40 * playMs // what is kept ahead of the speakers
+)
+
+// quiet is a level below which nobody is saying anything, -50 dB.
+const (
+	quiet    = 0.0032
+	lateFine = 60 * playMs  // more than this ahead all the time is delay for nothing
+	lateBad  = 150 * playMs // and this isn't worth waiting for a silence
+	fadeLen  = 5 * playMs
 )
 
 // Device is the sound card. Start begins delivering microphone PCM (mono,
@@ -89,6 +100,11 @@ type playBuffer struct {
 	buf    []int16
 	muted  bool
 	primed bool
+	faint  bool // the last pull ran out: the next starts from nothing
+	// low is the least there was ahead in the current window, over what this
+	// one is known to have too much
+	low, over int
+	seen      int // pulled in the window
 	// local is a sound mixed into your speakers only (the lounge music):
 	// it never reaches the microphone or the huddle
 	local     []int16
@@ -108,14 +124,39 @@ type soundVoice struct {
 
 func (p *playBuffer) push(pcm []int16) {
 	p.mu.Lock()
+	if cut := fadeLen * 2; p.over >= cut && len(pcm) >= cut+fadeLen && (p.over > lateBad-playGoal || level(pcm) < quiet) {
+		pcm = shorten(pcm, cut)
+		p.over -= cut
+	}
 	p.buf = append(p.buf, pcm...)
 	if over := len(p.buf) - maxPlayBuffer; over > 0 {
 		p.buf = append(p.buf[:0], p.buf[over:]...)
 	}
-	if len(p.buf) >= sampleRate*playChannels/25 { // 40 ms prebuffer
+	if len(p.buf) >= playGoal {
 		p.primed = true
 	}
 	p.mu.Unlock()
+}
+
+// shorten takes cut samples out of pcm's start, going over from one place to
+// the other.
+func shorten(pcm []int16, cut int) []int16 {
+	out := append([]int16(nil), pcm[cut:]...)
+	for i := range fadeLen {
+		out[i] = int16((int32(pcm[i])*int32(fadeLen-i) + int32(out[i])*int32(i)) / fadeLen)
+	}
+	return out
+}
+
+func fade(pcm []int16, in bool) {
+	n := int32(len(pcm))
+	for i := range pcm {
+		k := int32(i)
+		if !in {
+			k = n - 1 - k
+		}
+		pcm[i] = int16(int32(pcm[i]) * k / max(1, n))
+	}
 }
 
 func (p *playBuffer) pull(out []int16) {
@@ -124,8 +165,24 @@ func (p *playBuffer) pull(out []int16) {
 	if p.primed {
 		n = copy(out, p.buf)
 		p.buf = append(p.buf[:0], p.buf[n:]...)
+		if p.faint {
+			fade(out[:min(n, fadeLen)], true)
+			p.faint = false
+		}
 		if len(p.buf) == 0 {
 			p.primed = false
+			fade(out[max(0, n-fadeLen):n], false)
+			p.faint = true
+		}
+		// after a stall in the network everything comes at once, and stays
+		// late: what is there even at the lowest is delay and nothing else
+		if p.seen == 0 || len(p.buf) < p.low {
+			p.low = len(p.buf)
+		}
+		if p.seen += len(out); p.seen >= 2*sampleRate*playChannels {
+			if p.seen, p.over = 0, 0; p.low > lateFine {
+				p.over = p.low - playGoal
+			}
 		}
 	}
 	muted := p.muted
@@ -225,7 +282,11 @@ func (m *micFramer) pauses() (late time.Duration, drop int) {
 	return late, drop
 }
 
-func newMicFramer() *micFramer { return &micFramer{out: make(chan []int16, 16)} }
+// micQueue holds over a second of the microphone: this side may be held up for
+// that long, and what doesn't fit is a hole in a word.
+const micQueue = 64
+
+func newMicFramer() *micFramer { return &micFramer{out: make(chan []int16, micQueue)} }
 
 func (m *micFramer) write(pcm []int16) {
 	m.mu.Lock()

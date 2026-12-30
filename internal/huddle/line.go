@@ -97,10 +97,12 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 			once.Do(func() { close(p.relay) })
 		}
 	})
-	if _, err = pc.AddTrack(p.track); err != nil {
+	voice, err := pc.AddTrack(p.track)
+	if err != nil {
 		_ = pc.Close()
 		return nil, err
 	}
+	go l.s.hearReports(voice)
 	pc.OnTrack(func(t *webrtc.TrackRemote, r *webrtc.RTPReceiver) {
 		l.s.logf("huddle: remote %s track, codec %s", t.Kind(), t.Codec().MimeType)
 		switch mid := p.midOf(r); {

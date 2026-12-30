@@ -12,7 +12,10 @@ void clack_ring_free(void *r);
 void clack_ring_write(void *r, const int16_t *pcm, int n);
 int clack_ring_read(void *r, int16_t *pcm, int most);
 void clack_ring_end(void *r);
-void *clack_voice_open(uintptr_t h, void *ring, const char *mic, const char *speakers, int *channels, int *step, int *err);
+int clack_ring_take(void *r, int16_t *pcm, int n);
+int clack_ring_room(void *r, int most);
+int clack_ring_dry(void *r);
+void *clack_voice_open(uintptr_t h, void *ring, void *speak, const char *mic, const char *speakers, int *channels, int *step, int *err);
 void clack_voice_close(void *v);
 */
 import "C"
@@ -31,15 +34,13 @@ func init() { openVoiceDevice = openVoiceUnit }
 // voiceUnit is macOS's own voice processing (voice_darwin.m), what FaceTime
 // talks through.
 type voiceUnit struct {
-	moved    func()
-	playback func([]int16)
-	stereo   []int16 // playback's, when the unit takes one channel
-	channels int
-	h        cgo.Handle
-	v        unsafe.Pointer
-	ring     *micRing
-	once     sync.Once
-	told     sync.Once
+	moved func()
+	h     cgo.Handle
+	v     unsafe.Pointer
+	ring  *micRing
+	out   *playRing
+	once  sync.Once
+	told  sync.Once
 }
 
 // micRing carries what the sound card's thread heard to a goroutine
@@ -58,6 +59,7 @@ func (r *micRing) write(pcm []int16) {
 // run gives capture all that comes until close.
 func (r *micRing) run(capture func([]int16)) {
 	defer close(r.done)
+	soundThread()
 	buf := make([]int16, frameSamples)
 	for {
 		n := C.clack_ring_read(r.p, (*C.int16_t)(unsafe.Pointer(&buf[0])), C.int(len(buf)))
@@ -70,6 +72,55 @@ func (r *micRing) run(capture func([]int16)) {
 
 // close ends run and waits for it. Nobody writes any more.
 func (r *micRing) close() {
+	C.clack_ring_end(r.p)
+	<-r.done
+	C.clack_ring_free(r.p)
+}
+
+// playRing carries what the speakers play to the sound card's thread, a little
+// ahead of it.
+type playRing struct {
+	p    unsafe.Pointer
+	done chan struct{}
+}
+
+const playAhead = sampleRate * 24 / 1000 // 24 ms
+
+func newPlayRing() *playRing { return &playRing{p: C.clack_ring_new(), done: make(chan struct{})} }
+
+// run keeps the ring filled from playback, which gives stereo, until close.
+func (r *playRing) run(playback func([]int16), channels int) {
+	defer close(r.done)
+	soundThread()
+	var st, out []int16
+	for {
+		n := int(C.clack_ring_room(r.p, C.int(playAhead*channels)))
+		if n < 0 {
+			return
+		}
+		frames := n / channels
+		if cap(st) < frames*playChannels {
+			st, out = make([]int16, frames*playChannels), make([]int16, frames)
+		}
+		st = st[:frames*playChannels]
+		playback(st)
+		pcm := st
+		if channels == 1 {
+			pcm = out[:frames]
+			for i := range pcm {
+				pcm[i] = int16((int32(st[2*i]) + int32(st[2*i+1])) / 2)
+			}
+		}
+		C.clack_ring_write(r.p, (*C.int16_t)(unsafe.Pointer(&pcm[0])), C.int(len(pcm)))
+	}
+}
+
+// take is the sound card's side, for tests.
+func (r *playRing) take(pcm []int16) int {
+	return int(C.clack_ring_take(r.p, (*C.int16_t)(unsafe.Pointer(&pcm[0])), C.int(len(pcm))))
+}
+
+func (r *playRing) close() {
 	C.clack_ring_end(r.p)
 	<-r.done
 	C.clack_ring_free(r.p)
@@ -91,27 +142,29 @@ func (u *voiceUnit) Start(capture, playback func([]int16)) error {
 	if capture == nil || playback == nil {
 		return errors.New("huddle: voice processing needs both sides")
 	}
-	u.playback = playback
 	u.h = cgo.NewHandle(u)
 	_, outID := SelectedAudioDevices()
 	mic, out := C.CString(deviceUID(MicInUse())), C.CString(deviceUID(outID))
 	defer C.free(unsafe.Pointer(mic))
 	defer C.free(unsafe.Pointer(out))
 	var channels, step, code C.int
-	// the first callback may come before this returns
-	u.channels = playChannels
-	if u.ring = newMicRing(); u.ring.p == nil {
+	// the first callbacks come before this returns
+	u.ring, u.out = newMicRing(), newPlayRing()
+	if u.ring.p == nil || u.out.p == nil {
 		u.h.Delete()
 		u.h = 0
 		return errors.New("huddle: voice processing: no memory")
 	}
 	go u.ring.run(capture)
-	if u.v = C.clack_voice_open(C.uintptr_t(u.h), u.ring.p, mic, out, &channels, &step, &code); u.v == nil {
+	if u.v = C.clack_voice_open(C.uintptr_t(u.h), u.ring.p, u.out.p, mic, out, &channels, &step, &code); u.v == nil {
 		u.ring.close()
+		close(u.out.done)
+		u.out.close()
 		u.h.Delete()
 		u.h = 0
 		return fmt.Errorf("huddle: voice processing: step %d, error %d", int(step), int(code))
 	}
+	go u.out.run(playback, int(channels))
 	return nil
 }
 
@@ -120,30 +173,10 @@ func (u *voiceUnit) Close() {
 		if u.v != nil {
 			C.clack_voice_close(u.v) // no callback runs after it
 			u.ring.close()
+			u.out.close()
 			u.h.Delete()
 		}
 	})
-}
-
-//export clackVoiceOut
-func clackVoiceOut(h C.uintptr_t, pcm *C.int16_t, frames, channels C.int) {
-	u, ok := cgo.Handle(h).Value().(*voiceUnit)
-	if !ok || frames <= 0 {
-		return
-	}
-	out := unsafe.Slice((*int16)(unsafe.Pointer(pcm)), int(frames*channels))
-	if channels == playChannels {
-		u.playback(out)
-		return
-	}
-	if need := int(frames) * playChannels; cap(u.stereo) < need {
-		u.stereo = make([]int16, need)
-	}
-	st := u.stereo[:int(frames)*playChannels]
-	u.playback(st)
-	for i := range out {
-		out[i] = int16((int32(st[2*i]) + int32(st[2*i+1])) / 2)
-	}
 }
 
 // clackVoiceMoved: the default microphone or speakers are others now.

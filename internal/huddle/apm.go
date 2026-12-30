@@ -30,29 +30,28 @@ import (
 
 // AGC2's AdaptiveDigital defaults (audio_processing.h) and agc2_common.h.
 const (
-	agcHeadroomDB          = 5.0   // headroom_db
-	agcMaxGainDB           = 50.0  // max_gain_db
-	agcInitialGainDB       = 15.0  // initial_gain_db
-	agcMaxGainChangeDBps   = 6.0   // max_gain_change_db_per_second
-	agcMaxOutputNoiseDBFS  = -50.0 // max_output_noise_level_dbfs
-	agcVadThreshold        = 0.95  // kVadConfidenceThreshold
-	agcAdjacentSpeech      = 12    // kAdjacentSpeechFramesThreshold (10 ms frames)
-	agcInitialSpeechDBFS   = -30.0 // kInitialSpeechLevelEstimateDbfs
-	agcLevelConfidenceMs   = 400   // kLevelEstimatorTimeToConfidenceMs
-	agcSatInitialHeadroom  = 20.0  // kSaturationProtectorInitialHeadroomDb
-	agcSatMinHeadroom      = 12.0  // saturation_protector.cc kMinMarginDb
-	agcSatMaxHeadroom      = 25.0  // kMaxMarginDb
-	agcSatAttack           = 0.9988
-	agcSatDecay            = 0.9997
-	agcNoiseRiseDBps       = 2.0 // the noise floor's climb (it falls at once)
-	agcLimiterCeiling      = 0.98 * 32767
-	agcLimiterReleaseDBps  = 20.0
-	apmFrame               = sampleRate / 100 // 10 ms, AGC2's and RNNoise's frame
-	agcMaxGainChangePer10  = agcMaxGainChangeDBps / 100
-	agcNoiseRisePer10      = agcNoiseRiseDBps / 100
-	vadDelay               = 2 // RNNoise's voice probability is for the frame 20 ms back
-	agcLimiterReleasePer10 = agcLimiterReleaseDBps / 100
-	minDBFS                = -100.0
+	agcHeadroomDB         = 5.0   // headroom_db
+	agcMaxGainDB          = 50.0  // max_gain_db
+	agcInitialGainDB      = 15.0  // initial_gain_db
+	agcMaxGainChangeDBps  = 6.0   // max_gain_change_db_per_second
+	agcMaxOutputNoiseDBFS = -50.0 // max_output_noise_level_dbfs
+	agcVadThreshold       = 0.95  // kVadConfidenceThreshold
+	agcAdjacentSpeech     = 12    // kAdjacentSpeechFramesThreshold (10 ms frames)
+	agcInitialSpeechDBFS  = -30.0 // kInitialSpeechLevelEstimateDbfs
+	agcLevelConfidenceMs  = 400   // kLevelEstimatorTimeToConfidenceMs
+	agcSatInitialHeadroom = 20.0  // kSaturationProtectorInitialHeadroomDb
+	agcSatMinHeadroom     = 12.0  // saturation_protector.cc kMinMarginDb
+	agcSatMaxHeadroom     = 25.0  // kMaxMarginDb
+	agcSatAttack          = 0.9988
+	agcSatDecay           = 0.9997
+	agcNoiseRiseDBps      = 2.0 // the noise floor's climb (it falls at once)
+	agcLimiterCeiling     = 0.98 * 32767
+	agcLimiterReleaseDBps = 20.0
+	apmFrame              = sampleRate / 100 // 10 ms, AGC2's and RNNoise's frame
+	agcMaxGainChangePer10 = agcMaxGainChangeDBps / 100
+	agcNoiseRisePer10     = agcNoiseRiseDBps / 100
+	vadDelay              = 2 // RNNoise's voice probability is for the frame 20 ms back
+	minDBFS               = -100.0
 )
 
 // micProcessor is the capture chain. process runs on one goroutine (the
@@ -66,6 +65,28 @@ type micProcessor struct {
 	f32     []float32
 	agc     agc2
 	lastVAD float32
+	peak    float64 // of what came in, for the log
+}
+
+// meters is the loudest the microphone was, 0 to 1, and in dB the gain now and
+// the most the limiter took, since the last time asked.
+func (p *micProcessor) meters() (peak, gain, held float64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	peak, held = p.peak, 20*math.Log10(1/max(p.agc.held, 1e-5))
+	if p.agcOn {
+		gain = p.agc.gainDB
+	}
+	p.peak, p.agc.held = 0, 1
+	return peak, gain, held
+}
+
+// calm starts the gain at none: macOS's own voice processing hands over a
+// voice that is loud already.
+func (p *micProcessor) calm() {
+	p.mu.Lock()
+	p.agc.gainDB = min(p.agc.gainDB, 0)
+	p.mu.Unlock()
 }
 
 func newMicProcessor(agc, ns bool) *micProcessor {
@@ -97,6 +118,9 @@ func (p *micProcessor) process(pcm []int16) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	agcOn, nsOn := p.agcOn, p.nsOn
+	for _, v := range pcm {
+		p.peak = max(p.peak, math.Abs(float64(v))/32768)
+	}
 	if !agcOn && !nsOn {
 		return
 	}
@@ -169,11 +193,14 @@ type agc2 struct {
 	noiseSeen bool
 
 	limGain float64 // the limiter's linear gain (≤ 1)
+	ahead   float64 // what the step that is still to come needs of it
+	next    [limStep]float32
+	held    float64 // the lowest it was, for the log
 	tmp     []float32
 }
 
 func (a *agc2) reset() {
-	*a = agc2{gainDB: agcInitialGainDB, speechDB: agcInitialSpeechDBFS, headroomDB: agcSatInitialHeadroom, limGain: 1, tmp: a.tmp}
+	*a = agc2{gainDB: agcInitialGainDB, speechDB: agcInitialSpeechDBFS, headroomDB: agcSatInitialHeadroom, limGain: 1, ahead: 1, held: 1, tmp: a.tmp}
 	for i := range a.hist {
 		a.hist[i].rms, a.hist[i].peak = minDBFS, minDBFS
 	}
@@ -271,22 +298,39 @@ func (a *agc2) process(fr []float32, vad float32) {
 	// limiter keeps the peak under the ceiling
 	g0, g1 := fromDB(a.gainDB), fromDB(g)
 	a.gainDB = g
-	lim := min(1, a.limGain*fromDB(agcLimiterReleasePer10))
-	if over := peak * g1 * lim; over > agcLimiterCeiling {
-		lim *= agcLimiterCeiling / over
-	}
-	l0 := a.limGain
-	a.limGain = lim
 	n := float64(len(fr))
 	for i := range fr {
-		t := float64(i+1) / n
-		gi := (g0 + (g1-g0)*t) * (l0 + (lim-l0)*t)
-		v := float64(fr[i]) * gi
-		if v > agcLimiterCeiling {
-			v = agcLimiterCeiling
-		} else if v < -agcLimiterCeiling {
-			v = -agcLimiterCeiling
+		fr[i] = float32(float64(fr[i]) * (g0 + (g1-g0)*float64(i+1)/n))
+	}
+	a.limit(fr)
+}
+
+// limit keeps the peaks under the ceiling. It looks half a millisecond ahead,
+// which is how late it makes the sound: the gain is down by the time a peak
+// comes, and no word starts with its top cut off.
+func (a *agc2) limit(fr []float32) {
+	for ; len(fr) >= limStep; fr = fr[limStep:] {
+		peak := 0.0
+		for _, v := range fr[:limStep] {
+			peak = max(peak, math.Abs(float64(v)))
 		}
-		fr[i] = float32(v)
+		need := 1.0
+		if peak > agcLimiterCeiling {
+			need = agcLimiterCeiling / peak
+		}
+		// both ends of the way a step goes are low enough for it
+		g0 := a.limGain
+		g1 := min(g0*limRelease, a.ahead, need, 1)
+		a.limGain, a.ahead = g1, need
+		a.held = min(a.held, g1)
+		for i := range limStep {
+			v := float64(a.next[i]) * (g0 + (g1-g0)*float64(i+1)/limStep)
+			a.next[i] = fr[i]
+			fr[i] = float32(min(max(v, -agcLimiterCeiling), agcLimiterCeiling))
+		}
 	}
 }
+
+const limStep = sampleRate / 2000 // 0.5 ms
+
+var limRelease = fromDB(agcLimiterReleaseDBps / 2000)

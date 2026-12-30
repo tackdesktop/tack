@@ -95,6 +95,7 @@ func (s *Session) openVoice() bool {
 			left.Store(2)
 			s.installSpeakers(&half{Device: d, left: left}, gen)
 			s.installMic(&half{Device: d, left: left})
+			s.apm.calm()
 			s.logf("huddle: microphone and speakers with echo cancelling")
 			return true
 		}

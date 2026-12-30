@@ -14,6 +14,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/ui/inputidle"
 )
 
@@ -196,8 +197,9 @@ func allUint64(s []metrics.Sample) bool {
 }
 
 // freeOS runs debug.FreeOSMemory at most once per freeOSGap, each time
-// in a pause in the person's input (waitQuiet).
-var freeOS = &freeOSLimiter{gap: freeOSGap, run: debug.FreeOSMemory, quiet: waitQuiet}
+// in a pause in the person's input (waitQuiet), and never during a huddle:
+// someone talking doesn't type.
+var freeOS = &freeOSLimiter{gap: freeOSGap, run: debug.FreeOSMemory, quiet: func() bool { return !huddle.Live() && waitQuiet() }}
 
 type freeOSLimiter struct {
 	gap   time.Duration

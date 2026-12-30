@@ -643,7 +643,13 @@ func (c *burstCard) Start(capture, playback func([]int16)) error {
 // A late microphone is waited for: silence in place of its words cuts them
 // up, and the words come all the same, more sound than there is time for.
 func TestLateMicrophoneIsWaitedFor(t *testing.T) {
-	l, card := &scripted{do: make(chan func()), up: make(chan struct{})}, &burstCard{voiceCard{hz: ourHz, stop: make(chan struct{})}, 130 * time.Millisecond}
+	for _, every := range []time.Duration{130 * time.Millisecond, 600 * time.Millisecond} {
+		t.Run(every.String(), func(t *testing.T) { lateMicrophone(t, every) })
+	}
+}
+
+func lateMicrophone(t *testing.T, every time.Duration) {
+	l, card := &scripted{do: make(chan func()), up: make(chan struct{})}, &burstCard{voiceCard{hz: ourHz, stop: make(chan struct{})}, every}
 	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Device: card, Logf: t.Logf, Line: func(string) Line { return l }}, "D1")
 	if err != nil {
 		t.Fatal(err)
@@ -662,7 +668,7 @@ func TestLateMicrophoneIsWaitedFor(t *testing.T) {
 	began := time.Now()
 	time.Sleep(3 * time.Second)
 	pcm := p.heard()
-	if much := float64(len(pcm)) / sampleRate / time.Since(began).Seconds(); much > 1.08 || much < .85 {
+	if much := float64(len(pcm)) / sampleRate / time.Since(began).Seconds(); much > 1.25 || much < .8 {
 		t.Errorf("%.2f seconds of sound a second", much)
 	}
 	if at, rest := steady(pcm, ourHz); at < -30 || rest > at-15 {

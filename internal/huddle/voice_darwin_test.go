@@ -163,3 +163,30 @@ func TestMicRing(t *testing.T) {
 		}
 	}
 }
+
+// The speakers' thread takes its sound on time while ours is late by less than
+// what is ahead, and a longer hole goes down and up again without a click.
+func TestPlayRing(t *testing.T) {
+	r := newPlayRing()
+	n := int16(0)
+	go r.run(func(st []int16) {
+		for i := range st {
+			n++
+			st[i] = n
+		}
+	}, 2)
+	time.Sleep(50 * time.Millisecond)
+	out, want := make([]int16, 480*2), int16(0)
+	for range 100 {
+		if got := r.take(out); got != len(out) {
+			t.Fatalf("%d samples of %d", got, len(out))
+		}
+		for _, v := range out {
+			if want++; v != want {
+				t.Fatalf("%d in place of %d", v, want)
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.close()
+}

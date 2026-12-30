@@ -13,7 +13,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern void clackVoiceOut(uintptr_t h, int16_t *pcm, int frames, int channels);
 extern void clackVoiceMoved(uintptr_t h);
 
 #define MOST_FRAMES 4096
@@ -23,11 +22,13 @@ extern void clackVoiceMoved(uintptr_t h);
 // on a busy computer can take many times that: what it can't take is lost, a
 // hole in a word.
 #define RING 65536 // samples, over a second
+#define FADE 240   // samples a channel, 5 ms
 
 typedef struct {
 	int16_t pcm[RING];
 	_Atomic uint32_t in, out; // ever written, ever read
 	_Atomic int over;
+	_Atomic uint32_t step, dry; // of the speakers' side: the last taken at once, how often it had too little
 	semaphore_t more;
 } clack_ring;
 
@@ -77,6 +78,37 @@ int clack_ring_read(void *p, int16_t *pcm, int most) {
 	}
 }
 
+// The other way, what the speakers play: the sound card's thread takes what
+// there is and says so, never waiting; ours keeps some ahead.
+int clack_ring_take(void *p, int16_t *pcm, int n) {
+	clack_ring *r = p;
+	uint32_t out = atomic_load_explicit(&r->out, memory_order_relaxed), in = atomic_load_explicit(&r->in, memory_order_acquire);
+	uint32_t got = in - out < (uint32_t)n ? in - out : (uint32_t)n, at = out % RING, first = got < RING - at ? got : RING - at;
+	memcpy(pcm, r->pcm + at, first * 2);
+	memcpy(pcm + first, r->pcm, (got - first) * 2);
+	atomic_store_explicit(&r->out, out + got, memory_order_release);
+	atomic_store_explicit(&r->step, (uint32_t)n, memory_order_relaxed);
+	if (got < (uint32_t)n) atomic_fetch_add_explicit(&r->dry, 1, memory_order_relaxed);
+	semaphore_signal(r->more);
+	return (int)got;
+}
+
+// waits until some was taken, then how many samples to put in to have most
+// ahead, or two of the card's steps when those are longer; -1 when it is over
+int clack_ring_room(void *p, int most) {
+	clack_ring *r = p;
+	for (;;) {
+		if (atomic_load(&r->over)) return -1;
+		uint32_t step = atomic_load_explicit(&r->step, memory_order_relaxed), want = (uint32_t)most > 2 * step ? (uint32_t)most : 2 * step;
+		if (want > RING / 2) want = RING / 2;
+		uint32_t have = atomic_load_explicit(&r->in, memory_order_relaxed) - atomic_load_explicit(&r->out, memory_order_acquire);
+		if (have < want) return (int)(want - have);
+		semaphore_wait(r->more);
+	}
+}
+
+int clack_ring_dry(void *p) { return (int)atomic_exchange(&((clack_ring *)p)->dry, 0); }
+
 void clack_ring_end(void *p) {
 	clack_ring *r = p;
 	atomic_store(&r->over, 1);
@@ -86,8 +118,10 @@ void clack_ring_end(void *p) {
 typedef struct {
 	AudioUnit unit;
 	uintptr_t h;
-	void *ring;
+	void *ring, *out;
 	int channels;
+	int16_t last[2]; // what the speakers played last
+	int faint;       // samples a channel until it is back at full
 	int16_t in[MOST_FRAMES];
 	void *queue, *block; // the default devices' listener
 } clack_voice;
@@ -108,7 +142,18 @@ static OSStatus heard(void *ref, AudioUnitRenderActionFlags *flags, const AudioT
 
 static OSStatus plays(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 n, AudioBufferList *io) {
 	clack_voice *v = ref;
-	clackVoiceOut(v->h, io->mBuffers[0].mData, (int)n, v->channels);
+	int16_t *pcm = io->mBuffers[0].mData;
+	int ch = v->channels, all = (int)n * ch, got = clack_ring_take(v->out, pcm, all);
+	for (int i = 0; i < got && v->faint > 0; i++) { // back after a hole
+		pcm[i] = (int16_t)(pcm[i] * (FADE - v->faint) / FADE);
+		if (i % ch == ch - 1) v->faint--;
+	}
+	if (got > 0) for (int c = 0; c < ch; c++) v->last[c] = pcm[got - ch + c];
+	for (int i = got; i < all; i++) { // too little: down to nothing, not off with a click
+		v->last[i % ch] = (int16_t)(v->last[i % ch] * 31 / 32);
+		pcm[i] = v->last[i % ch];
+		v->faint = FADE;
+	}
 	return noErr;
 }
 
@@ -146,10 +191,11 @@ void clack_voice_close(void *p) {
 	free(v);
 }
 
-void *clack_voice_open(uintptr_t h, void *ring, const char *mic, const char *speakers, int *channels, int *step, int *err) {
+void *clack_voice_open(uintptr_t h, void *ring, void *speak, const char *mic, const char *speakers, int *channels, int *step, int *err) {
 	clack_voice *v = calloc(1, sizeof *v);
 	v->h = h;
 	v->ring = ring;
+	v->out = speak;
 	AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_VoiceProcessingIO, kAudioUnitManufacturer_Apple, 0, 0};
 	AudioComponent c = AudioComponentFindNext(NULL, &d);
 	OSStatus e = c ? noErr : -1;
