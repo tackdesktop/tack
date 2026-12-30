@@ -371,6 +371,38 @@ func (l *Leg) State() string {
 	return l.cur.pc.ConnectionState().String()
 }
 
+// Open reports a way through to the other side, over which the keys may still
+// have to be agreed on.
+func (l *Leg) Open() bool {
+	if l.cur == nil {
+		return false
+	}
+	st := l.cur.pc.ICEConnectionState()
+	return st == webrtc.ICEConnectionStateConnected || st == webrtc.ICEConnectionStateCompleted
+}
+
+// Tries counts what was tried to reach the other side, for the log.
+func (l *Leg) Tries() string {
+	if l.cur == nil {
+		return "no connection"
+	}
+	var pairs, open, chosen int
+	var asked, heard, theirs uint64
+	for _, st := range l.cur.pc.GetStats() {
+		if p, ok := st.(webrtc.ICECandidatePairStats); ok {
+			pairs++
+			asked, heard, theirs = asked+p.RequestsSent, heard+p.ResponsesReceived, theirs+p.RequestsReceived
+			if p.State == webrtc.StatsICECandidatePairStateSucceeded {
+				open++
+			}
+			if p.Nominated {
+				chosen++
+			}
+		}
+	}
+	return fmt.Sprintf("%d ways, %d open, %d chosen; we asked %d times, they answered %d and asked %d", pairs, open, chosen, asked, heard, theirs)
+}
+
 func (s *Session) runLine() {
 	done := make(chan struct{})
 	go s.sendAudio(done)

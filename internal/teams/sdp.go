@@ -315,6 +315,53 @@ func addresses(sdp string) string {
 
 const mostCandidates = 12 // Teams refuses an answer with many more
 
+// chosen are the ways to us that a description has room for. The relays come
+// last, and are the only ones that work from anywhere: virtual networks must
+// not take their place.
+func chosen(cands []string) []string {
+	kind := func(c string) string { return strings.Fields(c)[7] }
+	room := map[string]int{"relay": 0, "srflx": 0}
+	for _, c := range cands {
+		if n, ok := room[kind(c)]; ok {
+			room[kind(c)] = min(n+1, 3)
+		}
+	}
+	rest := mostCandidates - room["relay"] - room["srflx"]
+	var out []string
+	for _, c := range cands {
+		n, kept := room[kind(c)]
+		if !kept {
+			n = rest
+			rest--
+		} else {
+			room[kind(c)]--
+		}
+		if n > 0 {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// whose tells one device's descriptions from another's.
+func whose(sdp string) string {
+	d := readSDP(sdp)
+	m, _ := d.audio()
+	return d.get(m, "ice-ufrag") + " " + strings.ToLower(d.get(m, "fingerprint"))
+}
+
+// answeredBy says, for the log, how who picked up relates to who answered
+// before that: with one device the connection could begin while it rings.
+func answeredBy(sdp string, early map[string]bool) string {
+	d := readSDP(sdp)
+	m, _ := d.audio()
+	known := "novo"
+	if early[whose(sdp)] {
+		known = "o mesmo"
+	}
+	return fmt.Sprintf("%d aparelhos responderam antes, quem atendeu é %s; setup %s", len(early), known, d.get(m, "setup"))
+}
+
 // teamsSDP is our description as Teams takes it. direct lists our own
 // addresses, for a call straight to someone; the service's own mixer needs
 // none. theirs is their last description: what we answer, or what they said
@@ -331,7 +378,7 @@ func teamsSDP(local string, direct bool, shape callShape, theirs string, answer 
 		cands = nil
 		for _, c := range m.all("candidate") {
 			f := strings.Fields(c)
-			if len(f) < 8 || f[1] != "1" || !strings.EqualFold(f[2], "udp") || strings.HasSuffix(f[4], ".local") || len(cands) == mostCandidates {
+			if len(f) < 8 || f[1] != "1" || !strings.EqualFold(f[2], "udp") || strings.HasSuffix(f[4], ".local") {
 				continue
 			}
 			f[2] = "UDP"
@@ -341,10 +388,13 @@ func teamsSDP(local string, direct bool, shape callShape, theirs string, answer 
 					t += " " + f[i] + " " + f[i+1]
 				}
 			}
-			if len(cands) == 0 || f[7] == "relay" { // where to send by default
+			cands = append(cands, t)
+		}
+		cands = chosen(cands)
+		for i, c := range cands {
+			if f := strings.Fields(c); i == 0 || f[7] == "relay" { // where to send by default
 				port, addr = f[5], f[4]
 			}
-			cands = append(cands, t)
 		}
 		if len(cands) == 0 {
 			return "", errNoAudio

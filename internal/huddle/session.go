@@ -1028,6 +1028,10 @@ func newAPI() (*webrtc.API, error) {
 	// the microphone. Seven tries, the default, give up on every address
 	// within a second and a half, for good; these last half a minute.
 	se.SetICEMaxBindingRequests(150)
+	// The keys are agreed on after that, and a hello nobody was there for yet
+	// is said again after this long, then twice, four times it: from a whole
+	// second on, a word lost at the start costs several.
+	se.SetDTLSRetransmissionInterval(250 * time.Millisecond)
 	// Chime's audio server only speaks AES-CM: with GCM it drops you.
 	se.SetSRTPProtectionProfiles(dtls.SRTP_AES128_CM_HMAC_SHA1_80)
 	testSettingsMu.Lock()

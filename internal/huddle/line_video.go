@@ -141,6 +141,9 @@ func (l *Leg) Reanswered(sdp string) error {
 	return nil
 }
 
+// Asked reports a Reoffer that is still to be answered.
+func (l *Leg) Asked() bool { return l.cur != nil && l.cur.asked != "" }
+
 // Withdraw takes back a Reoffer the other side refused or crossed with its
 // own.
 func (l *Leg) Withdraw() {
