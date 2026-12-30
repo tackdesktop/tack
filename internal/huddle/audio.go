@@ -106,6 +106,7 @@ type playBuffer struct {
 	// one is known to have too much
 	low, over int
 	seen      int // pulled in the window
+	step      int // pulled last
 	// local is a sound mixed into your speakers only (the lounge music):
 	// it never reaches the microphone or the huddle
 	local     []int16
@@ -160,15 +161,17 @@ func fade(pcm []int16, in bool) {
 	}
 }
 
-// ahead is how much there is to play.
-func (p *playBuffer) ahead() int {
+// ahead is how much there is to play, and how much the speakers took last: some
+// headsets take over twenty milliseconds at a time.
+func (p *playBuffer) ahead() (left, step int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return len(p.buf)
+	return len(p.buf), p.step
 }
 
 func (p *playBuffer) pull(out []int16) {
 	p.mu.Lock()
+	p.step = len(out)
 	n := 0
 	if p.primed {
 		n = copy(out, p.buf)

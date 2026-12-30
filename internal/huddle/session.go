@@ -1368,10 +1368,12 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 			s.logf("huddle: %v (%d so far)", err, n)
 		}
 	}}
-	v.heard = func(pcm []int16, pkt *rtp.Packet) {
+	v.voice = func(pcm []int16) {
 		if l := s.listening(); l != nil {
 			l.Theirs(pcm)
 		}
+	}
+	v.heard = func(pcm []int16, pkt *rtp.Packet) {
 		lv := level(pcm)
 		peak = max(peak, lv)
 		s.mu.Lock()
@@ -1402,31 +1404,22 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 			wait = voiceLook
 		}
 		_ = track.SetReadDeadline(time.Now().Add(wait))
-		pkt, _, err := track.ReadRTP()
-		if err != nil {
-			if isTimeout(err) {
-				v.tick(time.Now())
-				continue
-			}
-			// comfort noise, tones: numbers that weren't described are not
-			// speech, and not the end of it
-			if errors.Is(err, webrtc.ErrCodecNotFound) {
-				continue
-			}
+		b := make([]byte, 1500) // voiceIn may keep it
+		n, _, err := track.Read(b)
+		codec := track.Codec().MimeType
+		switch {
+		case err == nil:
+		case isTimeout(err):
+			v.tick(time.Now())
+			continue
+		case errors.Is(err, webrtc.ErrCodecNotFound): // comfort noise, tones: numbers that weren't described
+			codec = ""
+		default:
 			return
 		}
-		now, codec := time.Now(), track.Codec().MimeType
-		switch {
-		case strings.EqualFold(codec, mimeRed) && speech != nil:
-			for _, p := range apart(pkt, speech) {
-				if p.SequenceNumber != pkt.SequenceNumber {
-					v.again(p, now)
-				} else {
-					v.put(p, now)
-				}
-			}
-		case strings.EqualFold(codec, webrtc.MimeTypeOpus) && (speech == nil || speech(pkt.PayloadType)):
-			v.put(pkt, now)
+		pkt := &rtp.Packet{}
+		if pkt.Unmarshal(b[:n]) == nil {
+			v.take(pkt, codec, speech, time.Now())
 		}
 	}
 }

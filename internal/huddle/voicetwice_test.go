@@ -160,19 +160,13 @@ func TestVoiceTwiceOverNetworks(t *testing.T) {
 			}
 			s := *w.sent[pkt.SequenceNumber-first]
 			s.SequenceNumber, s.Timestamp = pkt.SequenceNumber, pkt.Timestamp
+			codec := mimeRed
 			if s.PayloadType == 111 {
-				v.put(&s, now)
-				return
+				codec = "audio/opus"
 			}
-			for _, one := range apart(&s, isOpus) {
-				if one.SequenceNumber != s.SequenceNumber {
-					v.again(one, now)
-				} else {
-					v.put(one, now)
-				}
-			}
+			v.take(&s, codec, isOpus, now)
 		}
-		h := overNetwork(t, c.name, p, took, v.tick)
+		h := overNetwork(t, c.name, ms(10), p, took, v.tick)
 		t.Logf("%d times: dry %d ms, lost %d, made up %d; %v ahead", out.again+1, h.dry, v.lost, v.lost-v.saved, h.delay)
 		if n := v.lost - v.saved; n > c.most || v.saved < 100 {
 			t.Errorf("%d made up, %d found again", n, v.saved)

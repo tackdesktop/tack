@@ -14,7 +14,7 @@ func newVoiceIn(t testing.TB) (*voiceIn, *playBuffer) {
 		t.Fatal(err)
 	}
 	p := &playBuffer{}
-	return &voiceIn{play: p, dec: dec, heard: func([]int16, *rtp.Packet) {}, bad: func(err error) { t.Error(err) }}, p
+	return &voiceIn{play: p, dec: dec, voice: func([]int16) {}, heard: func([]int16, *rtp.Packet) {}, bad: func(err error) { t.Error(err) }}, p
 }
 
 // What a minute of talk is like over networks of all kinds. Before voiceIn, 232
@@ -34,10 +34,51 @@ func TestVoiceOverNetworks(t *testing.T) {
 		"one long stop": {600, 0, 0, 90 * time.Millisecond},
 	} {
 		v, p := newVoiceIn(t)
-		h := overNetwork(t, name, p, v.put, v.tick)
+		h := overNetwork(t, name, ms(10), p, v.put, v.tick)
 		t.Logf("%-14s dry %4d ms, lost %4d, made up %3d; %v ahead", name, h.dry, v.lost, v.lost-v.saved, h.delay)
 		if h.dry > most.dry || v.lost > most.lost || v.lost-v.saved > most.madeUp || h.delay > most.delay {
 			t.Errorf("%s: worse than %+v", name, most)
+		}
+	}
+}
+
+// Speakers that take much at a time leave less than they take: waiting for a
+// packet then would leave them with nothing.
+func TestVoiceOnSpeakersOfAllKinds(t *testing.T) {
+	for _, step := range []float64{10, 18.7, 21.3, 32, 64} {
+		v, p := newVoiceIn(t)
+		h := overNetwork(t, "loses 5%", ms(step), p, v.put, v.tick)
+		w, q := newVoiceIn(t) // one that never waits
+		g := overNetwork(t, "loses 5%", ms(step), q, w.put, func(now time.Time) { w.tick(now.Add(voiceWaits)) })
+		t.Logf("%4.1f ms at a time: %d holes, %v ahead; without waiting %d, %v", step, h.holes, h.delay, g.holes, g.delay)
+		if h.holes > g.holes+1 || h.delay > g.delay+ms(15) {
+			t.Errorf("%.1f ms at a time: waiting makes it worse", step)
+		}
+	}
+}
+
+// Teams' comfort noise has its numbers among the voice's: none of it is lost,
+// and nothing is made up for it.
+func TestNoiseIsNotLost(t *testing.T) {
+	for _, red := range []bool{false, true} {
+		v, p := newVoiceIn(t)
+		voice, played := voicePackets(t), 0
+		v.voice = func(pcm []int16) { played++ }
+		t0 := time.Now()
+		for n := range 40 {
+			pkt := &rtp.Packet{Header: rtp.Header{SequenceNumber: uint16(65530 + n), Timestamp: uint32(n * frameSamples), PayloadType: 111}, Payload: voice[n]}
+			codec := "audio/opus"
+			switch noise := n >= 10 && n < 18; {
+			case noise && red:
+				pkt.PayloadType, pkt.Payload, codec = 97, []byte{13, 40}, mimeRed
+			case noise:
+				pkt.PayloadType, pkt.Payload, codec = 13, []byte{40}, ""
+			}
+			v.take(pkt, codec, isOpus, t0.Add(time.Duration(n)*20*time.Millisecond))
+			p.pull(make([]int16, 20*playMs))
+		}
+		if v.lost != 0 || played != 32 {
+			t.Errorf("twice %v: %d lost, and %d of 32 played", red, v.lost, played)
 		}
 	}
 }
@@ -128,7 +169,9 @@ func TestVoiceInOrder(t *testing.T) {
 	order = nil
 	put(4, ms(60))
 	want("another is waited for")
-	p.pull(make([]int16, p.ahead()-voiceLeft/2)) // nearly nothing left to play
+	for left, _ := p.ahead(); left > voiceLeft; left, _ = p.ahead() { // nearly nothing left to play
+		p.pull(make([]int16, 5*playMs))
+	}
 	v.tick(t0.Add(ms(65)))
 	want("no time to wait", 4)
 	put(3, ms(66))

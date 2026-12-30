@@ -72,12 +72,14 @@ func ms(v float64) time.Duration { return time.Duration(v * float64(time.Millise
 // heardBy is what became of a minute of talk over a network.
 type heardBy struct {
 	dry   int           // ms of nothing to play, once it began
+	holes int           // and how many times
 	delay time.Duration // from being said to being played, on average
 }
 
-// overNetwork plays a minute of the voice, without a clock: put takes a packet
-// as it comes, and tick is called every five milliseconds.
-func overNetwork(t testing.TB, name string, p *playBuffer, put func(*rtp.Packet, time.Time), tick func(time.Time)) (h heardBy) {
+// overNetwork plays a minute of the voice, without a clock, on speakers that take
+// step at a time: put takes a packet as it comes, and tick is called every five
+// milliseconds.
+func overNetwork(t testing.TB, name string, step time.Duration, p *playBuffer, put func(*rtp.Packet, time.Time), tick func(time.Time)) (h heardBy) {
 	type parcel struct {
 		n  int
 		at time.Duration
@@ -98,7 +100,7 @@ func overNetwork(t testing.TB, name string, p *playBuffer, put func(*rtp.Packet,
 		on = append(on, parcel{n, at})
 	}
 	slices.SortStableFunc(on, func(a, b parcel) int { return int(a.at - b.at) })
-	t0, out := time.Now(), make([]int16, 10*playMs)
+	t0, out, due := time.Now(), make([]int16, int(step*playMs/time.Millisecond)/playChannels*playChannels), time.Duration(0)
 	var sum time.Duration
 	pulls := 0
 	for at := time.Duration(0); at < packets*20*time.Millisecond; at += 5 * time.Millisecond {
@@ -107,9 +109,13 @@ func overNetwork(t testing.TB, name string, p *playBuffer, put func(*rtp.Packet,
 			put(&rtp.Packet{Header: rtp.Header{SequenceNumber: uint16(65000 + n), Timestamp: uint32(1<<32 - 9600 + n*frameSamples)}, Payload: voice[n%len(voice)]}, t0.Add(on[0].at))
 		}
 		tick(t0.Add(at))
-		if at%(10*time.Millisecond) == 0 {
+		if at >= due {
+			due += step
 			if at > time.Second {
 				if n := len(out) - len(p.buf); n > 0 || !p.primed {
+					if p.primed {
+						h.holes++
+					}
 					h.dry += min(max(n, 0)+len(out)*b2i(!p.primed && n <= 0), len(out)) / playMs
 				}
 				sum += time.Duration(len(p.buf)/playMs) * time.Millisecond

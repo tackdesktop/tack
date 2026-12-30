@@ -2,9 +2,11 @@ package huddle
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/pion/rtp"
+	"github.com/pion/webrtc/v4"
 )
 
 // voiceIn is the others' voice as it comes from the network, put in order. A
@@ -15,7 +17,8 @@ import (
 type voiceIn struct {
 	play  *playBuffer
 	dec   *opusDec
-	heard func(pcm []int16, pkt *rtp.Packet)
+	heard func(pcm []int16, pkt *rtp.Packet) // of one that came
+	voice func(pcm []int16)                  // also of one that was found again
 	bad   func(error)
 
 	have bool
@@ -32,13 +35,35 @@ type waiting struct {
 }
 
 const (
-	voiceLeft  = 15 * playMs            // with less to play a missing packet is given up: the speakers take ten at a time
+	voiceLeft  = 15 * playMs            // with less to play a missing packet is given up
+	voiceSpare = 5 * playMs             // or with less than this beside what the speakers take at a time
 	voiceWaits = 150 * time.Millisecond // or after that long
 	voiceLook  = 5 * time.Millisecond   // how often to look into it
 	mostMadeUp = 5                      // frames in a row: more is no voice any more
 )
 
-// put takes a packet as it comes.
+// take takes a packet of the line as it comes. What isn't voice, like Teams'
+// comfort noise, has its place among the numbers all the same: it is there, and
+// nothing is played for it.
+func (v *voiceIn) take(pkt *rtp.Packet, codec string, speech func(number uint8) bool, now time.Time) {
+	switch {
+	case strings.EqualFold(codec, mimeRed) && speech != nil:
+		all := apart(pkt, speech)
+		if n := len(all); n > 0 && all[n-1].SequenceNumber == pkt.SequenceNumber {
+			pkt, all = all[n-1], all[:n-1]
+		} else {
+			pkt.Payload = nil
+		}
+		for _, p := range all {
+			v.again(p, now)
+		}
+	case !strings.EqualFold(codec, webrtc.MimeTypeOpus) || speech != nil && !speech(pkt.PayloadType):
+		pkt.Payload = nil
+	}
+	v.put(pkt, now)
+}
+
+// put takes a packet of the voice.
 func (v *voiceIn) put(pkt *rtp.Packet, now time.Time) {
 	ahead := int16(pkt.SequenceNumber - v.next)
 	switch {
@@ -69,7 +94,7 @@ func (v *voiceIn) tick(now time.Time) {
 	for len(v.held) > 0 {
 		first := v.held[0]
 		if gap := int(first.SequenceNumber - v.next); gap > 0 {
-			if v.play.ahead() > voiceLeft && now.Sub(first.since) < voiceWaits {
+			if left, step := v.play.ahead(); left > max(voiceLeft, step+voiceSpare) && now.Sub(first.since) < voiceWaits {
 				return
 			}
 			v.fill(gap, first.Packet)
@@ -86,6 +111,7 @@ func (v *voiceIn) tick(now time.Time) {
 		}
 		v.at += uint32(len(pcm) / playChannels)
 		v.play.push(pcm)
+		v.voice(pcm)
 		v.heard(pcm, first.Packet)
 	}
 }
@@ -110,6 +136,7 @@ func (v *voiceIn) fill(gap int, next *rtp.Packet) {
 		}
 		if again {
 			v.saved++
+			v.voice(pcm)
 		}
 		v.play.push(pcm)
 	}
