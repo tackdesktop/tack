@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -368,10 +369,46 @@ func TestAddressesOfTheCall(t *testing.T) {
 	a.p.offers(nil)
 	time.Sleep(200 * time.Millisecond) // our answer is through
 	told("ghi", "leg3")
+	a.p.mu.Lock()
+	a.p.more, a.p.beside = nil, obj{"callLeg": obj{"href": personAt + "leg4"}}
+	a.p.mu.Unlock()
+	a.p.offers(nil)
+	time.Sleep(200 * time.Millisecond)
+	told("jkl", "leg4")
 	if a.posts("leg") > 0 {
 		t.Error("the address before was told, too")
 	}
 	a.heard("after all that")
+}
+
+// Teams doesn't know the address any more that it was just told at, and has
+// said by then where the call is now: that is no end.
+func TestCallMovedWhileItWasTold(t *testing.T) {
+	t.Parallel()
+	a := newAway(t)
+	hold, in := make(chan struct{}), make(chan struct{}, 1)
+	var once sync.Once
+	a.page.mu.Lock()
+	hook := a.page.hook
+	a.page.hook = func(method, u, body string, binary bool) (int, string) {
+		if u == personAt+"leg" {
+			once.Do(func() { in <- struct{}{}; <-hold })
+			return 404, "{}"
+		}
+		return hook(method, u, body, binary)
+	}
+	a.page.mu.Unlock()
+	a.p.wire.cut.Store(true)
+	select {
+	case <-in:
+	case <-time.After(25 * time.Second):
+		t.Fatal("Teams isn't told where we are")
+	}
+	a.p.tell("mediaAcknowledgement", obj{"links": obj{"callLeg": personAt + "leg2"}, "mediaAcknowledgement": obj{}})
+	close(hold)
+	a.until("Teams isn't told at the call's address", 10*time.Second, func() bool { return a.posts("leg2") > 0 })
+	a.p.wire.cut.Store(false)
+	a.heard("the call goes on")
 }
 
 func TestReached(t *testing.T) {

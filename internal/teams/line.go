@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -181,13 +182,14 @@ type line struct {
 	video bool // a test call with video lines too
 	meet  *meetingAt
 
-	from   obj
-	leg    string // the media leg
-	chain  string
-	events chan callEvent
-	trace  func(string)
-	tack   func(sdp string) bool // whether the other side is one of us
-	soon   chan relayed          // relays asked for ahead of time
+	from    obj
+	leg     string // the media leg
+	chain   string
+	events  chan callEvent
+	trace   func(string)
+	tack    func(sdp string) bool // whether the other side is one of us
+	soon    chan relayed          // relays asked for ahead of time
+	askedAt string                // where the seats' cameras were asked for (mu)
 
 	mu       sync.Mutex
 	links    map[string]string // the conversation's
@@ -447,17 +449,17 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	var held json.RawMessage                            // theirs, while ours is on its way
 	var agreed, gaveWay, unknownAt time.Time            // on another way they asked for; in place of ours; when it didn't know it
 	type notice struct {
-		at  string
-		err error
+		at, leg string
+		err     error
 	}
 	told := make(chan notice, 1)
 	tell := func() {
 		telling, asked = true, time.Now()
-		at := l.b.lines.at()
+		at, leg := l.b.lines.at(), l.link("callLeg")
 		go func() {
 			short, cancel := context.WithTimeout(ctx, 6*time.Second)
 			defer cancel()
-			told <- notice{at, l.register(short)}
+			told <- notice{at, leg, l.register(short)}
 		}()
 	}
 	// theirs answers an offer of theirs, in place of any of ours.
@@ -595,21 +597,25 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				tell()
 			}
 		case r := <-told:
+			if gone(r.err) && lost && len(l.events) > 0 { // Teams may be saying where the call is now
+				told <- r
+				continue
+			}
 			telling = false
+			if r.at != l.b.lines.at() || r.leg != l.link("callLeg") { // ours changed meanwhile, or the call's: it says nothing of this one
+				untold, tries = true, 0
+				tell()
+				continue
+			}
 			if r.err == nil {
 				doubt, unknown, tries = false, -1, 0
 			} else {
 				l.logf("o Teams não soube onde estamos: %v", r.err)
 				tries++
-				if gone(r.err) && !lost {
+				if gone(r.err) && !lost && unknown < 0 {
 					unknown, _ = leg.Inbound()
 					unknownAt = time.Now()
 				}
-			}
-			if r.at != l.b.lines.at() { // it changed meanwhile
-				untold, tries = true, 0
-				tell()
-				continue
 			}
 			untold = r.err != nil && tries < mostTries
 			if !lost || leg.State() == "connected" {
@@ -795,15 +801,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					return nil
 				}
 			case "call/mediaAcknowledgement": // to an answer of ours: a new connection may have other addresses
-				var a struct {
-					A struct {
-						Links map[string]any `json:"links"`
-					} `json:"mediaAcknowledgement"`
-				}
 				at := l.link("callLeg")
-				if json.Unmarshal(e.body, &a) == nil {
-					l.keep(a.A.Links)
-				}
+				l.keep(linksIn(e.body))
 				if l.link("callLeg") != at {
 					doubt, unknown = false, -1
 				}
@@ -878,9 +877,31 @@ func (l *line) keep(links map[string]any) {
 	defer l.mu.Unlock()
 	for k, v := range links {
 		if u := linkOf(v); u != "" {
+			if k == "applyChannelParameters" && l.media[k] != u {
+				l.look()
+			}
 			l.media[k] = u
 		}
 	}
+}
+
+// linksIn are the addresses in an event: beside what it is about, and inside.
+func linksIn(raw json.RawMessage) map[string]any {
+	all := map[string]any{}
+	var by map[string]json.RawMessage
+	if json.Unmarshal(raw, &by) != nil {
+		return all
+	}
+	_ = json.Unmarshal(by["links"], &all)
+	for name, v := range by {
+		var in struct {
+			Links map[string]any `json:"links"`
+		}
+		if name != "links" && json.Unmarshal(v, &in) == nil {
+			maps.Copy(all, in.Links)
+		}
+	}
+	return all
 }
 
 func (l *line) link(name string) string {
@@ -1172,7 +1193,7 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 			"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},
 			"clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp)}}, nil)
 		if err == nil {
-			l.keep(o.Links)
+			l.keep(linksIn(raw))
 		}
 		if err == nil && !direct && !goesOn {
 			err = l.reoffer(ctx, leg, servers)

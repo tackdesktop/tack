@@ -146,6 +146,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 const (
 	offerWaits  = 4 * time.Second
 	answerWaits = 2 * time.Second
+	relayTail   = 250 * time.Millisecond // more of them come right after the first
 )
 
 // local sets the description made by create and, when the other side needs
@@ -184,7 +185,7 @@ func (p *legPeer) gather(ctx context.Context, all <-chan struct{}, within time.D
 		case <-all:
 			return nil
 		case <-relay:
-			relay, most = nil, time.After(250*time.Millisecond)
+			relay, most = nil, time.After(relayTail)
 		case <-most:
 			return nil
 		case <-ctx.Done():
@@ -295,8 +296,10 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	if l.cur != nil {
 		if rd := l.cur.pc.RemoteDescription(); rd != nil && (after(offer, "a=ice-ufrag:") == after(rd.SDP, "a=ice-ufrag:") || direct && continues(offer, rd.SDP) && l.cur.pc.ConnectionState() != webrtc.PeerConnectionStateClosed) {
 			l.Withdraw()
+			most := relayTail                                                                 // what there is to say was said, or is on its way
 			if l.cur.alone || after(offer, "a=ice-ufrag:") != after(rd.SDP, "a=ice-ufrag:") { // our addresses are gathered again
 				l.cur.relay.Store(&relayed{ch: make(chan struct{})})
+				most = offerWaits
 			}
 			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
 				return "", fmt.Errorf("huddle: offer: %w", err)
@@ -307,7 +310,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 				l.attachVideo() // the other side brought the video lines now
 			}
 			defer l.s.freshPicture()
-			return l.local(ctx, l.cur, direct, offerWaits, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
+			return l.local(ctx, l.cur, direct, most, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
 		}
 	}
 	p, err := l.peer(servers)

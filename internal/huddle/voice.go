@@ -17,14 +17,18 @@ var openVoiceDevice func(moved func()) (Device, error)
 // opens none itself. nil where the system has no such thing.
 var watchAudio func(mic, speakers string, moved func()) (stop func())
 
-// watchPlain has the plain devices opened again then. A device that is both
-// sides watches on its own.
+// watchPlain has the plain devices opened again then, also when none could be
+// opened. A device that is both sides watches on its own.
 func (s *Session) watchPlain() {
 	if watchAudio == nil || s.o.OpenAudio != nil {
 		return
 	}
 	ctx, stop := context.WithCancel(s.ctx)
 	s.unwatch(stop)
+	if s.voiced() { // opened as one meanwhile
+		stop()
+		return
+	}
 	_, speakers := SelectedAudioDevices()
 	moved := make(chan struct{}, 1)
 	end := watchAudio(MicInUse(), speakers, func() { moved <- struct{}{} })
@@ -149,9 +153,9 @@ func (s *Session) openVoice() bool {
 				return false
 			}
 			s.installSpeakers(&half{Device: d, left: left}, gen)
-			s.unwatch(nil)
 			s.apm.calm()
 			s.noVoice.Store(false)
+			s.unwatch(nil)
 			s.logf("huddle: microphone and speakers with echo cancelling")
 			return true
 		}

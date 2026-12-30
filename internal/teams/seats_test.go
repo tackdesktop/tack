@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,7 @@ type groupMixer struct {
 	camera webrtc.SSRC
 	told   []string // what the viewer said they send
 	asked  []string
+	moved  []int // sources asked for at its other address
 	offers int
 	placed map[string]any    // the body that placed the call
 	calls  map[string]string // our callback addresses, by name
@@ -79,7 +81,7 @@ func (m *groupMixer) hook(method, u, body string, _ bool) (int, string) {
 			go m.answer(o.Again.Media.Blob, o.Again.Links["mediaAnswer"], "mediaAnswer")
 		}
 		return 200, `{"links":{"leave":"` + mixerAt + `leave"}}`
-	case u == mixerAt+"apply":
+	case u == mixerAt+"apply", u == mixerAt+"apply2":
 		var a struct {
 			P struct {
 				M struct {
@@ -105,6 +107,9 @@ func (m *groupMixer) hook(method, u, body string, _ bool) (int, string) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.asked = append(m.asked, fmt.Sprintf("%s=%d", mid, source))
+		if u == mixerAt+"apply2" {
+			m.moved = append(m.moved, source)
+		}
 		if c.C.Info.Stream != 201+atoi(mid) {
 			m.t.Errorf("line %s asked as stream %d", mid, c.C.Info.Stream)
 		}
@@ -407,6 +412,21 @@ func TestGroupVideo(t *testing.T) {
 		return f.Img != nil && f.Img.Rect.Dx() == 192
 	})
 	until("its picture stopped", shows(bia, false, 192))
+	// the call goes on at another server: the cameras are asked for there, and
+	// don't blink meanwhile
+	m.mu.Lock()
+	at := strings.Replace(pathOf(m.calls["acceptance"]), "/acceptance", "/mediaAcknowledgement", 1)
+	m.mu.Unlock()
+	b.callPush(liveEvent{Path: at, Body: `{"mediaAcknowledgement":{"links":{"applyChannelParameters":"` + mixerAt + `apply2"}}}`})
+	until("the other server isn't asked for both cameras", func() bool {
+		if len(s.State().Videos) != 2 {
+			t.Fatal("a picture went meanwhile")
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return slices.Contains(m.moved, 415) && slices.Contains(m.moved, 628)
+	})
+	until("Ana's picture stopped", shows(ana, false, 320))
 	m.roster(obj{"8:orgid:ana": obj{"state": "active", "endpoints": obj{"e": obj{"endpointState": obj{"isMuted": true}}}}})
 	until("muting took Ana's picture", shows(ana, false, 320))
 

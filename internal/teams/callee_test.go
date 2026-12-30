@@ -44,6 +44,7 @@ type callee struct {
 	deaf    bool // our changes don't reach them
 	refuse  int  // the next change of ours is refused, with this code
 	more    obj  // addresses that come with their offers
+	beside  obj  // and beside them
 	moved   bool // Opus is 104 for them, and 111 another codec
 	pcm     []int16
 	numbers map[string]int // packets heard, by kind and payload number
@@ -183,9 +184,15 @@ func (p *callee) offers(how *webrtc.OfferOptions) {
 	links := obj{"mediaAnswer": personAt + "answer"}
 	p.mu.Lock()
 	maps.Copy(links, p.more)
+	beside := p.beside
 	p.mu.Unlock()
 	raw, _ := json.Marshal(obj{"mediaNegotiation": obj{"links": links, "mediaContent": obj{"blob": p.out(sdp)}}})
-	p.tell("mediaRenegotiation", json.RawMessage(raw))
+	var all obj
+	_ = json.Unmarshal(raw, &all)
+	if beside != nil {
+		all["links"] = beside
+	}
+	p.tell("mediaRenegotiation", all)
 	var answer string
 	select {
 	case answer = <-p.answers:

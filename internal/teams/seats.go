@@ -218,6 +218,14 @@ func (l *line) reseat(ctx context.Context, leg *huddle.Leg, seq *int) (later tim
 	if target != "" && cameras > 0 {
 		spoke := leg.Spoke()
 		changes = plan(l.seats, wanted(l.pics, cameras, func(mri string) time.Time { return spoke[names[mri]] }), l.refused, time.Now())
+		if l.askedAt != "" && l.askedAt != target { // another server: what was asked of the one before goes on there only if it is asked for again
+			for _, s := range l.seats {
+				if s.who != "" && !slices.ContainsFunc(changes, func(c change) bool { return c.seat == s }) {
+					changes = append(changes, change{s, s.who, s.source, s.small})
+				}
+			}
+		}
+		l.askedAt = target
 	}
 	l.mu.Unlock()
 	if target == "" && showing > 0 && len(seats) > 0 {

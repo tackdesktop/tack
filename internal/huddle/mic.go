@@ -183,6 +183,7 @@ func (s *Session) openMic() {
 		err = errors.New("no microphone")
 	}
 	if err != nil {
+		s.watchPlain()             // it may come back
 		if s.micGen.Load() < gen { // else a later one is heard
 			s.setMic(MicFailed, err.Error())
 		}

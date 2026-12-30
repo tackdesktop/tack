@@ -80,6 +80,7 @@ func (s *Session) switchSpeakers(gen uint64) bool {
 	if !s.installSpeakers(s.openSpeakers(gen), gen) {
 		return false
 	}
+	s.watchPlain()
 	s.changed()
 	return true
 }
