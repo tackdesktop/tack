@@ -24,6 +24,7 @@ import (
 	"github.com/pion/dtls/v3"
 	"github.com/pion/interceptor"
 	"github.com/pion/interceptor/pkg/nack"
+	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 
@@ -300,6 +301,7 @@ type Session struct {
 		outPeak, inPeak              float64   // since the diary's last line
 		heardAt                      time.Time // the other side made a sound
 		audioIn, audioOut, audioLost int64
+		audioSaved                   int64 // of the lost, what the next packet had
 
 		// what the other side says of our voice (line_voice.go)
 		theirLost   float64 // the worst share lost, 0 to 1
@@ -1352,66 +1354,24 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 		s.logf("huddle: opus decoder: %v", err)
 		return
 	}
-	var last uint16
-	var have bool
 	var peak float64
 	logAt := time.Now()
-	for {
-		select {
-		case <-done:
-			return
-		default:
+	v := &voiceIn{play: &s.play, dec: dec, bad: func(err error) {
+		if n := opusAborts.Load(); n == 1 || n%500 == 0 {
+			s.logf("huddle: %v (%d so far)", err, n)
 		}
-		_ = track.SetReadDeadline(time.Now().Add(2 * time.Second))
-		pkt, _, err := track.ReadRTP()
-		if err != nil {
-			// comfort noise, tones: numbers that weren't described are not
-			// speech, and not the end of it
-			if isTimeout(err) || errors.Is(err, webrtc.ErrCodecNotFound) {
-				continue
-			}
-			return
-		}
-		if !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) || speech != nil && !speech(pkt.PayloadType) {
-			continue
-		}
-		if have {
-			gap := pkt.SequenceNumber - last - 1
-			if gap > 0 && gap < 5 {
-				for i := uint16(0); i < gap; i++ {
-					if pcm, err := dec.decode(nil); err == nil {
-						s.play.push(pcm)
-					}
-				}
-				s.mu.Lock()
-				s.stats.audioLost += int64(gap)
-				s.mu.Unlock()
-			} else if gap >= 0x8000 { // late/reordered: drop
-				continue
-			}
-		}
-		last, have = pkt.SequenceNumber, true
-		if len(pkt.Payload) == 0 {
-			continue
-		}
-		pcm, err := dec.decode(pkt.Payload)
-		if err != nil {
-			if n := opusAborts.Load(); n == 1 || n%500 == 0 {
-				s.logf("huddle: %v (%d so far)", err, n)
-			}
-			continue
-		}
-		s.play.push(pcm)
+	}}
+	v.heard = func(pcm []int16, pkt *rtp.Packet) {
 		if l := s.listening(); l != nil {
 			l.Theirs(pcm)
 		}
 		lv := level(pcm)
-		if lv > peak {
-			peak = lv
-		}
+		peak = max(peak, lv)
 		s.mu.Lock()
 		s.stats.audioIn++
 		audioIn := s.stats.audioIn
+		s.stats.audioLost, s.stats.audioSaved = s.stats.audioLost+int64(v.lost), s.stats.audioSaved+int64(v.saved)
+		v.lost, v.saved = 0, 0
 		s.stats.inLevel = lv
 		s.stats.inPeak = max(s.stats.inPeak, lv)
 		if lv > .003 {
@@ -1423,6 +1383,35 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 			s.logf("huddle: audio in: %d packets, peak level %.3f", audioIn, peak)
 			logAt, peak = time.Now(), 0
 		}
+	}
+	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		wait := 2 * time.Second
+		if len(v.held) > 0 {
+			wait = voiceLook
+		}
+		_ = track.SetReadDeadline(time.Now().Add(wait))
+		pkt, _, err := track.ReadRTP()
+		if err != nil {
+			if isTimeout(err) {
+				v.tick(time.Now())
+				continue
+			}
+			// comfort noise, tones: numbers that weren't described are not
+			// speech, and not the end of it
+			if errors.Is(err, webrtc.ErrCodecNotFound) {
+				continue
+			}
+			return
+		}
+		if !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) || speech != nil && !speech(pkt.PayloadType) {
+			continue
+		}
+		v.put(pkt, time.Now())
 	}
 }
 

@@ -160,6 +160,13 @@ func fade(pcm []int16, in bool) {
 	}
 }
 
+// ahead is how much there is to play.
+func (p *playBuffer) ahead() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.buf)
+}
+
 func (p *playBuffer) pull(out []int16) {
 	p.mu.Lock()
 	n := 0
@@ -385,9 +392,18 @@ func newOpusDec() (dec *opusDec, err error) {
 	return dec, err
 }
 
-// decode returns interleaved stereo PCM (valid until the next call). A nil
-// packet runs packet-loss concealment for one 20 ms frame.
+// decode returns interleaved stereo PCM (valid until the next call).
 func (o *opusDec) decode(pkt []byte) (pcm []int16, err error) {
+	return o.run(pkt, len(o.pcm)/playChannels, false)
+}
+
+// missing is the sound of frame samples of a packet that didn't come: from the
+// one after it, or made up when that is nil.
+func (o *opusDec) missing(next []byte, frame int) (pcm []int16, err error) {
+	return o.run(next, frame, next != nil)
+}
+
+func (o *opusDec) run(pkt []byte, frame int, before bool) (pcm []int16, err error) {
 	// a packet that trips libopus's assertions (a Go panic in the
 	// transpiled build) is dropped, with a fresh decoder for the next one
 	defer func() {
@@ -399,12 +415,8 @@ func (o *opusDec) decode(pkt []byte) (pcm []int16, err error) {
 			}
 		}
 	}()
-	frame := len(o.pcm) / playChannels
-	if pkt == nil {
-		frame = frameSamples
-	}
 	var n int
-	codecCall(func() { n, err = o.d.Decode(pkt, o.pcm, frame, false) })
+	codecCall(func() { n, err = o.d.Decode(pkt, o.pcm, frame, before) })
 	if err != nil {
 		return nil, err
 	}

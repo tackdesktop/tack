@@ -26,7 +26,7 @@ func decibels(level float64) int { return int(math.Round(20 * math.Log10(max(lev
 func (s *Session) diary(done <-chan struct{}) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
-	var out, in, lost, pics, keys, asks, bytes int64
+	var out, in, lost, saved, pics, keys, asks, bytes int64
 	at := time.Now()
 	heard := false
 	for n := 0; ; n++ {
@@ -44,7 +44,7 @@ func (s *Session) diary(done <-chan struct{}) {
 		if phase == Connected || last {
 			if stopped := heard && got == 0; n < 6 || n%12 == 0 || stopped || last {
 				late, most, drop := s.mic.pauses()
-				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d; microphone up to %d ms late, %d waiting, %d lost", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost,
+				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d and found %d of them again; microphone up to %d ms late, %d waiting, %d lost", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost, st.audioSaved-saved,
 					late.Milliseconds(), most, drop)
 				top, gain, held := s.apm.meters()
 				s.logf("huddle: sound: the microphone peaks at %d dB, gain %.0f dB, held back up to %.0f dB; they lost %.1f%%, jitter %d ms, round trip %d ms; the speakers ran dry %d times", decibels(top), gain, held,
@@ -54,7 +54,7 @@ func (s *Session) diary(done <-chan struct{}) {
 					pics, keys, asks, bytes = c.sent.Load(), c.keys.Load(), c.asks.Load(), c.bytes.Load()
 				}
 				at = time.Now()
-				out, in, lost = st.audioOut, st.audioIn, st.audioLost
+				out, in, lost, saved = st.audioOut, st.audioIn, st.audioLost, st.audioSaved
 			}
 			heard = got > 0
 		}

@@ -298,7 +298,7 @@ func TestCodecGoroutineStackStill(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := dec.decode(nil); err != nil { // packet-loss concealment
+	if _, err := dec.missing(nil, frameSamples); err != nil { // packet-loss concealment
 		t.Fatal(err)
 	}
 	m1, c1 := codecStackMoves()

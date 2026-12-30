@@ -198,7 +198,7 @@ func TestOpus(t *testing.T) {
 	if peak < 0.05 {
 		t.Fatalf("decoded level %.3f", peak)
 	}
-	if out, err := dec.decode(nil); err != nil || len(out) != frameSamples*playChannels {
+	if out, err := dec.missing(nil, frameSamples); err != nil || len(out) != frameSamples*playChannels {
 		t.Fatalf("plc: %d %v", len(out), err)
 	}
 }

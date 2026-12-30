@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.10
+
+**Huddles**
+
+- The other person's voice survives a bad network better. A piece of it that is lost on the way is taken out of the next one, where Teams sends it a second time, instead of being made up. One that is overtaken by the next is waited for: Tack used to throw it away.
+
 ## 0.9.9
 
 **Huddles**
