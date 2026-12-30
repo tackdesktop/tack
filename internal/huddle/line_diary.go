@@ -43,9 +43,9 @@ func (s *Session) diary(done <-chan struct{}) {
 		sent, got := st.audioOut-out, st.audioIn-in
 		if phase == Connected || last {
 			if stopped := heard && got == 0; n < 6 || n%12 == 0 || stopped || last {
-				late, drop := s.mic.pauses()
-				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d; microphone up to %d ms late, %d lost", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost,
-					late.Milliseconds(), drop)
+				late, most, drop := s.mic.pauses()
+				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d; microphone up to %d ms late, %d waiting, %d lost", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost,
+					late.Milliseconds(), most, drop)
 				top, gain, held := s.apm.meters()
 				s.logf("huddle: sound: the microphone peaks at %d dB, gain %.0f dB, held back up to %.0f dB; they lost %.1f%%, jitter %d ms, round trip %d ms; the speakers ran dry %d times", decibels(top), gain, held,
 					st.theirLost*100, st.theirJitter.Milliseconds(), st.roundTrip.Milliseconds(), speakersDry.Swap(0))

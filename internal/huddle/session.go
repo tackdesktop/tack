@@ -1204,7 +1204,6 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 		s.logf("huddle: opus encoder: %v", err)
 		return
 	}
-	soundThread()
 	for len(s.mic.out) > 0 { // from before anybody could hear it
 		<-s.mic.out
 	}
@@ -1343,7 +1342,6 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 		s.logf("huddle: opus decoder: %v", err)
 		return
 	}
-	soundThread()
 	var last uint16
 	var have bool
 	var peak float64

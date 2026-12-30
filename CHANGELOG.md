@@ -1,17 +1,5 @@
 # Changelog
 
-## 0.9.9
-
-**Huddles**
-
-- A huddle goes on when your computer changes to another network: Tack tells Teams where you are now, and looks for another way to the other person until the sound is back. Before, it froze without a word. While it looks, the connection's icon in the huddle's window shows it.
-- When they hang up while your network is away, the huddle closes here too.
-- On a slow or crowded network the camera and the screen take less, so that the voice gets through. The camera also gets smaller, and grows back once there is room.
-
-**Sidebar**
-
-- A new message in a collapsed section brings its conversation into sight at once.
-
 ## 0.9.8
 
 **Huddles**
@@ -25,11 +13,18 @@
 - Your shared screen is seen at once, also when nothing moves on it: the other person could wait for ever for a picture. It gets sharp within a second or two, and is sent at up to 1920x1080 with twice the detail.
 - When a huddle with one person doesn't connect at once, Tack offers its addresses again after 2 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it. There is also one more way through for networks that block almost everything.
 - A huddle that lost its connection, or whose hang-up Teams didn't take, no longer stays open on the other side.
+- A huddle goes on when your computer changes to another network: Tack tells Teams where you are now, and looks for another way to the other person until the sound is back. Before, it froze without a word. While it looks, the connection's icon in the huddle's window shows it.
+- When they hang up while your network is away, the huddle closes here too.
+- On a slow or crowded network the camera and the screen take less, so that the voice gets through. The camera also gets smaller, and grows back once there is room.
 
 **Status**
 
 - Somebody whose calendar says "out of office" has Slack's own symbol for it, ⛔, and no longer a palm tree: it may be just an afternoon.
 - Rest the pointer on somebody's status to see until when it lasts, as in Slack. For "out of office" that comes from their calendar.
+
+**Sidebar**
+
+- A new message in a collapsed section brings its conversation into sight at once.
 
 ## 0.9.7
 

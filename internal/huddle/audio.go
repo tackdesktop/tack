@@ -268,19 +268,20 @@ type micFramer struct {
 	buf  []int16
 	out  chan []int16
 	drop int
+	most int           // the most frames that waited, for the log
 	at   time.Time     // the last write
 	late time.Duration // the longest between two, for the log
 	w    micWatch
 }
 
-// pauses is the longest the microphone kept the call waiting and the frames
-// that were lost, since the last time asked.
-func (m *micFramer) pauses() (late time.Duration, drop int) {
+// pauses is the longest the microphone kept the call waiting, the most frames
+// that waited to be sent and those that were lost, since the last time asked.
+func (m *micFramer) pauses() (late time.Duration, most, drop int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	late, drop = m.late, m.drop
-	m.late, m.drop = 0, 0
-	return late, drop
+	late, most, drop = m.late, m.most, m.drop
+	m.late, m.most, m.drop = 0, 0, 0
+	return late, most, drop
 }
 
 // speakersDry counts the times the speakers wanted more than there was.
@@ -310,6 +311,7 @@ func (m *micFramer) write(pcm []int16) {
 		default:
 			m.drop++
 		}
+		m.most = max(m.most, len(m.out))
 	}
 	m.mu.Unlock()
 }

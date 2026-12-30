@@ -72,7 +72,6 @@ func codecCall(f func()) {
 }
 
 func codecGoroutine(calls <-chan *codecCallReq, ready chan<- struct{}) {
-	soundThread()
 	pinStack(pinFrames, func() {
 		// probe's address is where the stack is: had a call moved the
 		// stack, probe would be somewhere else afterwards
