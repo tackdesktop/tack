@@ -164,8 +164,8 @@ func TestMicRing(t *testing.T) {
 	}
 }
 
-// The speakers' thread takes its sound on time while ours is late by less than
-// what is ahead, and a longer hole goes down and up again without a click.
+// What the speakers take is all of it and in order, also after there was too
+// little; and more is kept ahead from then on.
 func TestPlayRing(t *testing.T) {
 	r := newPlayRing()
 	n := int16(0)
@@ -177,16 +177,24 @@ func TestPlayRing(t *testing.T) {
 	}, 2)
 	time.Sleep(50 * time.Millisecond)
 	out, want := make([]int16, 480*2), int16(0)
-	for range 100 {
-		if got := r.take(out); got != len(out) {
-			t.Fatalf("%d samples of %d", got, len(out))
+	for i := range 100 {
+		if i == 50 { // more than there is
+			all := make([]int16, 4*playAhead)
+			for _, v := range all[:r.take(all)] {
+				if want++; v != want {
+					t.Fatalf("%d in place of %d", v, want)
+				}
+			}
 		}
-		for _, v := range out {
+		for _, v := range out[:r.take(out)] {
 			if want++; v != want {
 				t.Fatalf("%d in place of %d", v, want)
 			}
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	if most := r.ahead.Load(); most <= playAhead || most > playMost {
+		t.Errorf("%d samples are kept ahead after there were too few", most)
 	}
 	r.close()
 }

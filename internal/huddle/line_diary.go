@@ -47,8 +47,8 @@ func (s *Session) diary(done <-chan struct{}) {
 				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d; microphone up to %d ms late, %d lost", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost,
 					late.Milliseconds(), drop)
 				top, gain, held := s.apm.meters()
-				s.logf("huddle: sound: the microphone peaks at %d dB, gain %.0f dB, held back up to %.0f dB; they lost %.1f%%, jitter %d ms, round trip %d ms", decibels(top), gain, held,
-					st.theirLost*100, st.theirJitter.Milliseconds(), st.roundTrip.Milliseconds())
+				s.logf("huddle: sound: the microphone peaks at %d dB, gain %.0f dB, held back up to %.0f dB; they lost %.1f%%, jitter %d ms, round trip %d ms; the speakers ran dry %d times", decibels(top), gain, held,
+					st.theirLost*100, st.theirJitter.Milliseconds(), st.roundTrip.Milliseconds(), speakersDry.Swap(0))
 				if c := &s.cam.h264Pub; c.sent.Load() != pics {
 					s.logf("huddle: camera: %d pictures, %d of them whole, asked for %d times, %d kbit/s", c.sent.Load()-pics, c.keys.Load()-keys, c.asks.Load()-asks, (c.bytes.Load()-bytes)*8/1000/max(1, int64(time.Since(at).Seconds())))
 					pics, keys, asks, bytes = c.sent.Load(), c.keys.Load(), c.asks.Load(), c.bytes.Load()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	opus "github.com/kazzmir/opus-go/opus"
@@ -281,6 +282,9 @@ func (m *micFramer) pauses() (late time.Duration, drop int) {
 	m.late, m.drop = 0, 0
 	return late, drop
 }
+
+// speakersDry counts the times the speakers wanted more than there was.
+var speakersDry atomic.Int64
 
 // micQueue holds over a second of the microphone: this side may be held up for
 // that long, and what doesn't fit is a hole in a word.

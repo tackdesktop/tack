@@ -26,6 +26,8 @@ import (
 	"fmt"
 	"runtime/cgo"
 	"sync"
+	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -80,11 +82,19 @@ func (r *micRing) close() {
 // playRing carries what the speakers play to the sound card's thread, a little
 // ahead of it.
 type playRing struct {
-	p    unsafe.Pointer
-	done chan struct{}
+	p     unsafe.Pointer
+	done  chan struct{}
+	ahead atomic.Int64 // samples a channel
 }
 
-const playAhead = sampleRate * 24 / 1000 // 24 ms
+// How far ahead: as little as the computer lets, since all of it is delay. It
+// grows each time the speakers found too little, and shrinks again slowly.
+const (
+	playAhead = sampleRate * 24 / 1000
+	playMost  = sampleRate * 80 / 1000
+	playStep  = sampleRate * 8 / 1000
+	playCalm  = 30 * time.Second
+)
 
 func newPlayRing() *playRing { return &playRing{p: C.clack_ring_new(), done: make(chan struct{})} }
 
@@ -93,10 +103,20 @@ func (r *playRing) run(playback func([]int16), channels int) {
 	defer close(r.done)
 	soundThread()
 	var st, out []int16
-	for {
-		n := int(C.clack_ring_room(r.p, C.int(playAhead*channels)))
+	r.ahead.Store(playAhead)
+	calm := time.Now()
+	for first := true; ; first = false {
+		n := int(C.clack_ring_room(r.p, C.int(int(r.ahead.Load())*channels)))
 		if n < 0 {
 			return
+		}
+		if dry := int(C.clack_ring_dry(r.p)); dry > 0 && !first { // the card starts before us
+			speakersDry.Add(int64(dry))
+			r.ahead.Store(min(r.ahead.Load()+playStep, playMost))
+			calm = time.Now()
+		} else if time.Since(calm) > playCalm {
+			r.ahead.Store(max(r.ahead.Load()-playStep, playAhead))
+			calm = time.Now()
 		}
 		frames := n / channels
 		if cap(st) < frames*playChannels {
