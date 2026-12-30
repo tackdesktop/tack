@@ -334,6 +334,7 @@ func (s *Session) lineShareOn() (*lineShare, error) {
 		return nil, err
 	}
 	c.up.Store(true)
+	c.start()
 	return c, nil
 }
 

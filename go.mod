@@ -69,3 +69,8 @@ replace github.com/go-text/typesetting => ./third_party/typesetting
 // Upstream v0.3.0 declares go 1.26; third_party/rnnoise-go is that release
 // with go.mod lowered to 1.24 (third_party/rnnoise-go/CLACK_PATCHES.md).
 replace github.com/VoiceBlender/rnnoise-go => ./third_party/rnnoise-go
+
+// The H.264 decoder for the others' cameras and screens, letting go of the
+// pictures it no longer needs (third_party/goh264/CLACK_PATCHES.md). Drop when
+// upstream does.
+replace github.com/thesyncim/goh264 => ./third_party/goh264

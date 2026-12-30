@@ -26,6 +26,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io"
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -359,7 +361,10 @@ func (s *Session) publishCamera() error {
 	if err != nil || had {
 		return err
 	}
-	return s.renegotiate()
+	if err = s.renegotiate(); err == nil {
+		c.start()
+	}
+	return err
 }
 
 // cameraOff stops capture and, if the camera was published, renegotiates
@@ -473,6 +478,31 @@ type h264Pub struct {
 	sent    atomic.Int64
 
 	keys, asks, bytes atomic.Int64 // for the log (line_diary.go)
+
+	due     []time.Duration // whole pictures nobody asked for, after since (encMu)
+	since   time.Time
+	started atomic.Bool // the line was just agreed on: since starts again
+}
+
+// A picture that builds on one they never got shows nothing, and a request
+// for a whole one may be lost, or come in a way we don't know. After a line
+// starts, or was agreed on anew, a few come unasked.
+var wholeAfter = []time.Duration{0, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
+// start is the line having been agreed on: they may have made a new receiver.
+func (p *h264Pub) start() { p.started.Store(true) }
+
+// whole reports that a picture is to be one that needs no other (encMu held).
+func (p *h264Pub) whole(now time.Time) bool {
+	if p.started.Swap(false) {
+		p.since, p.due = now, wholeAfter
+	}
+	asked := p.keyReq.Swap(false)
+	if len(p.due) > 0 && now.Sub(p.since) >= p.due[0] {
+		p.due = p.due[1:]
+		return true
+	}
+	return asked
 }
 
 // readRTCP turns Chime's PLI/FIR into a keyframe and its REMB into the
@@ -481,10 +511,17 @@ func (p *h264Pub) readRTCP(sender *webrtc.RTPSender) {
 	for {
 		pkts, _, err := sender.ReadRTCP()
 		if err != nil {
-			return
+			if closed(err) {
+				return
+			}
+			continue // one that can't be read: pion resends what is missing in here
 		}
 		p.feedback(pkts)
 	}
+}
+
+func closed(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed)
 }
 
 func (p *h264Pub) feedback(pkts []rtcp.Packet) {
@@ -573,7 +610,7 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 			p.encBps = bps
 		}
 	}
-	key := p.keyReq.Swap(false)
+	key := p.whole(time.Now())
 	au, err := p.enc.Encode(in, key)
 	if err != nil || au == nil {
 		if key {
@@ -593,7 +630,7 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 	if write(au, dur) == nil {
 		p.sent.Add(1)
 		p.bytes.Add(int64(len(au)))
-		if key {
+		if hasIDR(au) {
 			p.keys.Add(1)
 		}
 	}

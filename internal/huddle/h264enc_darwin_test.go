@@ -4,6 +4,7 @@ package huddle
 
 import (
 	"bytes"
+	"runtime"
 	"testing"
 	"time"
 
@@ -76,4 +77,50 @@ func TestVTEncode(t *testing.T) {
 		t.Errorf("%d keyframes, want the first and the forced one", keys)
 	}
 	enc.SetBitrate(300_000)
+}
+
+// A picture is let go of once nothing is predicted from it any more: a camera
+// goes on for hours, and mostly without another keyframe.
+func TestDecoderLetsGo(t *testing.T) {
+	const w, h = 640, 360
+	enc, err := newVideoEncoder(encOpts{W: w, H: h, FPS: 15, Bps: 500_000}, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enc.Close()
+	dec := goh264.NewDecoder()
+	live := func() float64 {
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return float64(m.HeapAlloc) / (1 << 20)
+	}
+	f := &CameraFrame{W: w, H: h, YStride: w, UVStride: w, Y: make([]byte, w*h), UV: bytes.Repeat([]byte{128}, w*h/2), At: time.Now()}
+	at50 := 0.0
+	for n := range 201 { // under a keyframe's distance
+		for i := range f.Y {
+			f.Y[i] = byte(16 + (i+n*7)%200)
+		}
+		f.At = f.At.Add(time.Second / 15)
+		au, err := enc.Encode(f, n == 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 && hasIDR(au) {
+			t.Fatalf("picture %d is whole", n)
+		}
+		if _, err := dec.DecodeFrames(au); err != nil {
+			t.Fatal(err)
+		}
+		if n == 50 {
+			at50 = live()
+		}
+	}
+	at200 := live()
+	t.Logf("live after 50 pictures %.1f MB, after 200 %.1f MB", at50, at200)
+	if at200 > at50+5 {
+		t.Errorf("150 pictures more keep %.0f MB", at200-at50)
+	}
+	runtime.KeepAlive(dec)
 }

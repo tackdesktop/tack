@@ -35,7 +35,10 @@ func keep(pc *webrtc.PeerConnection, name string) (*kept, error) {
 		for {
 			pkts, _, err := k.sender.ReadRTCP()
 			if err != nil {
-				return
+				if closed(err) {
+					return
+				}
+				continue
 			}
 			if p := k.to.Load(); p != nil {
 				p.feedback(pkts)

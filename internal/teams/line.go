@@ -1,6 +1,7 @@
 package teams
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -541,6 +542,11 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				}
 				if err := l.renegotiate(ctx, leg, servers, e.body); err != nil {
 					l.logf("renegociação: %v", err)
+				}
+			case "call/controlVideoStreaming": // how Teams' own asks for a picture that needs no other
+				if bytes.Contains(e.body, []byte("KeyFrame=1")) || bytes.Contains(e.body, []byte(`"KeyFrame":1`)) {
+					l.logf("pedem uma imagem inteira")
+					leg.Refresh()
 				}
 			case "conversation/rosterUpdate", "conversation/conversationUpdate":
 				l.roster(leg, e.body)

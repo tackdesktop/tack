@@ -228,6 +228,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 			if l.cur.find(m); l.cur.camera != nil && !l.s.lineVideo.Load() {
 				l.attachVideo() // the other side brought the video lines now
 			}
+			defer l.s.freshPicture()
 			return l.local(ctx, l.cur, direct, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
 		}
 	}
@@ -283,7 +284,23 @@ func (l *Leg) Connected() {
 	if rang {
 		s.play.playLocal(nil, false)
 	}
+	s.freshPicture()
 	s.changed()
+}
+
+// freshPicture has what the viewer sends start with a picture that needs no
+// other: whoever watches may have started over.
+func (s *Session) freshPicture() {
+	s.cam.start()
+	if sh := s.lineShare.Load(); sh != nil {
+		sh.start()
+	}
+}
+
+// Refresh is the other side asking for that, by the call's service.
+func (l *Leg) Refresh() {
+	l.s.cam.asks.Add(1)
+	l.s.freshPicture()
 }
 
 // Muted reports the viewer's microphone.
