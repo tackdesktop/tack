@@ -108,6 +108,10 @@ func (m *groupMixer) hook(method, u, body string, _ bool) (int, string) {
 		defer m.mu.Unlock()
 		m.asked = append(m.asked, fmt.Sprintf("%s=%d", mid, source))
 		if u == mixerAt+"apply2" {
+			if m.moved == nil { // the first time it isn't ready
+				m.moved = []int{}
+				return 503, `{}`
+			}
 			m.moved = append(m.moved, source)
 		}
 		if c.C.Info.Stream != 201+atoi(mid) {

@@ -411,6 +411,57 @@ func TestCallMovedWhileItWasTold(t *testing.T) {
 	a.heard("the call goes on")
 }
 
+func TestLinksIn(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"links":null,"mediaNegotiation":{"links":{"callLeg":"in","mediaAnswer":"x"}}}`:                 "in",
+		`{"links":{"callLeg":{"href":"beside"}},"mediaNegotiation":{"links":null}}`:                      "beside",
+		`{"links":{"callLeg":"beside"},"mediaNegotiation":{"links":{"callLeg":"in"}}}`:                   "in",
+		`{"mediaNegotiation":{"links":{"mediaAnswer":"x"}},"participant":{"links":{"leave":"y"}},"n":7}`: "",
+		`{"mediaAcknowledgement":null}`: "", `null`: "", `[]`: "", ``: "",
+	} {
+		got := linksIn(json.RawMessage(raw))
+		if linkOf(got["callLeg"]) != want || got["leave"] != nil || got["mediaAnswer"] != nil {
+			t.Errorf("%s: %v", raw, got)
+		}
+	}
+}
+
+// Teams doesn't know the call's address, and says so once an offer of theirs
+// was answered: they are there.
+func TestTheyAskWhileTeamsIsTold(t *testing.T) {
+	t.Parallel()
+	a := newAway(t)
+	hold, in := make(chan struct{}), make(chan struct{}, 1)
+	var once sync.Once
+	var asked atomic.Int32
+	a.page.mu.Lock()
+	hook := a.page.hook
+	a.page.hook = func(method, u, body string, binary bool) (int, string) {
+		if u == personAt+"leg" && asked.Add(1) == 1 {
+			once.Do(func() { in <- struct{}{}; <-hold })
+			return 404, "{}"
+		}
+		return hook(method, u, body, binary)
+	}
+	a.page.mu.Unlock()
+	a.p.wire.cut.Store(true)
+	select {
+	case <-in:
+	case <-time.After(25 * time.Second):
+		t.Fatal("Teams isn't told where we are")
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond) // while the answer to them is made
+		close(hold)
+	}()
+	a.p.offers(&webrtc.OfferOptions{ICERestart: true})
+	a.p.wire.cut.Store(false)
+	a.heard("the way they asked for")
+	if asked.Load() < 2 {
+		t.Error("Teams isn't told again")
+	}
+}
+
 func TestReached(t *testing.T) {
 	for err, want := range map[error]bool{nil: true, statusError{"vídeo", 400}: true, statusError{"vídeo", 403}: true, statusError{"vídeo", 404}: true,
 		statusError{"vídeo", 401}: false, statusError{"vídeo", 407}: false, statusError{"vídeo", 408}: false, statusError{"vídeo", 429}: false, statusError{"vídeo", 503}: false, context.DeadlineExceeded: false} {

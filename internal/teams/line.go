@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -448,6 +447,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	doubt, unknown := false, int64(-1)                  // the call may have another address than the one we know; packets heard when Teams didn't know it
 	var held json.RawMessage                            // theirs, while ours is on its way
 	var agreed, gaveWay, unknownAt time.Time            // on another way they asked for; in place of ours; when it didn't know it
+	var answered time.Time                              // an offer of theirs: the call is there
 	type notice struct {
 		at, leg string
 		err     error
@@ -472,8 +472,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 		direct, at := l.direct, l.link("callLeg")
 		if err := l.renegotiate(ctx, leg, servers, body); err != nil {
 			l.logf("renegociação: %v", err)
-		} else if looking = false; lost {
-			agreed = time.Now()
+		} else if answered, looking = time.Now(), false; lost {
+			agreed = answered
 			find.agreed(agreed)
 		}
 		if l.link("callLeg") != at {
@@ -602,7 +602,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				continue
 			}
 			telling = false
-			if r.at != l.b.lines.at() || r.leg != l.link("callLeg") { // ours changed meanwhile, or the call's: it says nothing of this one
+			// our address changed meanwhile, or the call's, or they said something
+			// since: it says nothing of how things are now
+			if r.at != l.b.lines.at() || r.leg != l.link("callLeg") || gone(r.err) && asked.Before(answered) {
 				untold, tries = true, 0
 				tell()
 				continue
@@ -885,20 +887,30 @@ func (l *line) keep(links map[string]any) {
 	}
 }
 
-// linksIn are the addresses in an event: beside what it is about, and inside.
+// linksIn are the call's addresses in an event: beside what it is about, and
+// inside. Others may be somebody else's.
 func linksIn(raw json.RawMessage) map[string]any {
 	all := map[string]any{}
+	take := func(raw json.RawMessage) {
+		var links map[string]any
+		_ = json.Unmarshal(raw, &links)
+		for _, name := range []string{"callLeg", "mediaRenegotiation", "applyChannelParameters", "updateMediaDescriptions"} {
+			if links[name] != nil {
+				all[name] = links[name]
+			}
+		}
+	}
 	var by map[string]json.RawMessage
 	if json.Unmarshal(raw, &by) != nil {
 		return all
 	}
-	_ = json.Unmarshal(by["links"], &all)
+	take(by["links"])
 	for name, v := range by {
 		var in struct {
-			Links map[string]any `json:"links"`
+			Links json.RawMessage `json:"links"`
 		}
 		if name != "links" && json.Unmarshal(v, &in) == nil {
-			maps.Copy(all, in.Links)
+			take(in.Links)
 		}
 	}
 	return all
