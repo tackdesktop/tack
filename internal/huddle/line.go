@@ -140,9 +140,16 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	return p, nil
 }
 
+// How long a relay that doesn't answer holds a description: it rings meanwhile
+// for an offer, but who answers is waited for. What comes later is said again.
+const (
+	offerWaits  = 4 * time.Second
+	answerWaits = 2 * time.Second
+)
+
 // local sets the description made by create and, when the other side needs
-// our addresses, waits for them.
-func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (webrtc.SessionDescription, error)) (string, error) {
+// our addresses (direct), waits at most so long for them.
+func (l *Leg) local(ctx context.Context, p *legPeer, direct bool, most time.Duration, create func() (webrtc.SessionDescription, error)) (string, error) {
 	d, err := create()
 	if err != nil {
 		return "", err
@@ -152,8 +159,8 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 	if err := pc.SetLocalDescription(d); err != nil {
 		return "", err
 	}
-	if wait {
-		if err := p.gather(ctx, gathered); err != nil {
+	if direct {
+		if err := p.gather(ctx, gathered, most); err != nil {
 			return "", err
 		}
 	}
@@ -168,8 +175,8 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 
 // gather waits for our addresses: all of them, or a relay and what came right
 // after it. One that never answers must not hold the call.
-func (p *legPeer) gather(ctx context.Context, all <-chan struct{}) error {
-	most := time.After(4 * time.Second)
+func (p *legPeer) gather(ctx context.Context, all <-chan struct{}, within time.Duration) error {
+	most := time.After(within)
 	relay := p.relay.Load().ch
 	for {
 		select {
@@ -198,7 +205,7 @@ func (l *Leg) Restart(ctx context.Context) (string, error) {
 	if _, err := p.pc.CreateOffer(&webrtc.OfferOptions{ICERestart: true}); err != nil {
 		return "", err
 	}
-	if err := p.gather(ctx, webrtc.GatheringCompletePromise(p.pc)); err != nil {
+	if err := p.gather(ctx, webrtc.GatheringCompletePromise(p.pc), answerWaits); err != nil { // nothing is heard meanwhile
 		return "", err
 	}
 	return l.Reoffer(ctx)
@@ -251,7 +258,7 @@ func (l *Leg) Offer(ctx context.Context, servers []ICEServer, direct bool, seats
 	}
 	l.next.close()
 	l.next = p
-	sdp, err := l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateOffer(nil) })
+	sdp, err := l.local(ctx, p, direct, offerWaits, func() (webrtc.SessionDescription, error) { return p.pc.CreateOffer(nil) })
 	if m := p.mids(); err == nil && len(m.Seats) > 0 {
 		p.seated = map[string]*seat{m.Screen: {screen: true}}
 		for _, mid := range m.Seats {
@@ -299,7 +306,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 				l.attachVideo() // the other side brought the video lines now
 			}
 			defer l.s.freshPicture()
-			return l.local(ctx, l.cur, direct, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
+			return l.local(ctx, l.cur, direct, answerWaits, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
 		}
 	}
 	p, err := l.peer(servers)
@@ -313,7 +320,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	}
 	p.track.agree(offer)
 	p.find(m)
-	sdp, err := l.local(ctx, p, direct, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
+	sdp, err := l.local(ctx, p, direct, answerWaits, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
 	if err != nil {
 		return "", err
 	}

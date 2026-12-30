@@ -8,6 +8,7 @@
 - When they hang up while your network is away, the huddle closes here too.
 - A microphone or speakers you picked that get unplugged in the middle of a huddle give way to the system's default at once, and are used again when they are back. The huddle went mute before, until you noticed.
 - The other people's pictures cost your computer much less: turning each one into colours took more than decoding it, and takes a twentieth of that now.
+- A huddle you pick up connects sooner. What it needs from Teams is asked for while it rings, and a network that lets no relay through holds it for two seconds, not four.
 - Reds and greens are as the camera and the screen have them. They were a little off, for you and for the others.
 
 ## 0.9.8

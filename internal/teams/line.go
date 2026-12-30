@@ -187,6 +187,7 @@ type line struct {
 	events chan callEvent
 	trace  func(string)
 	tack   func(sdp string) bool // whether the other side is one of us
+	soon   chan relayed          // relays asked for ahead of time
 
 	mu       sync.Mutex
 	links    map[string]string // the conversation's
@@ -337,6 +338,34 @@ func (l *line) post(ctx context.Context, what, method, target string, body, out 
 	return err
 }
 
+type relayed struct {
+	servers []huddle.ICEServer
+	err     error
+}
+
+// relaysSoon asks for relays now, for relays to have them when they are needed:
+// while it rings, or while Teams' socket is looked into.
+func (l *line) relaysSoon(ctx context.Context) {
+	soon := make(chan relayed, 1)
+	l.soon = soon
+	go func() {
+		servers, err := l.b.relays(ctx)
+		soon <- relayed{servers, err}
+	}()
+}
+
+func (l *line) relays(ctx context.Context) ([]huddle.ICEServer, error) {
+	select {
+	case r := <-l.soon:
+		if r.err == nil {
+			return r.servers, nil
+		}
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return l.b.relays(ctx) // the page may not have been there yet
+}
+
 func (b *Bridge) relays(ctx context.Context) ([]huddle.ICEServer, error) {
 	var t struct {
 		Tokens []struct{ Username, Password string } `json:"relay"`
@@ -360,6 +389,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	if l.in != nil { // it just came through there
 		reach = b.lines.wait
 	}
+	if l.soon == nil {
+		l.relaysSoon(ctx)
+	}
 	if err := reach(ctx); err != nil {
 		return err
 	}
@@ -377,7 +409,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			l.hangup(bye, accepted)
 		}
 	}()
-	servers, err := b.relays(ctx)
+	servers, err := l.relays(ctx)
 	if err != nil { // most calls find a way without one
 		l.logf("sem relay: %v", err)
 	}

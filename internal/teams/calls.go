@@ -198,6 +198,7 @@ func (b *Bridge) ring(in incoming) {
 			r.mu.Lock()
 			here := r.id == in.ID && r.ch != ""
 			if here {
+				l.relaysSoon(b.ctx)
 				r.line = l
 			}
 			r.mu.Unlock()
