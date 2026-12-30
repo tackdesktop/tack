@@ -3,6 +3,7 @@ package teams
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -318,6 +319,35 @@ func TestToldOfTheLastAddress(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	close(hold)
 	a.until("Teams knows the address before", 5*time.Second, func() bool { return strings.Contains(lastBody(a.page, personAt+"leg"), "/f/ghi/") })
+}
+
+// Both turn their cameras on at once: Teams' own refuses ours for the moment,
+// and that is no refusal of the camera.
+func TestOffersThatAreRefused(t *testing.T) {
+	t.Parallel()
+	a := newAway(t)
+	for _, c := range []struct {
+		code    int
+		crossed bool
+	}{{491, true}, {488, false}} {
+		a.p.mu.Lock()
+		a.p.refuse = c.code
+		a.p.mu.Unlock()
+		if err := a.l.Renegotiate(); err == nil || errors.Is(err, huddle.ErrCrossed) != c.crossed {
+			t.Errorf("refused with %d: %v", c.code, err)
+		}
+	}
+	if err := a.l.Renegotiate(); err != nil {
+		t.Errorf("the next one: %v", err)
+	}
+	// one of theirs that can't be answered is refused, or they wait for ever
+	a.p.tell("mediaRenegotiation", obj{"mediaNegotiation": obj{"links": obj{"mediaAnswer": personAt + "answer", "rejection": personAt + "no"},
+		"mediaContent": obj{"blob": "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\n"}}})
+	a.until("it isn't refused", 5*time.Second, func() bool { return a.posts("no") == 1 })
+	if body := lastBody(a.page, personAt+"no"); !strings.Contains(body, `"code":488`) {
+		t.Errorf("refused with %s", body)
+	}
+	a.heard("after all that")
 }
 
 func TestReached(t *testing.T) {

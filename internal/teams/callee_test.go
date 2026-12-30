@@ -41,6 +41,7 @@ type callee struct {
 	posts   []string
 	cross   bool // the next change of ours meets one of theirs
 	deaf    bool // our changes don't reach them
+	refuse  int  // the next change of ours is refused, with this code
 	moved   bool // Opus is 104 for them, and 111 another codec
 	pcm     []int16
 	numbers map[string]int // packets heard, by kind and payload number
@@ -68,6 +69,13 @@ func (p *callee) in(sdp string) string {
 func (p *callee) push(name string, body any) {
 	raw, _ := json.Marshal(body)
 	p.b.callPush(liveEvent{Path: strings.TrimPrefix(p.links[name], p.b.lines.base), Body: string(raw)})
+}
+
+// tell is push for what we only gave an address for as the call began.
+func (p *callee) tell(name string, body any) {
+	raw, _ := json.Marshal(body)
+	at := strings.Replace(strings.TrimPrefix(p.links["acceptance"], p.b.lines.base), "/acceptance", "/"+name, 1)
+	p.b.callPush(liveEvent{Path: at, Body: string(raw)})
 }
 
 func (p *callee) settle(d webrtc.SessionDescription, err error) string {
@@ -120,7 +128,7 @@ func (p *callee) hook(method, u, body string, _ bool) (int, string) {
 	case method == "POST" && u == callService:
 		p.offer, p.links = o.Call.Media.Blob, o.Call.Links
 	case u == personAt+"change":
-		p.links["mediaAnswer"] = o.Again.Links["mediaAnswer"]
+		p.links["mediaAnswer"], p.links["rejection"] = o.Again.Links["mediaAnswer"], o.Again.Links["rejection"]
 		go p.changed(o.Again.Media.Blob)
 	case u == personAt+"answer":
 		p.answers <- o.Reply.Media.Blob
@@ -136,10 +144,13 @@ func (p *callee) changed(ours string) {
 	p.turn.Lock() // one thing after the other, as a client does
 	defer p.turn.Unlock()
 	p.mu.Lock()
-	cross, deaf := p.cross, p.deaf
-	p.cross = false
+	cross, deaf, refuse := p.cross, p.deaf, p.refuse
+	p.cross, p.refuse = false, 0
 	p.mu.Unlock()
-	if deaf {
+	if refuse != 0 {
+		p.push("rejection", obj{"mediaNegotiationFailure": obj{"code": refuse, "subCode": 1, "phrase": "x"}})
+	}
+	if deaf || refuse != 0 {
 		return
 	}
 	if !cross {
@@ -160,8 +171,7 @@ func (p *callee) offers(how *webrtc.OfferOptions) {
 		p.t.Error(err)
 	}
 	raw, _ := json.Marshal(obj{"mediaNegotiation": obj{"links": obj{"mediaAnswer": personAt + "answer"}, "mediaContent": obj{"blob": p.out(sdp)}}})
-	at := strings.Replace(strings.TrimPrefix(p.links["acceptance"], p.b.lines.base), "/acceptance", "/mediaRenegotiation", 1)
-	p.b.callPush(liveEvent{Path: at, Body: string(raw)})
+	p.tell("mediaRenegotiation", json.RawMessage(raw))
 	plain, err := plainSDP(<-p.answers, shape, true)
 	if err == nil {
 		err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: p.in(plain)})

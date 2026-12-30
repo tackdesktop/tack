@@ -792,8 +792,20 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					continue
 				}
 				leg.Withdraw()
+				var no struct {
+					Is struct {
+						Code int `json:"code"`
+						Sub  int `json:"subCode"`
+					} `json:"mediaNegotiationFailure"`
+				}
+				_ = json.Unmarshal(e.body, &no)
+				l.logf("oferta recusada (%d/%d)", no.Is.Code, no.Is.Sub)
 				if done := l.settled(); done != nil {
-					done <- errVideoRefused()
+					if no.Is.Code == crossedCode { // both cameras at once, say: theirs is on its way, and ours goes again
+						done <- errVideoCrossed()
+					} else {
+						done <- errVideoRefused()
+					}
 				}
 			case "call/mediaRenegotiation", "call/newMediaOffer":
 				if l.in == nil && l.direct && lost && leg.Asked() && time.Since(restarted) < oursFor && l.tack(l.theirs) {
@@ -1084,6 +1096,9 @@ func (l *line) accept(ctx context.Context, leg *huddle.Leg, servers []huddle.ICE
 	return nil
 }
 
+// crossedCode is Teams' for an offer that met one of the other side's.
+const crossedCode = 491
+
 func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer, raw json.RawMessage) error {
 	var by map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &by); err != nil {
@@ -1105,9 +1120,16 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 		if goesOn {
 			shape = l.shape
 		}
+		refuse := func(err error) error { // else they wait for an answer, and change nothing meanwhile
+			if u := linkOf(o.Links["rejection"]); u != "" && ctx.Err() == nil {
+				_ = l.post(ctx, "recusa da oferta", "POST", u, obj{"mediaNegotiationFailure": obj{
+					"sender": l.from, "code": 488, "subCode": 3102, "phrase": "CallEndReasonMediaAnswerError"}}, nil)
+			}
+			return err
+		}
 		offer, err := plainSDP(o.Media.Blob, shape, false, l.shape...)
 		if err != nil {
-			return err
+			return refuse(err)
 		}
 		if shape.screenOn(o.Media.Blob) {
 			leg.ScreenTaken()
@@ -1117,11 +1139,11 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 		}
 		local, err := leg.Accept(ctx, servers, offer, shape.mids(), direct)
 		if err != nil {
-			return err
+			return refuse(err)
 		}
 		sdp, err := teamsSDP(local, direct, shape, o.Media.Blob, true)
 		if err != nil {
-			return err
+			return refuse(err)
 		}
 		l.direct, l.shape, l.theirs = direct, shape, o.Media.Blob
 		l.logf("endereços da outra pessoa: %s; os nossos: %s", addresses(l.theirs), addresses(sdp))
