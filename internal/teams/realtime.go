@@ -537,7 +537,7 @@ func (b *Bridge) setPresence(mri, p string) {
 	} else if mri == b.tenant.Self && p == "DoNotDisturb" {
 		text, emoji = "", "" // the paused bell says it already
 	}
-	b.sess.World.SetPresence(b.userID(mri), presence, text, emoji)
+	b.sess.World.SetPresence(b.userID(mri), presence, text, emoji, b.noteUntil(mri))
 }
 
 // Touched is the viewer using the app.

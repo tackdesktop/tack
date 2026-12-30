@@ -6,6 +6,8 @@
 // intentionally limited to the already-translated simple frame-MB path, with
 // field-picture POC/ref bookkeeping kept source-shaped for PAFF blockers.
 
+// Changed for Tack on 2026-12-30: see CLACK_PATCHES.md.
+
 package h264
 
 import "math"

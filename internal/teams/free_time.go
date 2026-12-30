@@ -28,11 +28,38 @@ const (
 
 type busySpan struct{ from, to time.Time }
 
+// whenBusy is what one person's calendar shows the others.
+type whenBusy struct {
+	ID    string `json:"scheduleId"`
+	Error *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+	Items []struct {
+		Status string  `json:"status"`
+		Start  calTime `json:"start"`
+		End    calTime `json:"end"`
+	} `json:"scheduleItems"`
+	Hours struct {
+		Days  []string `json:"daysOfWeek"`
+		Start string   `json:"startTime"`
+		End   string   `json:"endTime"`
+	} `json:"workingHours"`
+}
+
+// calendarsOf asks for up to askMost of them.
+func (b *Bridge) calendarsOf(ctx context.Context, mails []string, from, to time.Time) ([]whenBusy, error) {
+	stamp := func(t time.Time) obj { return obj{"dateTime": t.UTC().Format(calWall), "timeZone": "UTC"} }
+	var out struct {
+		Value []whenBusy `json:"value"`
+	}
+	err := b.remote.do(ctx, "agendas", http.MethodPost, audGraph, schedules, obj{"schedules": mails, "startTime": stamp(from), "endTime": stamp(to), "availabilityViewInterval": 30}, &out)
+	return out.Value, err
+}
+
 // scheduleOf reads when the people at mails are busy, the viewer's first, and
 // the viewer's working day. unseen are those whose calendar Graph doesn't show.
 func (b *Bridge) scheduleOf(ctx context.Context, mails []string, from, to time.Time) (busy []busySpan, unseen []string, day workDay, err error) {
 	day = workDay{from: 9 * time.Hour, to: 18 * time.Hour}
-	stamp := func(t time.Time) obj { return obj{"dateTime": t.UTC().Format(calWall), "timeZone": "UTC"} }
 	if mails[0] == "" {
 		mails, unseen = mails[1:], []string{tr("você")}
 	}
@@ -41,29 +68,12 @@ func (b *Bridge) scheduleOf(ctx context.Context, mails []string, from, to time.T
 		own = mails[0]
 	}
 	for part := range slices.Chunk(mails, askMost) {
-		var out struct {
-			Value []struct {
-				ID    string `json:"scheduleId"`
-				Error *struct {
-					Message string `json:"message"`
-				} `json:"error"`
-				Items []struct {
-					Status string  `json:"status"`
-					Start  calTime `json:"start"`
-					End    calTime `json:"end"`
-				} `json:"scheduleItems"`
-				Hours struct {
-					Days  []string `json:"daysOfWeek"`
-					Start string   `json:"startTime"`
-					End   string   `json:"endTime"`
-				} `json:"workingHours"`
-			} `json:"value"`
-		}
-		if err := b.remote.do(ctx, "horários livres", http.MethodPost, audGraph, schedules, obj{"schedules": part, "startTime": stamp(from), "endTime": stamp(to), "availabilityViewInterval": 30}, &out); err != nil {
+		all, err := b.calendarsOf(ctx, part, from, to)
+		if err != nil {
 			return nil, nil, day, err
 		}
 		seen := map[string]bool{}
-		for _, s := range out.Value {
+		for _, s := range all {
 			if s.Error != nil {
 				continue
 			}

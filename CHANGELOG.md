@@ -4,13 +4,19 @@
 
 **Huddles**
 
-- Your voice no longer breaks up on a busy computer. When the microphone's sound came late, Tack put silence in the middle of your words and then sent the late sound as well. It now waits for the microphone, and takes its sound in a way that a busy computer can't interrupt.
-- When a huddle with one person doesn't connect at once, Tack offers its addresses again after 3 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it.
-- Your camera is sent at 1280x720 at most, the size agreed with Teams, even from a webcam that only gives more.
+- Your voice no longer breaks up on a busy computer. When the microphone's sound came late, Tack put silence in the middle of your words and then sent the late sound as well. It now waits for the microphone, keeps over a second of it, and gives sound the right of way over everything else the computer does.
+- Words that start loud no longer have their tops cut off, and your voice isn't made louder than macOS already makes it.
+- After the network stands still for a moment, what you hear and what you say catch up in the pauses. Before, the rest of the huddle stayed late.
+- The other person sees your camera at once. They could wait up to 20 seconds for the first picture.
+- Your camera is sent at 1280x720 at most, the size agreed with Teams, even from a webcam that only gives more. Making it smaller costs the computer less, too.
+- The other person's camera no longer fills the memory: it took hundreds of megabytes a minute, and now takes a few in all.
+- When a huddle with one person doesn't connect at once, Tack offers its addresses again after 2 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it. There is also one more way through for networks that block almost everything.
+- A huddle that lost its connection, or whose hang-up Teams didn't take, no longer stays open on the other side.
 
 **Status**
 
 - Somebody whose calendar says "out of office" has Slack's own symbol for it, ⛔, and no longer a palm tree: it may be just an afternoon.
+- Rest the pointer on somebody's status to see until when it lasts, as in Slack. For "out of office" that comes from their calendar.
 
 ## 0.9.7
 

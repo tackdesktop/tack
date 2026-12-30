@@ -6,6 +6,8 @@
 // simple frame-picture subset whose macroblock decode/reconstruct path is
 // already translated.
 
+// Changed for Tack on 2026-12-30: see CLACK_PATCHES.md.
+
 package h264
 
 import (

@@ -925,9 +925,13 @@ func (w *World) Beat() {
 	w.tellQuiet()
 }
 
-// SetPresence sets a user's presence and status line, telling the client
-// only what changed.
-func (w *World) SetPresence(id, presence, text, emoji string) {
+// SetPresence sets a user's presence and status line, which ends at until
+// (zero: nobody knows), telling the client only what changed.
+func (w *World) SetPresence(id, presence, text, emoji string, until time.Time) {
+	end := int64(0)
+	if !until.IsZero() {
+		end = until.Unix()
+	}
 	w.mu.Lock()
 	u, ok := w.users[id]
 	if !ok {
@@ -935,8 +939,8 @@ func (w *World) SetPresence(id, presence, text, emoji string) {
 		return
 	}
 	moved := u.Presence != presence
-	said := u.Profile.StatusText != text || u.Profile.StatusEmoji != emoji
-	u.Profile.StatusText, u.Profile.StatusEmoji = text, emoji
+	said := u.Profile.StatusText != text || u.Profile.StatusEmoji != emoji || u.Profile.StatusExpiration != end
+	u.Profile.StatusText, u.Profile.StatusEmoji, u.Profile.StatusExpiration = text, emoji, end
 	cp := *u
 	w.mu.Unlock()
 	if said {

@@ -82,6 +82,7 @@ type Bridge struct {
 	booked   map[string]booked      // drafts Teams will send
 	profiles map[string]profileSlot // Slack id -> full profile
 	notes    map[string]presence    // MRI -> status message
+	backs    map[string]back        // MRI -> when they return (away.go)
 	cal      calendar
 	muted    map[string]bool   // conversation -> as Teams last said
 	offers   []*gifOffer       // GIFs being chosen (gif.go)

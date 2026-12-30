@@ -61,6 +61,7 @@ type presence struct {
 	State, Note string
 	Until       time.Time // the note's
 	Out         bool      // of office, by the calendar
+	Back        time.Time // when that ends, once known (away.go)
 	Own         Standing  // what the person chose
 }
 
@@ -132,7 +133,24 @@ func (b *Bridge) setNote(mri string, p presence) {
 		delete(b.notes, mri)
 		return
 	}
+	if p.Out && p.Back.IsZero() {
+		p.Back = b.backs[mri].at
+	}
 	b.notes[mri] = p
+}
+
+// noteUntil is when what noteOf says ends; zero when nobody said.
+func (b *Bridge) noteUntil(mri string) time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.notes[mri]
+	if p.Note != "" && (p.Until.IsZero() || time.Until(p.Until) > 0) {
+		return p.Until
+	}
+	if p.Out && time.Until(p.Back) > 0 {
+		return p.Back
+	}
+	return time.Time{}
 }
 
 // noteOf is what somebody's status message says, in Slack's two parts.
