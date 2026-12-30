@@ -6,6 +6,9 @@
 
 - A huddle goes on when your computer changes to another network: Tack tells Teams where you are now, and looks for another way to the other person until the sound is back. Before, it froze without a word. While it looks, the connection's icon in the huddle's window shows it.
 - When they hang up while your network is away, the huddle closes here too.
+- A microphone or speakers you picked that get unplugged in the middle of a huddle give way to the system's default at once, and are used again when they are back. The huddle went mute before, until you noticed.
+- The other people's pictures cost your computer much less: turning each one into colours took more than decoding it, and takes a twentieth of that now.
+- Reds and greens are as the camera and the screen have them. They were a little off, for you and for the others.
 
 ## 0.9.8
 
