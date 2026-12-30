@@ -33,7 +33,7 @@ import (
 	"unsafe"
 )
 
-func init() { openVoiceDevice = openVoiceUnit }
+func init() { openVoiceDevice, watchAudio = openVoiceUnit, watchDevices }
 
 // voiceUnit is macOS's own voice processing (voice_darwin.m), what FaceTime
 // talks through.

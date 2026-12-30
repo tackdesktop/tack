@@ -228,6 +228,7 @@ type Session struct {
 	noVoice    atomic.Bool      // it didn't open, or gave nothing (voiceMute)
 	voiceMute  atomic.Bool
 	voiceTries atomic.Bool // tryVoice is at it
+	watching   func()      // ends watchPlain (mu)
 	micDev     Device      // the default microphone, once the OS allowed it
 	// micReq numbers the microphone's opens and micGen is the one that is heard:
 	// one that took long to open must not take the place of a later one that did

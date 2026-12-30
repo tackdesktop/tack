@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"os"
@@ -42,6 +43,7 @@ type callee struct {
 	cross   bool // the next change of ours meets one of theirs
 	deaf    bool // our changes don't reach them
 	refuse  int  // the next change of ours is refused, with this code
+	more    obj  // addresses that come with their offers
 	moved   bool // Opus is 104 for them, and 111 another codec
 	pcm     []int16
 	numbers map[string]int // packets heard, by kind and payload number
@@ -68,13 +70,21 @@ func (p *callee) in(sdp string) string {
 
 func (p *callee) push(name string, body any) {
 	raw, _ := json.Marshal(body)
-	p.b.callPush(liveEvent{Path: strings.TrimPrefix(p.links[name], p.b.lines.base), Body: string(raw)})
+	p.b.callPush(liveEvent{Path: pathOf(p.links[name]), Body: string(raw)})
+}
+
+// pathOf is what the socket says of an address of ours, whichever it had then.
+func pathOf(u string) string {
+	if i := strings.Index(u, callAgent); i >= 0 {
+		return u[i:]
+	}
+	return u
 }
 
 // tell is push for what we only gave an address for as the call began.
 func (p *callee) tell(name string, body any) {
 	raw, _ := json.Marshal(body)
-	at := strings.Replace(strings.TrimPrefix(p.links["acceptance"], p.b.lines.base), "/acceptance", "/"+name, 1)
+	at := strings.Replace(pathOf(p.links["acceptance"]), "/acceptance", "/"+name, 1)
 	p.b.callPush(liveEvent{Path: at, Body: string(raw)})
 }
 
@@ -170,9 +180,20 @@ func (p *callee) offers(how *webrtc.OfferOptions) {
 	if err != nil {
 		p.t.Error(err)
 	}
-	raw, _ := json.Marshal(obj{"mediaNegotiation": obj{"links": obj{"mediaAnswer": personAt + "answer"}, "mediaContent": obj{"blob": p.out(sdp)}}})
+	links := obj{"mediaAnswer": personAt + "answer"}
+	p.mu.Lock()
+	maps.Copy(links, p.more)
+	p.mu.Unlock()
+	raw, _ := json.Marshal(obj{"mediaNegotiation": obj{"links": links, "mediaContent": obj{"blob": p.out(sdp)}}})
 	p.tell("mediaRenegotiation", json.RawMessage(raw))
-	plain, err := plainSDP(<-p.answers, shape, true)
+	var answer string
+	select {
+	case answer = <-p.answers:
+	case <-time.After(20 * time.Second):
+		p.t.Error("their offer isn't answered")
+		return
+	}
+	plain, err := plainSDP(answer, shape, true)
 	if err == nil {
 		err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: p.in(plain)})
 	}

@@ -141,3 +141,59 @@ func TestMicStaysWhenAnotherTryFails(t *testing.T) {
 		}
 	}
 }
+
+// Without echo cancelling the plain devices are watched too, and both are
+// opened again when one of them is gone. With it back that ends.
+func TestPlainDevicesAreWatched(t *testing.T) {
+	voice, plain, lid, again, watch := openVoiceDevice, openDefaultDevice, lidClosed, voiceAgain, watchAudio
+	defer func() {
+		openVoiceDevice, openDefaultDevice, lidClosed, voiceAgain, watchAudio = voice, plain, lid, again, watch
+	}()
+	lidClosed = func() bool { return false }
+	voiceAgain = []time.Duration{2500 * time.Millisecond}
+	var both, one, opened, watched atomic.Int32
+	var broken atomic.Bool
+	broken.Store(true)
+	var moved atomic.Pointer[func()]
+	openVoiceDevice = func(func()) (Device, error) {
+		if broken.Load() {
+			return nil, errors.New("not now")
+		}
+		return &counted{madeUp: &madeUp{500, make(chan struct{}), sync.Once{}}, open: &both}, nil
+	}
+	openDefaultDevice = func(func(string, ...any)) (Device, error) {
+		opened.Add(1)
+		return &counted{madeUp: &madeUp{500, make(chan struct{}), sync.Once{}}, open: &one}, nil
+	}
+	watchAudio = func(_, _ string, f func()) func() {
+		watched.Add(1)
+		moved.Store(&f)
+		return func() { watched.Add(-1) }
+	}
+	l := &scripted{do: make(chan func()), up: make(chan struct{})}
+	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Logf: t.Logf, Line: func(string) Line { return l },
+		MicAccess: answer(avperm.Authorized, 0)}, "D1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Leave()
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(6 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: %d opened as one, %d plain, %d watched", what, both.Load(), one.Load(), watched.Load())
+			}
+		}
+	}
+	until("at first", func() bool { return one.Load() == 2 && watched.Load() == 1 })
+	before := opened.Load()
+	(*moved.Load())()
+	until("one of them is gone", func() bool { return opened.Load() == before+2 && one.Load() == 2 && watched.Load() == 1 })
+	broken.Store(false)
+	until("echo cancelling is back", func() bool { return both.Load() == 1 && one.Load() == 0 && watched.Load() == 0 })
+	broken.Store(true)
+	s.openMic()
+	until("and gone again", func() bool { return one.Load() == 2 && watched.Load() == 1 })
+	s.Leave()
+	until("the huddle is over", func() bool { return watched.Load() == 0 })
+}

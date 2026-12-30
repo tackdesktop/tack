@@ -350,6 +350,30 @@ func TestOffersThatAreRefused(t *testing.T) {
 	a.heard("after all that")
 }
 
+// The call's addresses change with its connection: Teams says so in an offer,
+// or as it takes our answer to one.
+func TestAddressesOfTheCall(t *testing.T) {
+	t.Parallel()
+	a := newAway(t)
+	told := func(what, at string) {
+		t.Helper()
+		a.l.b.rung(strings.Replace(socketAt, "%s", what, 1))
+		a.until(what+": Teams isn't told where we are, at the call's address", 5*time.Second, func() bool { return a.posts(at) > 0 })
+	}
+	a.p.tell("mediaAcknowledgement", obj{"mediaAcknowledgement": obj{"links": obj{"callLeg": personAt + "leg2"}}})
+	told("def", "leg2")
+	a.p.mu.Lock()
+	a.p.more = obj{"callLeg": personAt + "leg3"}
+	a.p.mu.Unlock()
+	a.p.offers(nil)
+	time.Sleep(200 * time.Millisecond) // our answer is through
+	told("ghi", "leg3")
+	if a.posts("leg") > 0 {
+		t.Error("the address before was told, too")
+	}
+	a.heard("after all that")
+}
+
 func TestReached(t *testing.T) {
 	for err, want := range map[error]bool{nil: true, statusError{"vídeo", 400}: true, statusError{"vídeo", 403}: true, statusError{"vídeo", 404}: true,
 		statusError{"vídeo", 401}: false, statusError{"vídeo", 407}: false, statusError{"vídeo", 408}: false, statusError{"vídeo", 429}: false, statusError{"vídeo", 503}: false, context.DeadlineExceeded: false} {

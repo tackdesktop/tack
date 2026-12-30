@@ -7,6 +7,7 @@
 - When you and the other person turn your cameras on at the same moment, both are seen. Teams answers one of the two with "try again", and Tack took that for a no: your camera went off, or came late.
 - A huddle goes on when your computer changes to another network: Tack tells Teams where you are now, and looks for another way to the other person until the sound is back. Before, it froze without a word. While it looks, the connection's icon in the huddle's window shows it.
 - When they hang up while your network is away, the huddle closes here too.
+- Tack keeps up when Teams moves a huddle to another of its servers, as when a third person joins. It went on asking the one before.
 - A microphone or speakers you picked that get unplugged in the middle of a huddle give way to the system's default at once, and are used again when they are back. The huddle went mute before, until you noticed.
 - The other people's pictures cost your computer much less: turning each one into colours took more than decoding it, and takes a twentieth of that now.
 - A huddle you pick up connects sooner. What it needs from Teams is asked for while it rings, and a network that lets no relay through holds it for two seconds, not four.

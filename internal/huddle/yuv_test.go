@@ -80,6 +80,24 @@ func TestColoursAreSaid(t *testing.T) {
 			t.Errorf("HD %v: it says %d", hd, got)
 		}
 	}
+	// the one that stands in when the system's fails, also in the middle
+	e, err := newPCMEncoder(64, 48)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := goh264.NewDecoder()
+	for i, hd := range []bool{false, true, false} {
+		f := NewTestCamera(64, 48, 15).(*testCamera).render(i)
+		f.HD = hd
+		au, err := e.Encode(f, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs, err := dec.DecodeFrames(au)
+		if err != nil || len(fs) != 1 || (fs[0].ColorMatrix == 1) != hd {
+			t.Errorf("picture %d, HD %v: %d pictures, %v", i, hd, len(fs), err)
+		}
+	}
 	// pure red, as each standard writes it
 	for _, c := range []struct {
 		y, cb, cr byte

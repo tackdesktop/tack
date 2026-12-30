@@ -445,7 +445,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	looking := false                                    // for another way, once Teams was told
 	doubt, unknown := false, int64(-1)                  // the call may have another address than the one we know; packets heard when Teams didn't know it
 	var held json.RawMessage                            // theirs, while ours is on its way
-	var agreed, gaveWay time.Time                       // on another way they asked for; in place of ours
+	var agreed, gaveWay, unknownAt time.Time            // on another way they asked for; in place of ours; when it didn't know it
 	type notice struct {
 		at  string
 		err error
@@ -467,14 +467,18 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			leg.Withdraw()
 			done <- errVideoCrossed()
 		}
-		direct := l.direct
+		direct, at := l.direct, l.link("callLeg")
 		if err := l.renegotiate(ctx, leg, servers, body); err != nil {
 			l.logf("renegociação: %v", err)
 		} else if looking = false; lost {
 			agreed = time.Now()
 			find.agreed(agreed)
 		}
-		doubt = doubt || direct != l.direct || !l.direct
+		if l.link("callLeg") != at {
+			doubt, unknown = false, -1
+		} else {
+			doubt = doubt || direct != l.direct || !l.direct
+		}
 	}
 	slow := time.NewTicker(slowAfter / 4)
 	defer slow.Stop()
@@ -531,7 +535,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					leg.Lost(false)
 				}
 				once, lost, looking, coming, shut, held, agreed = true, false, false, time.Time{}, time.Time{}, nil, time.Time{}
-				if in, _ := leg.Inbound(); unknown >= 0 && in > unknown+10 { // they are heard all the same: it is the address that isn't the call's
+				// they are heard all the same, or muted and still there: a connection
+				// whose other side is gone doesn't look fine for longer than five seconds
+				if in, _ := leg.Inbound(); unknown >= 0 && (in > unknown+10 || now.Sub(unknownAt) > 7*time.Second) {
 					doubt, unknown = true, -1
 				}
 				find.found()
@@ -597,6 +603,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				tries++
 				if gone(r.err) && !lost {
 					unknown, _ = leg.Inbound()
+					unknownAt = time.Now()
 				}
 			}
 			if r.at != l.b.lines.at() { // it changed meanwhile
@@ -786,6 +793,19 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					l.logf("encerrada (a chamada não existe mais)")
 					cut = true
 					return nil
+				}
+			case "call/mediaAcknowledgement": // to an answer of ours: a new connection may have other addresses
+				var a struct {
+					A struct {
+						Links map[string]any `json:"links"`
+					} `json:"mediaAcknowledgement"`
+				}
+				at := l.link("callLeg")
+				if json.Unmarshal(e.body, &a) == nil {
+					l.keep(a.A.Links)
+				}
+				if l.link("callLeg") != at {
+					doubt, unknown = false, -1
 				}
 			case "call/rejection":
 				if l.stale(e) {
@@ -1151,6 +1171,9 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 		err = l.post(ctx, "resposta de áudio", "POST", linkOf(o.Links["mediaAnswer"]), obj{"mediaAnswer": obj{
 			"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},
 			"clientContentForMediaController": l.mediaControl(), "mediaContent": l.content(sdp)}}, nil)
+		if err == nil {
+			l.keep(o.Links)
+		}
 		if err == nil && !direct && !goesOn {
 			err = l.reoffer(ctx, leg, servers)
 		}

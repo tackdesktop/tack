@@ -394,6 +394,7 @@ void *clack_sc_start(int kind, uint64_t id, int w, int h, int audio, uintptr_t h
 			cfg.height = h;
 			cfg.minimumFrameInterval = CMTimeMake(1, 15);
 			cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+			cfg.colorMatrix = kCGDisplayStreamYCbCrMatrix_ITU_R_709_2;
 			cfg.showsCursor = YES;
 			cfg.queueDepth = 5;
 			if (@available(macOS 13.0, *)) {

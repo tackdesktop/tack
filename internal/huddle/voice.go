@@ -1,6 +1,7 @@
 package huddle
 
 import (
+	"context"
 	"sync/atomic"
 	"time"
 )
@@ -11,6 +12,50 @@ import (
 // called once when others would be opened (another default, or a picked one that
 // went or came back): it stays on the ones it has.
 var openVoiceDevice func(moved func()) (Device, error)
+
+// watchAudio calls moved once when other devices would be opened than now, and
+// opens none itself. nil where the system has no such thing.
+var watchAudio func(mic, speakers string, moved func()) (stop func())
+
+// watchPlain has the plain devices opened again then. A device that is both
+// sides watches on its own.
+func (s *Session) watchPlain() {
+	if watchAudio == nil || s.o.OpenAudio != nil {
+		return
+	}
+	ctx, stop := context.WithCancel(s.ctx)
+	s.unwatch(stop)
+	_, speakers := SelectedAudioDevices()
+	moved := make(chan struct{}, 1)
+	end := watchAudio(MicInUse(), speakers, func() { moved <- struct{}{} })
+	go func() {
+		defer end()
+		defer stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-moved:
+		}
+		time.Sleep(devicesSettle)
+		if ctx.Err() == nil && s.canSwitch() {
+			s.logf("huddle: the audio devices changed")
+			s.SwitchAudio(true, true)
+		}
+	}()
+}
+
+// unwatch ends watchPlain, for next to take its place.
+func (s *Session) unwatch(next func()) {
+	s.mu.Lock()
+	old := s.watching
+	s.watching = next
+	s.mu.Unlock()
+	if old != nil {
+		old()
+	}
+}
+
+const devicesSettle = 400 * time.Millisecond // both sides of a headset, one after the other
 
 // voiceAgain is when to try again after it didn't open: a headset that comes or
 // goes takes the system a few seconds.
@@ -88,7 +133,7 @@ func (s *Session) openVoice() bool {
 	s.voiceMu.Lock()
 	defer s.voiceMu.Unlock()
 	d, err := openVoiceDevice(func() {
-		time.Sleep(400 * time.Millisecond) // both sides of a headset, one after the other
+		time.Sleep(devicesSettle)
 		if s.canSwitch() {
 			s.logf("huddle: the audio devices changed")
 			s.openMic()
@@ -104,6 +149,7 @@ func (s *Session) openVoice() bool {
 				return false
 			}
 			s.installSpeakers(&half{Device: d, left: left}, gen)
+			s.unwatch(nil)
 			s.apm.calm()
 			s.noVoice.Store(false)
 			s.logf("huddle: microphone and speakers with echo cancelling")

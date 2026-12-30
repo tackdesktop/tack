@@ -188,7 +188,9 @@ func (s *Session) openMic() {
 		}
 		return
 	}
-	s.installMic(dev, gen)
+	if s.installMic(dev, gen) {
+		s.watchPlain()
+	}
 }
 
 // hear takes what a microphone hears, for as long as it is the one in use.

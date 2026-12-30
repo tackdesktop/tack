@@ -140,8 +140,9 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	return p, nil
 }
 
-// How long a relay that doesn't answer holds a description: it rings meanwhile
-// for an offer, but who answers is waited for. What comes later is said again.
+// How long a relay that doesn't answer holds a description. It rings meanwhile
+// for an offer; who picks up is waited for, and what comes later is said again.
+// Once there was sound it isn't, and the way that is looked for may need it.
 const (
 	offerWaits  = 4 * time.Second
 	answerWaits = 2 * time.Second
@@ -205,7 +206,7 @@ func (l *Leg) Restart(ctx context.Context) (string, error) {
 	if _, err := p.pc.CreateOffer(&webrtc.OfferOptions{ICERestart: true}); err != nil {
 		return "", err
 	}
-	if err := p.gather(ctx, webrtc.GatheringCompletePromise(p.pc), answerWaits); err != nil { // nothing is heard meanwhile
+	if err := p.gather(ctx, webrtc.GatheringCompletePromise(p.pc), offerWaits); err != nil {
 		return "", err
 	}
 	return l.Reoffer(ctx)
@@ -306,7 +307,7 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 				l.attachVideo() // the other side brought the video lines now
 			}
 			defer l.s.freshPicture()
-			return l.local(ctx, l.cur, direct, answerWaits, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
+			return l.local(ctx, l.cur, direct, offerWaits, func() (webrtc.SessionDescription, error) { return l.cur.pc.CreateAnswer(nil) })
 		}
 	}
 	p, err := l.peer(servers)
@@ -320,7 +321,11 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	}
 	p.track.agree(offer)
 	p.find(m)
-	sdp, err := l.local(ctx, p, direct, answerWaits, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
+	most := answerWaits
+	if l.cur != nil {
+		most = offerWaits
+	}
+	sdp, err := l.local(ctx, p, direct, most, func() (webrtc.SessionDescription, error) { return p.pc.CreateAnswer(nil) })
 	if err != nil {
 		return "", err
 	}

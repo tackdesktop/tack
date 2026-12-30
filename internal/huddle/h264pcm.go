@@ -21,7 +21,7 @@ const maxPCMPixels = 640 * 360
 type pcmEncoder struct {
 	w, h     int // picture size (even)
 	mbw, mbh int
-	full     bool
+	full, hd bool
 	cur      [3][]byte // MB-aligned Y, Cb, Cr planes
 	prev     [3][]byte
 	have     bool
@@ -122,8 +122,8 @@ func (e *pcmEncoder) Encode(f *CameraFrame, key bool) ([]byte, error) {
 	if f == nil || f.W != e.w || f.H != e.h || len(f.Y) < f.YStride*(f.H-1)+f.W || len(f.UV) < f.UVStride*(f.H/2-1)+f.W {
 		return nil, errors.New("h264pcm: frame doesn't match the encoder")
 	}
-	if f.FullRange != e.full {
-		e.full, key = f.FullRange, true // the range is in the SPS
+	if f.FullRange != e.full || f.HD != e.hd {
+		e.full, e.hd, key = f.FullRange, f.HD, true // both are in the SPS
 	}
 	e.load(f)
 	key = key || !e.have
@@ -178,7 +178,14 @@ func (e *pcmEncoder) sps() []byte {
 	} else {
 		b.u(1, 0)
 	}
-	b.u(1, 0) // colour_description_present_flag
+	if e.hd {
+		b.u(1, 1)
+		for range 3 { // primaries, transfer, matrix: BT.709's
+			b.u(8, 1)
+		}
+	} else {
+		b.u(1, 0) // colour_description_present_flag
+	}
 	b.u(1, 0) // chroma_loc_info_present_flag
 	b.u(1, 0) // timing_info_present_flag
 	b.u(1, 0) // nal_hrd_parameters_present_flag
