@@ -185,11 +185,8 @@ func (s *Session) reported(voice uint32, rs []rtcp.ReceptionReport, now time.Tim
 		}
 		s.stats.theirLost = max(s.stats.theirLost, float64(r.FractionLost)/256)
 		s.stats.theirJitter = max(s.stats.theirJitter, time.Duration(r.Jitter)*time.Second/sampleRate)
-		if r.LastSenderReport != 0 {
-			// RFC 3550 6.4.1, in 1/65536 s
-			if d := int32(ntp32(now) - r.LastSenderReport - r.Delay); d >= 0 {
-				s.stats.roundTrip = time.Duration(d) * time.Second / 65536
-			}
+		if d := tripOf(r, now); d > 0 {
+			s.stats.roundTrip = d
 		}
 	}
 }

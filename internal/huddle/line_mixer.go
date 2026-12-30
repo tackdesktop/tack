@@ -41,7 +41,7 @@ func keep(pc *webrtc.PeerConnection, name string) (*kept, error) {
 				continue
 			}
 			if p := k.to.Load(); p != nil {
-				p.feedback(pkts)
+				p.feedback(pkts, ssrcOf(k.sender))
 			}
 		}
 	}()

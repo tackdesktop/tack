@@ -1,0 +1,93 @@
+package huddle
+
+import (
+	"sync"
+	"time"
+
+	"github.com/pion/rtcp"
+)
+
+// rateFit finds what the way to the other side carries, from what they say of
+// the pictures that came. A picture that is too much for it takes the voice's
+// place in every queue on the way: the voice gets late and full of holes.
+type rateFit struct {
+	mu        sync.Mutex
+	bps       float64 // zero: whatever is wanted
+	bad, good int     // reports in a row
+	quickest  time.Duration
+	lost      float64 // the worst since at
+	at        time.Time
+}
+
+const (
+	fitEvery = 800 * time.Millisecond // reports closer together count as one
+	fitLate  = 300 * time.Millisecond // over the quickest answer: a queue is filling
+)
+
+// report takes a share lost and how long an answer took (zero: unknown), and
+// says how much to send, between least and most.
+func (r *rateFit) report(lost float64, trip time.Duration, now time.Time, least, most int) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.bps == 0 {
+		r.bps = float64(most)
+	}
+	r.lost = max(r.lost, lost)
+	if now.Sub(r.at) < fitEvery {
+		return int(r.bps)
+	}
+	lost, r.lost, r.at = r.lost, 0, now
+	late := time.Duration(0)
+	if trip > 0 {
+		if r.quickest == 0 || trip < r.quickest {
+			r.quickest = trip
+		} else {
+			r.quickest += (trip - r.quickest) / 100 // another way may be longer for good
+		}
+		late = trip - r.quickest
+	}
+	switch {
+	case lost > .1 || late > fitLate:
+		r.good = 0
+		if r.bad++; r.bad > 1 || lost > .3 {
+			r.bad, r.bps = 0, max(float64(least), r.bps*.7)
+		}
+	case lost < .03 && late < fitLate/2:
+		r.bad = 0
+		if r.good++; r.good > 3 {
+			r.good, r.bps = 0, min(float64(most), r.bps*1.15)
+		}
+	default:
+		r.good, r.bad = 0, 0
+	}
+	return int(r.bps)
+}
+
+// tripOf is how long our report took to them and back, RFC 3550 6.4.1; zero
+// when theirs doesn't tell.
+func tripOf(r rtcp.ReceptionReport, now time.Time) time.Duration {
+	if r.LastSenderReport == 0 {
+		return 0
+	}
+	d := int32(ntp32(now) - r.LastSenderReport - r.Delay)
+	if d < 0 {
+		return 0
+	}
+	return time.Duration(d) * time.Second / 65536
+}
+
+// cameraArea is how large a picture bps is enough for. was is the area now: it
+// grows again only with some to spare, since each change starts over.
+func cameraArea(bps, was int) int {
+	area := camPixels
+	for _, s := range []struct{ bps, area int }{{700_000, 960 * 540}, {350_000, 640 * 360}} {
+		need := s.bps
+		if was <= s.area {
+			need = need * 13 / 10
+		}
+		if bps < need {
+			area = s.area
+		}
+	}
+	return area
+}

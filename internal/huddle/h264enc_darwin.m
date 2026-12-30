@@ -14,7 +14,7 @@ extern void clackVTOutput(uintptr_t h, void *data, int len, int key);
 typedef struct {
 	VTCompressionSessionRef s;
 	uintptr_t h;
-	int w, hh;
+	int w, hh, screen;
 } clackVT;
 
 static void appendBytes(uint8_t **buf, size_t *len, size_t *cap, const void *p, size_t n) {
@@ -100,6 +100,20 @@ static void setInt(VTCompressionSessionRef s, CFStringRef k, int v) {
 	CFRelease(n);
 }
 
+static void setRate(clackVT *e, int bps) {
+	setInt(e->s, kVTCompressionPropertyKey_AverageBitRate, bps);
+	// at most 1.5x the average over any second; a screen's keyframe
+	// (all text) gets 3x, so it stays readable
+	int limit = e->screen ? bps / 8 * 3 : bps / 8 * 3 / 2, one = 1;
+	CFNumberRef ln = CFNumberCreate(NULL, kCFNumberIntType, &limit), on = CFNumberCreate(NULL, kCFNumberIntType, &one);
+	CFTypeRef lim[2] = {ln, on};
+	CFArrayRef la = CFArrayCreate(NULL, lim, 2, &kCFTypeArrayCallBacks);
+	VTSessionSetProperty(e->s, kVTCompressionPropertyKey_DataRateLimits, la);
+	CFRelease(la);
+	CFRelease(ln);
+	CFRelease(on);
+}
+
 // clack_vt_new makes a realtime constrained-baseline H.264 session (the
 // hardware encoder when there is one, else Apple's software one).
 void *clack_vt_new(int w, int h, int fps, int bps, int screen, uintptr_t handle, int *status) {
@@ -132,17 +146,8 @@ void *clack_vt_new(int w, int h, int fps, int bps, int screen, uintptr_t handle,
 		VTSessionSetProperty(e->s, kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse);
 		setInt(e->s, kVTCompressionPropertyKey_ExpectedFrameRate, fps);
 		setInt(e->s, kVTCompressionPropertyKey_MaxKeyFrameInterval, fps * 20); // Chime asks (PLI) when it needs one
-		setInt(e->s, kVTCompressionPropertyKey_AverageBitRate, bps);
-		// at most 1.5x the average over any second; a screen's keyframe
-		// (all text) gets 3x, so it stays readable
-		int limit = screen ? bps / 8 * 3 : bps / 8 * 3 / 2, one = 1;
-		CFNumberRef ln = CFNumberCreate(NULL, kCFNumberIntType, &limit), on = CFNumberCreate(NULL, kCFNumberIntType, &one);
-		CFTypeRef lim[2] = {ln, on};
-		CFArrayRef la = CFArrayCreate(NULL, lim, 2, &kCFTypeArrayCallBacks);
-		VTSessionSetProperty(e->s, kVTCompressionPropertyKey_DataRateLimits, la);
-		CFRelease(la);
-		CFRelease(ln);
-		CFRelease(on);
+		e->screen = screen;
+		setRate(e, bps);
 		st = VTCompressionSessionPrepareToEncodeFrames(e->s);
 		if (st != noErr) {
 			VTCompressionSessionInvalidate(e->s);
@@ -194,8 +199,7 @@ int clack_vt_encode(void *p, const uint8_t *y, int ys, const uint8_t *uv, int uv
 }
 
 void clack_vt_bitrate(void *p, int bps) {
-	clackVT *e = p;
-	setInt(e->s, kVTCompressionPropertyKey_AverageBitRate, bps);
+	setRate(p, bps);
 }
 
 void clack_vt_free(void *p) {

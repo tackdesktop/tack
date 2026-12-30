@@ -22,6 +22,7 @@ package huddle
 // browsers without simulcast, and is all Clack sends.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -475,6 +476,9 @@ type h264Pub struct {
 	errAt   time.Time
 	keyReq  atomic.Bool
 	remb    atomic.Int64
+	fit     rateFit
+	fits    atomic.Int64 // what fit says, 0 until it does
+	area    int          // a camera's, by the rate (encMu)
 	sent    atomic.Int64
 
 	keys, asks, bytes atomic.Int64 // for the log (line_diary.go)
@@ -516,15 +520,30 @@ func (p *h264Pub) readRTCP(sender *webrtc.RTPSender) {
 			}
 			continue // one that can't be read: pion resends what is missing in here
 		}
-		p.feedback(pkts)
+		p.feedback(pkts, ssrcOf(sender))
 	}
+}
+
+func ssrcOf(sender *webrtc.RTPSender) uint32 {
+	if e := sender.GetParameters().Encodings; len(e) > 0 {
+		return uint32(e[0].SSRC)
+	}
+	return 0
 }
 
 func closed(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrClosedPipe) || errors.Is(err, net.ErrClosed)
 }
 
-func (p *h264Pub) feedback(pkts []rtcp.Packet) {
+func (p *h264Pub) feedback(pkts []rtcp.Packet, ssrc uint32) {
+	heard := func(rs []rtcp.ReceptionReport) {
+		now := time.Now()
+		for _, r := range rs {
+			if r.SSRC == ssrc && p.bps > 0 {
+				p.fits.Store(int64(p.fit.report(float64(r.FractionLost)/256, tripOf(r, now), now, p.minBps, p.bps)))
+			}
+		}
+	}
 	for _, pk := range pkts {
 		switch pk := pk.(type) {
 		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
@@ -532,6 +551,10 @@ func (p *h264Pub) feedback(pkts []rtcp.Packet) {
 			p.asks.Add(1)
 		case *rtcp.ReceiverEstimatedMaximumBitrate:
 			p.remb.Store(int64(pk.Bitrate))
+		case *rtcp.ReceiverReport:
+			heard(pk.Reports)
+		case *rtcp.SenderReport:
+			heard(pk.Reports)
 		}
 	}
 }
@@ -570,20 +593,39 @@ func (p *h264Pub) sendTo(f *CameraFrame, write func(au []byte, d time.Duration) 
 
 // encode runs f through the encoder (made or remade for its size) and
 // writes the access unit; encMu is held.
+// rate is how much to send now: what is wanted, or what the other side says
+// it can take, or what comes through.
+func (p *h264Pub) rate() int {
+	bps := int64(p.bps)
+	if r := p.remb.Load(); r > 0 {
+		bps = min(bps, r*9/10)
+	}
+	if r := p.fits.Load(); r > 0 {
+		bps = min(bps, r)
+	}
+	return int(max(int64(p.minBps), bps))
+}
+
 func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) error, logf func(string, ...any)) {
-	if p.enc == nil || p.srcSize != [2]int{f.W, f.H} {
+	bps := p.rate()
+	area := p.area
+	if !p.screen { // text has to be read: a screen gets coarser, not smaller
+		area = cameraArea(bps, cmp.Or(p.area, camPixels))
+	}
+	if p.enc == nil || p.srcSize != [2]int{f.W, f.H} || area != p.area {
+		p.area = area
 		if p.enc != nil {
 			p.enc.Close()
 			p.enc = nil
 		}
 		ew, eh := f.W, f.H
 		if !p.screen { // some cameras only give more than was asked of them
-			ew, eh = fitArea(f.W, f.H, camPixels)
+			ew, eh = fitArea(f.W, f.H, area)
 		}
-		enc, err := newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: p.bps, Screen: p.screen}, logf)
+		enc, err := newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: bps, Screen: p.screen}, logf)
 		if err != nil && p.screen {
 			if ew, eh = fitArea(f.W, f.H, maxPCMPixels); ew < f.W {
-				enc, err = newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: p.bps, Screen: true}, logf)
+				enc, err = newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: bps, Screen: true}, logf)
 			}
 		}
 		if err != nil {
@@ -594,7 +636,7 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 			return
 		}
 		logf("huddle: %s %dx%d, %s H.264", p.what, ew, eh, enc.Name())
-		p.enc, p.encBps = enc, p.bps
+		p.enc, p.encBps = enc, bps
 		p.srcSize, p.encSize = [2]int{f.W, f.H}, [2]int{ew, eh}
 		p.keyReq.Store(true)
 	}
@@ -603,12 +645,9 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 		scaleNV12(&p.scaled, f, p.encSize[0], p.encSize[1])
 		in = &p.scaled
 	}
-	if r := p.remb.Load(); r > 0 {
-		bps := int(max(int64(p.minBps), min(int64(p.bps), r*9/10)))
-		if d := bps - p.encBps; d > p.encBps/10 || -d > p.encBps/10 {
-			p.enc.SetBitrate(bps)
-			p.encBps = bps
-		}
+	if d := bps - p.encBps; d > p.encBps/10 || -d > p.encBps/10 {
+		p.enc.SetBitrate(bps)
+		p.encBps = bps
 	}
 	key := p.whole(time.Now())
 	au, err := p.enc.Encode(in, key)

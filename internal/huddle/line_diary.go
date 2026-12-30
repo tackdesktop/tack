@@ -50,7 +50,7 @@ func (s *Session) diary(done <-chan struct{}) {
 				s.logf("huddle: sound: the microphone peaks at %d dB, gain %.0f dB, held back up to %.0f dB; they lost %.1f%%, jitter %d ms, round trip %d ms; the speakers ran dry %d times", decibels(top), gain, held,
 					st.theirLost*100, st.theirJitter.Milliseconds(), st.roundTrip.Milliseconds(), speakersDry.Swap(0))
 				if c := &s.cam.h264Pub; c.sent.Load() != pics {
-					s.logf("huddle: camera: %d pictures, %d of them whole, asked for %d times, %d kbit/s", c.sent.Load()-pics, c.keys.Load()-keys, c.asks.Load()-asks, (c.bytes.Load()-bytes)*8/1000/max(1, int64(time.Since(at).Seconds())))
+					s.logf("huddle: camera: %d pictures, %d of them whole, asked for %d times, %d kbit/s of %d", c.sent.Load()-pics, c.keys.Load()-keys, c.asks.Load()-asks, (c.bytes.Load()-bytes)*8/1000/max(1, int64(time.Since(at).Seconds())), c.rate()/1000)
 					pics, keys, asks, bytes = c.sent.Load(), c.keys.Load(), c.asks.Load(), c.bytes.Load()
 				}
 				at = time.Now()
