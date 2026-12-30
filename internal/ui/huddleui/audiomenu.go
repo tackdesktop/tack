@@ -53,7 +53,8 @@ func (c *Controller) micCtls(st huddle.State, menuOpen bool) []ctl {
 func (c *Controller) audioMenu(s *huddle.Session, th *theme.Theme, inBar bool) []popups.MenuItem {
 	mics, _ := listAudioDevices(true)
 	outs, _ := listAudioDevices(false)
-	micSel, outSel := huddle.SelectedAudioDevices()
+	_, outSel := huddle.SelectedAudioDevices()
+	micSel := huddle.MicInUse()
 	c.mic.mu.Lock()
 	c.mic.mics = len(mics)
 	c.mic.mu.Unlock()

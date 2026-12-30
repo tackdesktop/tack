@@ -271,7 +271,7 @@ func deny() <-chan avperm.Status {
 func nullAudio(func(string, ...any)) (huddle.Device, error) { return huddle.NewToneDevice(0), nil }
 
 func TestMicNoteFor(t *testing.T) {
-	for _, m := range []huddle.MicStatus{huddle.MicDenied, huddle.MicRestricted, huddle.MicNoUsage, huddle.MicFailed, huddle.MicSilent} {
+	for _, m := range []huddle.MicStatus{huddle.MicDenied, huddle.MicRestricted, huddle.MicNoUsage, huddle.MicFailed, huddle.MicSilent, huddle.MicLid} {
 		n, ok := micNoteFor(huddle.State{Mic: m, MicErr: "boom"})
 		if !ok || n.title == "" || n.body == "" || micShort(m) == "" {
 			t.Fatalf("%v: no note", m)

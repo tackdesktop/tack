@@ -34,7 +34,15 @@ func (s *Session) voiced() bool {
 // while the other side talks, that is its job. But a microphone that hears the
 // viewer while nothing of it comes out leaves them mute without knowing:
 // better an echo than that.
-func (s *Session) checkVoice() {
+func (s *Session) checkVoice(why string) {
+	if micAsleep() { // the lid was closed meanwhile
+		s.openMic()
+		return
+	}
+	if !s.voiced() {
+		s.setMic(MicSilent, why)
+		return
+	}
 	open := s.openAudio()
 	if open == nil || !s.voiceMu.TryLock() {
 		return

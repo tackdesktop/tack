@@ -46,8 +46,9 @@ func (d *madeUp) Close() { d.once.Do(func() { close(d.stop) }) }
 // Echo cancelling that gives nothing while somebody talks is given up for the
 // plain microphone. In a quiet room it stays, and nobody is warned.
 func TestVoiceThatGivesNothing(t *testing.T) {
-	voice, plain := openVoiceDevice, openDefaultDevice
-	defer func() { openVoiceDevice, openDefaultDevice = voice, plain }()
+	voice, plain, lid := openVoiceDevice, openDefaultDevice, lidClosed
+	defer func() { openVoiceDevice, openDefaultDevice, lidClosed = voice, plain, lid }()
+	lidClosed = func() bool { return false } // whatever this computer's is
 	for _, room := range []struct {
 		amp     int
 		gone    bool

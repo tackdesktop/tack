@@ -21,10 +21,11 @@ const (
 	MicNoUsage              // the app bundle can't ask (no usage description)
 	MicFailed               // the device didn't open: MicErr says why
 	MicSilent               // capture runs but delivers only zeros (or nothing)
+	MicLid                  // the laptop's own, off while the lid is closed (lid.go)
 )
 
 func (m MicStatus) String() string {
-	return [...]string{"ok", "starting", "denied", "restricted", "no usage description", "failed", "silent"}[m]
+	return [...]string{"ok", "starting", "denied", "restricted", "no usage description", "failed", "silent", "off for the closed lid"}[m]
 }
 
 // Problem reports whether m is something to tell the user about.
@@ -150,6 +151,16 @@ func (s *Session) openMic() {
 		s.setMic(m, "")
 		return
 	}
+	if asleep := s.o.OpenAudio == nil && standIn(s.logf); asleep {
+		defer func() { // open all the same: it hears again as the lid opens
+			s.mu.Lock()
+			ok := s.micStatus == MicOK
+			s.mu.Unlock()
+			if ok {
+				s.setMic(MicLid, "")
+			}
+		}()
+	}
 	if s.voiced() && s.openVoice() {
 		return
 	}
@@ -208,17 +219,17 @@ func (s *Session) checkMic(now time.Time) {
 	s.mu.Lock()
 	cur := s.micStatus
 	s.mu.Unlock()
-	if cur != MicOK && cur != MicSilent {
+	if cur != MicOK && cur != MicSilent && cur != MicLid {
 		return
 	}
 	silent, why := s.mic.silent(now)
 	switch {
-	case silent && cur == MicOK && s.voiced():
+	case silent && cur == MicOK && (s.voiced() || lidClosed()):
 		s.mic.started(now) // looked at again later
-		go s.checkVoice()
+		go s.checkVoice(why)
 	case silent && cur == MicOK:
 		s.setMic(MicSilent, why)
-	case !silent && cur == MicSilent:
+	case !silent && cur != MicOK && s.mic.heard():
 		s.setMic(MicOK, "")
 	}
 }
@@ -247,6 +258,13 @@ func (m *micFramer) note(pcm []int16, now time.Time) {
 			return
 		}
 	}
+}
+
+// heard reports a sample that wasn't zero since capture started.
+func (m *micFramer) heard() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.w.lastSound.IsZero()
 }
 
 func (m *micFramer) silent(now time.Time) (bool, string) {

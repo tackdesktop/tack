@@ -55,8 +55,8 @@ func (u *voiceUnit) Start(capture, playback func([]int16)) error {
 	}
 	u.capture, u.playback = capture, playback
 	u.h = cgo.NewHandle(u)
-	micID, outID := SelectedAudioDevices()
-	mic, out := C.CString(deviceUID(micID)), C.CString(deviceUID(outID))
+	_, outID := SelectedAudioDevices()
+	mic, out := C.CString(deviceUID(MicInUse())), C.CString(deviceUID(outID))
 	defer C.free(unsafe.Pointer(mic))
 	defer C.free(unsafe.Pointer(out))
 	var channels, step, code C.int

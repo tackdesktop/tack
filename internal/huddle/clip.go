@@ -78,6 +78,7 @@ func OpenClipMic(ctx context.Context, o ClipMicOptions, capture func(pcm []int16
 		if openDefaultDevice == nil {
 			return nil, MicFailed, ErrNoAudio
 		}
+		standIn(logf)
 		d, err := openDefaultDevice(logf)
 		if err != nil {
 			return nil, MicFailed, err

@@ -352,6 +352,7 @@ func AudioDevices(capture bool) ([]AudioDevice, error) {
 var devSel struct {
 	sync.Mutex
 	mic, speaker string
+	stand        string // opened in place of mic (lid.go)
 }
 
 // OnSelectAudio, when set before any pick, runs after each one.
@@ -361,6 +362,9 @@ var OnSelectAudio func()
 // previews open from now on (AudioDevice.ID; "" is the system default).
 func SelectAudioDevices(mic, speaker string) {
 	devSel.Lock()
+	if devSel.mic != mic {
+		devSel.stand = ""
+	}
 	devSel.mic, devSel.speaker = mic, speaker
 	devSel.Unlock()
 	if OnSelectAudio != nil {

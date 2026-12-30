@@ -158,7 +158,7 @@ func trimLead(s string) string {
 // startMicChecks starts the no-audio check's 1 s interval for s.
 func (c *Controller) startMicChecks(s *huddle.Session) {
 	m := &c.mic
-	mic, _ := huddle.SelectedAudioDevices()
+	mic := huddle.MicInUse()
 	stop := make(chan struct{})
 	m.mu.Lock()
 	if m.stop != nil {
@@ -243,7 +243,7 @@ func (c *Controller) checkNoAudio() {
 	}
 	st := s.State()
 	detected := s.SelfAudioDetected()
-	mic, _ := huddle.SelectedAudioDevices()
+	mic := huddle.MicInUse()
 	raised := false
 	m.mu.Lock()
 	if m.device != mic { // another microphone: check it afresh

@@ -31,6 +31,7 @@ type micNote struct {
 var (
 	micGOOS     = runtime.GOOS
 	micSettings = avperm.SettingsURL
+	micAccess   = avperm.Check
 )
 
 // settingsLabel is the button that opens the privacy pane.
@@ -68,10 +69,16 @@ func micNoteFor(st huddle.State) (micNote, bool) {
 		return micNote{title: nsHuddles.T("{app} couldn't start your microphone", "app", AppName), body: body, retry: true}, true
 	case huddle.MicSilent:
 		body := i18n.L("Check your input device and that it isn't muted.")
+		if micGOOS == "darwin" && micAccess(avperm.Mic) == avperm.Authorized {
+			page = "" // macOS lets the app hear: its settings have nothing to turn on
+		}
 		if page != "" {
 			body = nsHuddles.T("Check your input device, and that {app} is allowed in {where}.", "app", AppName, "where", where)
 		}
 		return micNote{title: i18n.L("Your microphone isn't picking up any sound"), body: body, settings: page, retry: true}, true
+	case huddle.MicLid:
+		return micNote{title: i18n.L("This computer's microphone is off"),
+			body: i18n.L("It turns off while the lid is closed. Open the lid, or connect another microphone."), retry: true}, true
 	}
 	return micNote{}, false
 }
@@ -228,6 +235,8 @@ func micShort(m huddle.MicStatus) string {
 		return "Microphone didn't start"
 	case huddle.MicSilent:
 		return "Your mic picks up no sound"
+	case huddle.MicLid:
+		return "Mic off: the lid is closed"
 	}
 	return ""
 }

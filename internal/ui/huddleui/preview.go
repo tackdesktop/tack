@@ -308,7 +308,7 @@ func (w *previewWindow) view() previewView {
 		v.CamBad = !cameraSupported()
 	}
 	micSel, outSel := huddle.SelectedAudioDevices()
-	v.Labels[0] = deviceLabel(devs["mic"], micSel)
+	v.Labels[0] = deviceLabel(devs["mic"], huddle.MicInUse())
 	v.Labels[1] = deviceLabel(devs["out"], outSel)
 	v.Labels[2] = nsHuddles.T("Default")
 	if v.CamBad {

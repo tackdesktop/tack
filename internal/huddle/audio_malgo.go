@@ -16,6 +16,13 @@ import (
 func init() {
 	openDefaultDevice = openMalgo
 	listAudioDevices = listMalgo
+	openMicOn = func(id string, logf func(string, ...any)) (Device, error) {
+		d, err := openMalgo(logf)
+		if err == nil {
+			d.(*malgoDevice).only = id
+		}
+		return d, err
+	}
 }
 
 func listMalgo(capture bool) ([]AudioDevice, error) {
@@ -66,6 +73,7 @@ type malgoDevice struct {
 	cap, play *malgo.Device
 	once      sync.Once
 	logf      func(string, ...any)
+	only      string // this microphone, whatever was picked
 }
 
 func openMalgo(logf func(string, ...any)) (Device, error) {
@@ -85,7 +93,11 @@ func samples(b []byte) []int16 {
 
 func (d *malgoDevice) Start(capture func([]int16), playback func([]int16)) error {
 	var errs []error
-	micID, outID := SelectedAudioDevices()
+	_, outID := SelectedAudioDevices()
+	micID := MicInUse()
+	if d.only != "" {
+		micID = d.only
+	}
 	if capture != nil {
 		cfg := malgo.DefaultDeviceConfig(malgo.Capture)
 		cfg.Capture.DeviceID = d.deviceID(malgo.Capture, micID)

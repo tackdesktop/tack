@@ -80,7 +80,9 @@ func (p *Preview) openMic() {
 		}
 		open := p.o.OpenAudio
 		if open == nil {
-			open = openDefaultDevice
+			if open = openDefaultDevice; open != nil {
+				standIn(p.o.Logf)
+			}
 		}
 		if open == nil {
 			p.setMic(MicFailed, "this build has no audio support", nil)
