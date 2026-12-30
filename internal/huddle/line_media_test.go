@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
@@ -127,6 +128,7 @@ type rawTrack struct {
 	ssrc uint32
 	seq  uint16
 	ts   uint32
+	last []said
 }
 
 func (r *rawTrack) Bind(c webrtc.TrackLocalContext) (webrtc.RTPCodecParameters, error) {
@@ -155,6 +157,22 @@ func (r *rawTrack) send(pt uint8, payload []byte) {
 	r.seq++
 	r.ts += frameSamples
 	_, _ = r.w.WriteRTP(&rtp.Header{Version: 2, PayloadType: pt, SequenceNumber: r.seq, Timestamp: r.ts, SSRC: r.ssrc}, payload)
+}
+
+// sendTwice sends pkt behind the one before it, and loses every seventh.
+func (r *rawTrack) sendTwice(pkt []byte) {
+	r.mu.Lock()
+	body := withEarlier(ptOpus, r.last, r.ts+frameSamples, pkt)
+	r.last = []said{{r.ts + frameSamples, slices.Clone(pkt)}}
+	lose := (r.seq+1)%7 == 0
+	if lose {
+		r.seq++
+		r.ts += frameSamples
+	}
+	r.mu.Unlock()
+	if !lose {
+		r.send(redNumber, body)
+	}
 }
 
 // lateConn is a network that loses everything until open.
@@ -197,6 +215,8 @@ type them struct {
 	seq   uint16
 	lost  int         // of the sound's packets
 	moved atomic.Bool // their Opus is ptMoved, and ptOpus something else
+	twice atomic.Bool // they send each packet twice, and lose every seventh of all
+	ssrc  uint32      // of our sound
 	stop  chan struct{}
 }
 
@@ -209,6 +229,7 @@ func newThem(t *testing.T) *them {
 		}
 	}
 	reg(webrtc.MimeTypeOpus, ptOpus, 48000, 2, "minptime=10;useinbandfec=1", webrtc.RTPCodecTypeAudio)
+	reg(mimeRed, redNumber, 48000, 2, "111/111", webrtc.RTPCodecTypeAudio)
 	reg(webrtc.MimeTypeH264, 106, 90000, 0, lineH264, webrtc.RTPCodecTypeVideo)
 	udp, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
@@ -233,6 +254,7 @@ func newThem(t *testing.T) *them {
 			return
 		}
 		defer dec.Close()
+		played := uint16(0)
 		for buf := make([]byte, 1500); ; {
 			n, _, err := tr.Read(buf)
 			if err != nil && !errors.Is(err, webrtc.ErrCodecNotFound) { // a number it doesn't know is read all the same
@@ -243,7 +265,18 @@ func newThem(t *testing.T) *them {
 				t.Error(err)
 				continue
 			}
+			if p.twice.Load() && tr.Kind() == webrtc.RTPCodecTypeAudio && pkt.SequenceNumber%7 == 0 {
+				continue
+			}
+			all := []*rtp.Packet{pkt}
+			if pkt.PayloadType == redNumber {
+				all = slices.DeleteFunc(apart(pkt, func(n uint8) bool { return n == ptOpus }), func(one *rtp.Packet) bool { return int16(one.SequenceNumber-played) <= 0 })
+			}
+			played = pkt.SequenceNumber
 			p.mu.Lock()
+			if tr.Kind() == webrtc.RTPCodecTypeAudio {
+				p.ssrc = pkt.SSRC
+			}
 			p.pts[tr.Kind().String()+"/"+tr.Codec().MimeType]++
 			p.pts[fmt.Sprint(tr.Kind(), " ", pkt.PayloadType)]++
 			if tr.Kind() == webrtc.RTPCodecTypeAudio {
@@ -254,10 +287,12 @@ func newThem(t *testing.T) *them {
 			}
 			p.mu.Unlock()
 			if tr.Kind() == webrtc.RTPCodecTypeAudio {
-				if pcm, err := dec.Decode(pkt.Payload); err == nil {
-					p.mu.Lock()
-					p.pcm = append(p.pcm, pcm...)
-					p.mu.Unlock()
+				for _, one := range all {
+					if pcm, err := dec.Decode(one.Payload); err == nil {
+						p.mu.Lock()
+						p.pcm = append(p.pcm, pcm...)
+						p.mu.Unlock()
+					}
 				}
 			}
 		}
@@ -292,7 +327,9 @@ func (p *them) speak(noise bool) {
 			continue
 		}
 		if pkt, err := enc.Encode(pcm, frameSamples, buf); err == nil {
-			if p.moved.Load() {
+			if p.twice.Load() {
+				p.mic.sendTwice(pkt)
+			} else if p.moved.Load() {
 				if n/frameSamples%5 == 0 {
 					p.mic.send(ptOpus, []byte{0x78, 0xff, 0x13, 0x55, 0xaa, 0x91, 0x07, 0xc3, 0x3e, 0x68})
 				}
@@ -618,6 +655,38 @@ func TestLineOpusRenumbered(t *testing.T) {
 	defer p.mu.Unlock()
 	if p.pts["audio 111"] != 0 || p.pts["audio 102"] == 0 {
 		t.Errorf("we sent %v", p.pts)
+	}
+}
+
+// They say that they lose some of our voice: it goes twice from then on, and
+// nobody hears that every seventh packet is lost, on either side.
+func TestLineLosesSome(t *testing.T) {
+	s, l, card, p := lineCall(t)
+	go p.speak(false)
+	l.dial(t, p)
+	time.Sleep(time.Second)
+	both(t, "at first", card, p)
+	p.mu.Lock()
+	if p.pts["audio 97"] != 0 || p.pts["audio 111"] == 0 {
+		t.Errorf("before anything was lost we sent %v", p.pts)
+	}
+	voice := p.ssrc
+	p.mu.Unlock()
+	p.twice.Store(true)
+	if err := p.pc.WriteRTCP([]rtcp.Packet{&rtcp.ReceiverReport{SSRC: 1, Reports: []rtcp.ReceptionReport{{SSRC: voice, FractionLost: 36}}}}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	both(t, "every seventh is lost", card, p)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pts["audio 97"] < 50 {
+		t.Errorf("we sent %v", p.pts)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if st := s.stats; st.audioSaved < 8 || st.audioLost-st.audioSaved > 2 {
+		t.Errorf("we lost %d of theirs and found %d again", st.audioLost, st.audioSaved)
 	}
 }
 

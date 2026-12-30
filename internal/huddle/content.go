@@ -348,7 +348,7 @@ func (c *contentConn) contentDesc() *streamDesc {
 }
 
 func (c *contentConn) setupMedia(turn *turnCreds) error {
-	api, err := newAPI()
+	api, err := newAPI(false)
 	if err != nil {
 		return err
 	}

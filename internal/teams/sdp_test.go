@@ -200,6 +200,12 @@ func TestCallVideo(t *testing.T) {
 		t.Errorf("the first offer shows video already, or not as Teams has it:\n%s", first)
 	}
 
+	for _, want := range []string{" RTP/SAVP 111 97\r\n", "a=rtpmap:97 RED/8000\r\n", "a=fmtp:97 111/111\r\n"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first offer has no %q:\n%s", want, first)
+		}
+	}
+
 	a.SetCamera(true)
 	wait("b doesn't see a's camera", watches(b, "UA", false))
 	b.SetCamera(true)
@@ -245,6 +251,28 @@ func TestCallVideo(t *testing.T) {
 
 // What a group's mixer or a phone offers besides sound is refused, line by
 // line and in place.
+// The number for packets that have the ones before them again is taken from
+// Teams' description, and only when there would be Opus in them.
+func TestRedOf(t *testing.T) {
+	for text, want := range map[string]string{
+		"m=audio 9 RTP/SAVP 109 111 97 9\r\na=rtpmap:111 OPUS/48000/2\r\na=rtpmap:97 RED/8000\r\n":                   "97",
+		"m=audio 9 RTP/SAVP 111 63\r\na=rtpmap:111 opus/48000/2\r\na=rtpmap:63 red/48000/2\r\na=fmtp:63 111/111\r\n": "63",
+		"m=audio 9 RTP/SAVP 111 97\r\na=rtpmap:111 opus/48000/2\r\na=rtpmap:97 RED/8000\r\na=fmtp:97 104/104\r\n":    "",
+		"m=audio 9 RTP/SAVP 111\r\na=rtpmap:111 opus/48000/2\r\na=rtpmap:97 RED/8000\r\n":                            "",
+		"m=audio 9 RTP/SAVP 111 97\r\na=rtpmap:111 opus/48000/2\r\na=rtpmap:97 CN/8000\r\n":                          "",
+	} {
+		m, ok := readSDP("v=0\r\n" + text).audio()
+		if got := m.red(m.opus()); !ok || got != want {
+			t.Errorf("%q, not %q, in %q", got, want, text)
+		}
+		const more = "a=ice-ufrag:u\r\na=ice-pwd:p\r\na=fingerprint:sha-256 AA\r\n"
+		plain, err := plainSDP("v=0\r\n"+text+more, callShape{{kind: "audio", mid: "0", ours: true}}, true)
+		if has := strings.Contains(plain, "a=rtpmap:"+want+" red/48000/2\r\na=fmtp:"+want+" 111/111\r\n") && strings.Contains(plain, " 111 "+want+"\r\n"); err != nil || want != "" && !has || want == "" && strings.Contains(plain, "red/") {
+			t.Errorf("%v, for %q:\n%s", err, text, plain)
+		}
+	}
+}
+
 func TestForeignLines(t *testing.T) {
 	const offer = "v=0\r\no=- 1 2 IN IP4 1.2.3.4\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1 2 3\r\n" +
 		"m=audio 3480 RTP/SAVP 111\r\na=rtpmap:111 OPUS/48000/2\r\na=mid:0\r\na=ice-ufrag:u\r\na=ice-pwd:p\r\na=fingerprint:sha-256 AA\r\na=sendrecv\r\n" +

@@ -96,6 +96,26 @@ func (m sdpLine) opus() string {
 	return ""
 }
 
+var redRe = regexp.MustCompile(`(?i)^(\d+) red/(8000|48000/2)$`)
+
+// red is the line's number for packets that have the ones before them again,
+// of Opus as opus. Teams' clients describe it at 8000, whatever is in it.
+func (m sdpLine) red(opus string) string {
+	for _, v := range m.all("rtpmap") {
+		x := redRe.FindStringSubmatch(v)
+		if x == nil || len(strings.Fields(m.head)) < 4 || !slices.Contains(strings.Fields(m.head)[3:], x[1]) {
+			continue
+		}
+		for _, f := range m.all("fmtp") {
+			if pt, of, _ := strings.Cut(f, " "); pt == x[1] && !strings.HasPrefix(of+"/", opus+"/") {
+				return ""
+			}
+		}
+		return x[1]
+	}
+	return ""
+}
+
 var h264Re = regexp.MustCompile(`(?i)^(\d+) h264/90000$`)
 
 // h264 is the line's plain H.264, in the packetization every client takes.
@@ -459,7 +479,11 @@ func teamsSDP(local string, direct bool, shape callShape, theirs string, answer 
 			}
 		}
 		if l.kind == "audio" {
-			lines = append(lines, "m=audio "+port+" RTP/SAVP "+pt, "c=IN "+family+" "+addr, "a=x-signaling-fb:* x-message app recv:dsh")
+			formats := pt
+			if red := mine.red(pt); red != "" {
+				formats += " " + red
+			}
+			lines = append(lines, "m=audio "+port+" RTP/SAVP "+formats, "c=IN "+family+" "+addr, "a=x-signaling-fb:* x-message app recv:dsh")
 		} else {
 			pt := mine.h264()
 			if pt == "" {
@@ -475,6 +499,9 @@ func teamsSDP(local string, direct bool, shape callShape, theirs string, answer 
 		}
 		if l.kind == "audio" {
 			lines = append(lines, "a=rtpmap:"+pt+" opus/48000/2", "a=fmtp:"+pt+" minptime=10;useinbandfec=1;maxplaybackrate=48000;sprop-maxcapturerate=48000")
+			if red := mine.red(pt); red != "" {
+				lines = append(lines, "a=rtpmap:"+red+" RED/8000", "a=fmtp:"+red+" "+pt+"/"+pt)
+			}
 		} else {
 			pt := mine.h264()
 			lines = append(lines, "a=rtpmap:"+pt+" H264/90000", "a=fmtp:"+pt+" "+videoFormat)
@@ -561,9 +588,18 @@ func plainSDP(teams string, shape callShape, answer bool, before ...shapeLine) (
 				dir = "recvonly"
 			}
 		}
-		lines = append(lines, "m="+l.kind+" 9 UDP/TLS/RTP/SAVPF "+pt, "c=IN IP4 0.0.0.0", "a=mid:"+l.mid, "a="+dir)
+		formats, red := pt, ""
+		if l.kind == "audio" {
+			if red = t.red(pt); red != "" {
+				formats += " " + red
+			}
+		}
+		lines = append(lines, "m="+l.kind+" 9 UDP/TLS/RTP/SAVPF "+formats, "c=IN IP4 0.0.0.0", "a=mid:"+l.mid, "a="+dir)
 		if l.kind == "audio" {
 			lines = append(lines, "a=rtpmap:"+pt+" opus/48000/2", "a=fmtp:"+pt+" minptime=10;useinbandfec=1")
+			if red != "" {
+				lines = append(lines, "a=rtpmap:"+red+" red/48000/2", "a=fmtp:"+red+" "+pt+"/"+pt)
+			}
 		} else {
 			lines = append(lines, "a=rtpmap:"+pt+" H264/90000", "a=fmtp:"+pt+" "+videoFormat)
 			for _, fb := range videoFeedback {

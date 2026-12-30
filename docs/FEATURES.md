@@ -102,6 +102,7 @@
 |---|---|
 | Huddle with someone, sound | 🟡 works between people; the voice broke up on a busy computer until 0.9.8, and what changed there is measured here, not between people yet |
 | A huddle goes on when the computer changes to another network | 🧪 checked by cutting the network between two connections here, not with Teams' own app |
+| A piece of a voice that the network loses is found again, theirs and yours | 🧪 checked over made-up networks and in a call between two connections here, not with Teams' own app |
 | No echo through the speakers (macOS) | 🟡 measured on a machine whose output is wired to its input |
 | The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |
 | Receive and decline a huddle | 🧪 |

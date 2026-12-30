@@ -89,7 +89,7 @@ func (p *legPeer) close() {
 }
 
 func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
-	api, err := newAPI()
+	api, err := newAPI(true)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 		_ = pc.Close()
 		return nil, err
 	}
-	go l.s.hearReports(voice)
+	go l.s.hearReports(voice, p.track.losing)
 	pc.OnTrack(func(t *webrtc.TrackRemote, r *webrtc.RTPReceiver) {
 		l.s.logf("huddle: remote %s track, codec %s", t.Kind(), t.Codec().MimeType)
 		switch mid := p.midOf(r); {
@@ -172,7 +172,7 @@ func (l *Leg) local(ctx context.Context, p *legPeer, direct bool, most time.Dura
 	}
 	p.track.mu.Lock()
 	defer p.track.mu.Unlock()
-	return onlyOpus(ld.SDP, p.track.number), nil
+	return onlyVoice(ld.SDP, p.track.number, p.track.red), nil
 }
 
 // gather waits for our addresses: all of them, or a relay and what came right

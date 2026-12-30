@@ -5,6 +5,7 @@
 **Huddles**
 
 - The other person's voice survives a bad network better. A piece of it that is lost on the way is taken out of the next one, where Teams sends it a second time, instead of being made up. One that is overtaken by the next is waited for: Tack used to throw it away.
+- They hear you better over one, too. When their side says that pieces of your voice are lost, each goes again with the next one, and with the next two when many are.
 
 ## 0.9.9
 

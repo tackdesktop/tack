@@ -118,7 +118,7 @@ func (l *Leg) Reoffer(context.Context) (string, error) {
 	l.cur.asked = o.SDP
 	l.cur.track.mu.Lock()
 	defer l.cur.track.mu.Unlock()
-	return onlyOpus(o.SDP, l.cur.track.number), nil
+	return onlyVoice(o.SDP, l.cur.track.number, l.cur.track.red), nil
 }
 
 // Reanswered completes Reoffer.

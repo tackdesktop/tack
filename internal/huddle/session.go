@@ -1027,12 +1027,19 @@ var h264Fmtp = []struct {
 	{112, "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=64001f"},
 }
 
-func newAPI() (*webrtc.API, error) {
+// newAPI is how we speak WebRTC; red: also with packets of the voice that have
+// the ones before them again.
+func newAPI(red bool) (*webrtc.API, error) {
 	me := &webrtc.MediaEngine{}
 	if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: webrtc.RTPCodecCapability{
 		MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1"},
 		PayloadType: 111}, webrtc.RTPCodecTypeAudio); err != nil {
 		return nil, err
+	}
+	if red {
+		if err := me.RegisterCodec(redCodec, webrtc.RTPCodecTypeAudio); err != nil {
+			return nil, err
+		}
 	}
 	fb := []webrtc.RTCPFeedback{{Type: "goog-remb"}, {Type: "transport-cc"}, {Type: "ccm", Parameter: "fir"},
 		{Type: "nack"}, {Type: "nack", Parameter: "pli"}}
@@ -1071,7 +1078,7 @@ func newAPI() (*webrtc.API, error) {
 }
 
 func (s *Session) setupMedia(turn *turnCreds) error {
-	api, err := newAPI()
+	api, err := newAPI(false)
 	if err != nil {
 		return err
 	}
@@ -1408,10 +1415,19 @@ func (s *Session) recvAudio(track *webrtc.TrackRemote, speech func(number uint8)
 			}
 			return
 		}
-		if !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) || speech != nil && !speech(pkt.PayloadType) {
-			continue
+		now, codec := time.Now(), track.Codec().MimeType
+		switch {
+		case strings.EqualFold(codec, mimeRed) && speech != nil:
+			for _, p := range apart(pkt, speech) {
+				if p.SequenceNumber != pkt.SequenceNumber {
+					v.again(p, now)
+				} else {
+					v.put(p, now)
+				}
+			}
+		case strings.EqualFold(codec, webrtc.MimeTypeOpus) && (speech == nil || speech(pkt.PayloadType)):
+			v.put(pkt, now)
 		}
-		v.put(pkt, time.Now())
 	}
 }
 

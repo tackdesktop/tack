@@ -54,6 +54,15 @@ func (v *voiceIn) put(pkt *rtp.Packet, now time.Time) {
 	v.tick(now)
 }
 
+// again takes a packet that came with a later one: only one that is missing.
+func (v *voiceIn) again(pkt *rtp.Packet, now time.Time) {
+	if ahead := int16(pkt.SequenceNumber - v.next); !v.have || ahead < 0 || slices.ContainsFunc(v.held, func(w waiting) bool { return w.SequenceNumber == pkt.SequenceNumber }) {
+		return
+	}
+	v.lost, v.saved = v.lost+1, v.saved+1
+	v.put(pkt, now)
+}
+
 // tick plays what is due. It is to be called again within voiceLook while
 // something is held.
 func (v *voiceIn) tick(now time.Time) {

@@ -2,6 +2,7 @@ package huddle
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,10 @@ type voiceTrack struct {
 	logf   func(string, ...any)
 	mu     sync.Mutex
 	number uint8 // 0: none
+	red    uint8 // for packets that have the ones before again; 0: they take none
+	again  int   // how many of those go with each
+	until  time.Time
+	before []said
 	out    webrtc.TrackLocalWriter
 	ssrc   uint32
 	seq    uint16
@@ -61,7 +66,14 @@ func (v *voiceTrack) send(pkt []byte) error {
 		return errNoVoice
 	}
 	v.seq++
-	_, err := v.out.WriteRTP(&rtp.Header{Version: 2, PayloadType: v.number, SequenceNumber: v.seq, Timestamp: v.ts, SSRC: v.ssrc}, pkt)
+	number, body := v.number, pkt
+	if v.red != 0 {
+		if n := min(v.again, len(v.before)); n > 0 {
+			number, body = v.red, withEarlier(v.number, v.before[len(v.before)-n:], v.ts, pkt)
+		}
+		v.before = append(v.before[max(0, len(v.before)-1):], said{v.ts, slices.Clone(pkt)})
+	}
+	_, err := v.out.WriteRTP(&rtp.Header{Version: 2, PayloadType: number, SequenceNumber: v.seq, Timestamp: v.ts, SSRC: v.ssrc}, body)
 	return err
 }
 
@@ -73,7 +85,9 @@ func (v *voiceTrack) agree(theirs string) {
 	if n != v.number && v.logf != nil {
 		v.logf("huddle: Opus is %d for them (0: none, we stay silent)", n)
 	}
-	v.number = n
+	if v.number, v.red = n, 0; n != 0 {
+		v.red = soundNumber(theirs, "red/48000/2")
+	}
 }
 
 func (v *voiceTrack) speaks(number uint8) bool {
@@ -100,7 +114,9 @@ func soundLines(sdp string, each func(line string)) {
 }
 
 // opusNumber is the number sdp's sound has for Opus, 0 without one.
-func opusNumber(sdp string) uint8 {
+func opusNumber(sdp string) uint8 { return soundNumber(sdp, "opus/48000/2") }
+
+func soundNumber(sdp, codec string) uint8 {
 	offered, number := map[string]bool{}, uint8(0)
 	soundLines(sdp, func(line string) {
 		if rest, ok := strings.CutPrefix(line, "m=audio "); ok {
@@ -110,8 +126,8 @@ func opusNumber(sdp string) uint8 {
 				}
 			}
 		}
-		n, codec, _ := strings.Cut(strings.TrimPrefix(line, "a=rtpmap:"), " ")
-		if number == 0 && offered[n] && strings.HasPrefix(line, "a=rtpmap:") && strings.EqualFold(strings.TrimSpace(codec), "opus/48000/2") {
+		n, name, _ := strings.Cut(strings.TrimPrefix(line, "a=rtpmap:"), " ")
+		if number == 0 && offered[n] && strings.HasPrefix(line, "a=rtpmap:") && strings.EqualFold(strings.TrimSpace(name), codec) {
 			if v, err := strconv.ParseUint(n, 10, 7); err == nil {
 				number = uint8(v)
 			}
@@ -120,14 +136,17 @@ func opusNumber(sdp string) uint8 {
 	return number
 }
 
-// onlyOpus leaves number as the only format of the sound in sdp, a
-// description of ours: pion lists every number it ever agreed on, and the
-// other side would take the first.
-func onlyOpus(sdp string, number uint8) string {
+// onlyVoice leaves number, Opus, and red, if they take that, as the only
+// formats of the sound in sdp, a description of ours: pion lists every number
+// it ever agreed on, and the other side would take the first.
+func onlyVoice(sdp string, number, red uint8) string {
 	if number == 0 {
 		return sdp
 	}
-	keep := strconv.Itoa(int(number))
+	keep := []string{strconv.Itoa(int(number))}
+	if red != 0 {
+		keep = append(keep, strconv.Itoa(int(red)))
+	}
 	var b strings.Builder
 	sound, done := false, false
 	for line := range strings.SplitAfterSeq(sdp, "\n") {
@@ -135,13 +154,13 @@ func onlyOpus(sdp string, number uint8) string {
 			done = done || sound
 			if sound = !done && strings.HasPrefix(line, "m=audio "); sound {
 				if f := strings.Fields(line); len(f) > 3 {
-					line = strings.Join(append(f[:3:3], keep), " ") + "\r\n"
+					line = strings.Join(append(f[:3:3], keep...), " ") + "\r\n"
 				}
 			}
 		}
 		if sound {
 			name, rest, _ := strings.Cut(line, ":")
-			if n, _, _ := strings.Cut(rest, " "); (name == "a=rtpmap" || name == "a=fmtp" || name == "a=rtcp-fb") && n != keep && n != "*" {
+			if n, _, _ := strings.Cut(rest, " "); (name == "a=rtpmap" || name == "a=fmtp" || name == "a=rtcp-fb") && !slices.Contains(keep, n) && n != "*" {
 				continue
 			}
 		}
@@ -151,7 +170,7 @@ func onlyOpus(sdp string, number uint8) string {
 }
 
 // hearReports reads what the other side says of the sound we send.
-func (s *Session) hearReports(sender *webrtc.RTPSender) {
+func (s *Session) hearReports(sender *webrtc.RTPSender, losing func(share float64, now time.Time)) {
 	voice := uint32(0) // a report may tell of the picture too
 	if e := sender.GetParameters().Encodings; len(e) > 0 {
 		voice = uint32(e[0].SSRC)
@@ -166,11 +185,18 @@ func (s *Session) hearReports(sender *webrtc.RTPSender) {
 		}
 		now := time.Now()
 		for _, p := range pkts {
+			var rs []rtcp.ReceptionReport
 			switch p := p.(type) {
 			case *rtcp.ReceiverReport:
-				s.reported(voice, p.Reports, now)
+				rs = p.Reports
 			case *rtcp.SenderReport:
-				s.reported(voice, p.Reports, now)
+				rs = p.Reports
+			}
+			s.reported(voice, rs, now)
+			for _, r := range rs {
+				if r.SSRC == voice {
+					losing(float64(r.FractionLost)/256, now)
+				}
 			}
 		}
 	}
