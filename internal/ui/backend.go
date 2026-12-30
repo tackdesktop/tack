@@ -46,13 +46,16 @@ type backend struct {
 	// (ui.json's plugin_styled for the next start)
 	pluginStyled atomic.Bool
 
-	m        model
-	started  bool
-	stopOnce sync.Once
-	stopDone chan struct{}
-	ctx      context.Context
-	cancel   context.CancelFunc
-	unsub    func()
+	m       model
+	started bool
+	// rowsStale: a conversation turned unread or read since the sections'
+	// rows were last made (setCount)
+	rowsStale bool
+	stopOnce  sync.Once
+	stopDone  chan struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
+	unsub     func()
 	// people: the viewer and the partners and members of the model's
 	// DMs, app DMs and group DMs (apply), the people handle's presence
 	// and profile changes can show; the event goroutine reads it (wants)
@@ -1064,6 +1067,10 @@ func (b *backend) handle(a *App, ev core.Event) {
 		m.version++
 		a.Invalidate()
 	}
+	if b.rowsStale {
+		b.rowsStale = false
+		b.resnapshot(a)
+	}
 }
 
 // wants reports whether handle does anything with ev (the event
@@ -1375,6 +1382,11 @@ func (b *backend) setCount(id string, cnt core.Count) bool {
 	}
 	if c.Unread == cnt.Unread && c.Mentions == cnt.Mentions && c.LastRead == cnt.LastRead && c.Latest == cnt.Latest {
 		return false
+	}
+	// which rows a section lists (a collapsed one's unread chats, the ones
+	// a filter shows) is core's, decided with each snapshot
+	if c.Unread != cnt.Unread || (c.Mentions > 0) != (cnt.Mentions > 0) {
+		b.rowsStale = true
 	}
 	c.Unread, c.Mentions, c.LastRead, c.Latest = cnt.Unread, cnt.Mentions, cnt.LastRead, cnt.Latest
 	return true
