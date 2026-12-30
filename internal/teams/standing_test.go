@@ -100,8 +100,8 @@ func TestPresenceShown(t *testing.T) {
 	}
 	b, _, _ := serveRemote(t)
 	b.setNote("x", presence{Out: true})
-	if text, _ := b.noteOf("x"); text != "Fora do escritório" {
-		t.Errorf("out of office: %q", text)
+	if text, icon := b.noteOf("x"); text != "Fora do escritório" || icon != ":no_entry:" { // a palm tree is a holiday
+		t.Errorf("out of office: %q %s", text, icon)
 	}
 	b.setNote("x", presence{Out: true, Note: "volto dia 5"})
 	if text, _ := b.noteOf("x"); text != "volto dia 5" {

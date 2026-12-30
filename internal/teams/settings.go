@@ -143,8 +143,8 @@ func (b *Bridge) noteOf(mri string) (text, icon string) {
 	if p.Note != "" && (p.Until.IsZero() || time.Until(p.Until) > 0) {
 		return noteStatus(p.Note)
 	}
-	if p.Out {
-		return tr("Fora do escritório"), ":palm_tree:"
+	if p.Out { // an afternoon away as much as a holiday: Slack's own for a calendar's
+		return tr("Fora do escritório"), ":no_entry:"
 	}
 	return "", ""
 }
