@@ -21,6 +21,7 @@ const (
 )
 
 type simpleFrameDPB struct {
+	left               []*DecodedFrame // no longer references: see dropLeft
 	short              []*DecodedFrame
 	long               [simpleMaxLongRefs]*DecodedFrame
 	refMask            map[*DecodedFrame]int32
@@ -289,14 +290,14 @@ func (d *simpleFrameDPB) resetRefs() {
 	if d != nil {
 		for _, frame := range d.short {
 			if frame != nil {
-				frame.dropRefEntries()
+				d.left = append(d.left, frame)
 			}
 		}
 		clear(d.short)
 		d.short = d.short[:0]
 		for i := range d.long {
 			if d.long[i] != nil {
-				d.long[i].dropRefEntries()
+				d.left = append(d.left, d.long[i])
 			}
 			d.long[i] = nil
 		}
@@ -2093,7 +2094,20 @@ func (d *simpleFrameDPB) clearFrameRefMaskIfUnreferenced(frame *DecodedFrame) {
 		return
 	}
 	d.setFrameRefMask(frame, 0)
-	frame.dropRefEntries()
+	d.left = append(d.left, frame)
+}
+
+// dropLeft does so for the pictures that left the references. Not at once: a
+// picture that becomes a long-term reference is none for a moment, and a slice
+// that fails brings back those it had thrown out.
+func (d *simpleFrameDPB) dropLeft() {
+	for _, frame := range d.left {
+		if !d.frameIsShort(frame) && !d.frameIsLong(frame) {
+			frame.dropRefEntries()
+		}
+	}
+	clear(d.left)
+	d.left = d.left[:0]
 }
 
 // dropRefEntries lets go of the pictures f was predicted from. They are read

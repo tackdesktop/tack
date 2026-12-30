@@ -152,6 +152,10 @@ func onlyOpus(sdp string, number uint8) string {
 
 // hearReports reads what the other side says of the sound we send.
 func (s *Session) hearReports(sender *webrtc.RTPSender) {
+	voice := uint32(0) // a report may tell of the picture too
+	if e := sender.GetParameters().Encodings; len(e) > 0 {
+		voice = uint32(e[0].SSRC)
+	}
 	for {
 		pkts, _, err := sender.ReadRTCP()
 		if err != nil {
@@ -164,18 +168,21 @@ func (s *Session) hearReports(sender *webrtc.RTPSender) {
 		for _, p := range pkts {
 			switch p := p.(type) {
 			case *rtcp.ReceiverReport:
-				s.reported(p.Reports, now)
+				s.reported(voice, p.Reports, now)
 			case *rtcp.SenderReport:
-				s.reported(p.Reports, now)
+				s.reported(voice, p.Reports, now)
 			}
 		}
 	}
 }
 
-func (s *Session) reported(rs []rtcp.ReceptionReport, now time.Time) {
+func (s *Session) reported(voice uint32, rs []rtcp.ReceptionReport, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range rs {
+		if r.SSRC != voice {
+			continue
+		}
 		s.stats.theirLost = max(s.stats.theirLost, float64(r.FractionLost)/256)
 		s.stats.theirJitter = max(s.stats.theirJitter, time.Duration(r.Jitter)*time.Second/sampleRate)
 		if r.LastSenderReport != 0 {

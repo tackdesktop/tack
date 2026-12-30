@@ -171,7 +171,7 @@ func (p *playBuffer) pull(out []int16) {
 			p.faint = false
 		}
 		if len(p.buf) == 0 {
-			p.primed = false
+			p.primed, p.over = false, 0
 			fade(out[max(0, n-fadeLen):n], false)
 			p.faint = true
 		}

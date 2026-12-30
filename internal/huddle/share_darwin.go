@@ -119,10 +119,11 @@ func (scShares) Open(src ShareSource, audio bool, logf func(string, ...any)) (Sc
 	if C.clack_sc_supported() == 0 {
 		return nil, ErrShareUnsupported
 	}
-	c := &scCapture{src: src, audio: audio, logf: logf, frames: make(chan *CameraFrame, 1), free: make(chan *CameraFrame, 2),
+	c := &scCapture{src: src, audio: audio, logf: logf, frames: make(chan *CameraFrame, 1), free: make(chan *CameraFrame, 3),
 		stop: make(chan struct{})}
-	c.free <- &CameraFrame{}
-	c.free <- &CameraFrame{}
+	for range cap(c.free) { // one being sent, one waiting, one being filled
+		c.free <- &CameraFrame{}
+	}
 	// the capture size: the display's pixels, or the window's points at
 	// its screen's scale, at most 2560 on a side (ContentShareManager)
 	w, h := src.Bounds.Dx(), src.Bounds.Dy()
@@ -142,6 +143,9 @@ func (scShares) Open(src ShareSource, audio bool, logf func(string, ...any)) (Sc
 	c.w, c.h = capSize(w, h)
 	return c, nil
 }
+
+// limit makes the pictures smaller, before Start.
+func (c *scCapture) limit(pixels int) { c.w, c.h = fitArea(c.w, c.h, pixels) }
 
 // scCaptures maps a capture's id to it for the C callbacks (an id, not a
 // cgo.Handle: a callback still queued after Close finds nothing).
@@ -243,8 +247,8 @@ func (c *scCapture) refilter() {
 }
 
 // clackSCFrame runs on the SCK queue with the pixel buffer locked: copy
-// into a free frame and hand it over, or drop the picture when the
-// encoder is behind.
+// into a free frame and hand it over, in place of one the encoder didn't
+// get to: the newest may be the last for a while.
 //
 //export clackSCFrame
 func clackSCFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, uvs C.int, w, hh C.int) {
@@ -270,10 +274,17 @@ func clackSCFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, 
 		copy(f.UV[r*W:(r+1)*W], srcUV[r*int(uvs):])
 	}
 	f.At = time.Now()
-	select {
-	case c.frames <- f:
-	default:
-		c.free <- f
+	for {
+		select {
+		case c.frames <- f:
+			return
+		default:
+		}
+		select {
+		case old := <-c.frames:
+			c.free <- old
+		default:
+		}
 	}
 }
 

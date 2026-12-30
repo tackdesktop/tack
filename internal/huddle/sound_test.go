@@ -96,8 +96,42 @@ func TestLimiterDoesNotCut(t *testing.T) {
 func TestReports(t *testing.T) {
 	s := &Session{}
 	now := time.Now()
-	s.reported([]rtcp.ReceptionReport{{FractionLost: 64, Jitter: 480, LastSenderReport: ntp32(now.Add(-500 * time.Millisecond)), Delay: 65536 * 4 / 10}}, now)
+	s.reported(7, []rtcp.ReceptionReport{{SSRC: 8, FractionLost: 255, Jitter: 9999}, {SSRC: 7, FractionLost: 64, Jitter: 480, LastSenderReport: ntp32(now.Add(-500 * time.Millisecond)), Delay: 65536 * 4 / 10}}, now)
 	if st := s.stats; st.theirLost != .25 || st.theirJitter != 10*time.Millisecond || (st.roundTrip-100*time.Millisecond).Abs() > time.Millisecond {
 		t.Errorf("%+v", st)
+	}
+}
+
+// A newer picture is told apart from a change: only the huddle's own window
+// has something to draw then.
+func TestPictureIsNoChange(t *testing.T) {
+	told := make(chan string, 9)
+	s := &Session{o: Options{OnChange: func() { told <- "change" }, OnPicture: func() { told <- "picture" }}}
+	next := func() string {
+		select {
+		case what := <-told:
+			return what
+		case <-time.After(5 * time.Second):
+			return "nothing"
+		}
+	}
+	s.pictured()
+	s.pictured()
+	if got := next(); got != "picture" {
+		t.Error(got)
+	}
+	s.pictured()
+	s.changed()
+	s.pictured()
+	if got := next(); got != "change" {
+		t.Error(got)
+	}
+	s.o.OnPicture = nil // nobody tells them apart
+	s.pictured()
+	if got := next(); got != "change" {
+		t.Error(got)
+	}
+	if len(told) > 0 {
+		t.Error("told twice")
 	}
 }

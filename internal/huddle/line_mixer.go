@@ -151,7 +151,7 @@ func (s *Session) shows(st *seat, on bool) {
 // recvSeat decodes a seat's line while somebody is on it.
 func (l *Leg) recvSeat(track *webrtc.TrackRemote, mid string, p *legPeer) {
 	s := l.s
-	v := &videoSink{key: mid, ssrc: uint32(track.SSRC()), pc: p.pc, notify: s.changed, logf: s.logf}
+	v := &videoSink{key: mid, ssrc: uint32(track.SSRC()), pc: p.pc, notify: s.pictured, logf: s.logf}
 	v.idle.Store(true)
 	s.mu.Lock()
 	st := p.seated[mid]

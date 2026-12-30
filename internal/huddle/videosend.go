@@ -437,7 +437,7 @@ func (s *Session) onCameraFrame(f *CameraFrame) {
 		return
 	}
 	c.fx.apply(f, s.logf)
-	c.preview.offer(f, s.changed)
+	c.preview.offer(f, s.pictured)
 	c.mu.Lock()
 	track, sending := c.track, c.sender != nil && c.want
 	c.mu.Unlock()

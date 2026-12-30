@@ -20,6 +20,10 @@ const (
 
 // findBacks looks up those of got who are out until nobody said when.
 func (b *Bridge) findBacks(ctx context.Context, got map[string]presence) {
+	if b.backing.Swap(true) {
+		return
+	}
+	defer b.backing.Store(false)
 	now := time.Now()
 	who := map[string]string{} // by address
 	var unknown []string       // whose address isn't here yet
@@ -27,19 +31,26 @@ func (b *Bridge) findBacks(ctx context.Context, got map[string]presence) {
 		if !p.Out || p.Note != "" || !p.Back.IsZero() {
 			continue
 		}
+		if len(who)+len(unknown) == backMost {
+			break
+		}
 		b.mu.Lock()
 		old := b.backs[mri]
+		wait := now.Sub(old.asked) < backAgain && (old.at.IsZero() || now.Before(old.at))
+		if !wait { // now, so that a refusal isn't asked for again at once either
+			if b.backs == nil {
+				b.backs = map[string]back{}
+			}
+			b.backs[mri] = back{old.at, now}
+		}
 		b.mu.Unlock()
-		if now.Sub(old.asked) < backAgain && (old.at.IsZero() || now.Before(old.at)) {
+		if wait {
 			continue
 		}
 		id := b.userID(mri)
 		b.umu.RLock()
 		mail := b.users[id].Email
 		b.umu.RUnlock()
-		if len(who)+len(unknown) == backMost {
-			break
-		}
 		if mail == "" {
 			unknown = append(unknown, mri)
 		} else {
@@ -71,15 +82,13 @@ func (b *Bridge) findBacks(ctx context.Context, got map[string]presence) {
 		for _, m := range part {
 			mri, at := who[m], found[m]
 			b.mu.Lock()
-			if b.backs == nil {
-				b.backs = map[string]back{}
-			}
 			b.backs[mri] = back{at, now}
-			b.mu.Unlock()
-			if !at.IsZero() {
-				b.setNote(mri, got[mri])
-				b.setPresence(mri, got[mri].State)
+			if p, ok := b.notes[mri]; ok && p.Out {
+				p.Back = at
+				b.notes[mri] = p
 			}
+			b.mu.Unlock()
+			b.sess.World.SetStatusEnd(b.userID(mri), b.noteUntil(mri)) // they may have come or gone meanwhile: only this
 		}
 	}
 }

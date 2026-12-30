@@ -10,6 +10,7 @@
 - The other person sees your camera at once. They could wait up to 20 seconds for the first picture.
 - Your camera is sent at 1280x720 at most, the size agreed with Teams, even from a webcam that only gives more. Making it smaller costs the computer less, too.
 - The other person's camera no longer fills the memory: it took hundreds of megabytes a minute, and now takes a few in all.
+- Your shared screen is seen at once, also when nothing moves on it: the other person could wait for ever for a picture. It gets sharp within a second or two, and is sent at up to 1920x1080 with twice the detail.
 - When a huddle with one person doesn't connect at once, Tack offers its addresses again after 2 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it. There is also one more way through for networks that block almost everything.
 - A huddle that lost its connection, or whose hang-up Teams didn't take, no longer stays open on the other side.
 

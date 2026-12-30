@@ -301,8 +301,12 @@ func (s *Session) freshPicture() {
 
 // Refresh is the other side asking for that, by the call's service.
 func (l *Leg) Refresh() {
-	l.s.cam.asks.Add(1)
-	l.s.freshPicture()
+	s := l.s
+	s.cam.asks.Add(1)
+	s.cam.keyReq.Store(true)
+	if sh := s.lineShare.Load(); sh != nil {
+		sh.keyReq.Store(true)
+	}
 }
 
 // Muted reports the viewer's microphone.

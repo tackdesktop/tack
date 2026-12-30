@@ -433,6 +433,7 @@ func decodeSimpleNALUnitsWithDecoderState(nals []NALUnit, spsList *[maxSPSCount]
 	decodedFrames := 0
 	acceptedStateOnlyNAL := false
 	currentIDRSegmentOutputIndex := -1
+	dpb.dropLeft() // what came before decoded, or was undone
 
 	for nalIndex, nal := range nals {
 		switch nal.Type {

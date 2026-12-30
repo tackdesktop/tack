@@ -447,7 +447,7 @@ func (b *Bridge) presences(ctx context.Context) error {
 		b.setNote(mri, p)
 		b.setPresence(mri, p.State)
 	}
-	b.findBacks(ctx, got)
+	go b.findBacks(ctx, got) // the messages don't wait for it
 	return err
 }
 

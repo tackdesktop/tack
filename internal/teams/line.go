@@ -189,6 +189,7 @@ type line struct {
 	replayed bool
 	waiting  chan error      // who changed what the viewer sends, until it is answered
 	minor    bool            // and it is only our addresses, said again
+	sent     chan error      // the one whose offer was made last
 	asking   string          // the tag of the last offer's callbacks
 	past     map[string]bool // those of the ones it took the place of
 	seats    []*seat
@@ -549,7 +550,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 						l.keep(a.A.Links)
 						l.inGroup(ctx, leg)
 					}
-				} else if done := l.answered(); done != nil || leg.Asked() { // one that took long still opens a way
+				} else if done := l.settled(); done != nil || leg.Asked() { // one that took long still opens a way
 					sdp, err := plainSDP(a.A.Media.Blob, l.shape, true)
 					if err == nil {
 						err = leg.Reanswered(sdp)
@@ -574,12 +575,13 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					return errNoSocket()
 				}
 			case "own/video":
+				l.begun()
 				err := l.changeVideo(ctx, leg)
 				if err != nil {
 					leg.Withdraw()
 				}
 				if err != nil || !l.direct { // the mixer's answer is all there is
-					if done := l.answered(); done != nil {
+					if done := l.settled(); done != nil {
 						done <- err
 					}
 				}
@@ -587,8 +589,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				if l.stale(e) {
 					continue
 				}
-				if done := l.answered(); done != nil {
-					leg.Withdraw()
+				leg.Withdraw()
+				if done := l.settled(); done != nil {
 					done <- errVideoRefused()
 				}
 			case "call/mediaRenegotiation", "call/newMediaOffer":
@@ -994,23 +996,47 @@ func (l *line) change(minor bool, most time.Duration) error {
 	select {
 	case l.events <- callEvent{scope: "own", name: "video"}:
 	default:
-		l.answered()
+		l.gaveUp(done)
 		return errVideoRefused()
 	}
 	select {
 	case err := <-done:
 		return err
 	case <-time.After(most):
-		l.mu.Lock()
-		if l.waiting == done {
-			l.waiting = nil
-		}
-		l.mu.Unlock()
+		l.gaveUp(done)
 		return errVideoRefused()
 	}
 }
 
-// answered takes whoever waits for the other side's answer.
+func (l *line) gaveUp(done chan error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.waiting == done {
+		l.waiting = nil
+	}
+}
+
+// begun says that the offer of whoever waits is being made.
+func (l *line) begun() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sent = l.waiting
+}
+
+// settled takes whoever waits for what became of the last offer. Someone whose
+// own is still to be made goes on waiting.
+func (l *line) settled() chan error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.waiting != l.sent {
+		return nil
+	}
+	done := l.waiting
+	l.waiting, l.sent = nil, nil
+	return done
+}
+
+// answered takes whoever waits, their offer made or not.
 func (l *line) answered() chan error {
 	l.mu.Lock()
 	defer l.mu.Unlock()

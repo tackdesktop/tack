@@ -66,6 +66,7 @@ type micProcessor struct {
 	agc     agc2
 	lastVAD float32
 	peak    float64 // of what came in, for the log
+	loud    bool    // it comes loud enough: calm
 }
 
 // meters is the loudest the microphone was, 0 to 1, and in dB the gain now and
@@ -85,7 +86,7 @@ func (p *micProcessor) meters() (peak, gain, held float64) {
 // voice that is loud already.
 func (p *micProcessor) calm() {
 	p.mu.Lock()
-	p.agc.gainDB = min(p.agc.gainDB, 0)
+	p.loud, p.agc.gainDB = true, min(p.agc.gainDB, 0)
 	p.mu.Unlock()
 }
 
@@ -100,7 +101,9 @@ func newMicProcessor(agc, ns bool) *micProcessor {
 func (p *micProcessor) set(agc, ns bool) {
 	p.mu.Lock()
 	if agc && !p.agcOn {
-		p.agc.reset()
+		if p.agc.reset(); p.loud {
+			p.agc.gainDB = 0
+		}
 	}
 	p.agcOn, p.nsOn = agc, ns
 	p.mu.Unlock()

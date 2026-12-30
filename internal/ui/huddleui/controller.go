@@ -568,6 +568,7 @@ func (c *Controller) options(app *core.App) huddle.Options {
 		VideoEffect:     c.videoEffect(),
 		Logf:            log.Printf,
 		OnChange:        c.onSession,
+		OnPicture:       c.ImagesChanged, // the main window shows none
 		OnPeer:          c.onPeerEvent,
 		OnTranscription: c.onTranscriptionStatus,
 		OnEnd:           func(err error) { go c.ended(err) },

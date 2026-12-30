@@ -320,7 +320,11 @@ const (
 	shareBitrate    = 1_200_000
 	shareMinBitrate = 200_000
 	shareMaxSide    = 2560
-	shareAudioBps   = 96_000
+
+	// through a Line: what Teams' own share, where text has to be read
+	linePixels       = 1920 * 1080
+	lineShareBitrate = 2_500_000
+	shareAudioBps    = 96_000
 )
 
 // sharePipe is the screen half of a Session.
@@ -334,6 +338,7 @@ type sharePipe struct {
 	src     ShareSource
 	audio   bool
 	cap     ScreenCapture
+	still   *stillShare
 	conn    *contentConn
 	present atomic.Bool // Chime lists <you>#content (contentShareDidStart)
 
@@ -457,10 +462,14 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 	} else {
 		audio = false // the call has one sound
 	}
+	if l, ok := capt.(interface{ limit(pixels int) }); ok && s.line != nil {
+		l.limit(linePixels)
+	}
+	still := newStillShare(func(f *CameraFrame) { s.onShareFrame(cc, f) })
 	p.mu.Lock()
 	stale := gen != p.gen
 	if !stale {
-		p.cap, p.conn = capt, cc
+		p.cap, p.conn, p.still = capt, cc, still
 	}
 	p.mu.Unlock()
 	if stale {
@@ -472,9 +481,9 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 		s.logf("huddle: screen share source ended: %v", err)
 		go func() {
 			p.mu.Lock()
-			still := p.gen == gen && p.want
+			on := p.gen == gen && p.want
 			p.mu.Unlock()
-			if still {
+			if on {
 				s.StopShare()
 			}
 		}()
@@ -483,7 +492,7 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 	if audio {
 		onAudio = cc.systemAudio
 	}
-	if err := capt.Start(func(f *CameraFrame) { s.onShareFrame(cc, f) }, onAudio, ended); err != nil {
+	if err := capt.Start(still.frame, onAudio, ended); err != nil {
 		return err
 	}
 	if s.line != nil {
@@ -512,11 +521,14 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 func (s *Session) shareOff() {
 	p := &s.share
 	p.mu.Lock()
-	capt, cc := p.cap, p.conn
-	p.cap, p.conn = nil, nil
+	capt, cc, still := p.cap, p.conn, p.still
+	p.cap, p.conn, p.still = nil, nil, nil
 	p.mu.Unlock()
 	if capt != nil {
 		capt.Close()
+	}
+	if still != nil {
+		still.stop()
 	}
 	if cc != nil {
 		cc.stop()
@@ -546,7 +558,7 @@ func (s *Session) onShareFrame(cc *contentConn, f *CameraFrame) {
 	if f == nil || f.W < 16 || f.H < 16 {
 		return
 	}
-	s.share.preview.offer(f, s.changed)
+	s.share.preview.offer(f, s.pictured)
 	if cc != nil {
 		cc.sendFrame(f)
 	} else if l := s.lineShare.Load(); l != nil && l.up.Load() {

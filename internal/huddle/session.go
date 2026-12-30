@@ -170,6 +170,9 @@ type Options struct {
 	// OnChange is called (from any goroutine, coalesced) when State or a
 	// video frame changed.
 	OnChange func()
+	// OnPicture is called in its place when all there is to show is a newer
+	// picture of somebody's camera or screen.
+	OnPicture func()
 	// OnPeer receives every peer message (data-channel, awareness and
 	// transcript catch-up topics), for Taut's api.huddles.onPeerMessage.
 	OnPeer func(PeerEvent)
@@ -282,8 +285,9 @@ type Session struct {
 	slotSSRC map[int]uint32
 	connDone chan struct{}
 
-	changeMu sync.Mutex
-	changeT  *time.Timer
+	changeMu   sync.Mutex
+	changeT    *time.Timer
+	changeMore bool // than a picture
 
 	stats struct {
 		outPeak, inPeak              float64   // since the diary's last line
@@ -549,20 +553,31 @@ func (s *Session) Frame(key string) VideoFrame {
 }
 
 // changed schedules OnChange (coalesced to ~30 Hz).
-func (s *Session) changed() {
+func (s *Session) changed() { s.change(true) }
+
+// pictured schedules OnPicture, or OnChange when something else changed too.
+func (s *Session) pictured() { s.change(false) }
+
+func (s *Session) change(more bool) {
 	if s.o.OnChange == nil {
 		return
 	}
 	s.changeMu.Lock()
 	defer s.changeMu.Unlock()
+	s.changeMore = s.changeMore || more || s.o.OnPicture == nil
 	if s.changeT != nil {
 		return
 	}
 	s.changeT = time.AfterFunc(33*time.Millisecond, func() {
 		s.changeMu.Lock()
-		s.changeT = nil
+		more := s.changeMore
+		s.changeT, s.changeMore = nil, false
 		s.changeMu.Unlock()
-		s.o.OnChange()
+		if more {
+			s.o.OnChange()
+		} else {
+			s.o.OnPicture()
+		}
 	})
 }
 
@@ -1190,6 +1205,9 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 		return
 	}
 	soundThread()
+	for len(s.mic.out) > 0 { // from before anybody could hear it
+		<-s.mic.out
+	}
 	silence := make([]int16, frameSamples)
 	buf := make([]byte, 0, 1500)
 	t := time.NewTicker(20 * time.Millisecond)
@@ -1301,7 +1319,7 @@ func (s *Session) onTrack(track *webrtc.TrackRemote, recv *webrtc.RTPReceiver) {
 	s.wmu.Lock()
 	pc := s.pc
 	s.wmu.Unlock()
-	v := &videoSink{key: key, ssrc: uint32(track.SSRC()), pc: pc, notify: s.changed, logf: s.logf}
+	v := &videoSink{key: key, ssrc: uint32(track.SSRC()), pc: pc, notify: s.pictured, logf: s.logf}
 	s.mu.Lock()
 	s.sinks[key] = v
 	s.mu.Unlock()

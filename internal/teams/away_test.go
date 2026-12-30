@@ -30,9 +30,11 @@ func TestOutUntil(t *testing.T) {
 	}
 	asked := func() int { return p.count("getSchedule") }
 	presenceIs(`,"calendarData":{"isOutOfOffice":true}`)
+	eventually(t, "nobody says until when", func() bool { _, end := shown(); return end != 0 })
 	if text, end := shown(); text != "Fora do escritório :no_entry:" || end != now.Add(97*time.Minute).Unix() {
 		t.Errorf("%s until %v", text, time.Unix(end, 0))
 	}
+	eventually(t, "it goes on looking", func() bool { return !b.backing.Load() })
 	n := asked()
 	if presenceIs(`,"calendarData":{"isOutOfOffice":true}`); asked() != n {
 		t.Error("the calendar is asked for again at once")

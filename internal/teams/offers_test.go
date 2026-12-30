@@ -51,12 +51,17 @@ func TestAddressesGiveWay(t *testing.T) {
 	}
 	go func() { minor <- l.sayAgain() }()
 	next()
+	l.begun()
 	first := callEvent{tag: tag(l.offers())}
 	if err := l.sayAgain(); !errors.Is(err, huddle.ErrCrossed) {
 		t.Errorf("twice at once: %v", err)
 	}
 	go func() { camera <- l.Renegotiate() }()
 	next()
+	if l.settled() != nil {
+		t.Error("what became of the addresses' offer is taken for the camera's")
+	}
+	l.begun()
 	if err := <-minor; !errors.Is(err, huddle.ErrCrossed) {
 		t.Errorf("the addresses' offer ended with %v", err)
 	}
@@ -64,7 +69,7 @@ func TestAddressesGiveWay(t *testing.T) {
 	if !l.stale(first) || l.stale(second) || l.stale(callEvent{tag: "theirs"}) {
 		t.Error("which answer is whose got mixed up")
 	}
-	l.answered() <- nil
+	l.settled() <- nil
 	if err := <-camera; err != nil {
 		t.Errorf("the camera: %v", err)
 	}

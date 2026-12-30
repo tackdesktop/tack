@@ -951,6 +951,20 @@ func (w *World) SetPresence(id, presence, text, emoji string, until time.Time) {
 	}
 }
 
+// SetStatusEnd sets when a user's status line ends, if they have one.
+func (w *World) SetStatusEnd(id string, until time.Time) {
+	w.mu.Lock()
+	u, ok := w.users[id]
+	if !ok || until.IsZero() || u.Profile.StatusText == "" && u.Profile.StatusEmoji == "" || u.Profile.StatusExpiration == until.Unix() {
+		w.mu.Unlock()
+		return
+	}
+	u.Profile.StatusExpiration = until.Unix()
+	cp := *u
+	w.mu.Unlock()
+	w.fs.Push(map[string]any{"type": "user_change", "user": cp})
+}
+
 // Has reports whether ch holds the message ts.
 func (w *World) Has(ch, ts string) bool {
 	w.mu.Lock()

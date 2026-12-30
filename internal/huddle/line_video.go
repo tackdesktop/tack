@@ -270,7 +270,7 @@ func (l *Leg) recvVideo(track *webrtc.TrackRemote, recv *webrtc.RTPReceiver, p *
 	if screen {
 		key += "#content"
 	}
-	v := &videoSink{key: key, ssrc: uint32(track.SSRC()), pc: p.pc, notify: s.changed, logf: s.logf}
+	v := &videoSink{key: key, ssrc: uint32(track.SSRC()), pc: p.pc, notify: s.pictured, logf: s.logf}
 	shows := func(on bool) {
 		q := s.people[s.byAtt[lineAttendee(who)]]
 		switch {
@@ -313,7 +313,7 @@ func (s *Session) lineShareOn() (*lineShare, error) {
 		return nil, errLineVideo
 	}
 	c := &lineShare{slot: slot}
-	c.what, c.fps, c.bps, c.minBps, c.screen = "screen share", shareFPS, shareBitrate, shareMinBitrate, true
+	c.what, c.fps, c.bps, c.minBps, c.screen = "screen share", shareFPS, lineShareBitrate, shareMinBitrate, true
 	var err error
 	if k := slot.kept; k != nil {
 		c.track, c.sender = k.track, k.sender

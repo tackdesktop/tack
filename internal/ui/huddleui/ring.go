@@ -356,7 +356,9 @@ func loadSound(file string) ([]int16, error) {
 	if sounds.pcm == nil {
 		sounds.pcm = map[string][]int16{}
 	}
-	sounds.pcm[file] = pcm
+	if len(pcm) < 10*48000*2 { // the short ones: a song is 27 MB, and played seldom
+		sounds.pcm[file] = pcm
+	}
 	sounds.mu.Unlock()
 	return pcm, nil
 }
