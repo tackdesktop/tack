@@ -224,8 +224,10 @@ type Session struct {
 	seats      map[string]*seat // a mixer's lines and who is on them; under mu
 	dev        Device           // speakers (and the microphone for Options.Device)
 	voiceMu    sync.Mutex       // openVoice
-	noVoice    atomic.Bool      // it didn't open
-	micDev     Device           // the default microphone, once the OS allowed it
+	noVoice    atomic.Bool      // it didn't open, or gave nothing (voiceMute)
+	voiceMute  atomic.Bool
+	voiceTries atomic.Bool // tryVoice is at it
+	micDev     Device      // the default microphone, once the OS allowed it
 	play       playBuffer
 	// outReq numbers the speakers' opens (the join's, each Speaker pick:
 	// SwitchSpeakers), outGen is the one playing the huddle: each output

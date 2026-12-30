@@ -5,6 +5,7 @@
 **Huddles**
 
 - Your voice no longer breaks up on a busy computer. When the microphone's sound came late, Tack put silence in the middle of your words and then sent the late sound as well. It now waits for the microphone, keeps over a second of it, and gives sound the right of way over everything else the computer does.
+- When a headset came or went and echo cancelling didn't open at once, two microphones were sent at the same time, broken up, and the others heard themselves for the rest of the huddle. One takes over now, and echo cancelling comes back by itself.
 - Words that start loud no longer have their tops cut off, and your voice isn't made louder than macOS already makes it.
 - After the network stands still for a moment, what you hear and what you say catch up in the pauses. Before, the rest of the huddle stayed late.
 - The other person sees your camera at once. They could wait up to 20 seconds for the first picture.

@@ -11,6 +11,10 @@ import (
 // called once when the default devices change: it stays on the ones it has.
 var openVoiceDevice func(moved func()) (Device, error)
 
+// voiceAgain is when to try again after it didn't open: a headset that comes or
+// goes takes the system a few seconds.
+var voiceAgain = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, time.Minute}
+
 // half is one of the two sides of a device that is both: it closes when both
 // were given up.
 type half struct {
@@ -71,6 +75,7 @@ func (s *Session) checkVoice(why string) {
 	case peak.Load() == 0, peak.Load() > 8000: // not even noise, or somebody talking (-42 dB)
 		// without it the microphone is judged on its own (checkMic)
 		s.logf("huddle: the microphone hears %d dB and nothing comes out of the echo cancelling: going on without", decibels(float64(peak.Load())/1e6))
+		s.voiceMute.Store(true)
 		s.noVoice.Store(true)
 		s.SwitchAudio(true, true)
 	}
@@ -90,12 +95,19 @@ func (s *Session) openVoice() bool {
 	})
 	if err == nil {
 		gen := s.outReq.Add(1)
-		if err = d.Start(s.mic.write, s.pull(gen)); err == nil {
-			left := &atomic.Int32{}
-			left.Store(2)
+		left := &atomic.Int32{}
+		left.Store(2)
+		mic := &half{Device: d, left: left}
+		hear := func(pcm []int16) {
+			if !mic.gone.Load() { // another took over, while this one still plays
+				s.mic.write(pcm)
+			}
+		}
+		if err = d.Start(hear, s.pull(gen)); err == nil {
 			s.installSpeakers(&half{Device: d, left: left}, gen)
-			s.installMic(&half{Device: d, left: left})
+			s.installMic(mic)
 			s.apm.calm()
+			s.noVoice.Store(false)
 			s.logf("huddle: microphone and speakers with echo cancelling")
 			return true
 		}
@@ -103,5 +115,33 @@ func (s *Session) openVoice() bool {
 	}
 	s.logf("%v (the others may hear themselves)", err)
 	s.noVoice.Store(true)
+	s.mu.Lock()
+	_, old := s.dev.(*half)
+	s.mu.Unlock()
+	if old { // on devices that may be gone
+		s.SwitchSpeakers(nil)
+	}
+	if !s.voiceTries.Swap(true) {
+		go s.tryVoice()
+	}
 	return false
+}
+
+// tryVoice opens both sides as one again after they didn't. The plain ones go
+// on meanwhile.
+func (s *Session) tryVoice() {
+	defer s.voiceTries.Store(false)
+	for _, wait := range voiceAgain {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		if !s.canSwitch() || !s.noVoice.Load() || s.voiceMute.Load() || micAsleep() {
+			return
+		}
+		if s.openVoice() {
+			return
+		}
+	}
 }

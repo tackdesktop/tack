@@ -1,0 +1,72 @@
+package huddle
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/some-du6e/clack/internal/huddle/avperm"
+)
+
+// counted is a device that tells whether it is open.
+type counted struct {
+	*madeUp
+	open *atomic.Int32
+	once sync.Once
+}
+
+func (d *counted) Start(capture, playback func([]int16)) error {
+	d.open.Add(1)
+	return d.madeUp.Start(capture, playback)
+}
+
+func (d *counted) Close() { d.once.Do(func() { d.open.Add(-1) }); d.madeUp.Close() }
+
+// Echo cancelling that doesn't open while a headset comes or goes: the plain
+// microphone and speakers take over, both and alone, and it is tried again.
+func TestVoiceComesBack(t *testing.T) {
+	voice, plain, lid, again := openVoiceDevice, openDefaultDevice, lidClosed, voiceAgain
+	defer func() { openVoiceDevice, openDefaultDevice, lidClosed, voiceAgain = voice, plain, lid, again }()
+	lidClosed = func() bool { return false }
+	voiceAgain = []time.Duration{1500 * time.Millisecond, 500 * time.Millisecond}
+	var both, one atomic.Int32
+	var broken atomic.Bool
+	var moved atomic.Pointer[func()]
+	openVoiceDevice = func(f func()) (Device, error) {
+		if broken.Load() {
+			return nil, errors.New("not now")
+		}
+		moved.Store(&f)
+		return &counted{madeUp: &madeUp{500, make(chan struct{}), sync.Once{}}, open: &both}, nil
+	}
+	openDefaultDevice = func(func(string, ...any)) (Device, error) {
+		return &counted{madeUp: &madeUp{500, make(chan struct{}), sync.Once{}}, open: &one}, nil
+	}
+	l := &scripted{do: make(chan func()), up: make(chan struct{})}
+	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Logf: t.Logf, Line: func(string) Line { return l },
+		MicAccess: answer(avperm.Authorized, 0)}, "D1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Leave()
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(6 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: %d opened as one, %d plain", what, both.Load(), one.Load())
+			}
+		}
+	}
+	until("at first", func() bool { return both.Load() == 1 && one.Load() == 0 })
+	broken.Store(true)
+	(*moved.Load())()
+	until("while it doesn't open", func() bool { return both.Load() == 0 && one.Load() == 2 })
+	broken.Store(false)
+	until("once it opens again", func() bool { return both.Load() == 1 && one.Load() == 0 })
+	if s.noVoice.Load() || s.State().Mic != MicOK {
+		t.Errorf("given up %v, the microphone is %v", s.noVoice.Load(), s.State().Mic)
+	}
+}
