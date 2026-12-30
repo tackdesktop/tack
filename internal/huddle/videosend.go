@@ -70,7 +70,8 @@ const (
 	camTrackLabel = "AmazonChimeExpressVideo"
 	camFPS        = 15
 	camMaxKbps    = 1500
-	camBitrate    = 1_000_000 // encoder target, bps
+	camPixels     = 1280 * 720 // what level 3.1 holds, the one both sides agree on
+	camBitrate    = 1_000_000  // encoder target, bps
 	camMinBitrate = 150_000
 	streamDuplex  = 3 // SdkStreamServiceType.DUPLEX
 )
@@ -470,6 +471,8 @@ type h264Pub struct {
 	keyReq  atomic.Bool
 	remb    atomic.Int64
 	sent    atomic.Int64
+
+	keys, asks, bytes atomic.Int64 // for the log (line_diary.go)
 }
 
 // readRTCP turns Chime's PLI/FIR into a keyframe and its REMB into the
@@ -489,6 +492,7 @@ func (p *h264Pub) feedback(pkts []rtcp.Packet) {
 		switch pk := pk.(type) {
 		case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
 			p.keyReq.Store(true)
+			p.asks.Add(1)
 		case *rtcp.ReceiverEstimatedMaximumBitrate:
 			p.remb.Store(int64(pk.Bitrate))
 		}
@@ -536,6 +540,9 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 			p.enc = nil
 		}
 		ew, eh := f.W, f.H
+		if !p.screen { // some cameras only give more than was asked of them
+			ew, eh = fitArea(f.W, f.H, camPixels)
+		}
 		enc, err := newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: p.bps, Screen: p.screen}, logf)
 		if err != nil && p.screen {
 			if ew, eh = fitArea(f.W, f.H, maxPCMPixels); ew < f.W {
@@ -585,6 +592,10 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 	p.lastAt = f.At
 	if write(au, dur) == nil {
 		p.sent.Add(1)
+		p.bytes.Add(int64(len(au)))
+		if key {
+			p.keys.Add(1)
+		}
 	}
 }
 

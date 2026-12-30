@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"runtime/pprof"
 	"slices"
 	"strings"
@@ -501,5 +502,49 @@ func TestHuddleNobodyIsHeard(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("it goes on ringing")
+	}
+}
+
+// The first addresses don't open a way through, as between two offices: we
+// say ours again after a few seconds, and don't leave both waiting in silence
+// for the quarter of a minute Teams takes to.
+func TestHuddleSaysItsAddressesAgain(t *testing.T) {
+	was := slowAfter
+	slowAfter = 400 * time.Millisecond
+	defer func() { slowAfter = was }()
+	b, page, _ := serveRemoteAs(t, true)
+	p := newCallee(t, b)
+	page.mu.Lock()
+	page.hook = p.hook
+	page.mu.Unlock()
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	dm := b.byConv[chatID]
+	s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: &ear{stop: make(chan struct{})},
+		Line: func(string) huddle.Line { return b.newLine(dm) }, Logf: t.Logf}, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Leave)
+	eventually(t, "nobody was called", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.offer != "" })
+	lost := func(sdp string) string { // on the way
+		return regexp.MustCompile(`(?m)^a=(x-)?candidate.*\r?\n`).ReplaceAllString(sdp, "")
+	}
+	sdp := lost(p.takes(lost(p.offer)))
+	if n := addresses(sdp); n != "nenhum" {
+		t.Fatalf("they still say %s", n)
+	}
+	p.push("acceptance", obj{"callAcceptance": obj{"links": obj{"mediaRenegotiation": personAt + "change", "callLeg": personAt + "leg"},
+		"acceptedBy": obj{"id": "8:orgid:ana"}, "mediaContent": obj{"blob": sdp, "fromMixer": false}}})
+	eventually(t, "they never hear us", func() bool { return len(take(&p.mu, &p.pcm)) > 0 })
+}
+
+func TestAddresses(t *testing.T) {
+	sdp := "v=0\r\nm=audio 9 RTP/SAVP 111\r\na=candidate:1 1 UDP 1 192.0.2.1 1 typ host\r\na=candidate:2 1 udp 1 192.0.2.2 1 typ srflx raddr 0.0.0.0 rport 0\r\n" +
+		"a=candidate:3 1 tcp 1 192.0.2.3 1 typ srflx\r\na=candidate:3 2 udp 1 192.0.2.3 1 typ relay\r\na=x-candidate-ipv6:4 1 UDP 1 2001:db8::1 1 typ host\r\nm=video 9 RTP/SAVP 106\r\na=candidate:5 1 udp 1 192.0.2.5 1 typ relay\r\n"
+	if got := addresses(sdp); got != "1 host, 1 host v6, 1 srflx, 1 srflx tcp" {
+		t.Error(got)
+	}
+	if got := addresses("v=0\r\n"); got != "nenhum" {
+		t.Error(got)
 	}
 }

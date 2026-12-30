@@ -560,3 +560,18 @@ func TestOverlappingSpeakerPicks(t *testing.T) {
 		t.Errorf("the replaced pick ran its follow-up (Test Speaker's sound) as if its output played")
 	}
 }
+
+// A camera that only gives more than was agreed on is sent at what was.
+func TestCameraWithinItsLevel(t *testing.T) {
+	for _, c := range []struct{ w, h, ew, eh int }{{1920, 1080, 1280, 720}, {1280, 720, 1280, 720}, {960, 540, 960, 540}} {
+		p := &h264Pub{what: "camera", fps: camFPS, bps: camBitrate, minBps: camMinBitrate}
+		var logs []string
+		f := &CameraFrame{W: c.w, H: c.h, YStride: c.w, UVStride: c.w, Y: make([]byte, c.w*c.h), UV: make([]byte, c.w*c.h/2), At: time.Now()}
+		p.encode(f, func([]byte, time.Duration) error { return nil }, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
+		p.closeEncoder()
+		if p.encSize != [2]int{c.ew, c.eh} && p.encSize != [2]int{} { // none: no encoder for this size here
+			t.Errorf("%dx%d is sent at %v", c.w, c.h, p.encSize)
+		}
+		t.Log(logs, p.encSize)
+	}
+}

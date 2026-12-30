@@ -1156,6 +1156,9 @@ func countVideo(pc *webrtc.PeerConnection) int {
 	return n
 }
 
+// micGone is how long after its last sound a microphone counts as gone.
+const micGone = time.Second
+
 // sendAudio sends a 20 ms Opus frame every 20 ms (wall clock): the
 // microphone when unmuted, else silence. Chime only counts you as present
 // while your audio flows.
@@ -1174,7 +1177,9 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 	for {
 		// The microphone sets the pace: a clock of our own beside its would
 		// put silence between two words whenever one runs ahead. Ours goes on
-		// when there is no microphone.
+		// when there is no microphone. One that is late, as on a busy
+		// computer, still has every word: silence in its place cuts them up,
+		// and makes the other side hurry to catch up with what comes after.
 		pcm := silence
 		captured := false
 		var now time.Time
@@ -1183,7 +1188,7 @@ func (s *Session) sendAudio(done <-chan struct{}) {
 			return
 		case now = <-t.C:
 			s.checkMic(now)
-			if now.Sub(micAt) < 60*time.Millisecond || len(s.mic.out) > 0 {
+			if now.Sub(micAt) < micGone || len(s.mic.out) > 0 {
 				continue // it is there, or its words are, waiting after a stall
 			}
 		case pcm = <-s.mic.out:

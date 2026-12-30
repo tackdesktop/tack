@@ -7,18 +7,86 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/CoreAudio.h>
 #import <Foundation/Foundation.h>
+#include <mach/mach.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
-extern void clackVoiceIn(uintptr_t h, int16_t *pcm, int n);
 extern void clackVoiceOut(uintptr_t h, int16_t *pcm, int frames, int channels);
 extern void clackVoiceMoved(uintptr_t h);
 
 #define MOST_FRAMES 4096
 
+// What the microphone heard, on its way from the sound card's thread to ours.
+// That thread has a few milliseconds each time and mustn't wait for Go, which
+// on a busy computer can take many times that: what it can't take is lost, a
+// hole in a word.
+#define RING 65536 // samples, over a second
+
+typedef struct {
+	int16_t pcm[RING];
+	_Atomic uint32_t in, out; // ever written, ever read
+	_Atomic int over;
+	semaphore_t more;
+} clack_ring;
+
+void *clack_ring_new(void) {
+	clack_ring *r = calloc(1, sizeof *r);
+	if (r && semaphore_create(mach_task_self(), &r->more, SYNC_POLICY_FIFO, 0) != KERN_SUCCESS) {
+		free(r);
+		r = NULL;
+	}
+	return r;
+}
+
+void clack_ring_free(void *p) {
+	clack_ring *r = p;
+	semaphore_destroy(mach_task_self(), r->more);
+	free(r);
+}
+
+// one writer; what doesn't fit is dropped
+void clack_ring_write(void *p, const int16_t *pcm, int n) {
+	clack_ring *r = p;
+	uint32_t in = atomic_load_explicit(&r->in, memory_order_relaxed), out = atomic_load_explicit(&r->out, memory_order_acquire);
+	if (n > 0 && (uint32_t)n <= RING - (in - out)) {
+		uint32_t at = in % RING, first = (uint32_t)n < RING - at ? (uint32_t)n : RING - at;
+		memcpy(r->pcm + at, pcm, first * 2);
+		memcpy(r->pcm, pcm + first, ((uint32_t)n - first) * 2);
+		atomic_store_explicit(&r->in, in + (uint32_t)n, memory_order_release);
+	}
+	semaphore_signal(r->more);
+}
+
+// one reader: waits for samples and takes up to most of them; -1 when it is over
+int clack_ring_read(void *p, int16_t *pcm, int most) {
+	clack_ring *r = p;
+	for (;;) {
+		if (atomic_load(&r->over)) return -1;
+		uint32_t out = atomic_load_explicit(&r->out, memory_order_relaxed), in = atomic_load_explicit(&r->in, memory_order_acquire);
+		uint32_t n = in - out < (uint32_t)most ? in - out : (uint32_t)most;
+		if (n > 0) {
+			uint32_t at = out % RING, first = n < RING - at ? n : RING - at;
+			memcpy(pcm, r->pcm + at, first * 2);
+			memcpy(pcm + first, r->pcm, (n - first) * 2);
+			atomic_store_explicit(&r->out, out + n, memory_order_release);
+			return (int)n;
+		}
+		semaphore_wait(r->more);
+	}
+}
+
+void clack_ring_end(void *p) {
+	clack_ring *r = p;
+	atomic_store(&r->over, 1);
+	semaphore_signal(r->more);
+}
+
 typedef struct {
 	AudioUnit unit;
 	uintptr_t h;
+	void *ring;
 	int channels;
 	int16_t in[MOST_FRAMES];
 	void *queue, *block; // the default devices' listener
@@ -34,7 +102,7 @@ static OSStatus heard(void *ref, AudioUnitRenderActionFlags *flags, const AudioT
 	if (n > MOST_FRAMES) return noErr;
 	AudioBufferList l = {1, {{1, n * 2, v->in}}};
 	OSStatus e = AudioUnitRender(v->unit, flags, ts, 1, n, &l);
-	if (e == noErr) clackVoiceIn(v->h, v->in, (int)n);
+	if (e == noErr) clack_ring_write(v->ring, v->in, (int)n);
 	return e;
 }
 
@@ -78,9 +146,10 @@ void clack_voice_close(void *p) {
 	free(v);
 }
 
-void *clack_voice_open(uintptr_t h, const char *mic, const char *speakers, int *channels, int *step, int *err) {
+void *clack_voice_open(uintptr_t h, void *ring, const char *mic, const char *speakers, int *channels, int *step, int *err) {
 	clack_voice *v = calloc(1, sizeof *v);
 	v->h = h;
+	v->ring = ring;
 	AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_VoiceProcessingIO, kAudioUnitManufacturer_Apple, 0, 0};
 	AudioComponent c = AudioComponentFindNext(NULL, &d);
 	OSStatus e = c ? noErr : -1;

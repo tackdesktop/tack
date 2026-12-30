@@ -611,3 +611,61 @@ func TestLineWithoutOpusIsMute(t *testing.T) {
 		t.Errorf("sent without a number: %v", err)
 	}
 }
+
+// burstCard is a microphone on a computer that is too busy: its sound comes
+// late, and then all at once.
+type burstCard struct {
+	voiceCard
+	every time.Duration
+}
+
+func (c *burstCard) Start(capture, playback func([]int16)) error {
+	go func() {
+		out := make([]int16, sampleRate/100*playChannels)
+		for n, began := 0, time.Now(); ; {
+			select {
+			case <-c.stop:
+				return
+			case <-time.After(c.every):
+			}
+			in := make([]int16, int(time.Since(began).Seconds()*sampleRate)-n)
+			for i := range in {
+				in[i] = int16(6000 * math.Sin(2*math.Pi*c.hz*float64(n)/sampleRate))
+				n++
+			}
+			capture(in)
+			playback(out)
+		}
+	}()
+	return nil
+}
+
+// A late microphone is waited for: silence in place of its words cuts them
+// up, and the words come all the same, more sound than there is time for.
+func TestLateMicrophoneIsWaitedFor(t *testing.T) {
+	l, card := &scripted{do: make(chan func()), up: make(chan struct{})}, &burstCard{voiceCard{hz: ourHz, stop: make(chan struct{})}, 130 * time.Millisecond}
+	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Device: card, Logf: t.Logf, Line: func(string) Line { return l }}, "D1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Leave() })
+	<-l.up
+	p := newThem(t)
+	l.dial(t, p)
+	for end := time.Now().Add(10 * time.Second); len(p.heard()) == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("they never hear us")
+		}
+	}
+	time.Sleep(500 * time.Millisecond)
+	p.heard()
+	began := time.Now()
+	time.Sleep(3 * time.Second)
+	pcm := p.heard()
+	if much := float64(len(pcm)) / sampleRate / time.Since(began).Seconds(); much > 1.08 || much < .85 {
+		t.Errorf("%.2f seconds of sound a second", much)
+	}
+	if at, rest := steady(pcm, ourHz); at < -30 || rest > at-15 {
+		t.Errorf("they hear %.0f dB of us and %.0f of noise", at, rest)
+	}
+}

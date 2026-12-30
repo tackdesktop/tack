@@ -130,3 +130,36 @@ func TestEchoIsTakenOut(t *testing.T) {
 		}
 	}
 }
+
+// Nothing the sound card's thread hears is lost while the goroutine that takes
+// it is late, and close ends it.
+func TestMicRing(t *testing.T) {
+	r := newMicRing()
+	got, slow := []int16{}, true
+	go r.run(func(pcm []int16) {
+		if slow {
+			slow = false
+			time.Sleep(300 * time.Millisecond)
+		}
+		got = append(got, pcm...)
+	})
+	const n = 480 * 300 // more than twice around
+	for v := 0; v < n; v += 480 {
+		pcm := make([]int16, 480)
+		for i := range pcm {
+			pcm[i] = int16(v + i)
+		}
+		r.write(pcm)
+		time.Sleep(2 * time.Millisecond)
+	}
+	time.Sleep(200 * time.Millisecond)
+	r.close()
+	if len(got) != n {
+		t.Fatalf("%d samples of %d", len(got), n)
+	}
+	for i, v := range got {
+		if v != int16(i) {
+			t.Fatalf("sample %d is %d", i, v)
+		}
+	}
+}

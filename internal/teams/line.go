@@ -152,6 +152,7 @@ func (b *Bridge) reach(ctx context.Context) error {
 var (
 	reachIn   = 8 * time.Second // for tests, both
 	deafAfter = 7 * time.Second // Teams answers a call in two seconds, before anybody picks it up
+	slowAfter = 3 * time.Second // a way through takes one second, or needs help
 )
 
 type callEvent struct {
@@ -363,7 +364,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	defer alive.Stop()
 	heard := time.NewTicker(time.Second)
 	defer heard.Stop()
-	moved, silent := false, 0
+	moved, silent, again := false, 0, 0
+	slow := time.NewTicker(slowAfter)
+	defer slow.Stop()
 	deaf := time.NewTimer(deafAfter)
 	defer deaf.Stop()
 	for {
@@ -372,6 +375,18 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			if !accepted { // a socket that is dead comes back at another address: own/moved
 				l.logf("nenhuma resposta do Teams desde que chamou: confiro o canal")
 				b.Woke()
+			}
+		case <-slow.C:
+			// Teams offers again after a quarter of a minute without a way
+			// through, and that offer opens it: so does ours, sooner
+			if st := leg.State(); accepted && l.direct && !moved && (st == "new" || st == "connecting") && again < 3 {
+				again++
+				l.logf("sem caminho até a outra pessoa (%s): digo os endereços de novo", st)
+				go func() {
+					if err := l.Renegotiate(); err != nil {
+						l.logf("endereços de novo: %v", err)
+					}
+				}()
 			}
 		case <-ctx.Done():
 			return nil
@@ -436,6 +451,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					return err
 				}
 				l.theirs = a.A.Media.Blob
+				l.logf("endereços da outra pessoa: %s", addresses(l.theirs))
 				l.keep(a.A.Links)
 				if a.A.Media.Mixer && l.direct { // it took a call to one person
 					l.direct = false
@@ -453,6 +469,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					l.b.notice(tr("Você está na sala de espera. Alguém da reunião precisa deixar você entrar."))
 				}
 				l.connected(leg, a.A.By.ID)
+				slow.Reset(slowAfter)
 				if l.echo {
 					if err := l.addEcho(ctx); err != nil {
 						return err
@@ -488,6 +505,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					}
 					if err == nil {
 						l.theirs = a.A.Media.Blob
+						l.logf("endereços da outra pessoa: %s", addresses(l.theirs))
 					} else {
 						leg.Withdraw()
 					}
@@ -639,6 +657,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	if err != nil {
 		return err
 	}
+	l.logf("nossos endereços: %s", addresses(sdp))
 	media, group, info, data := l.content(sdp), any(nil), any(nil), any(nil)
 	switch {
 	case direct:
@@ -838,6 +857,7 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 			return err
 		}
 		l.direct, l.shape, l.theirs = direct, shape, o.Media.Blob
+		l.logf("endereços da outra pessoa: %s; os nossos: %s", addresses(l.theirs), addresses(sdp))
 		camera, screen := leg.Sends()
 		err = l.post(ctx, "resposta de áudio", "POST", linkOf(o.Links["mediaAnswer"]), obj{"mediaAnswer": obj{
 			"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": obj{"mediaAcknowledgement": l.callback("call", "mediaAcknowledgement")},

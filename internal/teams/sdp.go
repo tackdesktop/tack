@@ -2,7 +2,9 @@ package teams
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/some-du6e/clack/internal/huddle"
@@ -281,6 +283,34 @@ func both(ours, theirs string) string {
 		return "recvonly"
 	}
 	return "inactive"
+}
+
+// addresses counts the ways a description offers, by kind, for the log: never
+// the addresses themselves.
+func addresses(sdp string) string {
+	m, _ := readSDP(sdp).audio()
+	n := map[string]int{}
+	for _, c := range append(m.all("candidate"), m.all("x-candidate-ipv6")...) {
+		f := strings.Fields(c)
+		if len(f) < 8 || f[1] != "1" {
+			continue
+		}
+		kind := strings.ToLower(f[7])
+		if !strings.EqualFold(f[2], "udp") {
+			kind += " tcp"
+		} else if strings.Contains(f[4], ":") {
+			kind += " v6"
+		}
+		n[kind]++
+	}
+	if len(n) == 0 {
+		return "nenhum"
+	}
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(n)) {
+		out = append(out, fmt.Sprintf("%d %s", n[k], k))
+	}
+	return strings.Join(out, ", ")
 }
 
 const mostCandidates = 12 // Teams refuses an answer with many more

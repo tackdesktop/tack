@@ -112,6 +112,11 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 			go l.recvVideo(t, r, p)
 		}
 	})
+	pc.OnICEConnectionStateChange(func(st webrtc.ICEConnectionState) {
+		if b := p.began.Load(); b != 0 && st != webrtc.ICEConnectionStateClosed {
+			l.s.logf("huddle: the way to them is %s after %v", st, time.Since(time.Unix(0, b)).Round(10*time.Millisecond))
+		}
+	})
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
 		switch st {
 		case webrtc.PeerConnectionStateConnecting:

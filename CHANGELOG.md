@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.8
+
+**Huddles**
+
+- Your voice no longer breaks up on a busy computer. When the microphone's sound came late, Tack put silence in the middle of your words and then sent the late sound as well. It now waits for the microphone, and takes its sound in a way that a busy computer can't interrupt.
+- When a huddle with one person doesn't connect at once, Tack offers its addresses again after 3 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it.
+- Your camera is sent at 1280x720 at most, the size agreed with Teams, even from a webcam that only gives more.
+
+**Status**
+
+- Somebody whose calendar says "out of office" has Slack's own symbol for it, ⛔, and no longer a palm tree: it may be just an afternoon.
+
 ## 0.9.7
 
 **Huddles**

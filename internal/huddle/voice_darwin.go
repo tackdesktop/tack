@@ -7,7 +7,12 @@ package huddle
 #cgo LDFLAGS: -framework AudioToolbox -framework CoreAudio -framework Foundation
 #include <stdint.h>
 #include <stdlib.h>
-void *clack_voice_open(uintptr_t h, const char *mic, const char *speakers, int *channels, int *step, int *err);
+void *clack_ring_new(void);
+void clack_ring_free(void *r);
+void clack_ring_write(void *r, const int16_t *pcm, int n);
+int clack_ring_read(void *r, int16_t *pcm, int most);
+void clack_ring_end(void *r);
+void *clack_voice_open(uintptr_t h, void *ring, const char *mic, const char *speakers, int *channels, int *step, int *err);
 void clack_voice_close(void *v);
 */
 import "C"
@@ -27,14 +32,47 @@ func init() { openVoiceDevice = openVoiceUnit }
 // talks through.
 type voiceUnit struct {
 	moved    func()
-	capture  func([]int16)
 	playback func([]int16)
 	stereo   []int16 // playback's, when the unit takes one channel
 	channels int
 	h        cgo.Handle
 	v        unsafe.Pointer
+	ring     *micRing
 	once     sync.Once
 	told     sync.Once
+}
+
+// micRing carries what the sound card's thread heard to a goroutine
+// (voice_darwin.m), so that a late goroutine is late and nothing worse.
+type micRing struct {
+	p    unsafe.Pointer
+	done chan struct{}
+}
+
+func newMicRing() *micRing { return &micRing{p: C.clack_ring_new(), done: make(chan struct{})} }
+
+func (r *micRing) write(pcm []int16) {
+	C.clack_ring_write(r.p, (*C.int16_t)(unsafe.Pointer(&pcm[0])), C.int(len(pcm)))
+}
+
+// run gives capture all that comes until close.
+func (r *micRing) run(capture func([]int16)) {
+	defer close(r.done)
+	buf := make([]int16, frameSamples)
+	for {
+		n := C.clack_ring_read(r.p, (*C.int16_t)(unsafe.Pointer(&buf[0])), C.int(len(buf)))
+		if n < 0 {
+			return
+		}
+		capture(buf[:n])
+	}
+}
+
+// close ends run and waits for it. Nobody writes any more.
+func (r *micRing) close() {
+	C.clack_ring_end(r.p)
+	<-r.done
+	C.clack_ring_free(r.p)
 }
 
 func openVoiceUnit(moved func()) (Device, error) { return &voiceUnit{moved: moved}, nil }
@@ -53,7 +91,7 @@ func (u *voiceUnit) Start(capture, playback func([]int16)) error {
 	if capture == nil || playback == nil {
 		return errors.New("huddle: voice processing needs both sides")
 	}
-	u.capture, u.playback = capture, playback
+	u.playback = playback
 	u.h = cgo.NewHandle(u)
 	_, outID := SelectedAudioDevices()
 	mic, out := C.CString(deviceUID(MicInUse())), C.CString(deviceUID(outID))
@@ -62,7 +100,14 @@ func (u *voiceUnit) Start(capture, playback func([]int16)) error {
 	var channels, step, code C.int
 	// the first callback may come before this returns
 	u.channels = playChannels
-	if u.v = C.clack_voice_open(C.uintptr_t(u.h), mic, out, &channels, &step, &code); u.v == nil {
+	if u.ring = newMicRing(); u.ring.p == nil {
+		u.h.Delete()
+		u.h = 0
+		return errors.New("huddle: voice processing: no memory")
+	}
+	go u.ring.run(capture)
+	if u.v = C.clack_voice_open(C.uintptr_t(u.h), u.ring.p, mic, out, &channels, &step, &code); u.v == nil {
+		u.ring.close()
 		u.h.Delete()
 		u.h = 0
 		return fmt.Errorf("huddle: voice processing: step %d, error %d", int(step), int(code))
@@ -74,16 +119,10 @@ func (u *voiceUnit) Close() {
 	u.once.Do(func() {
 		if u.v != nil {
 			C.clack_voice_close(u.v) // no callback runs after it
+			u.ring.close()
 			u.h.Delete()
 		}
 	})
-}
-
-//export clackVoiceIn
-func clackVoiceIn(h C.uintptr_t, pcm *C.int16_t, n C.int) {
-	if u, ok := cgo.Handle(h).Value().(*voiceUnit); ok && n > 0 {
-		u.capture(unsafe.Slice((*int16)(unsafe.Pointer(pcm)), int(n)))
-	}
 }
 
 //export clackVoiceOut

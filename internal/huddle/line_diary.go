@@ -26,7 +26,8 @@ func decibels(level float64) int { return int(math.Round(20 * math.Log10(max(lev
 func (s *Session) diary(done <-chan struct{}) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
-	var out, in, lost int64
+	var out, in, lost, pics, keys, asks, bytes int64
+	at := time.Now()
 	heard := false
 	for n := 0; ; n++ {
 		last := false
@@ -42,7 +43,14 @@ func (s *Session) diary(done <-chan struct{}) {
 		sent, got := st.audioOut-out, st.audioIn-in
 		if phase == Connected || last {
 			if stopped := heard && got == 0; n < 6 || n%12 == 0 || stopped || last {
-				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost)
+				late, drop := s.mic.pauses()
+				s.logf("huddle: sound: sent %d (peak %d dB, muted %v), heard %d (peak %d dB), lost %d; microphone up to %d ms late, %d lost", sent, decibels(st.outPeak), muted, got, decibels(st.inPeak), st.audioLost-lost,
+					late.Milliseconds(), drop)
+				if c := &s.cam.h264Pub; c.sent.Load() != pics {
+					s.logf("huddle: camera: %d pictures, %d of them whole, asked for %d times, %d kbit/s", c.sent.Load()-pics, c.keys.Load()-keys, c.asks.Load()-asks, (c.bytes.Load()-bytes)*8/1000/max(1, int64(time.Since(at).Seconds())))
+					pics, keys, asks, bytes = c.sent.Load(), c.keys.Load(), c.asks.Load(), c.bytes.Load()
+				}
+				at = time.Now()
 				out, in, lost = st.audioOut, st.audioIn, st.audioLost
 			}
 			heard = got > 0

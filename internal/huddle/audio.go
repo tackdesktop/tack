@@ -210,14 +210,31 @@ type micFramer struct {
 	buf  []int16
 	out  chan []int16
 	drop int
+	at   time.Time     // the last write
+	late time.Duration // the longest between two, for the log
 	w    micWatch
+}
+
+// pauses is the longest the microphone kept the call waiting and the frames
+// that were lost, since the last time asked.
+func (m *micFramer) pauses() (late time.Duration, drop int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	late, drop = m.late, m.drop
+	m.late, m.drop = 0, 0
+	return late, drop
 }
 
 func newMicFramer() *micFramer { return &micFramer{out: make(chan []int16, 16)} }
 
 func (m *micFramer) write(pcm []int16) {
 	m.mu.Lock()
-	m.note(pcm, time.Now())
+	now := time.Now()
+	if !m.at.IsZero() {
+		m.late = max(m.late, now.Sub(m.at))
+	}
+	m.at = now
+	m.note(pcm, now)
 	m.buf = append(m.buf, pcm...)
 	for len(m.buf) >= frameSamples {
 		f := make([]int16, frameSamples)
