@@ -28,7 +28,8 @@ type seat struct {
 	who    string // MRI, "" nobody
 	source uint32
 	small  bool
-	owed   int // times left to ask for it at the call's new address
+	owed   int       // times left to ask for it at the call's new address
+	owedAt time.Time // when it was last
 }
 
 // refusal is a stream the mixer wouldn't send, how many times and when last.
@@ -221,14 +222,18 @@ func (l *line) reseat(ctx context.Context, leg *huddle.Leg, seq *int) (later tim
 		changes = plan(l.seats, wanted(l.pics, cameras, func(mri string) time.Time { return spoke[names[mri]] }), l.refused, time.Now())
 		if l.askedAt != "" && l.askedAt != target { // another server: what was asked of the one before goes on there only if it is asked for again
 			for _, s := range l.seats {
-				if s.owed = 0; s.who != "" {
+				if s.owed, s.owedAt = 0, (time.Time{}); s.who != "" {
 					s.owed = 4
 				}
 			}
 		}
 		l.askedAt = target
 		for _, s := range l.seats {
-			if s.owed > 0 && !slices.ContainsFunc(changes, func(c change) bool { return c.seat == s }) {
+			switch wait := seatRetry - time.Since(s.owedAt); {
+			case s.owed == 0 || slices.ContainsFunc(changes, func(c change) bool { return c.seat == s }):
+			case wait > 0: // whatever else changes meanwhile
+				later = wait
+			default:
 				changes = append(changes, change{s, s.who, s.source, s.small})
 			}
 		}
@@ -258,7 +263,7 @@ func (l *line) reseat(ctx context.Context, leg *huddle.Leg, seq *int) (later tim
 			c.seat.who, c.seat.source, c.seat.small, c.seat.owed = c.who, c.source, c.small, 0
 		case same: // it goes on as it was
 			if c.seat.small = c.small; c.seat.owed > 0 {
-				c.seat.owed--
+				c.seat.owed, c.seat.owedAt = c.seat.owed-1, time.Now()
 				later = seatRetry
 			}
 		default:
