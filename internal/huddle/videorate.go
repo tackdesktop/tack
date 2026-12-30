@@ -124,3 +124,10 @@ func cameraArea(bps, was int) int {
 	}
 	return area
 }
+
+// forget starts over: the pictures go another way now.
+func (r *rateFit) forget() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.at = time.Time{}
+}

@@ -164,6 +164,9 @@ func (s *Session) openMic() {
 	if s.voiced() && s.openVoice() {
 		return
 	}
+	if s.ctx.Err() != nil { // it ended meanwhile: the microphone's light must not come on again
+		return
+	}
 	open := s.openAudio()
 	if open == nil {
 		s.setMic(MicFailed, "this build has no audio support")

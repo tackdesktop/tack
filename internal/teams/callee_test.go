@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"os"
 	"regexp"
 	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,9 +28,10 @@ import (
 // connection of their own, which hears and says a tone, and the messages
 // Teams passes between the two sides.
 type callee struct {
-	t  *testing.T
-	b  *Bridge
-	pc *webrtc.PeerConnection
+	wire *wire
+	t    *testing.T
+	b    *Bridge
+	pc   *webrtc.PeerConnection
 
 	turn    sync.Mutex
 	mu      sync.Mutex
@@ -37,6 +40,7 @@ type callee struct {
 	theirs  string            // their last description
 	posts   []string
 	cross   bool // the next change of ours meets one of theirs
+	deaf    bool // our changes don't reach them
 	moved   bool // Opus is 104 for them, and 111 another codec
 	pcm     []int16
 	numbers map[string]int // packets heard, by kind and payload number
@@ -132,21 +136,29 @@ func (p *callee) changed(ours string) {
 	p.turn.Lock() // one thing after the other, as a client does
 	defer p.turn.Unlock()
 	p.mu.Lock()
-	cross := p.cross
+	cross, deaf := p.cross, p.deaf
 	p.cross = false
 	p.mu.Unlock()
+	if deaf {
+		return
+	}
 	if !cross {
 		p.push("mediaAnswer", obj{"mediaAnswer": obj{"links": obj{}, "mediaContent": obj{"blob": p.takes(ours)}}})
 		return
 	}
-	shape := shapeOf(p.theirs, true)
-	sdp, err := teamsSDP(p.settle(p.pc.CreateOffer(nil)), true, shape, p.offer, false)
-	if err != nil {
-		p.t.Error(err)
-	}
 	p.mu.Lock()
 	p.moved = true
 	p.mu.Unlock()
+	p.offers(nil)
+}
+
+// offers is a change of theirs, up to our answer.
+func (p *callee) offers(how *webrtc.OfferOptions) {
+	shape := shapeOf(p.theirs, true)
+	sdp, err := teamsSDP(p.settle(p.pc.CreateOffer(how)), true, shape, p.offer, false)
+	if err != nil {
+		p.t.Error(err)
+	}
 	raw, _ := json.Marshal(obj{"mediaNegotiation": obj{"links": obj{"mediaAnswer": personAt + "answer"}, "mediaContent": obj{"blob": p.out(sdp)}}})
 	at := strings.Replace(strings.TrimPrefix(p.links["acceptance"], p.b.lines.base), "/acceptance", "/mediaRenegotiation", 1)
 	p.b.callPush(liveEvent{Path: at, Body: string(raw)})
@@ -186,11 +198,16 @@ func (v *numbered) send(h rtp.Header, pkt []byte) {
 }
 
 func newCallee(t *testing.T, b *Bridge) *callee {
-	pc, err := webrtc.NewPeerConnection(webrtc.Configuration{})
+	se, wire := webrtc.SettingEngine{}, &wire{}
+	if udp := lan(t); udp != nil {
+		wire.PacketConn = udp
+		se.SetICEUDPMux(webrtc.NewICEUDPMux(nil, wire))
+	}
+	pc, err := webrtc.NewAPI(webrtc.WithSettingEngine(se)).NewPeerConnection(webrtc.Configuration{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &callee{t: t, b: b, pc: pc, numbers: map[string]int{}, answers: make(chan string, 4)}
+	p := &callee{t: t, b: b, pc: pc, wire: wire, numbers: map[string]int{}, answers: make(chan string, 4)}
 	voice := &numbered{}
 	if _, err = pc.AddTrack(voice); err != nil {
 		t.Fatal(err)
@@ -547,4 +564,40 @@ func TestAddresses(t *testing.T) {
 	if got := addresses("v=0\r\n"); got != "nenhum" {
 		t.Error(got)
 	}
+}
+
+// wire is their network, which can be cut.
+type wire struct {
+	net.PacketConn
+	cut atomic.Bool
+}
+
+func (w *wire) ReadFrom(b []byte) (int, net.Addr, error) {
+	for {
+		n, a, err := w.PacketConn.ReadFrom(b)
+		if err != nil || !w.cut.Load() {
+			return n, a, err
+		}
+	}
+}
+
+func (w *wire) WriteTo(b []byte, a net.Addr) (int, error) {
+	if w.cut.Load() {
+		return len(b), nil
+	}
+	return w.PacketConn.WriteTo(b, a)
+}
+
+// lan is a socket at this computer's address in its network, nil without one.
+func lan(t *testing.T) net.PacketConn {
+	as, _ := net.InterfaceAddrs()
+	for _, a := range as {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() {
+			if udp, err := net.ListenPacket("udp4", net.JoinHostPort(n.IP.String(), "0")); err == nil {
+				t.Cleanup(func() { _ = udp.Close() })
+				return udp
+			}
+		}
+	}
+	return nil
 }

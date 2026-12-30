@@ -25,6 +25,7 @@ type pairLine struct {
 	own     chan chan error
 	mu      sync.Mutex
 	seen    []string // the other side's descriptions
+	again   bool     // look for another way with the next change
 }
 
 func (l *pairLine) SetMuted(bool) {}
@@ -61,7 +62,13 @@ func (l *pairLine) Run(ctx context.Context, leg *huddle.Leg) error {
 		case <-ctx.Done():
 			return nil
 		case waiting = <-l.own:
-			o, err := leg.Reoffer(ctx)
+			make := leg.Reoffer
+			l.mu.Lock()
+			if l.again {
+				make, l.again = leg.Restart, false
+			}
+			l.mu.Unlock()
+			o, err := make(ctx)
 			if err == nil {
 				o, err = teamsSDP(o, true, shape, theirs, false)
 			}
@@ -197,6 +204,16 @@ func TestCallVideo(t *testing.T) {
 	wait("b doesn't see a's camera", watches(b, "UA", false))
 	b.SetCamera(true)
 	wait("a doesn't see b's camera", watches(a, "UB", false))
+	for _, l := range []*pairLine{la, lb} { // each looks for another way, as after a change of network
+		l.mu.Lock()
+		l.again = true
+		l.mu.Unlock()
+		if err := l.Renegotiate(); err != nil {
+			t.Fatalf("another way: %v", err)
+		}
+		wait("b doesn't see a's camera any more", watches(b, "UA", false))
+		wait("a doesn't see b's camera any more", watches(a, "UB", false))
+	}
 	a.StartShare(huddle.ShareSource{ID: "screen:1:0", Name: "Tela"}, false)
 	wait("b doesn't see a's screen", watches(b, "UA", true))
 	wait("the camera stopped with the screen", watches(b, "UA", false))

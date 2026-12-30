@@ -18,6 +18,18 @@ func lastBody(p *fakePage, part string) string {
 	return ""
 }
 
+// bodies are all that was sent to an address with part in it.
+func bodies(p *fakePage, part string) (all []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, u := range p.asked {
+		if strings.Contains(u, part) {
+			all = append(all, p.sent[i])
+		}
+	}
+	return all
+}
+
 func ownPresence(more string) string {
 	return `[{"mri":"8:orgid:me","presence":{"availability":"Available","activity":"Available"` + more + `}}]`
 }

@@ -131,12 +131,16 @@ func (l *Leg) Reanswered(sdp string) error {
 		return errors.New("huddle: an answer to an offer taken back")
 	}
 	l.cur.asked = ""
+	if rd := l.cur.pc.RemoteDescription(); rd != nil && after(rd.SDP, "a=fingerprint:") != after(sdp, "a=fingerprint:") {
+		return errors.New("huddle: the answer is another connection's") // its key can't be agreed on in this one
+	}
 	if err := l.cur.pc.SetLocalDescription(offer); err != nil {
 		return fmt.Errorf("huddle: our offer: %w", err)
 	}
 	if err := l.cur.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: sdp}); err != nil {
 		return fmt.Errorf("huddle: answer: %w", err)
 	}
+	l.cur.alone = false
 	l.cur.track.agree(sdp)
 	return nil
 }

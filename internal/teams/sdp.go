@@ -344,6 +344,16 @@ func chosen(cands []string) []string {
 	return out
 }
 
+// byTack reports a description that one of us made: our connections' names are
+// sixteen letters, and their passwords thirty-two. The rest of what we write is
+// as Teams' own have it.
+func byTack(sdp string) bool {
+	d := readSDP(sdp)
+	m, _ := d.audio()
+	name, pwd := d.get(m, "ice-ufrag"), d.get(m, "ice-pwd")
+	return len(name) == 16 && len(pwd) == 32 && strings.IndexFunc(name+pwd, func(r rune) bool { return (r|0x20) < 'a' || (r|0x20) > 'z' }) < 0
+}
+
 // whose tells one device's descriptions from another's.
 func whose(sdp string) string {
 	d := readSDP(sdp)

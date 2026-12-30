@@ -69,6 +69,7 @@ type legPeer struct {
 	done  chan struct{}
 	relay atomic.Pointer[relayed]
 	asked string       // Reoffer's, until it is answered or withdrawn
+	alone bool         // Restart dropped their addresses, and none came since
 	began atomic.Int64 // connecting, in Unix nanoseconds
 
 	api            *webrtc.API
@@ -140,8 +141,7 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 }
 
 // local sets the description made by create and, when the other side needs
-// our addresses, waits for them: until all are known, or a relay and what
-// came right after it. One that never answers must not hold the call.
+// our addresses, waits for them.
 func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (webrtc.SessionDescription, error)) (string, error) {
 	d, err := create()
 	if err != nil {
@@ -153,20 +153,8 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 		return "", err
 	}
 	if wait {
-		most := time.After(4 * time.Second)
-		relay := p.relay.Load().ch
-	gather:
-		for {
-			select {
-			case <-gathered:
-				break gather
-			case <-relay:
-				relay, most = nil, time.After(250*time.Millisecond)
-			case <-most:
-				break gather
-			case <-ctx.Done():
-				return "", ctx.Err()
-			}
+		if err := p.gather(ctx, gathered); err != nil {
+			return "", err
 		}
 	}
 	ld := pc.LocalDescription()
@@ -176,6 +164,69 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 	p.track.mu.Lock()
 	defer p.track.mu.Unlock()
 	return onlyOpus(ld.SDP, p.track.number), nil
+}
+
+// gather waits for our addresses: all of them, or a relay and what came right
+// after it. One that never answers must not hold the call.
+func (p *legPeer) gather(ctx context.Context, all <-chan struct{}) error {
+	most := time.After(4 * time.Second)
+	relay := p.relay.Load().ch
+	for {
+		select {
+		case <-all:
+			return nil
+		case <-relay:
+			relay, most = nil, time.After(250*time.Millisecond)
+		case <-most:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// Restart is Reoffer with a new way to the other side, for when the one there
+// was is gone, as after a change of network. Nothing is heard until it is
+// answered.
+func (l *Leg) Restart(ctx context.Context) (string, error) {
+	p := l.cur
+	if p == nil {
+		return "", errors.New("huddle: no connection to change")
+	}
+	p.relay.Store(&relayed{ch: make(chan struct{})})
+	p.alone = true
+	if _, err := p.pc.CreateOffer(&webrtc.OfferOptions{ICERestart: true}); err != nil {
+		return "", err
+	}
+	if err := p.gather(ctx, webrtc.GatheringCompletePromise(p.pc)); err != nil {
+		return "", err
+	}
+	return l.Reoffer(ctx)
+}
+
+// Lost says whether the sound's way is gone and is being looked for again.
+func (l *Leg) Lost(lost bool) {
+	s := l.s
+	s.mu.Lock()
+	was := s.phase
+	switch {
+	case lost && was == Connected:
+		s.phase = Reconnecting
+	case !lost && was == Reconnecting:
+		s.phase = Connected
+	}
+	moved := s.phase != was
+	s.mu.Unlock()
+	if moved && !lost {
+		s.cam.fit.forget() // it is another way, with room for more or less
+		if c := s.lineShare.Load(); c != nil {
+			c.fit.forget()
+		}
+		s.freshPicture()
+	}
+	if moved {
+		s.changed()
+	}
 }
 
 // Offer makes a new connection and returns its offer. The one before keeps
@@ -210,6 +261,12 @@ func (l *Leg) Offer(ctx context.Context, servers []ICEServer, direct bool, seats
 	return sdp, err
 }
 
+// Unoffer takes the last Offer back.
+func (l *Leg) Unoffer() {
+	l.next.close()
+	l.next = nil
+}
+
 // Answer completes the last Offer.
 func (l *Leg) Answer(sdp string) error {
 	if l.next == nil {
@@ -230,12 +287,13 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	if l.cur != nil {
 		if rd := l.cur.pc.RemoteDescription(); rd != nil && (after(offer, "a=ice-ufrag:") == after(rd.SDP, "a=ice-ufrag:") || direct && continues(offer, rd.SDP) && l.cur.pc.ConnectionState() != webrtc.PeerConnectionStateClosed) {
 			l.Withdraw()
-			if after(offer, "a=ice-ufrag:") != after(rd.SDP, "a=ice-ufrag:") { // our addresses are gathered again
+			if l.cur.alone || after(offer, "a=ice-ufrag:") != after(rd.SDP, "a=ice-ufrag:") { // our addresses are gathered again
 				l.cur.relay.Store(&relayed{ch: make(chan struct{})})
 			}
 			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
 				return "", fmt.Errorf("huddle: offer: %w", err)
 			}
+			l.cur.alone = false
 			l.cur.track.agree(offer)
 			if l.cur.find(m); l.cur.camera != nil && !l.s.lineVideo.Load() {
 				l.attachVideo() // the other side brought the video lines now

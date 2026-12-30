@@ -100,7 +100,8 @@
 
 | | |
 |---|---|
-| Huddle with someone, sound | 🟡 what each side hears is measured between two connections here, and with Teams' echo service; not between people yet |
+| Huddle with someone, sound | 🟡 works between people; the voice broke up on a busy computer until 0.9.8, and what changed there is measured here, not between people yet |
+| A huddle goes on when the computer changes to another network | 🧪 checked by cutting the network between two connections here, not with Teams' own app |
 | No echo through the speakers (macOS) | 🟡 measured on a machine whose output is wired to its input |
 | The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |
 | Receive and decline a huddle | 🧪 |
@@ -113,7 +114,7 @@
 | The transcript of a huddle with captions, kept only here | 🧪 |
 | Who said it, in the captions and transcript of a group | 🧪 when Teams names the voices in the sound |
 | The transcript Teams made of a recorded meeting, with who said what | ✅ |
-| Camera and screen inside the app, with one person | 🟡 Teams' service accepts them in a test huddle, not tried between people |
+| Camera and screen inside the app, with one person | 🟡 the camera works between people, and took up to half a minute to show until 0.9.8; the screen isn't tried between people |
 | Camera and screen in a group huddle, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
 | Camera and screen in a meeting | ✅ in Teams web, in your browser |
 | Calendar in a page of its own: day, work week, week and month | 🧪 |

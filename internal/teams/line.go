@@ -94,6 +94,13 @@ func (s *lines) connected(endpoint, base string) {
 	}
 }
 
+// at is the socket's address.
+func (s *lines) at() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.base
+}
+
 func (s *lines) lost(why string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -178,6 +185,7 @@ type line struct {
 	chain  string
 	events chan callEvent
 	trace  func(string)
+	tack   func(sdp string) bool // whether the other side is one of us
 
 	mu       sync.Mutex
 	links    map[string]string // the conversation's
@@ -232,7 +240,7 @@ func (b *Bridge) Line(ch string) huddle.Line {
 }
 
 func (b *Bridge) newLine(ch string) *line {
-	return &line{b: b, ch: ch, id: uuid(), leg: strings.ToUpper(uuid()), chain: uuid(), events: make(chan callEvent, 64), links: map[string]string{}, media: map[string]string{}, seq: 2, people: map[string]huddle.LinePerson{}, pics: map[string]picture{}, looks: make(chan struct{}, 1), picked: make(chan struct{})}
+	return &line{b: b, ch: ch, id: uuid(), leg: strings.ToUpper(uuid()), chain: uuid(), events: make(chan callEvent, 64), links: map[string]string{}, media: map[string]string{}, seq: 2, people: map[string]huddle.LinePerson{}, pics: map[string]picture{}, looks: make(chan struct{}, 1), picked: make(chan struct{}), tack: byTack}
 }
 
 func (l *line) logf(f string, a ...any) {
@@ -397,7 +405,44 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	defer alive.Stop()
 	heard := time.NewTicker(time.Second)
 	defer heard.Stop()
-	moved, silent, again := false, 0, 0
+	again, once, lost := 0, false, false // once: there was sound; lost: and it went
+	find := &search{}
+	var coming, shut, moved, asked, restarted time.Time // another connection; closed by them; our address; Teams of it; our own search
+	untold, telling, tries := false, false, 0           // Teams doesn't know our address; is being told; didn't take it so often
+	looking := false                                    // for another way, once Teams was told
+	doubt := false                                      // the call may have another address than the one we know
+	var held json.RawMessage                            // theirs, while ours is on its way
+	var agreed time.Time                                // on another way they asked for
+	type notice struct {
+		at  string
+		err error
+	}
+	told := make(chan notice, 1)
+	tell := func() {
+		telling, asked = true, time.Now()
+		at := l.b.lines.at()
+		go func() {
+			short, cancel := context.WithTimeout(ctx, 6*time.Second)
+			defer cancel()
+			told <- notice{at, l.register(short)}
+		}()
+	}
+	// theirs answers an offer of theirs, in place of any of ours.
+	theirs := func(body json.RawMessage) {
+		held = nil
+		if done := l.answered(); done != nil {
+			leg.Withdraw()
+			done <- errVideoCrossed()
+		}
+		direct := l.direct
+		if err := l.renegotiate(ctx, leg, servers, body); err != nil {
+			l.logf("renegociação: %v", err)
+		} else if looking = false; lost {
+			agreed = time.Now()
+			find.agreed(agreed)
+		}
+		doubt = doubt || direct != l.direct || !l.direct
+	}
 	slow := time.NewTicker(slowAfter / 4)
 	defer slow.Stop()
 	var said time.Time // when they last had our addresses
@@ -426,7 +471,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			case leg.Open(): // only the keys are missing
 				wait = slowAfter * 3 / 4
 			}
-			if st := leg.State(); accepted && l.direct && !moved && (st == "new" || st == "connecting") && again < 2 && time.Since(said) >= wait {
+			if st := leg.State(); accepted && l.direct && !once && (st == "new" || st == "connecting") && again < 2 && time.Since(said) >= wait {
 				again, said = again+1, time.Now()
 				l.logf("ainda sem som com a outra pessoa (%s; %s): digo os endereços de novo", st, leg.Tries())
 				go func() {
@@ -442,25 +487,119 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				return huddle.ErrNoAnswer
 			}
 		case <-heard.C:
-			// Teams' word that it ended can't come any more: the sound's
-			// connection tells
-			if st := leg.State(); accepted && !moved && st == "failed" {
-				if silent++; silent >= 5 { // a mute huddle that looks fine helps nobody
-					l.logf("encerrada (o som não conectou)")
-					return errNoSound()
+			now, st := time.Now(), leg.State()
+			retell := untold && !telling && now.Sub(asked) > 3*time.Second<<tries
+			if st == "connected" {
+				if retell {
+					tell()
 				}
-			} else if moved && (st == "disconnected" || st == "failed" || st == "closed") {
-				if silent++; silent >= 5 {
-					l.logf("encerrada (sem conexão)")
+				if lost {
+					l.logf("o som voltou depois de %v", now.Sub(find.since).Round(time.Second))
+					leg.Lost(false)
+				}
+				once, lost, looking, coming, shut, held = true, false, false, time.Time{}, time.Time{}, nil
+				find.found()
+				continue
+			}
+			if !accepted || !once && st != "failed" { // on its way
+				continue
+			}
+			if once && !lost && (st == "new" || st == "connecting") { // another connection, as the group's
+				if coming.IsZero() {
+					coming = now
+				}
+				if now.Sub(coming) < 8*time.Second {
+					continue
+				}
+			}
+			if held != nil && (!leg.Asked() || now.Sub(restarted) >= oursFor) { // ours was refused, or never came there
+				l.logf("a nossa procura ficou sem resposta: vale a da outra pessoa")
+				theirs(held)
+				continue
+			}
+			if st != "closed" {
+				shut = time.Time{}
+			} else if shut.IsZero() {
+				shut = now
+			}
+			find.theirs = l.in != nil && l.direct // the mixer never looks itself
+			look, over := find.lost(st, now.Sub(moved) < 20*time.Second, now)
+			switch since := now.Sub(find.since); {
+			case over || !once && since >= 5*time.Second: // a mute huddle that looks fine helps nobody
+				l.logf("encerrada (o som não conectou, %s)", st)
+				cut = true
+				return errNoSound()
+			case st == "closed" && l.direct: // they closed it: that is a hang-up, and its word didn't come
+				if now.Sub(shut) >= closedFor {
+					l.logf("encerrada (a outra pessoa fechou a conexão)")
 					cut = true
 					return nil
 				}
+				continue
+			case !once:
+				continue
+			}
+			if !lost {
+				l.logf("o som caiu (%s)", st)
+				lost = true
+				leg.Lost(true)
+			}
+			// Teams first: without it nobody hears of another way, and this one
+			// is given up for it
+			if looking = looking || look; looking && !telling {
+				tell()
+			} else if retell {
+				tell()
+			}
+		case r := <-told:
+			telling = false
+			if r.err == nil {
+				doubt, tries = false, 0
 			} else {
-				silent = 0
+				l.logf("o Teams não soube onde estamos: %v", r.err)
+				tries++
+				doubt = doubt || gone(r.err) && !lost // there is sound: it is the address that isn't
+			}
+			if r.at != l.b.lines.at() { // it changed meanwhile
+				untold, tries = true, 0
+				tell()
+				continue
+			}
+			untold = r.err != nil && tries < mostTries
+			if !lost || leg.State() == "connected" {
+				continue
+			}
+			if gone(r.err) && !doubt { // they hung up, and that didn't reach us either
+				l.logf("encerrada (a chamada não existe mais)")
+				cut = true
+				return nil
+			}
+			if !looking {
+				continue
+			}
+			looking = false
+			if !reached(r.err) {
+				find.failed(time.Now())
+				continue
+			}
+			l.logf("procuro outro caminho")
+			if l.direct {
+				go func() {
+					if err := l.change("restart", lookAgain); err != nil {
+						l.logf("outro caminho: %v", err)
+					}
+				}()
+				continue
+			}
+			short, cancel := context.WithTimeout(ctx, 8*time.Second)
+			err := l.reoffer(short, leg, servers)
+			if cancel(); err != nil {
+				l.logf("outro caminho até o grupo: %v", err)
+				find.failed(time.Now())
 			}
 		case <-alive.C:
-			if u := l.link("callLeg"); u != "" {
-				_ = l.post(ctx, "manter chamada", "POST", u, obj{"callParticipantUpdate": obj{}}, nil)
+			if accepted && !telling {
+				tell()
 			}
 		case e := <-l.events:
 			if e.scope != "own" {
@@ -556,7 +695,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 						err = leg.Reanswered(sdp)
 					}
 					if err == nil {
-						l.theirs = a.A.Media.Blob
+						l.theirs, held, restarted = a.A.Media.Blob, nil, time.Time{}
 						l.logf("endereços da outra pessoa: %s", addresses(l.theirs))
 					} else {
 						l.logf("resposta: %v", err)
@@ -571,12 +710,24 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				}
 			case "own/moved":
 				l.logf("o canal mudou de endereço no meio da ligação (atendida: %v)", accepted)
-				if moved = true; !accepted {
+				if !accepted {
 					return errNoSocket()
 				}
-			case "own/video":
+				moved, untold, tries = time.Now(), true, 0
+				if !telling { // else once that is through
+					tell()
+				}
+			case "own/video", "own/restart":
 				l.begun()
-				err := l.changeVideo(ctx, leg)
+				var err error
+				if restart := e.name == "restart"; !restart || lost && leg.State() != "connected" && time.Since(agreed) >= lookAgain {
+					err = l.changeVideo(ctx, leg, restart)
+					if restart && err == nil {
+						restarted = time.Now()
+					}
+				} else if done := l.settled(); done != nil { // the sound came back meanwhile, or is about to
+					done <- nil
+				}
 				if err != nil {
 					leg.Withdraw()
 				}
@@ -594,13 +745,14 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					done <- errVideoRefused()
 				}
 			case "call/mediaRenegotiation", "call/newMediaOffer":
-				if done := l.answered(); done != nil { // both at once: theirs goes first
-					leg.Withdraw()
-					done <- errVideoCrossed()
+				if l.in == nil && l.direct && lost && leg.Asked() && time.Since(restarted) < oursFor && l.tack(l.theirs) {
+					// two Tacks look for another way, and each would answer what the
+					// other took back: the caller's goes first
+					l.logf("a outra pessoa também procura outro caminho: o nosso vai primeiro")
+					held = e.body
+					continue
 				}
-				if err := l.renegotiate(ctx, leg, servers, e.body); err != nil {
-					l.logf("renegociação: %v", err)
-				}
+				theirs(e.body) // both at once: theirs goes first
 			case "call/controlVideoStreaming": // how Teams' own asks for a picture that needs no other
 				if bytes.Contains(e.body, []byte("KeyFrame=1")) || bytes.Contains(e.body, []byte(`"KeyFrame":1`)) {
 					l.logf("pedem uma imagem inteira")
@@ -950,39 +1102,51 @@ func (l *line) inGroup(ctx context.Context, leg *huddle.Leg) {
 
 // reoffer moves the call to the mixer.
 func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.ICEServer) error {
-	leg.ScreenTaken() // the camera goes along
 	offer, err := leg.Offer(ctx, servers, false, mixerSeats)
 	if err != nil {
 		return err
 	}
-	l.direct, l.shape, l.theirs = false, offered(leg.Mids()), ""
-	sdp, err := teamsSDP(offer, false, l.shape, "", false)
+	shape := offered(leg.Mids())
+	sdp, err := teamsSDP(offer, false, shape, "", false)
 	if err != nil {
+		leg.Unoffer()
 		return err
 	}
 	media := l.content(sdp)
 	media["mediaDescriptions"], media["newOffer"] = obj{"descriptions": []any{}, "requestId": 1}, true
-	l.mu.Lock()
-	l.replayed = true
-	l.mu.Unlock()
-	return l.post(ctx, "áudio do grupo", "POST", l.link("mediaRenegotiation"), obj{"mediaNegotiation": obj{
-		"callModalities": []string{"Audio"}, "sender": l.from, "links": l.offers(), "mediaContent": media}}, nil)
+	replays := func(now bool) (was bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		was, l.replayed = l.replayed, now
+		return was
+	}
+	was := replays(true)
+	if err := l.post(ctx, "áudio do grupo", "POST", l.link("mediaRenegotiation"), obj{"mediaNegotiation": obj{
+		"callModalities": []string{"Audio"}, "sender": l.from, "links": l.offers(), "mediaContent": media}}, nil); err != nil {
+		replays(was)
+		leg.Unoffer() // the one there is may still come back
+		return err
+	}
+	l.direct, l.shape, l.theirs = false, shape, ""
+	leg.ScreenTaken() // the camera goes along
+	return nil
 }
 
-// Renegotiate implements huddle.VideoLine.
 func (l *line) Renegotiate() error {
-	return l.change(false, 25*time.Second)
+	return l.change("video", 25*time.Second)
 }
 
 // sayAgain offers what there is once more, for the addresses in it. Whatever
 // the viewer changes meanwhile takes its place.
-func (l *line) sayAgain() error { return l.change(true, againIn) }
+func (l *line) sayAgain() error { return l.change("addresses", againIn) }
 
-func (l *line) change(minor bool, most time.Duration) error {
-	done := make(chan error, 1)
+// change has Run make an offer, and waits for what becomes of it: the viewer's
+// "video", or one that gives way to that.
+func (l *line) change(what string, most time.Duration) error {
+	done, minor := make(chan error, 1), what != "video"
 	l.mu.Lock()
 	before := l.waiting
-	busy := before != nil && (minor || !l.minor)
+	busy := before != nil && what != "restart" && (minor || !l.minor)
 	if !busy {
 		l.waiting, l.minor = done, minor
 	}
@@ -994,7 +1158,7 @@ func (l *line) change(minor bool, most time.Duration) error {
 		before <- errVideoCrossed()
 	}
 	select {
-	case l.events <- callEvent{scope: "own", name: "video"}:
+	case l.events <- callEvent{scope: "own", name: map[bool]string{true: "restart", false: "video"}[what == "restart"]}:
 	default:
 		l.gaveUp(done)
 		return errVideoRefused()
@@ -1046,11 +1210,15 @@ func (l *line) answered() chan error {
 }
 
 // changeVideo offers what the viewer sends now, on the connection there is.
-func (l *line) changeVideo(ctx context.Context, leg *huddle.Leg) error {
+func (l *line) changeVideo(ctx context.Context, leg *huddle.Leg, restart bool) error {
 	if !l.direct {
 		return l.tellMixer(ctx, leg)
 	}
-	offer, err := leg.Reoffer(ctx)
+	make := leg.Reoffer
+	if restart {
+		make = leg.Restart
+	}
+	offer, err := make(ctx)
 	if err != nil {
 		return err
 	}
@@ -1064,6 +1232,45 @@ func (l *line) changeVideo(ctx context.Context, leg *huddle.Leg) error {
 	return l.post(ctx, "vídeo", "POST", l.link("mediaRenegotiation"), obj{"mediaNegotiation": obj{
 		"callModalities": kinds(camera, screen, l.theirs), "sender": l.from, "links": l.offers(), "mediaContent": media}}, nil)
 }
+
+// register tells Teams where we are now, and that we still are: the call's
+// events go to the address of the calls' socket, which another network
+// changes.
+func (l *line) register(ctx context.Context) error {
+	if l.link("callLeg") == "" {
+		return nil // some calls have no such address
+	}
+	err := l.post(ctx, "manter chamada", "POST", l.link("callLeg"), obj{"callParticipantUpdate": obj{
+		"links": l.callbacks("call", "mediaAcknowledgement", "rejection", "acknowledgement", "mediaRenegotiation", "replacement", "progress", "mediaAnswer",
+			"newMediaOffer", "redirection", "balanceUpdate", "acceptance", "controlVideoStreaming", "dominantSpeakerInfo", "csrcInfo", "end", "retargetCompletion",
+			"transfer", "transferAcceptance", "transferCompletion", "holdCompletion", "resumeCompletion", "updateMediaDescriptions", "monitorCompletion", "updateCallStateCompletion"),
+		"clientContentForMediaController": l.mediaControl()}}, nil)
+	if err != nil {
+		return err
+	}
+	if u := l.link("notificationLinks"); u != "" { // without it only who comes and goes is missed
+		req := l.conversationRequest()
+		_ = l.post(ctx, "manter conversa", "POST", u, obj{"participants": obj{"from": l.from}, "roster": req["roster"], "links": req["links"]}, nil)
+	}
+	return nil
+}
+
+// gone reports Teams saying that there is no such call.
+func gone(err error) bool {
+	var s statusError
+	return errors.As(err, &s) && (s.status == 404 || s.status == 410)
+}
+
+// reached reports Teams having heard us, whatever it said: an offer gets there
+// too.
+func reached(err error) bool {
+	var s statusError
+	return err == nil || errors.As(err, &s) && s.status >= 400 && s.status < 500 && s.status != 429
+}
+
+// mostTries is how often Teams is told of an address it doesn't take. The next
+// address, or the next ten minutes, start anew.
+const mostTries = 5
 
 // addEcho brings Teams' echo service into a test call, through the viewer's
 // chat with it.

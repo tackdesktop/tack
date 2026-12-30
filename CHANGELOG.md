@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.9
+
+**Huddles**
+
+- A huddle goes on when your computer changes to another network: Tack tells Teams where you are now, and looks for another way to the other person until the sound is back. Before, it froze without a word. While it looks, the connection's icon in the huddle's window shows it.
+- When they hang up while your network is away, the huddle closes here too.
+
 ## 0.9.8
 
 **Huddles**

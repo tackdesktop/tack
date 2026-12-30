@@ -706,3 +706,60 @@ func lateMicrophone(t *testing.T, every time.Duration) {
 		t.Errorf("they hear %.0f dB of us and %.0f of noise", at, rest)
 	}
 }
+
+// Both sides are this program, and one looks for another way: twice, since the
+// second time starts from what the first one left.
+func TestLineBetweenTwoOfUs(t *testing.T) {
+	join := func(hz float64) (*Session, *scripted, *voiceCard) {
+		l, card := &scripted{do: make(chan func()), up: make(chan struct{})}, &voiceCard{hz: hz, stop: make(chan struct{})}
+		s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Device: card, Logf: t.Logf, Line: func(string) Line { return l }}, "D1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Leave)
+		<-l.up
+		return s, l, card
+	}
+	_, a, ears := join(ourHz)
+	_, b, theirs := join(theirHz)
+	ctx := context.Background()
+	hear := func(when string) {
+		t.Helper()
+		for range 6 {
+			ears.heard()
+			theirs.heard()
+			time.Sleep(time.Second)
+			us, _ := steady(ears.heard(), theirHz)
+			them, _ := steady(theirs.heard(), ourHz)
+			if us > -30 && them > -30 {
+				return
+			}
+		}
+		t.Fatalf("%s: they don't hear each other", when)
+	}
+	step := func(first *scripted, make func() (string, error), done func(string) error, second *scripted) {
+		t.Helper()
+		var offer, answer string
+		var err error
+		first.on(func() { offer, err = make() })
+		if err == nil {
+			second.on(func() { answer, err = second.leg.Accept(ctx, nil, offer, Mids{}, true); second.leg.Connected() })
+		}
+		if err == nil {
+			first.on(func() { err = done(answer) })
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	step(a, func() (string, error) { return a.leg.Offer(ctx, nil, true, 0) }, func(s string) error { defer a.leg.Connected(); return a.leg.Answer(s) }, b)
+	hear("at first")
+	mine, other := a.leg.cur, b.leg.cur
+	step(a, func() (string, error) { return a.leg.Restart(ctx) }, func(s string) error { return a.leg.Reanswered(s) }, b)
+	hear("after one looked for another way")
+	step(b, func() (string, error) { return b.leg.Restart(ctx) }, func(s string) error { return b.leg.Reanswered(s) }, a)
+	hear("after the other did")
+	if a.leg.cur != mine || b.leg.cur != other {
+		t.Error("it is another connection")
+	}
+}
