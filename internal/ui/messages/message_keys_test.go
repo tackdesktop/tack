@@ -89,14 +89,18 @@ func (k *keysEnv) frame() {
 // API calls made, the clipboard's last write.
 type effects struct {
 	overlays, threads, calls int
+	made                     map[string]int // calls by method
 	clip                     string
 }
 
 func (k *keysEnv) effects() effects {
 	k.f.mu.Lock()
-	n := len(k.f.calls)
+	n, made := len(k.f.calls), map[string]int{}
+	for _, c := range k.f.calls {
+		made[c.method]++
+	}
 	k.f.mu.Unlock()
-	return effects{overlays: len(k.kh.overlays), threads: len(k.kh.threads), calls: n, clip: k.clip()}
+	return effects{overlays: len(k.kh.overlays), threads: len(k.kh.threads), calls: n, made: made, clip: k.clip()}
 }
 
 // selectMsg gives the list the keyboard focus at ts.
@@ -134,7 +138,6 @@ type fkey struct {
 var (
 	overlayShown = func(b, a effects) bool { return a.overlays > b.overlays }
 	threadOpened = func(b, a effects) bool { return a.threads > b.threads }
-	apiCalled    = func(b, a effects) bool { return a.calls > b.calls }
 	clipWritten  = func(b, a effects) bool { return a.clip != "" && a.clip != b.clip }
 )
 
@@ -143,14 +146,20 @@ var focusedKeys = []fkey{
 	{name: "T reply in thread", key: "T", text: "t", did: threadOpened, what: "the thread"},
 	{name: "S share", key: "S", text: "s", did: overlayShown, what: "the share dialog"},
 	{name: "F forward", key: "F", text: "f", did: overlayShown, what: "the share dialog"},
-	{name: "A add to-do", key: "A", text: "a", did: apiCalled, what: "saved.add"},
-	{name: "U mark unread", key: "U", text: "u", did: apiCalled, what: "the mark"},
-	{name: "P pin", key: "P", text: "p", did: apiCalled, what: "pins.add"},
+	{name: "A add to-do", key: "A", text: "a", did: apiCalled("saved.add"), what: "saved.add"},
+	{name: "U mark unread", key: "U", text: "u", did: apiCalled("conversations.mark"), what: "the mark"},
+	{name: "P pin", key: "P", text: "p", did: apiCalled("pins.add"), what: "pins.add"},
 	{name: "M remind", key: "M", text: "m", did: overlayShown, what: "the custom reminder dialog"},
 	{name: "L copy link", key: "L", text: "l", did: clipWritten, what: "the link on the clipboard"},
-	{name: "Mod+Shift+S save", key: "S", mods: key.ModShortcut | key.ModShift, did: apiCalled, what: "saved.add"},
+	{name: "Mod+Shift+S save", key: "S", mods: key.ModShortcut | key.ModShift, did: apiCalled("saved.add"), what: "saved.add"},
 	{name: "Mod+C copy message", key: "C", mods: key.ModShortcut, did: clipWritten, what: "the text on the clipboard", copyC: true},
 	{name: "Delete", key: key.NameDeleteForward, did: overlayShown, what: "the delete dialog"},
+}
+
+// apiCalled is a call of method. What the window reads on its own meanwhile is
+// no key's.
+func apiCalled(method string) func(b, a effects) bool {
+	return func(b, a effects) bool { return a.made[method] > b.made[method] }
 }
 
 // quiet lays frames out until the API calls stop coming (600 ms without
@@ -283,7 +292,7 @@ func TestFocusedReplyKeysLikeSlack(t *testing.T) {
 		text string
 		did  func(b, a effects) bool
 		what string
-	}{{"U", "u", apiCalled, "the thread's mark"}, {"R", "r", overlayShown, "the reaction picker"}} {
+	}{{"U", "u", apiCalled("subscriptions.thread.mark"), "the thread's mark"}, {"R", "r", overlayShown, "the reaction picker"}} {
 		k.stolen = ""
 		before := k.effects()
 		k.press(c.key, 0, c.text)
