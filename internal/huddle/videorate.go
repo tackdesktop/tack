@@ -14,14 +14,25 @@ type rateFit struct {
 	mu        sync.Mutex
 	bps       float64 // zero: whatever is wanted
 	bad, good int     // reports in a row
+	fair      int     // neither
 	quickest  time.Duration
-	lost      float64 // the worst since at
+	fell      time.Time     // when less was last sent
+	rest      time.Duration // how long to leave it at that
+	tried     bool          // more was sent since
+	lost      float64       // the worst since at
 	at        time.Time
 }
 
 const (
 	fitEvery = 800 * time.Millisecond // reports closer together count as one
 	fitLate  = 300 * time.Millisecond // over the quickest answer: a queue is filling
+
+	// Each time more turns out to be too much, the next try waits for twice as
+	// long: a camera that grows and shrinks starts over each time, just when
+	// the way is full.
+	restLeast = 4 * time.Second
+	restMost  = time.Minute
+	fitForget = 10 * time.Second // without reports: nothing was sent, or it is another way
 )
 
 // report takes a share lost and how long an answer took (zero: unknown), and
@@ -29,8 +40,8 @@ const (
 func (r *rateFit) report(lost float64, trip time.Duration, now time.Time, least, most int) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.bps == 0 {
-		r.bps = float64(most)
+	if r.bps == 0 || now.Sub(r.at) > fitForget {
+		r.bps, r.bad, r.good, r.fair, r.quickest, r.lost, r.rest, r.tried = float64(most), 0, 0, 0, 0, 0, 0, false
 	}
 	r.lost = max(r.lost, lost)
 	if now.Sub(r.at) < fitEvery {
@@ -46,19 +57,33 @@ func (r *rateFit) report(lost float64, trip time.Duration, now time.Time, least,
 		}
 		late = trip - r.quickest
 	}
+	more := 0.0
 	switch {
 	case lost > .1 || late > fitLate:
-		r.good = 0
+		r.good, r.fair = 0, 0
 		if r.bad++; r.bad > 1 || lost > .3 {
-			r.bad, r.bps = 0, max(float64(least), r.bps*.7)
+			if r.tried {
+				r.rest = min(2*r.rest, restMost)
+			}
+			// what came through is what there is room for
+			r.bps = max(float64(least), r.bps*min(.85, 1-lost))
+			r.bad, r.fell, r.tried = 0, now, false
+			r.rest = max(r.rest, restLeast)
 		}
 	case lost < .03 && late < fitLate/2:
-		r.bad = 0
+		r.bad, r.fair = 0, 0
 		if r.good++; r.good > 3 {
-			r.good, r.bps = 0, min(float64(most), r.bps*1.15)
+			more = 1.15
 		}
-	default:
+	default: // some ways always lose a little, whatever is sent
 		r.good, r.bad = 0, 0
+		if r.fair++; r.fair > 7 {
+			more = 1.07
+		}
+	}
+	if more > 0 && now.Sub(r.fell) >= r.rest && r.bps < float64(most) {
+		r.good, r.fair, r.tried = 0, 0, true
+		r.bps = min(float64(most), r.bps*more)
 	}
 	return int(r.bps)
 }

@@ -23,7 +23,7 @@ func TestRateFits(t *testing.T) {
 	if got := say(1, .15, 40*time.Millisecond); got != most {
 		t.Errorf("one bad report: %d", got)
 	}
-	if got := say(1, .15, 40*time.Millisecond); got != 700_000 {
+	if got := say(1, .15, 40*time.Millisecond); got != 850_000 {
 		t.Errorf("two: %d", got)
 	}
 	if got := say(30, .15, 40*time.Millisecond); got != least {
@@ -38,13 +38,13 @@ func TestRateFits(t *testing.T) {
 	if got := say(80, 0, 40*time.Millisecond); got != most {
 		t.Errorf("a minute later: %d", got)
 	}
-	if got := say(2, 0, 500*time.Millisecond); got != 700_000 {
+	if got := say(2, 0, 500*time.Millisecond); got != 850_000 {
 		t.Errorf("a queue that fills: %d", got)
 	}
-	if got := r.report(.5, 0, now.Add(time.Millisecond), least, most); got != 700_000 {
+	if got := r.report(.5, 0, now.Add(time.Millisecond), least, most); got != 850_000 {
 		t.Errorf("two reports at once count twice: %d", got)
 	}
-	if got := say(1, 0, 0); got > 490_000 || got < 489_000 { // the one just before was awful
+	if got := say(1, 0, 0); got > 425_000 || got < 424_000 { // the one just before was awful
 		t.Errorf("half of it lost: %d", got)
 	}
 }
@@ -77,7 +77,7 @@ func TestCameraYields(t *testing.T) {
 	}
 	report := func(ssrc uint32) {
 		for range 40 {
-			p.fit.at = time.Time{} // as if a second went by
+			p.fit.at = time.Now().Add(-time.Second) // as if a second went by
 			p.feedback([]rtcp.Packet{&rtcp.ReceiverReport{Reports: []rtcp.ReceptionReport{{SSRC: ssrc, FractionLost: 64}}}}, 7)
 		}
 	}
@@ -95,4 +95,54 @@ func TestCameraYields(t *testing.T) {
 		t.Errorf("it is still %v", got)
 	}
 	p.enc.Close()
+}
+
+// A way that always loses a little still gets its picture back.
+func TestRateComesBackThroughSomeLoss(t *testing.T) {
+	r, now := &rateFit{}, time.Now()
+	say := func(n int, lost float64) (bps int) {
+		for range n {
+			now = now.Add(time.Second)
+			bps = r.report(lost, 50*time.Millisecond, now, 150_000, 1_000_000)
+		}
+		return bps
+	}
+	say(2, .04)
+	if low := say(40, .2); low != 150_000 {
+		t.Fatalf("a bad spell: %d", low)
+	}
+	if got := say(240, .05); got < 700_000 {
+		t.Errorf("four minutes later: %d", got)
+	}
+}
+
+// A way that carries most of it, not all: the camera settles, and doesn't
+// change its size again and again.
+func TestCameraSettles(t *testing.T) {
+	for _, room := range []int{400_000, 600_000, 850_000} {
+		r, now, area, changes, sent := &rateFit{}, time.Now(), camPixels, 0, 0
+		bps := 1_000_000
+		for s := range 600 {
+			now = now.Add(time.Second)
+			lost := .01
+			if bps > room {
+				lost = .01 + float64(bps-room)/float64(bps)
+			}
+			bps = r.report(lost, 50*time.Millisecond, now, 150_000, 1_000_000)
+			if a := cameraArea(bps, area); a != area {
+				area = a
+				changes++
+			}
+			if s >= 60 {
+				sent += bps
+			}
+		}
+		if changes > 16 {
+			t.Errorf("room for %d: another size %d times in ten minutes", room, changes)
+		}
+		if mean := sent / 540; mean < room*6/10 || mean > room*11/10 {
+			t.Errorf("room for %d: %d sent", room, mean)
+		}
+		t.Logf("room for %d: %d changes of size, %d sent", room, changes, sent/540)
+	}
 }

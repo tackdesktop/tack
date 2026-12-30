@@ -591,8 +591,6 @@ func (p *h264Pub) sendTo(f *CameraFrame, write func(au []byte, d time.Duration) 
 	p.encode(f, write, logf)
 }
 
-// encode runs f through the encoder (made or remade for its size) and
-// writes the access unit; encMu is held.
 // rate is how much to send now: what is wanted, or what the other side says
 // it can take, or what comes through.
 func (p *h264Pub) rate() int {
@@ -606,6 +604,8 @@ func (p *h264Pub) rate() int {
 	return int(max(int64(p.minBps), bps))
 }
 
+// encode runs f through the encoder (made or remade for its size) and
+// writes the access unit; encMu is held.
 func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) error, logf func(string, ...any)) {
 	bps := p.rate()
 	area := p.area
