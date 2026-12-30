@@ -67,6 +67,7 @@ type lines struct {
 	endpoint string
 	base     string // the calls' socket's address
 	down     bool   // that socket is gone, and what Teams sends there with it
+	told     int    // how many times it said where it is
 	on       map[string]*line
 }
 
@@ -80,6 +81,7 @@ func (s *lines) connected(endpoint, base string) {
 	}
 	moved := s.base != "" && s.base != base
 	s.endpoint, s.base, s.down = endpoint, base, false
+	s.told++
 	if !moved {
 		return
 	}
@@ -124,6 +126,33 @@ func (s *lines) wait(ctx context.Context) error {
 	}
 	return nil
 }
+
+// reach has the calls' socket show that it is there before a call counts on it,
+// and returns once Teams can reach us. What was last heard of it isn't enough:
+// a page that loaded again takes the socket with it and says nothing.
+func (b *Bridge) reach(ctx context.Context) error {
+	if _, ok := b.remote.page.(pushes); ok {
+		b.lines.mu.Lock()
+		told := b.lines.told
+		b.lines.mu.Unlock()
+		asking, cancel := context.WithTimeout(ctx, reachIn)
+		how, err := b.remote.ensureLive(asking, false, true)
+		cancel()
+		b.lines.mu.Lock()
+		since := b.lines.told != told
+		b.lines.mu.Unlock()
+		if !since && (err != nil || how == "connecting" || how == "waiting") {
+			b.lines.lost("ao conferir antes da chamada")
+			b.live.retry()
+		}
+	}
+	return b.lines.wait(ctx)
+}
+
+var (
+	reachIn   = 8 * time.Second // for tests, both
+	deafAfter = 7 * time.Second // Teams answers a call in two seconds, before anybody picks it up
+)
 
 type callEvent struct {
 	scope, name string
@@ -284,7 +313,11 @@ func (b *Bridge) relays(ctx context.Context) ([]huddle.ICEServer, error) {
 // Run implements huddle.Line.
 func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	b := l.b
-	if err := b.lines.wait(ctx); err != nil {
+	reach := b.reach
+	if l.in != nil { // it just came through there
+		reach = b.lines.wait
+	}
+	if err := reach(ctx); err != nil {
 		return err
 	}
 	if err := l.open(); err != nil {
@@ -331,8 +364,15 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	heard := time.NewTicker(time.Second)
 	defer heard.Stop()
 	moved, silent := false, 0
+	deaf := time.NewTimer(deafAfter)
+	defer deaf.Stop()
 	for {
 		select {
+		case <-deaf.C:
+			if !accepted { // a socket that is dead comes back at another address: own/moved
+				l.logf("nenhuma resposta do Teams desde que chamou: confiro o canal")
+				b.Woke()
+			}
 		case <-ctx.Done():
 			return nil
 		case <-giveUp.C:
@@ -360,6 +400,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				_ = l.post(ctx, "manter chamada", "POST", u, obj{"callParticipantUpdate": obj{}}, nil)
 			}
 		case e := <-l.events:
+			if e.scope != "own" {
+				deaf.Stop()
+			}
 			switch e.scope + "/" + e.name {
 			case "call/acceptance":
 				var a struct {

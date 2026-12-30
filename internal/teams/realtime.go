@@ -179,11 +179,11 @@ func (b *Bridge) Realtime(ctx context.Context) {
 	for {
 		err := p.listen(ctx, liveBinding, b.pushed)
 		if err == nil {
-			err = b.remote.ensureLive(ctx, b.present(), false)
+			_, err = b.remote.ensureLive(ctx, b.present(), false)
 		}
 		if err == nil {
 			if err = p.listen(ctx, callBinding, b.rung); err == nil {
-				err = b.remote.ensureLive(ctx, false, true)
+				_, err = b.remote.ensureLive(ctx, false, true)
 			}
 		}
 		if err != nil && ctx.Err() == nil && !failed {
@@ -216,8 +216,9 @@ func (b *Bridge) Realtime(ctx context.Context) {
 
 var trouterHost = regexp.MustCompile(`^[a-z0-9-]+(\.[a-z0-9-]+)*\.trouter\.teams\.microsoft\.com$`)
 
-// ensureLive starts the page's script, or hands it a fresh token.
-func (r *Remote) ensureLive(ctx context.Context, active, calls bool) error {
+// ensureLive starts the page's script, or hands it a fresh token. how is what
+// it says of its socket: ready, or on its way (connecting, waiting).
+func (r *Remote) ensureLive(ctx context.Context, active, calls bool) (how string, err error) {
 	args, _ := json.Marshal(obj{"requests": []any{obj{"url": "https://teams.cloud.microsoft/clack-token", "method": "GET", "headers": obj{}}},
 		"resource": audIC3, "scope": "Teams.AccessAsUser.All", "marginMs": 300000, "concurrency": 1, "maxBytes": 1 << 20, "forceRefresh": false, "nestedApp": nil, "tenant": nil, "expectedUser": nil})
 	host := r.trouter
@@ -248,7 +249,8 @@ func (r *Remote) ensureLive(ctx context.Context, active, calls bool) error {
 		if (!window.` + global + `) return {results: [{status: 500, body: null}]};
 		return {results: [{status: 200, body: window.` + global + `.ensure({token, ...` + string(conf) + `})}]};
 	})()`
-	return r.run(ctx, "tempo real", expr, nil)
+	err = r.run(ctx, "tempo real", expr, &how)
+	return how, err
 }
 
 func (r *Remote) setLiveHosts(gtms map[string]any) {

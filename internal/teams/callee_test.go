@@ -468,3 +468,38 @@ func TestHuddleNobodyAnswers(t *testing.T) {
 		return len(hs) == 1 && hs[0].Room.Ended && slices.Equal(hs[0].Room.Who, []string{demo.SelfID})
 	})
 }
+
+// Teams says nothing after it rang: the socket is asked to show that it is
+// there. When it comes back somewhere else, this call can't hear the other side
+// any more, and ends instead of leaving them in one that never starts.
+func TestHuddleNobodyIsHeard(t *testing.T) {
+	const at = `{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/%s//unifiedPresenceService"}`
+	was := deafAfter
+	deafAfter = 300 * time.Millisecond
+	defer func() { deafAfter = was }()
+	b, page, _ := serveRemoteAs(t, true)
+	p := newCallee(t, b)
+	page.mu.Lock()
+	page.hook = p.hook
+	page.mu.Unlock()
+	b.rung(fmt.Sprintf(at, "abc"))
+	dm, ended := b.byConv[chatID], make(chan error, 1)
+	s, err := huddle.Join(context.Background(), huddle.Options{Client: roomCaller{}, SelfID: demo.SelfID, Device: &ear{stop: make(chan struct{})},
+		Line:  func(string) huddle.Line { return b.newLine(dm) },
+		OnEnd: func(err error) { ended <- err }, Logf: t.Logf}, dm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Leave)
+	eventually(t, "the socket isn't asked", func() bool { b.live.mu.Lock(); defer b.live.mu.Unlock(); return b.live.woke })
+	b.rung(fmt.Sprintf(at, "def"))
+	select {
+	case err := <-ended:
+		var told *huddle.CallError
+		if !errors.As(err, &told) {
+			t.Errorf("it ended with %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it goes on ringing")
+	}
+}

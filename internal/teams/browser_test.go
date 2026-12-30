@@ -109,6 +109,9 @@ func init() {
 				continue
 			}
 			res = obj{"result": obj{"value": fmt.Sprint(os.Getpid(), m.SessionID)}}
+		case "Page.navigate": // what a page says as it loads again
+			b, _ := json.Marshal(obj{"method": "Runtime.executionContextsCleared", "params": obj{}, "sessionId": m.SessionID})
+			_, _ = out.Write(append(b, 0))
 		case "Browser.close":
 			os.Exit(0)
 		}
@@ -491,6 +494,44 @@ func TestSignInWindowIsClosed(t *testing.T) {
 	}
 }
 
+// A page that loads again takes its sockets with it and says nothing: who
+// listens to it is told. Before that there is nobody to tell.
+func TestReloadedPageIsTold(t *testing.T) {
+	b, back, _ := fakeBrowser(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.ready(ctx); err != nil {
+		t.Fatal(err)
+	}
+	told := func() bool {
+		select {
+		case <-back:
+			return true
+		case <-time.After(150 * time.Millisecond):
+			return false
+		}
+	}
+	if err := b.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if told() {
+		t.Error("told of a page nobody listens to")
+	}
+	if err := b.listen(ctx, callBinding, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !told() {
+		t.Error("the page loaded again and nobody knows")
+	}
+	b.loaded("another page")
+	if told() {
+		t.Error("told of another page")
+	}
+}
+
 // The same with a real browser and the system's own way of opening links. It
 // opens windows and the machine's own profile: only for CI's machines.
 func TestLinkWithRealBrowser(t *testing.T) {
@@ -585,4 +626,67 @@ func TestLinkWithRealBrowser(t *testing.T) {
 			t.Errorf("link %d didn't get to the viewer's browser", i)
 		}
 	}
+}
+
+// The same as TestReloadedPageIsTold with a real browser: it says so when the
+// page loads again, and what listened to the page before listens to the new one.
+func TestReloadWithRealBrowser(t *testing.T) {
+	if os.Getenv("TACK_REAL_BROWSER") == "" {
+		t.Skip("TACK_REAL_BROWSER unset")
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(dir+"/Default", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b, err := OpenBrowser(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	back, heard := make(chan struct{}, 99), make(chan string, 99)
+	b.KeepOpen(func() { back <- struct{}{} }, func() {})
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	time.Sleep(5 * time.Second)
+	if err := b.ready(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.listen(ctx, callBinding, func(s string) { heard <- s }); err != nil {
+		t.Fatal(err)
+	}
+	says := func(text string) {
+		t.Helper()
+		var ok bool
+		if err := b.eval(ctx, `(window.`+callBinding+`('`+text+`'), window.tackWas = true)`, &ok); err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		select {
+		case got := <-heard:
+			if got != text {
+				t.Errorf("heard %q, not %q", got, text)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: nothing heard", text)
+		}
+	}
+	says("before")
+	for range len(back) {
+		<-back
+	}
+	began := time.Now()
+	if err := b.Park(ctx); err != nil {
+		t.Logf("park: %v", err)
+	}
+	select {
+	case <-back:
+		t.Logf("told in %s", time.Since(began).Round(time.Millisecond))
+	case <-time.After(20 * time.Second):
+		t.Fatal("the page loaded again and nobody was told")
+	}
+	time.Sleep(3 * time.Second)
+	var kept bool
+	if err := b.eval(ctx, `window.tackWas === true`, &kept); err != nil || kept {
+		t.Errorf("it is the page from before: %v %v", kept, err)
+	}
+	says("after")
 }

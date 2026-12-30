@@ -67,6 +67,7 @@ type Browser struct {
 type cdpReply struct {
 	ID     int             `json:"id"`
 	Method string          `json:"method"`
+	On     string          `json:"sessionId"`
 	Params json.RawMessage `json:"params"`
 	Result json.RawMessage `json:"result"`
 	Error  *struct {
@@ -580,6 +581,8 @@ func (b *Browser) read(out *os.File, cmd *exec.Cmd, ended chan struct{}) {
 				b.closed(c.TargetID)
 			} else if m.Method == "Target.targetCreated" {
 				b.opened(m.Params)
+			} else if m.Method == "Runtime.executionContextsCleared" {
+				b.loaded(m.On)
 			} else if m.Method == "Runtime.bindingCalled" && json.Unmarshal(m.Params, &c) == nil {
 				b.mu.Lock()
 				fn := b.listeners[c.Name]
@@ -643,6 +646,20 @@ func (b *Browser) listen(ctx context.Context, binding string, fn func(string)) e
 	b.bound[binding] = true
 	b.mu.Unlock()
 	return nil
+}
+
+// loaded is a page that loaded again. When it is the one we listen to, its
+// scripts and their sockets went without a word: a call placed then rings the
+// other side, who answers to nobody and is left with a call that never starts.
+func (b *Browser) loaded(session string) {
+	b.mu.Lock()
+	back := b.back
+	ours := session != "" && session == b.boundTo && len(b.bound) > 0
+	b.mu.Unlock()
+	if ours && back != nil {
+		log.Print("teams: a página do Teams recarregou, reabrindo os canais")
+		go back()
+	}
 }
 
 // Close closes the browser and waits for it to save its profile.
