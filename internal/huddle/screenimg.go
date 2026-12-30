@@ -80,7 +80,7 @@ func rgbToYUV(r, g, b int32) (y, u, v uint8) {
 // ensureNV12 sizes f's planes for w×h (even), reusing them.
 func ensureNV12(f *CameraFrame, w, h int) {
 	w, h = w&^1, h&^1
-	f.W, f.H, f.YStride, f.UVStride, f.FullRange = w, h, w, w, false
+	f.W, f.H, f.YStride, f.UVStride, f.FullRange, f.HD = w, h, w, w, false, false
 	if cap(f.Y) < w*h {
 		f.Y = make([]byte, w*h)
 	}
@@ -136,7 +136,7 @@ func packedToNV12(f *CameraFrame, pix []byte, stride, w, h, ri, gi, bi int) {
 // scaleNV12 scales src down to w×h (even) into dst by area average.
 func scaleNV12(dst, src *CameraFrame, w, h int) {
 	ensureNV12(dst, w, h)
-	dst.FullRange, dst.At = src.FullRange, src.At
+	dst.FullRange, dst.HD, dst.At = src.FullRange, src.HD, src.At
 	w, h = dst.W, dst.H
 	sw, sh := src.W, src.H
 	for y := 0; y < h; y++ {
@@ -177,6 +177,7 @@ func scaleNV12(dst, src *CameraFrame, w, h int) {
 
 // nv12ToRGBA converts f into dst (f's size divided by step).
 func nv12ToRGBA(dst *image.RGBA, f *CameraFrame, step int) {
+	c := coloursOf(f.FullRange, f.HD)
 	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	for y := 0; y < h; y++ {
 		sy := y * step
@@ -188,22 +189,11 @@ func nv12ToRGBA(dst *image.RGBA, f *CameraFrame, step int) {
 			yy := int32(yrow[sx])
 			cb := int32(crow[sx&^1]) - 128
 			cr := int32(crow[sx|1]) - 128
-			var r, g, b int32
-			if f.FullRange {
-				yy <<= 16
-				r = (yy + 91881*cr) >> 16
-				g = (yy - 22554*cb - 46802*cr) >> 16
-				b = (yy + 116130*cb) >> 16
-			} else {
-				yy = (yy - 16) * 76309
-				r = (yy + 104597*cr) >> 16
-				g = (yy - 25675*cb - 53279*cr) >> 16
-				b = (yy + 132201*cb) >> 16
-			}
+			yy = (yy - c.off) * c.y
 			i := x * 4
-			pix[i] = clamp8(r)
-			pix[i+1] = clamp8(g)
-			pix[i+2] = clamp8(b)
+			pix[i] = clamp8((yy + c.rv*cr) >> 16)
+			pix[i+1] = clamp8((yy - c.gu*cb - c.gv*cr) >> 16)
+			pix[i+2] = clamp8((yy + c.bu*cb) >> 16)
 			pix[i+3] = 0xff
 		}
 	}

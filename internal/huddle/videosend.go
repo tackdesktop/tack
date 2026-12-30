@@ -479,6 +479,7 @@ type h264Pub struct {
 	fit     rateFit
 	fits    atomic.Int64 // what fit says, 0 until it does
 	area    int          // a camera's, by the rate (encMu)
+	hd      bool         // the encoder's colours (encMu)
 	sent    atomic.Int64
 
 	keys, asks, bytes atomic.Int64 // for the log (line_diary.go)
@@ -612,8 +613,8 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 	if !p.screen { // text has to be read: a screen gets coarser, not smaller
 		area = cameraArea(bps, cmp.Or(p.area, camPixels))
 	}
-	if p.enc == nil || p.srcSize != [2]int{f.W, f.H} || area != p.area {
-		p.area = area
+	if p.enc == nil || p.srcSize != [2]int{f.W, f.H} || area != p.area || f.HD != p.hd {
+		p.area, p.hd = area, f.HD
 		if p.enc != nil {
 			p.enc.Close()
 			p.enc = nil
@@ -622,10 +623,10 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 		if !p.screen { // some cameras only give more than was asked of them
 			ew, eh = fitArea(f.W, f.H, area)
 		}
-		enc, err := newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: bps, Screen: p.screen}, logf)
+		enc, err := newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: bps, Screen: p.screen, HD: f.HD}, logf)
 		if err != nil && p.screen {
 			if ew, eh = fitArea(f.W, f.H, maxPCMPixels); ew < f.W {
-				enc, err = newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: bps, Screen: true}, logf)
+				enc, err = newVideoEncoder(encOpts{W: ew, H: eh, FPS: p.fps, Bps: bps, Screen: true, HD: f.HD}, logf)
 			}
 		}
 		if err != nil {
@@ -775,6 +776,7 @@ func (p *selfPreview) clear() {
 // nv12ToRGBAMirrored converts f into dst (f's size divided by step),
 // flipped left to right.
 func nv12ToRGBAMirrored(dst *image.RGBA, f *CameraFrame, step int) {
+	c := coloursOf(f.FullRange, f.HD)
 	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	for y := 0; y < h; y++ {
 		sy := y * step
@@ -786,22 +788,11 @@ func nv12ToRGBAMirrored(dst *image.RGBA, f *CameraFrame, step int) {
 			yy := int32(yrow[sx])
 			cb := int32(crow[sx&^1]) - 128
 			cr := int32(crow[sx|1]) - 128
-			var r, g, b int32
-			if f.FullRange {
-				yy <<= 16
-				r = (yy + 91881*cr) >> 16
-				g = (yy - 22554*cb - 46802*cr) >> 16
-				b = (yy + 116130*cb) >> 16
-			} else {
-				yy = (yy - 16) * 76309
-				r = (yy + 104597*cr) >> 16
-				g = (yy - 25675*cb - 53279*cr) >> 16
-				b = (yy + 132201*cb) >> 16
-			}
+			yy = (yy - c.off) * c.y
 			i := x * 4
-			pix[i] = clamp8(r)
-			pix[i+1] = clamp8(g)
-			pix[i+2] = clamp8(b)
+			pix[i] = clamp8((yy + c.rv*cr) >> 16)
+			pix[i+1] = clamp8((yy - c.gu*cb - c.gv*cr) >> 16)
+			pix[i+2] = clamp8((yy + c.bu*cb) >> 16)
 			pix[i+3] = 0xff
 		}
 	}

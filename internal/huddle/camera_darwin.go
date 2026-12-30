@@ -113,13 +113,13 @@ func (c *avCamera) Close() {
 // copies, offers the frame, and returns at once.
 //
 //export clackCamFrame
-func clackCamFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, uvs C.int, w, hh C.int, full C.int) {
+func clackCamFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, uvs C.int, w, hh C.int, full, hd C.int) {
 	c, ok := cgo.Handle(h).Value().(*avCamera)
 	if !ok || y == nil || uv == nil || w <= 0 || hh <= 0 {
 		return
 	}
 	W, H := int(w)&^1, int(hh)&^1
-	f := &CameraFrame{W: W, H: H, YStride: W, UVStride: W, FullRange: full != 0, At: time.Now(),
+	f := &CameraFrame{W: W, H: H, YStride: W, UVStride: W, FullRange: full != 0, HD: hd != 0, At: time.Now(),
 		Y: make([]byte, W*H), UV: make([]byte, W*H/2)}
 	src := unsafe.Slice((*byte)(y), int(ys)*H)
 	for r := 0; r < H; r++ {

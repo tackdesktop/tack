@@ -11,7 +11,16 @@
 
 #define CAM_FPS 15
 
-extern void clackCamFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w, int hh, int full);
+extern void clackCamFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w, int hh, int full, int hd);
+
+// clack_is709 tells whether a picture's colours are BT.709's.
+int clack_is709(CVImageBufferRef pb) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+	CFTypeRef m = CVBufferGetAttachment(pb, kCVImageBufferYCbCrMatrixKey, NULL);
+#pragma clang diagnostic pop
+	return m != NULL && CFEqual(m, kCVImageBufferYCbCrMatrix_ITU_R_709_2);
+}
 
 // The capture queue's delegate: lock the NV12 buffer, let Go copy it,
 // unlock. Go never blocks here (a full channel drops the frame).
@@ -41,7 +50,7 @@ extern void clackCamFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w
 	              CVPixelBufferGetBaseAddressOfPlane(pb, 0), (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 0),
 	              CVPixelBufferGetBaseAddressOfPlane(pb, 1), (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 1),
 	              (int)CVPixelBufferGetWidth(pb), (int)CVPixelBufferGetHeight(pb),
-	              fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+	              fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, clack_is709(pb));
 	CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
 }
 @end

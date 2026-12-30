@@ -251,7 +251,7 @@ func (c *scCapture) refilter() {
 // get to: the newest may be the last for a while.
 //
 //export clackSCFrame
-func clackSCFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, uvs C.int, w, hh C.int) {
+func clackSCFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, uvs C.int, w, hh, hd C.int) {
 	v, ok := scCaptures.Load(uintptr(h))
 	if !ok || y == nil || uv == nil || w < 16 || hh < 16 {
 		return
@@ -273,7 +273,7 @@ func clackSCFrame(h C.uintptr_t, y unsafe.Pointer, ys C.int, uv unsafe.Pointer, 
 	for r := 0; r < H/2; r++ {
 		copy(f.UV[r*W:(r+1)*W], srcUV[r*int(uvs):])
 	}
-	f.At = time.Now()
+	f.At, f.HD = time.Now(), hd != 0
 	for {
 		select {
 		case c.frames <- f:

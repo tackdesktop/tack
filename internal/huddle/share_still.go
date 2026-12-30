@@ -44,9 +44,9 @@ func (s *stillShare) frame(f *CameraFrame) {
 	if s.ended {
 		return
 	}
-	full := f.FullRange
+	full, hd := f.FullRange, f.HD
 	ensureNV12(&s.last, f.W, f.H)
-	s.last.FullRange = full
+	s.last.FullRange, s.last.HD = full, hd
 	for y := range s.last.H {
 		copy(s.last.Y[y*s.last.YStride:(y+1)*s.last.YStride], f.Y[y*f.YStride:])
 	}

@@ -19,7 +19,8 @@ type CameraFrame struct {
 	UV        []byte // UVStride*H/2, Cb Cr Cb Cr …
 	YStride   int
 	UVStride  int
-	FullRange bool // 0..255 levels (else BT.601 video range 16..235)
+	FullRange bool // 0..255 levels (else video range, 16..235)
+	HD        bool // the colours are BT.709's, as HD cameras and screens have them (else BT.601's)
 	At        time.Time
 }
 

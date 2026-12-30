@@ -210,7 +210,7 @@ func (v *videoSink) show(f *goh264.Frame) {
 		v.pool[v.next] = img
 	}
 	v.next = (v.next + 1) % len(v.pool)
-	yuv420ToRGBA(img, f.Y, f.Cb, f.Cr, f.YStride, f.CStride, f.CropLeft, f.CropTop, f.VideoFullRangeFlag != 0)
+	yuv420ToRGBA(img, f.Y, f.Cb, f.Cr, f.YStride, f.CStride, f.CropLeft, f.CropTop, f.VideoFullRangeFlag != 0, f.ColorMatrix == 1)
 	// A fresh header over the pooled pixels: Gio keys textures by image.
 	out := &image.RGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}
 	v.mu.Lock()
@@ -249,17 +249,34 @@ func clamp8(x int32) uint8 {
 
 // systemYUV does yuv420ToRGBA's work where the system has something quicker. It
 // reports whether it did.
-var systemYUV func(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full bool) bool
+var systemYUV func(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full, hd bool) bool
 
-// yuv420ToRGBA converts BT.601 (limited or full range) 4:2:0 planes.
-func yuv420ToRGBA(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full bool) {
-	if systemYUV == nil || !systemYUV(dst, Y, Cb, Cr, ys, cs, cropX, cropY, full) {
-		plainYUV(dst, Y, Cb, Cr, ys, cs, cropX, cropY, full)
+// colours are what a picture's numbers mean, times 65536.
+type colours struct{ off, y, rv, gu, gv, bu int32 }
+
+// coloursOf gives them for the levels (0 to 255, or video's 16 to 235) and the
+// standard, BT.601 or HD's BT.709.
+func coloursOf(full, hd bool) colours {
+	switch {
+	case full && hd:
+		return colours{0, 65536, 103206, 12276, 30679, 121609}
+	case full:
+		return colours{0, 65536, 91881, 22554, 46802, 116130}
+	case hd:
+		return colours{16, 76309, 117489, 13975, 34925, 138438}
+	}
+	return colours{16, 76309, 104597, 25675, 53279, 132201}
+}
+
+// yuv420ToRGBA converts 4:2:0 planes.
+func yuv420ToRGBA(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full, hd bool) {
+	if systemYUV == nil || !systemYUV(dst, Y, Cb, Cr, ys, cs, cropX, cropY, full, hd) {
+		plainYUV(dst, Y, Cb, Cr, ys, cs, cropX, cropY, full, hd)
 	}
 }
 
-func plainYUV(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full bool) {
-	w, h := dst.Rect.Dx(), dst.Rect.Dy()
+func plainYUV(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full, hd bool) {
+	w, h, c := dst.Rect.Dx(), dst.Rect.Dy(), coloursOf(full, hd)
 	for y := 0; y < h; y++ {
 		sy := y + cropY
 		yrow := Y[sy*ys+cropX:]
@@ -270,22 +287,11 @@ func plainYUV(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full 
 			yy := int32(yrow[x])
 			cb := int32(Cb[crow+sx/2]) - 128
 			cr := int32(Cr[crow+sx/2]) - 128
-			var r, g, b int32
-			if full {
-				yy <<= 16
-				r = (yy + 91881*cr) >> 16
-				g = (yy - 22554*cb - 46802*cr) >> 16
-				b = (yy + 116130*cb) >> 16
-			} else {
-				yy = (yy - 16) * 76309
-				r = (yy + 104597*cr) >> 16
-				g = (yy - 25675*cb - 53279*cr) >> 16
-				b = (yy + 132201*cb) >> 16
-			}
+			yy = (yy - c.off) * c.y
 			i := x * 4
-			pix[i] = clamp8(r)
-			pix[i+1] = clamp8(g)
-			pix[i+2] = clamp8(b)
+			pix[i] = clamp8((yy + c.rv*cr) >> 16)
+			pix[i+1] = clamp8((yy - c.gu*cb - c.gv*cr) >> 16)
+			pix[i+2] = clamp8((yy + c.bu*cb) >> 16)
 			pix[i+3] = 0xff
 		}
 	}

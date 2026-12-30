@@ -61,7 +61,7 @@ func TestOpenH264Encode(t *testing.T) {
 		t.Fatalf("decoded %dx%d", last.Width, last.Height)
 	}
 	out := image.NewRGBA(image.Rect(0, 0, 1280, 720))
-	yuv420ToRGBA(out, last.Y, last.Cb, last.Cr, last.YStride, last.CStride, last.CropLeft, last.CropTop, last.VideoFullRangeFlag != 0)
+	yuv420ToRGBA(out, last.Y, last.Cb, last.Cr, last.YStride, last.CStride, last.CropLeft, last.CropTop, last.VideoFullRangeFlag != 0, last.ColorMatrix == 1)
 	near := func(c color.RGBA, r, g, b int) bool {
 		d := func(x uint8, y int) int { return max(int(x)-y, y-int(x)) }
 		return d(c.R, r) < 24 && d(c.G, g) < 24 && d(c.B, b) < 24

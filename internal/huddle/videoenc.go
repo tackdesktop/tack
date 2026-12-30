@@ -25,6 +25,9 @@ type encOpts struct {
 	// pictures, keyframes only on request (Slack's JOIN asks Chime not to
 	// request them periodically: disablePeriodicKeyframeRequestOnContentSender).
 	Screen bool
+	// HD: the pictures' colours are BT.709's (CameraFrame.HD); what is sent
+	// says so, where the encoder can
+	HD bool
 }
 
 // newHWEncoders are the OS's H.264 encoders, tried in order: VideoToolbox

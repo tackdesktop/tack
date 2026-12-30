@@ -21,7 +21,8 @@
 #include <string.h>
 #include <unistd.h>
 
-extern void clackSCFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w, int hh);
+extern void clackSCFrame(uintptr_t h, void *y, int ys, void *uv, int uvs, int w, int hh, int hd);
+extern int clack_is709(CVImageBufferRef pb);
 extern void clackSCAudio(uintptr_t h, int16_t *pcm, int frames);
 extern void clackSCStopped(uintptr_t h, char *err);
 
@@ -267,7 +268,7 @@ API_AVAILABLE(macos(12.3))
 		CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
 		clackSCFrame(self.handle, CVPixelBufferGetBaseAddressOfPlane(pb, 0), (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 0),
 		             CVPixelBufferGetBaseAddressOfPlane(pb, 1), (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 1),
-		             (int)CVPixelBufferGetWidth(pb), (int)CVPixelBufferGetHeight(pb));
+		             (int)CVPixelBufferGetWidth(pb), (int)CVPixelBufferGetHeight(pb), clack_is709(pb));
 		CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
 		return;
 	}

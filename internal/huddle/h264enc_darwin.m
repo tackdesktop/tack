@@ -116,7 +116,7 @@ static void setRate(clackVT *e, int bps) {
 
 // clack_vt_new makes a realtime constrained-baseline H.264 session (the
 // hardware encoder when there is one, else Apple's software one).
-void *clack_vt_new(int w, int h, int fps, int bps, int screen, uintptr_t handle, int *status) {
+void *clack_vt_new(int w, int h, int fps, int bps, int screen, int hd, uintptr_t handle, int *status) {
 	@autoreleasepool {
 		clackVT *e = calloc(1, sizeof *e);
 		e->h = handle;
@@ -144,6 +144,10 @@ void *clack_vt_new(int w, int h, int fps, int bps, int screen, uintptr_t handle,
 			VTSessionSetProperty(e->s, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_Baseline_AutoLevel);
 		}
 		VTSessionSetProperty(e->s, kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse);
+		// without a word on it the others guess, by the picture's size or not at all
+		VTSessionSetProperty(e->s, kVTCompressionPropertyKey_YCbCrMatrix, hd ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4);
+		VTSessionSetProperty(e->s, kVTCompressionPropertyKey_ColorPrimaries, kCVImageBufferColorPrimaries_ITU_R_709_2);
+		VTSessionSetProperty(e->s, kVTCompressionPropertyKey_TransferFunction, kCVImageBufferTransferFunction_ITU_R_709_2);
 		setInt(e->s, kVTCompressionPropertyKey_ExpectedFrameRate, fps);
 		setInt(e->s, kVTCompressionPropertyKey_MaxKeyFrameInterval, fps * 20); // Chime asks (PLI) when it needs one
 		e->screen = screen;
