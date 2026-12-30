@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -410,9 +411,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	var coming, shut, moved, asked, restarted time.Time // another connection; closed by them; our address; Teams of it; our own search
 	untold, telling, tries := false, false, 0           // Teams doesn't know our address; is being told; didn't take it so often
 	looking := false                                    // for another way, once Teams was told
-	doubt := false                                      // the call may have another address than the one we know
+	doubt, unknown := false, int64(-1)                  // the call may have another address than the one we know; packets heard when Teams didn't know it
 	var held json.RawMessage                            // theirs, while ours is on its way
-	var agreed time.Time                                // on another way they asked for
+	var agreed, gaveWay time.Time                       // on another way they asked for; in place of ours
 	type notice struct {
 		at  string
 		err error
@@ -497,7 +498,10 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					l.logf("o som voltou depois de %v", now.Sub(find.since).Round(time.Second))
 					leg.Lost(false)
 				}
-				once, lost, looking, coming, shut, held = true, false, false, time.Time{}, time.Time{}, nil
+				once, lost, looking, coming, shut, held, agreed = true, false, false, time.Time{}, time.Time{}, nil, time.Time{}
+				if in, _ := leg.Inbound(); unknown >= 0 && in > unknown+10 { // they are heard all the same: it is the address that isn't the call's
+					doubt, unknown = true, -1
+				}
 				find.found()
 				continue
 			}
@@ -515,6 +519,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			if held != nil && (!leg.Asked() || now.Sub(restarted) >= oursFor) { // ours was refused, or never came there
 				l.logf("a nossa procura ficou sem resposta: vale a da outra pessoa")
 				theirs(held)
+				gaveWay = time.Now()
 				continue
 			}
 			if st != "closed" {
@@ -546,7 +551,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			}
 			// Teams first: without it nobody hears of another way, and this one
 			// is given up for it
-			if looking = looking || look; looking && !telling {
+			if looking = looking || look && held == nil; looking && !telling {
 				tell()
 			} else if retell {
 				tell()
@@ -554,11 +559,13 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 		case r := <-told:
 			telling = false
 			if r.err == nil {
-				doubt, tries = false, 0
+				doubt, unknown, tries = false, -1, 0
 			} else {
 				l.logf("o Teams não soube onde estamos: %v", r.err)
 				tries++
-				doubt = doubt || gone(r.err) && !lost // there is sound: it is the address that isn't
+				if gone(r.err) && !lost {
+					unknown, _ = leg.Inbound()
+				}
 			}
 			if r.at != l.b.lines.at() { // it changed meanwhile
 				untold, tries = true, 0
@@ -595,10 +602,14 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 			err := l.reoffer(short, leg, servers)
 			if cancel(); err != nil {
 				l.logf("outro caminho até o grupo: %v", err)
+				if doubt && gone(err) { // neither address: it is the call that is over
+					cut = true
+					return nil
+				}
 				find.failed(time.Now())
 			}
 		case <-alive.C:
-			if accepted && !telling {
+			if tries = 0; accepted && !telling {
 				tell()
 			}
 		case e := <-l.events:
@@ -704,6 +715,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					if done != nil {
 						done <- err
 					}
+				} else if lost && time.Since(gaveWay) < lookAgain { // they took ours, and we theirs just before: nothing fits
+					agreed = time.Time{}
+					find.again(time.Now())
 				}
 				if u := linkOf(a.A.Links["mediaAcknowledgement"]); u != "" {
 					_ = l.post(ctx, "confirmação de áudio", "POST", u, nil, nil)
@@ -713,7 +727,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				if !accepted {
 					return errNoSocket()
 				}
-				moved, untold, tries = time.Now(), true, 0
+				moved, untold, tries, agreed = time.Now(), true, 0, time.Time{}
 				if !telling { // else once that is through
 					tell()
 				}
@@ -735,6 +749,11 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 					if done := l.settled(); done != nil {
 						done <- err
 					}
+				}
+				if doubt && lost && e.name == "restart" && gone(err) { // neither address: it is the call that is over
+					l.logf("encerrada (a chamada não existe mais)")
+					cut = true
+					return nil
 				}
 			case "call/rejection":
 				if l.stale(e) {
@@ -1261,11 +1280,11 @@ func gone(err error) bool {
 	return errors.As(err, &s) && (s.status == 404 || s.status == 410)
 }
 
-// reached reports Teams having heard us, whatever it said: an offer gets there
-// too.
+// reached reports Teams having heard us, whatever it said of it: an offer gets
+// there too. Not when it is who asks, or how often, that it won't have.
 func reached(err error) bool {
 	var s statusError
-	return err == nil || errors.As(err, &s) && s.status >= 400 && s.status < 500 && s.status != 429
+	return err == nil || errors.As(err, &s) && s.status >= 400 && s.status < 500 && !slices.Contains([]int{401, 407, 408, 429}, s.status)
 }
 
 // mostTries is how often Teams is told of an address it doesn't take. The next

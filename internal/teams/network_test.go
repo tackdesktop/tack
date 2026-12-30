@@ -248,10 +248,52 @@ func TestOldAddressIsNoEnd(t *testing.T) {
 	a.leg.Store(404)
 	a.l.b.rung(strings.Replace(socketAt, "%s", "def", 1))
 	a.until("Teams isn't told where we are", 5*time.Second, func() bool { return len(bodies(a.page, personAt+"leg")) > 0 })
+	time.Sleep(2500 * time.Millisecond) // they are still heard
 	a.p.wire.cut.Store(true)
 	a.until("it looks for no other way", 25*time.Second, func() bool { return a.posts("change") > 0 })
 	a.p.wire.cut.Store(false)
 	a.heard("another way")
+}
+
+// The computer slept, and they hung up meanwhile. The connection still looks
+// fine when Teams says that there is no such call: without sound that is no old
+// address.
+func TestHuddleOverWhileAsleep(t *testing.T) {
+	t.Parallel()
+	a := newAway(t)
+	a.p.wire.cut.Store(true)
+	time.Sleep(300 * time.Millisecond) // what was on its way
+	a.over.Store(true)
+	a.l.b.rung(strings.Replace(socketAt, "%s", "def", 1))
+	a.until("Teams isn't told where we are", 3*time.Second, func() bool { return len(bodies(a.page, personAt+"leg")) > 0 })
+	if p := a.s.State().Phase; p != huddle.Connected {
+		t.Skipf("%v already", p)
+	}
+	if err := a.end(20 * time.Second); err != nil {
+		t.Errorf("it ended with %v", err)
+	}
+	if n := len(bodies(a.page, personAt+"change")); n > 0 {
+		t.Errorf("it looked for another way %d times", n)
+	}
+}
+
+// Teams knew an old address only, and then they hang up while the network is
+// away: the offer isn't taken either, and that is the end.
+func TestOldAddressAndOver(t *testing.T) {
+	t.Parallel()
+	a := newAway(t)
+	a.leg.Store(404)
+	a.l.b.rung(strings.Replace(socketAt, "%s", "def", 1))
+	a.until("Teams isn't told where we are", 5*time.Second, func() bool { return len(bodies(a.page, personAt+"leg")) > 0 })
+	time.Sleep(2500 * time.Millisecond) // they are still heard
+	a.over.Store(true)
+	a.p.wire.cut.Store(true)
+	if err := a.end(25 * time.Second); err != nil {
+		t.Errorf("it ended with %v", err)
+	}
+	if n := len(bodies(a.page, personAt+"change")); n != 1 {
+		t.Errorf("it looked for another way %d times", n)
+	}
 }
 
 // The address changes while Teams is being told of the one before.
@@ -280,7 +322,7 @@ func TestToldOfTheLastAddress(t *testing.T) {
 
 func TestReached(t *testing.T) {
 	for err, want := range map[error]bool{nil: true, statusError{"vídeo", 400}: true, statusError{"vídeo", 403}: true, statusError{"vídeo", 404}: true,
-		statusError{"vídeo", 429}: false, statusError{"vídeo", 503}: false, context.DeadlineExceeded: false} {
+		statusError{"vídeo", 401}: false, statusError{"vídeo", 407}: false, statusError{"vídeo", 408}: false, statusError{"vídeo", 429}: false, statusError{"vídeo", 503}: false, context.DeadlineExceeded: false} {
 		if reached(err) != want {
 			t.Errorf("%v: %v", err, !want)
 		}

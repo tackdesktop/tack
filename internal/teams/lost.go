@@ -18,7 +18,7 @@ const (
 	lookAgain  = 10 * time.Second // an answer, and the way it opens, take that long
 	lookSoon   = 2 * time.Second  // when it couldn't even be asked for
 	lookSecond = 4 * time.Second
-	oursFor    = 5 * time.Second  // what the other of two Tacks asked for waits for the answer to ours that long
+	oursFor    = 8 * time.Second  // what the other of two Tacks asked for waits for the answer to ours that long
 	closedFor  = 10 * time.Second // they closed the connection, and may be about to offer another
 )
 
@@ -62,6 +62,9 @@ func (s *search) agreed(now time.Time) {
 		s.next = at
 	}
 }
+
+// again: what was agreed on can't work.
+func (s *search) again(now time.Time) { s.next = now }
 
 // failed: it couldn't be asked for.
 func (s *search) failed(now time.Time) { s.next = now.Add(lookSoon) }
