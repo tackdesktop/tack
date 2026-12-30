@@ -45,7 +45,7 @@ type contentConn struct {
 	waiters map[int][]chan *signalFrame
 	pc      *webrtc.PeerConnection
 	audio   *webrtc.TrackLocalStaticSample
-	video   *webrtc.TrackLocalStaticSample
+	video   *videoTrack
 	leaving bool
 
 	up atomic.Bool // negotiated: frames go out
@@ -370,8 +370,7 @@ func (c *contentConn) setupMedia(turn *turnCreds) error {
 		_ = pc.Close()
 		return err
 	}
-	vt, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
-		SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "content", "clack-content")
+	vt, err := newVideoTrack(lineH264, "content", "clack-content")
 	if err != nil {
 		_ = pc.Close()
 		return err
@@ -436,7 +435,7 @@ func (c *contentConn) sendFrame(f *CameraFrame) {
 	c.send264(f, track)
 }
 
-func (c *contentConn) send264(f *CameraFrame, track *webrtc.TrackLocalStaticSample) {
+func (c *contentConn) send264(f *CameraFrame, track *videoTrack) {
 	c.h264Pub.send(f, track, c.up.Load, c.s.logf)
 }
 

@@ -15,7 +15,7 @@ import (
 // kept is a video line's sending side that lives as long as its connection.
 // Nothing goes out on it until something sends.
 type kept struct {
-	track  *webrtc.TrackLocalStaticSample
+	track  *videoTrack
 	sender *webrtc.RTPSender
 	trans  *webrtc.RTPTransceiver
 	to     atomic.Pointer[h264Pub] // who answers the mixer's requests
@@ -24,7 +24,7 @@ type kept struct {
 func keep(pc *webrtc.PeerConnection, name string) (*kept, error) {
 	k := &kept{}
 	var err error
-	if k.track, err = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: lineH264}, name, "clack"); err != nil {
+	if k.track, err = newVideoTrack(lineH264, name, "clack"); err != nil {
 		return nil, err
 	}
 	if k.trans, err = pc.AddTransceiverFromTrack(k.track, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendrecv}); err != nil {

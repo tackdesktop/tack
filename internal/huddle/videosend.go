@@ -88,7 +88,7 @@ type camPipe struct {
 	gen    uint64
 	status CameraStatus
 	cam    Camera
-	track  *webrtc.TrackLocalStaticSample
+	track  *videoTrack
 	sender *webrtc.RTPSender
 	trans  *webrtc.RTPTransceiver // the current pc's first video m-section
 	pc     *webrtc.PeerConnection
@@ -327,8 +327,7 @@ func (s *Session) attachLocked() error {
 		return nil
 	}
 	if c.track == nil {
-		t, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000,
-			SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"}, "camera", "clack")
+		t, err := newVideoTrack(lineH264, "camera", "clack")
 		if err != nil {
 			return err
 		}
@@ -573,7 +572,7 @@ func (p *h264Pub) closeEncoder() {
 // send encodes f and writes it to track. still, when not nil, is asked
 // under the encoder's lock: false (the video went off meanwhile) drops
 // the frame.
-func (p *h264Pub) send(f *CameraFrame, track *webrtc.TrackLocalStaticSample, still func() bool, logf func(string, ...any)) {
+func (p *h264Pub) send(f *CameraFrame, track *videoTrack, still func() bool, logf func(string, ...any)) {
 	if track == nil {
 		return
 	}
@@ -582,6 +581,7 @@ func (p *h264Pub) send(f *CameraFrame, track *webrtc.TrackLocalStaticSample, sti
 	if still != nil && !still() {
 		return
 	}
+	track.pace.bps.Store(int64(p.rate()))
 	p.encode(f, func(au []byte, d time.Duration) error { return track.WriteSample(media.Sample{Data: au, Duration: d}) }, logf)
 }
 

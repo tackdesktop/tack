@@ -306,7 +306,7 @@ func lineAttendee(user string) string { return "line:" + user }
 type lineShare struct {
 	h264Pub
 	slot   *lineSlot
-	track  *webrtc.TrackLocalStaticSample
+	track  *videoTrack
 	sender *webrtc.RTPSender
 	up     atomic.Bool
 }
@@ -323,7 +323,7 @@ func (s *Session) lineShareOn() (*lineShare, error) {
 		c.track, c.sender = k.track, k.sender
 		k.to.Store(&c.h264Pub)
 	} else {
-		if c.track, err = webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: lineH264}, "screen", "clack"); err != nil {
+		if c.track, err = newVideoTrack(lineH264, "screen", "clack"); err != nil {
 			return nil, err
 		}
 		if c.sender, err = slot.api.NewRTPSender(c.track, slot.pc.SCTP().Transport()); err != nil {
