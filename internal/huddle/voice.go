@@ -98,7 +98,10 @@ func (s *Session) openVoice() bool {
 		left := &atomic.Int32{}
 		left.Store(2)
 		if err = d.Start(s.hear(mic), s.pull(gen)); err == nil {
-			s.installMic(&half{Device: d, left: left}, mic)
+			if !s.installMic(&half{Device: d, left: left}, mic) {
+				(&half{Device: d, left: left}).Close()
+				return false
+			}
 			s.installSpeakers(&half{Device: d, left: left}, gen)
 			s.apm.calm()
 			s.noVoice.Store(false)

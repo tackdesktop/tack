@@ -163,7 +163,7 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 			v.lastPLI = time.Time{}
 			v.pli()
 		}
-		in.push(pkt)
+		in.push(pkt, time.Now())
 		give()
 	}
 }

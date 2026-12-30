@@ -42,7 +42,7 @@ func TestPicturesAtOnce(t *testing.T) {
 	b, now := &pictures{}, time.Now()
 	for i, ps := range cut(65530, 40) { // over the end of the numbers
 		for k, p := range ps {
-			b.push(p)
+			b.push(p, now)
 			got, lost := b.pop(now)
 			if whole := k == len(ps)-1; lost || (got != nil) != whole || whole && name(got) != i {
 				t.Fatalf("picture %d, packet %d of %d: %d bytes, lost %v", i, k+1, len(ps), len(got), lost)
@@ -65,9 +65,9 @@ func TestPicturesOutOfOrder(t *testing.T) {
 		}
 		b, now, next := &pictures{}, time.Now(), 0
 		for i, p := range ps {
-			b.push(p)
+			b.push(p, now)
 			if i%7 == 0 { // twice
-				b.push(p)
+				b.push(p, now)
 			}
 			for {
 				got, lost := b.pop(now)
@@ -92,7 +92,7 @@ func TestPicturesOutOfOrder(t *testing.T) {
 func TestPicturesLost(t *testing.T) {
 	feed := func(b *pictures, at time.Time, ps ...*rtp.Packet) (s string) {
 		for _, p := range ps {
-			b.push(p)
+			b.push(p, at)
 			for {
 				got, lost := b.pop(at)
 				if lost {
@@ -188,7 +188,7 @@ func TestPicturesAmongPadding(t *testing.T) {
 			fill := padding(seq, 5000, ps[0].Timestamp)
 			seq += 5000
 			for _, p := range append(ps, fill...) {
-				b.push(p)
+				b.push(p, now)
 				for {
 					got, lost := b.pop(now)
 					if lost {
@@ -203,7 +203,7 @@ func TestPicturesAmongPadding(t *testing.T) {
 		}
 		// a picture that never ends
 		for i := range 5000 {
-			b.push(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq + uint16(i), Timestamp: 1 << 30}, Payload: []byte{0x41, 1}})
+			b.push(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq + uint16(i), Timestamp: 1 << 30}, Payload: []byte{0x41, 1}}, now)
 			b.pop(now)
 		}
 		done <- out
@@ -227,7 +227,7 @@ func TestPicturesTwoMissing(t *testing.T) {
 	}
 	at := func(ms int) time.Time { return t0.Add(time.Duration(ms) * time.Millisecond) }
 	give := func(ms int, p *rtp.Packet) []byte {
-		b.push(p)
+		b.push(p, at(ms))
 		got, lost := b.pop(at(ms))
 		if lost {
 			t.Fatalf("lost after %d ms", ms)
@@ -252,7 +252,7 @@ func TestPicturesJumpIsALoss(t *testing.T) {
 	for _, all := range [][][]*rtp.Packet{cut(1, 5), cut(20000, 5)} {
 		for _, ps := range all {
 			for _, p := range ps {
-				b.push(p)
+				b.push(p, now)
 				for {
 					got, l := b.pop(now)
 					if l {
@@ -267,5 +267,33 @@ func TestPicturesJumpIsALoss(t *testing.T) {
 	}
 	if lost != 1 {
 		t.Errorf("lost %d times", lost)
+	}
+}
+
+// Several holes one after the other are waited for at the same time: the
+// picture must not fall behind the voice by all their waits.
+func TestPicturesHolesWaitTogether(t *testing.T) {
+	b, t0, all := &pictures{}, time.Now(), cut(1, 30)
+	at := t0
+	for i, ps := range all {
+		at = t0.Add(time.Duration(i) * 66 * time.Millisecond)
+		for k, p := range ps {
+			if i > 0 && i%3 == 0 && k == 0 { // never comes
+				continue
+			}
+			b.push(p, at)
+		}
+		for {
+			got, _ := b.pop(at)
+			if got == nil {
+				break
+			}
+			if n := name(got); i-n > 7 {
+				t.Fatalf("picture %d is given when %d came", n, i)
+			}
+		}
+	}
+	if behind := b.last - b.head; behind > 60 {
+		t.Errorf("%d packets wait at the end", behind)
 	}
 }

@@ -180,7 +180,7 @@ func (s *Session) openMic() {
 		err = errors.New("no microphone")
 	}
 	if err != nil {
-		if s.micReq.Load() == gen {
+		if s.micGen.Load() < gen { // else a later one is heard
 			s.setMic(MicFailed, err.Error())
 		}
 		return
@@ -197,13 +197,14 @@ func (s *Session) hear(gen uint64) func([]int16) {
 	}
 }
 
-// installMic makes dev the microphone and closes the one it replaces.
-func (s *Session) installMic(dev Device, gen uint64) {
+// installMic makes dev the microphone and closes the one it replaces. One
+// asked for later that is there already stays; one that failed doesn't count.
+func (s *Session) installMic(dev Device, gen uint64) bool {
 	s.mu.Lock()
-	if s.ended || s.micReq.Load() != gen {
+	if s.ended || gen < s.micGen.Load() {
 		s.mu.Unlock()
 		dev.Close()
-		return
+		return false
 	}
 	old := s.micDev
 	s.micDev = dev
@@ -215,6 +216,7 @@ func (s *Session) installMic(dev Device, gen uint64) {
 	}
 	s.mic.started(time.Now())
 	s.setMic(MicOK, "")
+	return true
 }
 
 // RetryMic asks for the microphone again (after the user changed System

@@ -230,7 +230,7 @@ type Session struct {
 	voiceTries atomic.Bool // tryVoice is at it
 	micDev     Device      // the default microphone, once the OS allowed it
 	// micReq numbers the microphone's opens and micGen is the one that is heard:
-	// one that took long to open must not take the place of a later one
+	// one that took long to open must not take the place of a later one that did
 	micReq, micGen atomic.Uint64
 	play           playBuffer
 	// outReq numbers the speakers' opens (the join's, each Speaker pick:
