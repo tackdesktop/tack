@@ -16,6 +16,7 @@
 - Pictures from the others come a frame sooner, and what a shared screen shows last is seen at once: each picture waited for the next one to begin. After a loss the last good picture stays until a whole one comes, not a smeared one, and lost pieces are asked for again within 40 milliseconds.
 - When a huddle with one person doesn't connect at once, Tack offers its addresses again after 2 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it. There is also one more way through for networks that block almost everything.
 - A huddle that lost its connection, or whose hang-up Teams didn't take, no longer stays open on the other side.
+- When the other person changes to another network, their app looks for a new way to you, and the sound comes back. Both sides went silent before.
 - On a slow or crowded network the camera and the screen take less, so that the voice gets through. The camera also gets smaller, and grows back once there is room.
 
 **Status**

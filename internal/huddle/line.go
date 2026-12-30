@@ -221,7 +221,7 @@ func (l *Leg) Answer(sdp string) error {
 func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m Mids, direct bool) (string, error) {
 	remote := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}
 	if l.cur != nil {
-		if rd := l.cur.pc.RemoteDescription(); rd != nil && ufrag(rd.SDP) == ufrag(offer) {
+		if rd := l.cur.pc.RemoteDescription(); rd != nil && continues(offer, rd.SDP) {
 			l.Withdraw()
 			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
 				return "", fmt.Errorf("huddle: offer: %w", err)
@@ -253,10 +253,23 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	return sdp, nil
 }
 
-func ufrag(sdp string) string {
-	_, rest, _ := strings.Cut(sdp, "a=ice-ufrag:")
-	u, _, _ := strings.Cut(rest, "\n")
-	return strings.TrimSpace(u)
+// continues: offer is about the connection that was described by before. Either
+// nothing of its way changed, or they look for another one (an ICE restart):
+// the credentials are others then, and the session and its key the same.
+func continues(offer, before string) bool {
+	same := func(name string) bool { return after(offer, name) == after(before, name) }
+	if same("a=ice-ufrag:") {
+		return true
+	}
+	session := func(sdp string) string { id, _, _ := strings.Cut(after(sdp, "o=- "), " "); return id }
+	return after(offer, "a=fingerprint:") != "" && same("a=fingerprint:") && session(offer) == session(before)
+}
+
+// after is the rest of the first line with name.
+func after(sdp, name string) string {
+	_, rest, _ := strings.Cut(sdp, name)
+	v, _, _ := strings.Cut(rest, "\n")
+	return strings.TrimSpace(v)
 }
 
 func (l *Leg) swap() {

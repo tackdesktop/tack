@@ -547,6 +547,37 @@ func TestLineOffersCross(t *testing.T) {
 	}
 }
 
+// They look for another way to us, as after a change of network: their offer
+// has other credentials and the same key. It is the same connection, which goes
+// on; a new one has another key, and their side can't take that.
+func TestLineTheyRestart(t *testing.T) {
+	_, l, card, p := lineCall(t)
+	go p.speak(false)
+	l.dial(t, p)
+	time.Sleep(time.Second)
+	both(t, "at first", card, p)
+	l.on(func() {
+		was := l.leg.cur
+		o, err := p.pc.CreateOffer(&webrtc.OfferOptions{ICERestart: true})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		a, err := l.leg.Accept(context.Background(), nil, p.settle(o), l.leg.Mids(), true)
+		if err == nil {
+			err = p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: a})
+		}
+		if err != nil {
+			t.Error(err)
+		}
+		if l.leg.cur != was {
+			t.Error("it is another connection")
+		}
+	})
+	time.Sleep(time.Second)
+	both(t, "after they went another way", card, p)
+}
+
 // They offer again with another number for Opus, and the old one is some
 // other codec's now. Sent under the old number our voice is static in their
 // ear, and what they send under it is static in ours.
