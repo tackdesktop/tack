@@ -18,6 +18,8 @@ import (
 	"image"
 	"log"
 	"math"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -116,7 +118,9 @@ type Controller struct {
 	bar     barState
 	dock    dockState // the docked bar (dock.go)
 	hdr     map[string]*headerState
-	last    time.Time
+	last    time.Time    // the main window was drawn for the huddle
+	mainDue bool         // or is about to be
+	sees    huddle.State // what it showed (mainSees)
 
 	// unread is clientHuddles.unreadInvites and pageSeen the Huddles
 	// page's useMarkHuddlesNotifications calls, nil while it isn't up
@@ -596,8 +600,9 @@ func (c *Controller) onPeerEvent(ev huddle.PeerEvent) {
 // onSession runs on session goroutines when the huddle's state changed.
 func (c *Controller) onSession() {
 	s := c.Session()
+	var st huddle.State
 	if s != nil {
-		st := s.State()
+		st = s.State()
 		c.syncExperiments(s)
 		c.peersTick(s, st)
 		c.autoLowerHand(s, st)
@@ -618,18 +623,50 @@ func (c *Controller) onSession() {
 	c.gen++
 	w := c.win
 	now := time.Now()
-	main := now.Sub(c.last) > 100*time.Millisecond // the sidebar bar needs ~10 Hz at most
+	sees := mainSees(st, now)
+	main := !c.mainDue && (w == nil || !reflect.DeepEqual(sees, c.sees))
+	c.sees = sees
+	var wait time.Duration
 	if main {
-		c.last = now
+		c.mainDue = true
+		wait = 100*time.Millisecond - now.Sub(c.last) // it needs ~10 Hz at most
 	}
 	c.mu.Unlock()
 	if w != nil {
 		w.invalidate()
 	}
 	c.invalidatePopouts()
-	if main {
+	if !main {
+		return
+	}
+	draw := func() {
+		c.mu.Lock()
+		c.mainDue, c.last = false, time.Now()
+		c.mu.Unlock()
 		c.h.Invalidate()
 	}
+	if wait > 0 { // what changed is shown all the same, a little later
+		time.AfterFunc(wait, draw)
+	} else {
+		draw()
+	}
+}
+
+// mainSees is what the main window can show of st beside the huddle's own
+// window. Every word somebody says changes st; the main window only has whether
+// they are speaking, and draws again by itself when that ends (SpeakingUntil).
+func mainSees(st huddle.State, now time.Time) huddle.State {
+	st.Videos, st.Captions, st.Log = nil, nil, nil
+	st.Participants = slices.Clone(st.Participants)
+	for i := range st.Participants {
+		p := &st.Participants[i]
+		speaking := p.Speaking(now)
+		p.Volume, p.SpokeAt, p.StickerAt = 0, time.Time{}, time.Time{}
+		if speaking {
+			p.SpokeAt = time.Unix(1, 0)
+		}
+	}
+	return st
 }
 
 // peersTick runs what Slack's HuddleActionDispatcher does on

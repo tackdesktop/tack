@@ -12,6 +12,7 @@
 - Your camera is sent at 1280x720 at most, the size agreed with Teams, even from a webcam that only gives more. Making it smaller costs the computer less, too.
 - The other person's camera no longer fills the memory: it took hundreds of megabytes a minute, and now takes a few in all.
 - Your shared screen is seen at once, also when nothing moves on it: the other person could wait for ever for a picture. It gets sharp within a second or two, and is sent at up to 1920x1080 with twice the detail.
+- Tack's main window rests while people speak in a huddle that has its own window. It was drawn ten times a second. Something that changed right after another change could also stay unseen until the next one.
 - When a huddle with one person doesn't connect at once, Tack offers its addresses again after 2 seconds. Before, both sides sat in silence for a quarter of a minute, until Teams did it. There is also one more way through for networks that block almost everything.
 - A huddle that lost its connection, or whose hang-up Teams didn't take, no longer stays open on the other side.
 - A huddle goes on when your computer changes to another network: Tack tells Teams where you are now, and looks for another way to the other person until the sound is back. Before, it froze without a word. While it looks, the connection's icon in the huddle's window shows it.
