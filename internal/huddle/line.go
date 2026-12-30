@@ -39,6 +39,12 @@ func (e *CallError) Error() string { return "huddle: " + e.Title }
 // ErrNoAnswer is the end of a call that wasn't answered.
 var ErrNoAnswer = errors.New("huddle: nobody answered")
 
+// relayed tells once that a relay answered.
+type relayed struct {
+	ch   chan struct{}
+	once sync.Once
+}
+
 // ICEServer is a relay for a Line's audio.
 type ICEServer = webrtc.ICEServer
 
@@ -61,9 +67,9 @@ type legPeer struct {
 	pc    *webrtc.PeerConnection
 	track *voiceTrack
 	done  chan struct{}
-	relay chan struct{} // closed when a relay answered
-	asked string        // Reoffer's, until it is answered or withdrawn
-	began atomic.Int64  // connecting, in Unix nanoseconds
+	relay atomic.Pointer[relayed]
+	asked string       // Reoffer's, until it is answered or withdrawn
+	began atomic.Int64 // connecting, in Unix nanoseconds
 
 	api            *webrtc.API
 	camera, screen *webrtc.RTPTransceiver // nil without video
@@ -90,11 +96,12 @@ func (l *Leg) peer(servers []ICEServer) (*legPeer, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &legPeer{api: api, pc: pc, track: &voiceTrack{logf: l.s.logf}, done: make(chan struct{}), relay: make(chan struct{})}
-	var once sync.Once
+	p := &legPeer{api: api, pc: pc, track: &voiceTrack{logf: l.s.logf}, done: make(chan struct{})}
+	p.relay.Store(&relayed{ch: make(chan struct{})})
 	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
 		if c != nil && c.Typ == webrtc.ICECandidateTypeRelay {
-			once.Do(func() { close(p.relay) })
+			r := p.relay.Load()
+			r.once.Do(func() { close(r.ch) })
 		}
 	})
 	voice, err := pc.AddTrack(p.track)
@@ -147,7 +154,7 @@ func (l *Leg) local(ctx context.Context, p *legPeer, wait bool, create func() (w
 	}
 	if wait {
 		most := time.After(4 * time.Second)
-		relay := p.relay
+		relay := p.relay.Load().ch
 	gather:
 		for {
 			select {
@@ -221,8 +228,11 @@ func (l *Leg) Answer(sdp string) error {
 func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m Mids, direct bool) (string, error) {
 	remote := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}
 	if l.cur != nil {
-		if rd := l.cur.pc.RemoteDescription(); rd != nil && continues(offer, rd.SDP) {
+		if rd := l.cur.pc.RemoteDescription(); rd != nil && (after(offer, "a=ice-ufrag:") == after(rd.SDP, "a=ice-ufrag:") || direct && continues(offer, rd.SDP) && l.cur.pc.ConnectionState() != webrtc.PeerConnectionStateClosed) {
 			l.Withdraw()
+			if after(offer, "a=ice-ufrag:") != after(rd.SDP, "a=ice-ufrag:") { // our addresses are gathered again
+				l.cur.relay.Store(&relayed{ch: make(chan struct{})})
+			}
 			if err := l.cur.pc.SetRemoteDescription(remote); err != nil {
 				return "", fmt.Errorf("huddle: offer: %w", err)
 			}
@@ -253,16 +263,13 @@ func (l *Leg) Accept(ctx context.Context, servers []ICEServer, offer string, m M
 	return sdp, nil
 }
 
-// continues: offer is about the connection that was described by before. Either
-// nothing of its way changed, or they look for another one (an ICE restart):
-// the credentials are others then, and the session and its key the same.
+// continues: offer looks for another way for the connection that was described
+// by before (an ICE restart). The credentials are others then, and the session
+// and its key the same. Only between two people: a mixer may have one key for
+// all it does.
 func continues(offer, before string) bool {
-	same := func(name string) bool { return after(offer, name) == after(before, name) }
-	if same("a=ice-ufrag:") {
-		return true
-	}
 	session := func(sdp string) string { id, _, _ := strings.Cut(after(sdp, "o=- "), " "); return id }
-	return after(offer, "a=fingerprint:") != "" && same("a=fingerprint:") && session(offer) == session(before)
+	return after(offer, "a=fingerprint:") != "" && after(offer, "a=fingerprint:") == after(before, "a=fingerprint:") && session(offer) == session(before)
 }
 
 // after is the rest of the first line with name.

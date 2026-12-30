@@ -883,6 +883,7 @@ func windowShotEnv(t *testing.T, dark bool, people int) (*shotEnv, *huddle.Sessi
 			if !st.Participants[i].Self {
 				st.Participants[i].Muted = true
 				st.Participants[i].Sticker = "coffee" // Be right back
+				st.Participants[i].Reaction = ""      // the fake's, which hides it for four seconds
 			}
 		}
 		if people > 2 {

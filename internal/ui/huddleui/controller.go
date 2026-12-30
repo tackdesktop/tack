@@ -119,6 +119,7 @@ type Controller struct {
 	dock    dockState // the docked bar (dock.go)
 	hdr     map[string]*headerState
 	last    time.Time    // the main window was drawn for the huddle
+	seeing  sync.Mutex   // onSession's sees
 	mainDue bool         // or is about to be
 	sees    huddle.State // what it showed (mainSees)
 
@@ -619,11 +620,15 @@ func (c *Controller) onSession() {
 			c.feedLog(tt, s, st, false)
 		}
 	}
+	now := time.Now()
+	c.seeing.Lock() // of two at once, the later one has to have the later state
+	if s != nil {
+		st = s.State()
+	}
+	sees := mainSees(st, now)
 	c.mu.Lock()
 	c.gen++
 	w := c.win
-	now := time.Now()
-	sees := mainSees(st, now)
 	main := !c.mainDue && (w == nil || !reflect.DeepEqual(sees, c.sees))
 	c.sees = sees
 	var wait time.Duration
@@ -632,6 +637,7 @@ func (c *Controller) onSession() {
 		wait = 100*time.Millisecond - now.Sub(c.last) // it needs ~10 Hz at most
 	}
 	c.mu.Unlock()
+	c.seeing.Unlock()
 	if w != nil {
 		w.invalidate()
 	}

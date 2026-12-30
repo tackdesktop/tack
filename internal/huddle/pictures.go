@@ -16,7 +16,9 @@ type pictures struct {
 	last    uint16 // the newest
 	started bool
 	sure    bool      // a picture begins at head
-	since   time.Time // something before newer packets is missing
+	gap     uint16    // the first missing one, with newer ones there
+	since   time.Time // when that was found
+	cut     bool      // some were given up without a word yet
 	old     int       // packets from before head, in a row
 	depack  codecs.H264Packet
 }
@@ -25,7 +27,7 @@ const (
 	pictureRing = 2048 // more than a second of a screen at its sharpest
 	// pictureWait is how long a missing packet may take: it is asked for again
 	// (NACK), twice if need be.
-	pictureWait = 250 * time.Millisecond
+	pictureWait = 400 * time.Millisecond
 )
 
 func (b *pictures) push(p *rtp.Packet) {
@@ -35,13 +37,17 @@ func (b *pictures) push(p *rtp.Packet) {
 	}
 	switch ahead := int(int16(n - b.head)); {
 	case ahead < 0: // one that came too late, or they started over
-		if b.old++; b.old < 50 {
+		most := 50
+		if ahead > -pictureRing { // likely sent again, and once was enough
+			most = 1000
+		}
+		if b.old++; b.old < most {
 			return
 		}
 		fallthrough
 	case ahead >= pictureRing:
 		clear(b.ring[:])
-		b.head, b.last, b.since, b.sure = n, n, time.Time{}, false
+		b.head, b.last, b.since, b.sure, b.cut = n, n, time.Time{}, false, true
 	}
 	b.old = 0
 	b.ring[n%pictureRing] = p
@@ -55,7 +61,12 @@ func (b *pictures) at(n uint16) *rtp.Packet { return b.ring[n%pictureRing] }
 // pop gives the next picture, nil when none is whole yet. lost: something
 // before it, or before what is to come, never came.
 func (b *pictures) pop(now time.Time) (picture []byte, lost bool) {
+	lost, b.cut = b.cut, false
 	for b.started && int16(b.last-b.head) >= 0 {
+		if p := b.at(b.head); p != nil && len(p.Payload) == 0 {
+			b.drop(b.head + 1) // padding, which may go on for long
+			continue
+		}
 		end, whole := b.end()
 		switch {
 		case whole:
@@ -71,8 +82,8 @@ func (b *pictures) pop(now time.Time) (picture []byte, lost bool) {
 			} // nothing but padding
 		case int16(b.last-end) < 0: // still coming in
 			return nil, lost
-		case b.since.IsZero():
-			b.since = now
+		case b.since.IsZero() || end != b.gap: // each has its own time to come
+			b.since, b.gap = now, end
 			return nil, lost
 		case now.Sub(b.since) < pictureWait && b.last-b.head < pictureRing*3/4:
 			return nil, lost
@@ -84,6 +95,9 @@ func (b *pictures) pop(now time.Time) (picture []byte, lost bool) {
 	return nil, lost
 }
 
+// waiting: something came that isn't a whole picture yet.
+func (b *pictures) waiting() bool { return b.started && int16(b.last-b.head) >= 0 }
+
 // end finds where the picture at head ends (the packet after it), or the first
 // one that is missing.
 func (b *pictures) end() (end uint16, whole bool) {
@@ -91,7 +105,7 @@ func (b *pictures) end() (end uint16, whole bool) {
 	if first == nil {
 		return b.head, false
 	}
-	for n := b.head; ; n++ {
+	for n := b.head; int16(b.last-n) >= 0; n++ {
 		p := b.at(n)
 		switch {
 		case p == nil:
@@ -102,6 +116,7 @@ func (b *pictures) end() (end uint16, whole bool) {
 			return n + 1, true
 		}
 	}
+	return b.last + 1, false
 }
 
 func (b *pictures) take(end uint16) (picture []byte) {

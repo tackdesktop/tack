@@ -133,10 +133,10 @@ func TestPicturesLost(t *testing.T) {
 	if got := feed(b, t0, append(append([]*rtp.Packet{}, all[3][1:]...), all[4]...)...); got != "" {
 		t.Errorf("before it is given up: %q", got)
 	}
-	if got := feed(b, t0.Add(300*time.Millisecond), all[5]...); got != "lost 4 5 " {
+	if got := feed(b, t0.Add(500*time.Millisecond), all[5]...); got != "lost 4 5 " {
 		t.Errorf("given up: %q", got)
 	}
-	if got := feed(b, t0.Add(300*time.Millisecond), missing); got != "" {
+	if got := feed(b, t0.Add(500*time.Millisecond), missing); got != "" {
 		t.Errorf("too late: %q", got)
 	}
 
@@ -162,5 +162,110 @@ func TestPicturesLost(t *testing.T) {
 	}
 	if got := feed(b, t0, append([]*rtp.Packet{pad}, all[3]...)...); got != "3 " {
 		t.Errorf("padding: %q", got)
+	}
+}
+
+// padding is what a sender fills its share of the way with: packets without
+// anything in them, of the last picture's time.
+func padding(from uint16, n int, ts uint32) (ps []*rtp.Packet) {
+	for i := range n {
+		ps = append(ps, &rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: from + uint16(i), Timestamp: ts}})
+	}
+	return ps
+}
+
+func TestPicturesAmongPadding(t *testing.T) {
+	done := make(chan string, 1)
+	go func() {
+		b, now, out := &pictures{}, time.Now(), ""
+		all := cut(9, 3)
+		seq := uint16(9)
+		for _, ps := range all {
+			for _, p := range ps {
+				p.SequenceNumber = seq
+				seq++
+			}
+			fill := padding(seq, 5000, ps[0].Timestamp)
+			seq += 5000
+			for _, p := range append(ps, fill...) {
+				b.push(p)
+				for {
+					got, lost := b.pop(now)
+					if lost {
+						out += "lost "
+					}
+					if got == nil {
+						break
+					}
+					out += fmt.Sprint(name(got), " ")
+				}
+			}
+		}
+		// a picture that never ends
+		for i := range 5000 {
+			b.push(&rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq + uint16(i), Timestamp: 1 << 30}, Payload: []byte{0x41, 1}})
+			b.pop(now)
+		}
+		done <- out
+	}()
+	select {
+	case got := <-done:
+		if got != "0 1 2 " {
+			t.Errorf("%q", got)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("it never ends")
+	}
+}
+
+// Each missing packet has its own time to come.
+func TestPicturesTwoMissing(t *testing.T) {
+	b, t0 := &pictures{}, time.Now()
+	ps := cut(1, 11)[10]
+	if len(ps) < 5 {
+		t.Fatal(len(ps))
+	}
+	at := func(ms int) time.Time { return t0.Add(time.Duration(ms) * time.Millisecond) }
+	give := func(ms int, p *rtp.Packet) []byte {
+		b.push(p)
+		got, lost := b.pop(at(ms))
+		if lost {
+			t.Fatalf("lost after %d ms", ms)
+		}
+		return got
+	}
+	give(0, ps[0])
+	give(10, ps[2]) // 1 is missing
+	give(300, ps[1])
+	for _, p := range ps[4:] { // 3 is
+		give(310, p)
+	}
+	give(600, ps[4])
+	if got := give(650, ps[3]); got == nil {
+		t.Error("all of it came, and it isn't given")
+	}
+}
+
+// Numbers far ahead: what was between is lost, and that is said.
+func TestPicturesJumpIsALoss(t *testing.T) {
+	b, now, lost := &pictures{}, time.Now(), 0
+	for _, all := range [][][]*rtp.Packet{cut(1, 5), cut(20000, 5)} {
+		for _, ps := range all {
+			for _, p := range ps {
+				b.push(p)
+				for {
+					got, l := b.pop(now)
+					if l {
+						lost++
+					}
+					if got == nil {
+						break
+					}
+				}
+			}
+		}
+	}
+	if lost != 1 {
+		t.Errorf("lost %d times", lost)
 	}
 }

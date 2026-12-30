@@ -41,7 +41,11 @@ func (r *rateFit) report(lost float64, trip time.Duration, now time.Time, least,
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.bps == 0 || now.Sub(r.at) > fitForget {
-		r.bps, r.bad, r.good, r.fair, r.quickest, r.lost, r.rest, r.tried = float64(most), 0, 0, 0, 0, 0, 0, false
+		r.bps = max(r.bps, float64(most)/2) // the network may have been gone, and is just coming back
+		if r.at.IsZero() {
+			r.bps = float64(most)
+		}
+		r.bad, r.good, r.fair, r.quickest, r.lost, r.rest, r.tried = 0, 0, 0, 0, 0, 0, false
 	}
 	r.lost = max(r.lost, lost)
 	if now.Sub(r.at) < fitEvery {
@@ -75,6 +79,8 @@ func (r *rateFit) report(lost float64, trip time.Duration, now time.Time, least,
 		if r.good++; r.good > 3 {
 			more = 1.15
 		}
+	case late >= fitLate/2: // a queue may be filling: no more for now
+		r.good, r.fair, r.bad = 0, 0, 0
 	default: // some ways always lose a little, whatever is sent
 		r.good, r.bad = 0, 0
 		if r.fair++; r.fair > 7 {
@@ -83,7 +89,9 @@ func (r *rateFit) report(lost float64, trip time.Duration, now time.Time, least,
 	}
 	if more > 0 && now.Sub(r.fell) >= r.rest && r.bps < float64(most) {
 		r.good, r.fair, r.tried = 0, 0, true
-		r.bps = min(float64(most), r.bps*more)
+		if r.bps = min(float64(most), r.bps*more); r.bps == float64(most) {
+			r.rest, r.tried = 0, false // it carries all of it again
+		}
 	}
 	return int(r.bps)
 }

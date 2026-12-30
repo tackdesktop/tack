@@ -70,3 +70,37 @@ func TestVoiceComesBack(t *testing.T) {
 		t.Errorf("given up %v, the microphone is %v", s.noVoice.Load(), s.State().Mic)
 	}
 }
+
+// The plain microphone takes long to open, and echo cancelling is back before
+// it: it must not take its place.
+func TestVoiceStaysWhenThePlainOneIsLate(t *testing.T) {
+	voice, plain, lid, again := openVoiceDevice, openDefaultDevice, lidClosed, voiceAgain
+	defer func() { openVoiceDevice, openDefaultDevice, lidClosed, voiceAgain = voice, plain, lid, again }()
+	lidClosed = func() bool { return false }
+	voiceAgain = []time.Duration{300 * time.Millisecond}
+	var both, one, tries atomic.Int32
+	openVoiceDevice = func(func()) (Device, error) {
+		if tries.Add(1) == 1 {
+			return nil, errors.New("not now")
+		}
+		return &counted{madeUp: &madeUp{500, make(chan struct{}), sync.Once{}}, open: &both}, nil
+	}
+	openDefaultDevice = func(func(string, ...any)) (Device, error) {
+		time.Sleep(1500 * time.Millisecond)
+		return &counted{madeUp: &madeUp{500, make(chan struct{}), sync.Once{}}, open: &one}, nil
+	}
+	l := &scripted{do: make(chan func()), up: make(chan struct{})}
+	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Logf: t.Logf, Line: func(string) Line { return l },
+		MicAccess: answer(avperm.Authorized, 0)}, "D1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Leave()
+	time.Sleep(4 * time.Second)
+	s.mu.Lock()
+	_, together := s.micDev.(*half)
+	s.mu.Unlock()
+	if !together || both.Load() != 1 || one.Load() != 0 || s.State().Mic != MicOK {
+		t.Errorf("together %v; %d opened as one, %d plain; the microphone is %v", together, both.Load(), one.Load(), s.State().Mic)
+	}
+}

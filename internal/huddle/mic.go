@@ -169,9 +169,10 @@ func (s *Session) openMic() {
 		s.setMic(MicFailed, "this build has no audio support")
 		return
 	}
+	gen := s.micReq.Add(1)
 	dev, err := open(s.logf)
 	if err == nil {
-		if err = dev.Start(s.mic.write, nil); err != nil {
+		if err = dev.Start(s.hear(gen), nil); err != nil {
 			dev.Close()
 		}
 	}
@@ -179,22 +180,34 @@ func (s *Session) openMic() {
 		err = errors.New("no microphone")
 	}
 	if err != nil {
-		s.setMic(MicFailed, err.Error())
+		if s.micReq.Load() == gen {
+			s.setMic(MicFailed, err.Error())
+		}
 		return
 	}
-	s.installMic(dev)
+	s.installMic(dev, gen)
+}
+
+// hear takes what a microphone hears, for as long as it is the one in use.
+func (s *Session) hear(gen uint64) func([]int16) {
+	return func(pcm []int16) {
+		if s.micGen.Load() == gen {
+			s.mic.write(pcm)
+		}
+	}
 }
 
 // installMic makes dev the microphone and closes the one it replaces.
-func (s *Session) installMic(dev Device) {
+func (s *Session) installMic(dev Device, gen uint64) {
 	s.mu.Lock()
-	if s.ended {
+	if s.ended || s.micReq.Load() != gen {
 		s.mu.Unlock()
 		dev.Close()
 		return
 	}
 	old := s.micDev
 	s.micDev = dev
+	s.micGen.Store(gen)
 	s.selfAudio = false // a new microphone: detect its sound afresh
 	s.mu.Unlock()
 	if old != nil {

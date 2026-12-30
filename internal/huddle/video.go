@@ -78,45 +78,8 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 	if !v.idle.Load() {
 		v.pli()
 	}
-	tick := time.NewTicker(2 * time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-done:
-			return
-		case <-tick.C:
-			if !v.keyframe.Load() && !v.idle.Load() { // ask until the first picture decodes
-				v.lastPLI = time.Time{}
-				v.pli()
-			}
-		default:
-		}
-		_ = track.SetReadDeadline(time.Now().Add(2 * time.Second))
-		pkt, _, err := track.ReadRTP()
-		if err != nil {
-			select {
-			case <-done:
-				return
-			default:
-			}
-			if isTimeout(err) {
-				continue
-			}
-			return
-		}
-		v.packets.Add(1)
-		if v.idle.Load() {
-			continue
-		}
-		if v.again.Swap(false) {
-			in = &pictures{}
-			dec = goh264.NewDecoder()
-			broken = time.Time{}
-			v.keyframe.Store(false)
-			v.lastPLI = time.Time{}
-			v.pli()
-		}
-		in.push(pkt)
+	// give decodes and shows what is whole
+	give := func() {
 		for {
 			now := time.Now()
 			picture, lost := in.pop(now)
@@ -154,6 +117,54 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 				v.pli()
 			}
 		}
+	}
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+			if (!v.keyframe.Load() || !broken.IsZero()) && !v.idle.Load() { // ask until a whole picture is there
+				v.lastPLI = time.Time{}
+				v.pli()
+			}
+		default:
+		}
+		wait := 2 * time.Second
+		if in.waiting() || !broken.IsZero() { // nothing more may come to tell that a piece is missing
+			wait = pictureWait * 3 / 4
+		}
+		_ = track.SetReadDeadline(time.Now().Add(wait))
+		pkt, _, err := track.ReadRTP()
+		if err != nil {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if isTimeout(err) {
+				if !v.idle.Load() {
+					give()
+				}
+				continue
+			}
+			return
+		}
+		v.packets.Add(1)
+		if v.idle.Load() {
+			continue
+		}
+		if v.again.Swap(false) {
+			in = &pictures{}
+			dec = goh264.NewDecoder()
+			broken = time.Time{}
+			v.keyframe.Store(false)
+			v.lastPLI = time.Time{}
+			v.pli()
+		}
+		in.push(pkt)
+		give()
 	}
 }
 

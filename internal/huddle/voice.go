@@ -13,7 +13,7 @@ var openVoiceDevice func(moved func()) (Device, error)
 
 // voiceAgain is when to try again after it didn't open: a headset that comes or
 // goes takes the system a few seconds.
-var voiceAgain = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, time.Minute}
+var voiceAgain = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute}
 
 // half is one of the two sides of a device that is both: it closes when both
 // were given up.
@@ -94,18 +94,12 @@ func (s *Session) openVoice() bool {
 		}
 	})
 	if err == nil {
-		gen := s.outReq.Add(1)
+		gen, mic := s.outReq.Add(1), s.micReq.Add(1)
 		left := &atomic.Int32{}
 		left.Store(2)
-		mic := &half{Device: d, left: left}
-		hear := func(pcm []int16) {
-			if !mic.gone.Load() { // another took over, while this one still plays
-				s.mic.write(pcm)
-			}
-		}
-		if err = d.Start(hear, s.pull(gen)); err == nil {
+		if err = d.Start(s.hear(mic), s.pull(gen)); err == nil {
+			s.installMic(&half{Device: d, left: left}, mic)
 			s.installSpeakers(&half{Device: d, left: left}, gen)
-			s.installMic(mic)
 			s.apm.calm()
 			s.noVoice.Store(false)
 			s.logf("huddle: microphone and speakers with echo cancelling")

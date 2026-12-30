@@ -5,6 +5,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/some-du6e/clack/internal/huddle"
@@ -581,8 +582,20 @@ func plainSDP(teams string, shape callShape, answer bool, before ...shapeLine) (
 			lines = append(lines, "a=ssrc:"+first+" cname:teams", "a=ssrc:"+first+" msid:teams "+l.label)
 		}
 	}
-	out := append([]string{"v=0", "o=- 1 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE " + strings.Join(bundle, " "), "a=msid-semantic: WMS *"}, lines...)
+	out := append([]string{"v=0", "o=- " + sessionOf(teams) + " 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE " + strings.Join(bundle, " "), "a=msid-semantic: WMS *"}, lines...)
 	return strings.Join(out, "\r\n") + "\r\n", nil
+}
+
+// sessionOf is the session's number in a description, which stays the same for
+// as long as it is about one connection.
+func sessionOf(sdp string) string {
+	_, line, _ := strings.Cut("\n"+sdp, "\no=")
+	if f := strings.Fields(line); len(f) > 1 {
+		if n, err := strconv.ParseUint(f[1], 10, 63); err == nil {
+			return strconv.FormatUint(n, 10)
+		}
+	}
+	return "1"
 }
 
 // kinds are the call's kinds of media as its requests name them.

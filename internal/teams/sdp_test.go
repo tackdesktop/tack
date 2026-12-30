@@ -298,3 +298,11 @@ func TestRefusedLines(t *testing.T) {
 		_ = pc.Close()
 	}
 }
+
+func TestSessionOf(t *testing.T) {
+	for sdp, want := range map[string]string{"v=0\r\no=- 77 3 IN IP4 1.2.3.4\r\ns=-": "77", "o=- 5 1 IN IP4 0.0.0.0": "5", "v=0\r\ns=o=9": "1", "v=0\r\no=x y z": "1", "": "1"} {
+		if got := sessionOf(sdp); got != want {
+			t.Errorf("%q: %s", sdp, got)
+		}
+	}
+}
