@@ -247,8 +247,18 @@ func clamp8(x int32) uint8 {
 	return uint8(x)
 }
 
+// systemYUV does yuv420ToRGBA's work where the system has something quicker. It
+// reports whether it did.
+var systemYUV func(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full bool) bool
+
 // yuv420ToRGBA converts BT.601 (limited or full range) 4:2:0 planes.
 func yuv420ToRGBA(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full bool) {
+	if systemYUV == nil || !systemYUV(dst, Y, Cb, Cr, ys, cs, cropX, cropY, full) {
+		plainYUV(dst, Y, Cb, Cr, ys, cs, cropX, cropY, full)
+	}
+}
+
+func plainYUV(dst *image.RGBA, Y, Cb, Cr []byte, ys, cs, cropX, cropY int, full bool) {
 	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	for y := 0; y < h; y++ {
 		sy := y + cropY
