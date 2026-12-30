@@ -47,7 +47,8 @@ typedef struct {
 static char *dupErr(NSString *s) { return strdup(s.UTF8String ? s.UTF8String : "camera error"); }
 
 // clack_cam_list is the cameras, the system's default first: a line for each
-// one's uniqueID and one for its localizedName, malloc'd. It doesn't open
+// one's uniqueID, one for its localizedName and one that says "built in" or
+// nothing, malloc'd. It doesn't open
 // them, so it never asks for access.
 char *clack_cam_list(void) {
 	@autoreleasepool {
@@ -77,7 +78,7 @@ char *clack_cam_list(void) {
 		NSMutableString *out = [NSMutableString string];
 		for (AVCaptureDevice *dev in all) {
 			NSString *name = [dev.localizedName stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
-			[out appendFormat:@"%@\n%@\n", dev.uniqueID, name];
+			[out appendFormat:@"%@\n%@\n%@\n", dev.uniqueID, name, dev.transportType == 'bltn' ? @"built in" : @""];
 		}
 		return strdup(out.UTF8String ? out.UTF8String : "");
 	}

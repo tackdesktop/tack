@@ -109,3 +109,29 @@ func TestLidClosed(t *testing.T) {
 		t.Errorf("with the lid open again it uses %q", MicInUse())
 	}
 }
+
+// The laptop's own camera is under the lid: another one opens, even when it is
+// the one picked. Alone, it is all there is.
+func TestCameraUnderTheLid(t *testing.T) {
+	list, lid := listCameras, lidClosed
+	defer func() { listCameras, lidClosed = list, lid; SelectCamera("") }()
+	closed := true
+	lidClosed = func() bool { return closed }
+	ds := []VideoDevice{{ID: "own", Covered: true}, {ID: "desk"}}
+	listCameras = func() []VideoDevice { return ds }
+	for _, picked := range []string{"", "own", "desk", "gone"} {
+		SelectCamera(picked)
+		if id := cameraToOpen(); id != "desk" {
+			t.Errorf("picked %q: opens %q", picked, id)
+		}
+	}
+	ds = ds[:1]
+	SelectCamera("")
+	if id := cameraToOpen(); id != "own" {
+		t.Errorf("alone: opens %q", id)
+	}
+	closed = false
+	if id := cameraToOpen(); id != "" {
+		t.Errorf("with the lid open: opens %q, not the system's default", id)
+	}
+}

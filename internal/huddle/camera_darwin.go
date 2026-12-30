@@ -34,8 +34,9 @@ func avCameras() (ds []VideoDevice) {
 	s := C.clack_cam_list()
 	l := strings.Split(C.GoString(s), "\n")
 	C.free(unsafe.Pointer(s))
-	for i := 0; i+1 < len(l); i += 2 {
-		ds = append(ds, VideoDevice{ID: l[i], Name: l[i+1]})
+	closed := lidClosed()
+	for i := 0; i+2 < len(l); i += 3 {
+		ds = append(ds, VideoDevice{ID: l[i], Name: l[i+1], Covered: closed && l[i+2] == "built in"})
 	}
 	return ds
 }
@@ -66,7 +67,7 @@ func openAVCamera(logf func(string, ...any)) (Camera, error) {
 func (c *avCamera) Start(onFrame func(*CameraFrame)) error {
 	c.h = cgo.NewHandle(c)
 	var cerr *C.char
-	uid := C.CString(SelectedCamera())
+	uid := C.CString(cameraToOpen())
 	p := C.clack_cam_open(C.uintptr_t(c.h), uid, &cerr)
 	C.free(unsafe.Pointer(uid))
 	if p == nil {

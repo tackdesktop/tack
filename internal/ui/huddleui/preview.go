@@ -85,6 +85,7 @@ type previewWindow struct {
 	cl     previewClicks
 	vid    videoOps
 	devs   map[string][]huddle.AudioDevice
+	cams   []huddle.VideoDevice
 	joined bool
 	fx     huddle.VideoEffect // the camera's background effect
 	insp   *winInspect        // the inspect tool in this window (inspect.go)
@@ -179,6 +180,13 @@ func (w *previewWindow) loadDevices() {
 	w.mu.Lock()
 	w.devs = devs
 	w.mu.Unlock()
+	go func() { // the system takes a moment over the cameras
+		cams := listCameras()
+		w.mu.Lock()
+		w.cams = cams
+		w.mu.Unlock()
+		w.invalidate()
+	}()
 }
 
 func (w *previewWindow) effect() huddle.VideoEffect {
@@ -287,7 +295,7 @@ func (w *previewWindow) view() previewView {
 	c := w.c
 	w.mu.Lock()
 	v := previewView{MicOn: w.micOn, CamOn: w.camOn, Menu: w.menu}
-	devs, fx := w.devs, w.fx
+	devs, cams, fx := w.devs, w.cams, w.fx
 	w.mu.Unlock()
 	v.Self = c.selfID()
 	v.Title, v.Avatars, v.JoinLabel = c.previewTitle(w.channel)
@@ -311,6 +319,10 @@ func (w *previewWindow) view() previewView {
 	v.Labels[0] = deviceLabel(devs["mic"], huddle.MicInUse())
 	v.Labels[1] = deviceLabel(devs["out"], outSel)
 	v.Labels[2] = nsHuddles.T("Default")
+	cam := huddle.CameraInUse(cams)
+	if cam >= 0 {
+		v.Labels[2] = cams[cam].Name
+	}
 	if v.CamBad {
 		v.Labels[2] = nsHuddles.T("No cameras found")
 	}
@@ -325,7 +337,12 @@ func (w *previewWindow) view() previewView {
 			v.MenuItems = append(v.MenuItems, previewItem{Key: d.ID, Label: d.Name, Checked: sel == d.ID})
 		}
 	case "cam":
-		v.MenuItems = []previewItem{{Key: "", Label: nsHuddles.T("Default"), Checked: true}}
+		for i, d := range cams {
+			v.MenuItems = append(v.MenuItems, previewItem{Key: d.ID, Label: d.Name, Checked: i == cam})
+		}
+		if len(cams) == 0 {
+			v.MenuItems = []previewItem{{Key: "", Label: nsHuddles.T("Default"), Checked: true}}
+		}
 	}
 	return v
 }
@@ -435,8 +452,21 @@ func (w *previewWindow) layout(gtx C) {
 				mic = it.Key
 			case "out":
 				out = it.Key
+			case "cam":
+				if it.Key != "" && !it.Checked {
+					huddle.SelectCamera(it.Key)
+					w.mu.Lock()
+					on := w.camOn
+					w.mu.Unlock()
+					if on { // the preview's own, on the one picked
+						w.p.SetCamera(false)
+						w.p.SetCamera(true)
+					}
+				}
 			}
-			huddle.SelectAudioDevices(mic, out)
+			if v.Menu != "cam" {
+				huddle.SelectAudioDevices(mic, out)
+			}
 			w.mu.Lock()
 			w.menu = ""
 			w.mu.Unlock()

@@ -39,7 +39,10 @@ type Camera interface {
 var openDefaultCamera func(logf func(string, ...any)) (Camera, error)
 
 // VideoDevice is a camera as the Video settings menu lists it.
-type VideoDevice struct{ ID, Name string }
+type VideoDevice struct {
+	ID, Name string
+	Covered  bool // the laptop's own, with its lid closed
+}
 
 // listCameras lists the cameras the backend opens (camera_darwin.go sets
 // it; nil without a backend).
@@ -72,13 +75,30 @@ func SelectedCamera() string {
 }
 
 // CameraInUse is which of ds opens: the picked one, or the default, which
-// comes first. -1 with no camera.
+// comes first; another one in place of a laptop's own under its closed lid.
+// -1 with no camera.
 func CameraInUse(ds []VideoDevice) int {
 	if len(ds) == 0 {
 		return -1
 	}
 	id := SelectedCamera()
-	return max(0, slices.IndexFunc(ds, func(d VideoDevice) bool { return d.ID == id }))
+	at := max(0, slices.IndexFunc(ds, func(d VideoDevice) bool { return d.ID == id }))
+	if ds[at].Covered {
+		if other := slices.IndexFunc(ds, func(d VideoDevice) bool { return !d.Covered }); other >= 0 {
+			return other
+		}
+	}
+	return at
+}
+
+// cameraToOpen is its ID, or the picked one where that can't be told.
+func cameraToOpen() string {
+	if lidClosed() && listCameras != nil {
+		if ds := listCameras(); len(ds) > 0 {
+			return ds[CameraInUse(ds)].ID
+		}
+	}
+	return SelectedCamera()
 }
 
 // CameraDevices lists the cameras SetCamera can open, the system's default

@@ -299,6 +299,60 @@ func TestMicNoteFor(t *testing.T) {
 	}
 }
 
+// A microphone that gives nothing though macOS lets the app hear: the way out
+// is another microphone, not a permission that is already on.
+func TestSilentMicOffersAnother(t *testing.T) {
+	goos, set, may := micGOOS, micSettings, micAccess
+	defer func() { micGOOS, micSettings, micAccess = goos, set, may }()
+	micGOOS = "darwin"
+	micSettings = func(avperm.Media) string { return "x-apple.systempreferences:mic" }
+	for st, want := range map[avperm.Status]micNote{
+		avperm.Authorized: {pick: true, retry: true},
+		avperm.Denied:     {settings: "x-apple.systempreferences:mic", retry: true},
+	} {
+		micAccess = func(avperm.Media) avperm.Status { return st }
+		n, _ := micNoteFor(huddle.State{Mic: huddle.MicSilent})
+		if n.pick != want.pick || n.settings != want.settings || strings.Contains(n.body, "System Settings") != (want.settings != "") {
+			t.Errorf("%v: %+v", st, n)
+		}
+	}
+	e := newShotEnv(t, false)
+	n, _ := micNoteFor(huddle.State{Mic: huddle.MicLid})
+	if !n.pick || n.settings != "" {
+		t.Errorf("under the lid: %+v", n)
+	}
+	var b micBanner
+	render(t, "mic-lid", 480, 120, func(gtx C) { layoutMicBanner(gtx, e.h.th, &b, n, gtx.Constraints.Max.X) })
+}
+
+// The preview before a huddle offers every camera, with the one in use marked;
+// a laptop's own under its closed lid gives its place to another.
+func TestPreviewCameras(t *testing.T) {
+	e := newShotEnv(t, false)
+	old := cameraSupported
+	cameraSupported = func() bool { return true }
+	t.Cleanup(func() { cameraSupported = old; huddle.SelectCamera("") })
+	w := &previewWindow{c: e.c, channel: hcChannel, menu: "cam", cams: []huddle.VideoDevice{{ID: "cam-1", Name: "Laptop"}, {ID: "cam-2", Name: "Desk"}}}
+	check := func(when, used string) {
+		t.Helper()
+		v := w.view()
+		if v.Labels[2] != used || len(v.MenuItems) != 2 {
+			t.Errorf("%s: %q of %+v", when, v.Labels[2], v.MenuItems)
+		}
+		for _, it := range v.MenuItems {
+			if it.Checked != (it.Label == used) {
+				t.Errorf("%s: %q checked %v", when, it.Label, it.Checked)
+			}
+		}
+	}
+	check("the default", "Laptop")
+	w.cams[0].Covered = true
+	check("with the lid closed", "Desk")
+	w.cams[0].Covered = false
+	huddle.SelectCamera("cam-2")
+	check("picked", "Desk")
+}
+
 // The microphone was denied: the huddle window shows the banner over the
 // stage, the sidebar bar a warning row, and the mic buttons a badge.
 func TestHuddleShotsMicDenied(t *testing.T) {

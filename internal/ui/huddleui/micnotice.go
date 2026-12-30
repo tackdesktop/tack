@@ -23,6 +23,7 @@ import (
 type micNote struct {
 	title, body string
 	settings    string // privacy pane URL, "" = no button
+	pick        bool   // another microphone may do: its button opens Audio settings
 	retry       bool
 }
 
@@ -66,7 +67,7 @@ func micNoteFor(st huddle.State) (micNote, bool) {
 		if st.MicErr != "" {
 			body = st.MicErr + "."
 		}
-		return micNote{title: nsHuddles.T("{app} couldn't start your microphone", "app", AppName), body: body, retry: true}, true
+		return micNote{title: nsHuddles.T("{app} couldn't start your microphone", "app", AppName), body: body, pick: true, retry: true}, true
 	case huddle.MicSilent:
 		body := i18n.L("Check your input device and that it isn't muted.")
 		if micGOOS == "darwin" && micAccess(avperm.Mic) == avperm.Authorized {
@@ -75,18 +76,18 @@ func micNoteFor(st huddle.State) (micNote, bool) {
 		if page != "" {
 			body = nsHuddles.T("Check your input device, and that {app} is allowed in {where}.", "app", AppName, "where", where)
 		}
-		return micNote{title: i18n.L("Your microphone isn't picking up any sound"), body: body, settings: page, retry: true}, true
+		return micNote{title: i18n.L("Your microphone isn't picking up any sound"), body: body, settings: page, pick: page == "", retry: true}, true
 	case huddle.MicLid:
 		return micNote{title: i18n.L("This computer's microphone is off"),
-			body: i18n.L("It turns off while the lid is closed. Open the lid, or connect another microphone."), retry: true}, true
+			body: i18n.L("It turns off while the lid is closed. Open the lid, or connect another microphone."), pick: true, retry: true}, true
 	}
 	return micNote{}, false
 }
 
 // micBanner is the notice's buttons and dismissal (per status).
 type micBanner struct {
-	settings, retry, close widget.Clickable
-	dismissed              huddle.MicStatus // the status the user closed; MicOK = none
+	settings, pick, retry, close widget.Clickable
+	dismissed                    huddle.MicStatus // the status the user closed; MicOK = none
 }
 
 // visible reports the note to show for st, after the user's dismissal.
@@ -140,6 +141,9 @@ func layoutMicBanner(gtx C, th *theme.Theme, b *micBanner, n micNote, w int) D {
 	var btns []btn
 	if n.settings != "" {
 		btns = append(btns, btn{&b.settings, settingsLabel()})
+	}
+	if n.pick {
+		btns = append(btns, btn{&b.pick, nsHuddles.T("Audio settings")})
 	}
 	if n.retry {
 		btns = append(btns, btn{&b.retry, i18n.L("Try again")})

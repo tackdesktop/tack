@@ -6,7 +6,9 @@
 
 - A call right after Tack opens no longer leaves the other person stuck. When your Teams session had expired, Tack renewed it and lost, without noticing, the channel where Teams says that they answered: on their side the call never started, and they couldn't mute or turn the camera off. Tack now notices at once, checks that channel before every call, and ends a call it can't follow.
 - With the laptop's lid closed, macOS turns its microphone off. Tack uses another one that hears you, such as your webcam's. If there is none, it tells you that the lid is the reason.
-- When your microphone gives no sound, Tack no longer sends you to the permission settings if the permission is already on.
+- The laptop's camera under a closed lid gives its place to another one too.
+- When your microphone gives no sound, the notice opens the list of microphones. It no longer sends you to the permission settings if the permission is already on.
+- The window before a huddle lists all your cameras, with the one in use marked. What you pick there, in a huddle or in Preferences › Audio & video is kept for the next ones.
 
 ## 0.9.6
 

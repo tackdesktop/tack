@@ -164,6 +164,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
 | The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |
 | Choose the microphone, the speakers and the camera | 🧪 |
+| With the laptop's lid closed, another microphone and camera take the place of its own | 🧪 |
 | Come back by itself when the network or the hidden browser fails, or after the computer sleeps | ✅ |
 | Open again by itself when an error closes it (macOS) | ✅ |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |

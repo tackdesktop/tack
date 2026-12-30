@@ -495,6 +495,9 @@ func (w *window) layoutCall(gtx C) {
 	n, micShown := w.mic.visible(st)
 	if micShown && stage.Dx() > gtx.Dp(40) {
 		w.mic.handle(gtx, s, st, n)
+		if w.mic.pick.Clicked(gtx) {
+			w.toggleAudio(s)
+		}
 		bw := min(stage.Dx()-gtx.Dp(24), gtx.Dp(480))
 		at(gtx, image.Pt((sz.X-bw)/2, stage.Min.Y+gtx.Dp(12)), image.Pt(bw, stage.Dy()), func(gtx C) D {
 			return layoutMicBanner(gtx, w.th, &w.mic, n, bw)
