@@ -23,6 +23,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/pion/dtls/v3"
 	"github.com/pion/interceptor"
+	"github.com/pion/interceptor/pkg/nack"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 
@@ -1037,7 +1038,10 @@ func newAPI() (*webrtc.API, error) {
 		}
 	}
 	ir := &interceptor.Registry{}
-	if err := webrtc.RegisterDefaultInterceptors(me, ir); err != nil {
+	// a lost piece of a picture is asked for again soon, and not for longer
+	// than the picture waits for it (pictureWait)
+	nacks := webrtc.WithNackGeneratorOptions(nack.GeneratorInterval(40*time.Millisecond), nack.GeneratorMaxNacksPerPacket(6))
+	if err := webrtc.RegisterDefaultInterceptorsWithOptions(me, ir, nacks); err != nil {
 		return nil, err
 	}
 	se := webrtc.SettingEngine{}

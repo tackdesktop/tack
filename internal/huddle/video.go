@@ -7,9 +7,7 @@ import (
 	"time"
 
 	"github.com/pion/rtcp"
-	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
-	"github.com/pion/webrtc/v4/pkg/media/samplebuilder"
 	"github.com/thesyncim/goh264"
 )
 
@@ -45,11 +43,16 @@ type videoSink struct {
 	keyframe  atomic.Bool
 	decoded   atomic.Int64
 	packets   atomic.Int64
+	lost      atomic.Int64 // times something never came
 	lastPLI   time.Time
 	lastShown time.Time
 }
 
 const maxFPS = 30
+
+// brokenFor is how long the last good picture stands for the ones that came
+// after a loss. Longer, and one that is smeared says more.
+const brokenFor = 2 * time.Second
 
 // begin starts over for someone else on the same line.
 func (v *videoSink) begin() {
@@ -69,8 +72,9 @@ func (v *videoSink) pli() {
 }
 
 func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
-	sb := samplebuilder.New(512, &codecs.H264Packet{}, track.Codec().ClockRate, samplebuilder.WithMaxTimeDelay(time.Second))
+	in := &pictures{}
 	dec := goh264.NewDecoder()
+	var broken time.Time // since something is missing in what comes, zero when whole
 	if !v.idle.Load() {
 		v.pli()
 	}
@@ -105,31 +109,49 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 			continue
 		}
 		if v.again.Swap(false) {
-			sb = samplebuilder.New(512, &codecs.H264Packet{}, track.Codec().ClockRate, samplebuilder.WithMaxTimeDelay(time.Second))
+			in = &pictures{}
 			dec = goh264.NewDecoder()
+			broken = time.Time{}
 			v.keyframe.Store(false)
 			v.lastPLI = time.Time{}
 			v.pli()
 		}
-		sb.Push(pkt)
-		for s := sb.Pop(); s != nil; s = sb.Pop() {
-			if s.PrevDroppedPackets > 0 {
-				v.pli()
+		in.push(pkt)
+		for {
+			now := time.Now()
+			picture, lost := in.pop(now)
+			if lost {
+				v.lost.Add(1)
+				if broken.IsZero() {
+					broken = now
+				}
 			}
-			frames, err := dec.DecodeFrames(s.Data)
-			if err != nil {
-				v.pli()
-				continue
+			if picture == nil {
+				if lost {
+					v.pli()
+				}
+				break
+			}
+			frames, err := dec.DecodeFrames(picture)
+			if err != nil && broken.IsZero() {
+				broken = now
 			}
 			for _, f := range frames {
 				v.decoded.Add(1)
 				if f.KeyFrame {
 					v.keyframe.Store(true)
+					broken = time.Time{}
 				}
-				if v.idle.Load() || v.again.Load() {
+				// what builds on a picture that never came is smeared: the
+				// last good one stays instead, for as long as a whole one
+				// may take to come
+				if v.idle.Load() || v.again.Load() || !broken.IsZero() && now.Sub(broken) < brokenFor {
 					continue
 				}
 				v.show(f)
+			}
+			if !broken.IsZero() {
+				v.pli()
 			}
 		}
 	}

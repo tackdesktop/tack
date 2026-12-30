@@ -1,0 +1,166 @@
+package huddle
+
+import (
+	"bytes"
+	"fmt"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	"github.com/pion/rtp"
+	"github.com/pion/rtp/codecs"
+)
+
+// cut makes the packets of n pictures from sequence number seq on. Every
+// tenth is whole.
+func cut(seq uint16, n int) (all [][]*rtp.Packet) {
+	pay := &codecs.H264Payloader{}
+	for i := range n {
+		kind, size := byte(0x41), 1500+i*37%2500
+		var au []byte
+		if i%10 == 0 {
+			au = append(au, 0, 0, 0, 1, 0x67, 1, 2, 3, 0, 0, 0, 1, 0x68, 4, 5)
+			kind, size = 0x65, 5000
+		}
+		au = append(au, 0, 0, 0, 1, kind)
+		au = append(au, bytes.Repeat([]byte{byte(i%200 + 5)}, size)...)
+		var ps []*rtp.Packet
+		for _, p := range pay.Payload(1100, au) {
+			ps = append(ps, &rtp.Packet{Header: rtp.Header{Version: 2, SequenceNumber: seq, Timestamp: uint32(i) * 6000}, Payload: p})
+			seq++
+		}
+		ps[len(ps)-1].Marker = true
+		all = append(all, ps)
+	}
+	return all
+}
+
+// name tells which of cut's pictures it is, by the byte that fills it.
+func name(picture []byte) int { return int(picture[len(picture)-1]) - 5 }
+
+func TestPicturesAtOnce(t *testing.T) {
+	b, now := &pictures{}, time.Now()
+	for i, ps := range cut(65530, 40) { // over the end of the numbers
+		for k, p := range ps {
+			b.push(p)
+			got, lost := b.pop(now)
+			if whole := k == len(ps)-1; lost || (got != nil) != whole || whole && name(got) != i {
+				t.Fatalf("picture %d, packet %d of %d: %d bytes, lost %v", i, k+1, len(ps), len(got), lost)
+			}
+		}
+	}
+}
+
+func TestPicturesOutOfOrder(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 30 {
+		var ps []*rtp.Packet
+		for _, one := range cut(uint16(r.IntN(65536)), 60) {
+			ps = append(ps, one...)
+		}
+		for i := 1; i < len(ps)-1; i++ { // the first is where it starts
+			if j := i + r.IntN(4); j < len(ps) {
+				ps[i], ps[j] = ps[j], ps[i]
+			}
+		}
+		b, now, next := &pictures{}, time.Now(), 0
+		for i, p := range ps {
+			b.push(p)
+			if i%7 == 0 { // twice
+				b.push(p)
+			}
+			for {
+				got, lost := b.pop(now)
+				if lost {
+					t.Fatal("lost, and all of it came")
+				}
+				if got == nil {
+					break
+				}
+				if name(got) != next {
+					t.Fatalf("picture %d instead of %d", name(got), next)
+				}
+				next++
+			}
+		}
+		if next != 60 {
+			t.Fatalf("%d of 60", next)
+		}
+	}
+}
+
+func TestPicturesLost(t *testing.T) {
+	feed := func(b *pictures, at time.Time, ps ...*rtp.Packet) (s string) {
+		for _, p := range ps {
+			b.push(p)
+			for {
+				got, lost := b.pop(at)
+				if lost {
+					s += "lost "
+				}
+				if got == nil {
+					break
+				}
+				s += fmt.Sprint(name(got), " ")
+			}
+		}
+		return s
+	}
+	var flat []*rtp.Packet
+	all := cut(100, 30)
+	for _, ps := range all[4:] {
+		flat = append(flat, ps...)
+	}
+	t0 := time.Now()
+	start := func() *pictures {
+		b := &pictures{}
+		for i, ps := range all[:3] {
+			if got := feed(b, t0, ps...); got != fmt.Sprint(i, " ") {
+				t.Fatalf("picture %d: %q", i, got)
+			}
+		}
+		return b
+	}
+	missing := all[3][0]
+	b := start()
+	if got := feed(b, t0.Add(100*time.Millisecond), append(append([]*rtp.Packet{}, all[3][1:]...), all[4]...)...); got != "" {
+		t.Errorf("before the missing one came: %q", got)
+	}
+	if got := feed(b, t0.Add(200*time.Millisecond), missing); got != "3 4 " {
+		t.Errorf("once it was sent again: %q", got)
+	}
+	b = start()
+	if got := feed(b, t0, append(append([]*rtp.Packet{}, all[3][1:]...), all[4]...)...); got != "" {
+		t.Errorf("before it is given up: %q", got)
+	}
+	if got := feed(b, t0.Add(300*time.Millisecond), all[5]...); got != "lost 4 5 " {
+		t.Errorf("given up: %q", got)
+	}
+	if got := feed(b, t0.Add(300*time.Millisecond), missing); got != "" {
+		t.Errorf("too late: %q", got)
+	}
+
+	// joined in the middle of a picture
+	if got := feed(&pictures{}, t0, append(append([]*rtp.Packet{}, all[0][2:]...), all[1]...)...); got != "1 " {
+		t.Errorf("from the middle on: %q", got)
+	}
+	// they start over with other numbers
+	b = start()
+	again := cut(60000, 60)
+	got := ""
+	for _, ps := range again {
+		got += feed(b, t0, ps...)
+	}
+	if len(got) < 20 {
+		t.Errorf("after other numbers: %q", got)
+	}
+	// nothing but padding, before and after
+	b = start()
+	pad := &rtp.Packet{Header: rtp.Header{SequenceNumber: all[3][0].SequenceNumber, Timestamp: all[2][0].Timestamp}}
+	for _, p := range all[3] {
+		p.SequenceNumber++
+	}
+	if got := feed(b, t0, append([]*rtp.Packet{pad}, all[3]...)...); got != "3 " {
+		t.Errorf("padding: %q", got)
+	}
+}
