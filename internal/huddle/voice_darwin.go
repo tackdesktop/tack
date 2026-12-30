@@ -17,6 +17,8 @@ int clack_ring_room(void *r, int most);
 int clack_ring_dry(void *r);
 void *clack_voice_open(uintptr_t h, void *ring, void *speak, const char *mic, const char *speakers, int *channels, int *step, int *err);
 void clack_voice_close(void *v);
+void *clack_watch_new(uintptr_t h, const char *mic, const char *speakers);
+void clack_watch_free(void *w);
 */
 import "C"
 
@@ -199,7 +201,22 @@ func (u *voiceUnit) Close() {
 	})
 }
 
-// clackVoiceMoved: the default microphone or speakers are others now.
+// watchDevices calls moved once when other devices would be opened for mic and
+// speakers (AudioDevice.ID) than now: one of them is gone, or came back, or
+// the system has another default.
+func watchDevices(mic, speakers string, moved func()) (stop func()) {
+	h := cgo.NewHandle(&voiceUnit{moved: moved})
+	m, s := C.CString(deviceUID(mic)), C.CString(deviceUID(speakers))
+	defer C.free(unsafe.Pointer(m))
+	defer C.free(unsafe.Pointer(s))
+	w := C.clack_watch_new(C.uintptr_t(h), m, s)
+	return func() {
+		C.clack_watch_free(w) // no callback runs after it
+		h.Delete()
+	}
+}
+
+// clackVoiceMoved: other devices would be opened now.
 //
 //export clackVoiceMoved
 func clackVoiceMoved(h C.uintptr_t) {

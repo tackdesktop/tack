@@ -8,7 +8,8 @@ import (
 // openVoiceDevice opens the microphone and the speakers as one device that
 // takes what it plays out of what it hears: through a computer's own speakers
 // the others would hear themselves. nil where the system has none. moved is
-// called once when the default devices change: it stays on the ones it has.
+// called once when others would be opened (another default, or a picked one that
+// went or came back): it stays on the ones it has.
 var openVoiceDevice func(moved func()) (Device, error)
 
 // voiceAgain is when to try again after it didn't open: a headset that comes or
@@ -89,7 +90,7 @@ func (s *Session) openVoice() bool {
 	d, err := openVoiceDevice(func() {
 		time.Sleep(400 * time.Millisecond) // both sides of a headset, one after the other
 		if s.canSwitch() {
-			s.logf("huddle: the default audio device changed")
+			s.logf("huddle: the audio devices changed")
 			s.openMic()
 		}
 	})

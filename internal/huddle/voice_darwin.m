@@ -123,10 +123,11 @@ typedef struct {
 	int16_t last[2]; // what the speakers played last
 	int faint;       // samples a channel until it is back at full
 	int16_t in[MOST_FRAMES];
-	void *queue, *block; // the default devices' listener
+	void *watch;
 } clack_voice;
 
-static const AudioObjectPropertyAddress watched[2] = {
+static const AudioObjectPropertyAddress watched[3] = {
+	{kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, 0},
 	{kAudioHardwarePropertyDefaultInputDevice, kAudioObjectPropertyScopeGlobal, 0},
 	{kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, 0},
 };
@@ -162,27 +163,69 @@ static AudioStreamBasicDescription pcm(int channels) {
 	return d;
 }
 
-static OSStatus choose(AudioUnit u, const char *uid, UInt32 bus) {
-	if (!uid[0]) return noErr;
-	CFStringRef s = CFStringCreateWithCString(NULL, uid, kCFStringEncodingUTF8);
-	if (!s) return noErr;
-	AudioObjectPropertyAddress a = {kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal, 0};
+// named is the device with that name, or none.
+static AudioDeviceID named(const char *uid) {
 	AudioDeviceID id = kAudioObjectUnknown;
+	if (!uid[0]) return id;
+	CFStringRef s = CFStringCreateWithCString(NULL, uid, kCFStringEncodingUTF8);
+	if (!s) return id;
+	AudioObjectPropertyAddress a = {kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal, 0};
 	UInt32 size = sizeof id;
-	OSStatus e = AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof s, &s, &size, &id);
+	if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, sizeof s, &s, &size, &id) != noErr) id = kAudioObjectUnknown;
 	CFRelease(s);
-	if (e != noErr || id == kAudioObjectUnknown) return noErr; // gone: the default one
+	return id;
+}
+
+static OSStatus choose(AudioUnit u, const char *uid, UInt32 bus) {
+	AudioDeviceID id = named(uid);
+	if (id == kAudioObjectUnknown) return noErr; // the default one, also when it is gone
 	return AudioUnitSetProperty(u, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, bus, &id, sizeof id);
+}
+
+// opens is the device that is opened for uid now: that one, or while it is gone
+// (or none was picked) the system's default.
+static AudioDeviceID opens(const char *uid, AudioObjectPropertySelector def) {
+	AudioDeviceID id = named(uid);
+	UInt32 size = sizeof id;
+	AudioObjectPropertyAddress a = {def, kAudioObjectPropertyScopeGlobal, 0};
+	if (id == kAudioObjectUnknown && AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, NULL, &size, &id) != noErr) id = kAudioObjectUnknown;
+	return id;
+}
+
+typedef struct {
+	void *queue, *block;
+} clack_watch;
+
+// clack_watch_new calls clackVoiceMoved(h) when other devices would be opened
+// for mic and speakers than now.
+void *clack_watch_new(uintptr_t h, const char *mic, const char *speakers) {
+	NSString *m = @(mic), *s = @(speakers);
+	AudioDeviceID in = opens(mic, kAudioHardwarePropertyDefaultInputDevice), out = opens(speakers, kAudioHardwarePropertyDefaultOutputDevice);
+	dispatch_queue_t q = dispatch_queue_create("clack.voice", DISPATCH_QUEUE_SERIAL);
+	AudioObjectPropertyListenerBlock b = ^(UInt32 n, const AudioObjectPropertyAddress *a) {
+		if (opens(m.UTF8String, kAudioHardwarePropertyDefaultInputDevice) != in || opens(s.UTF8String, kAudioHardwarePropertyDefaultOutputDevice) != out) clackVoiceMoved(h);
+	};
+	b = [b copy];
+	for (int i = 0; i < 3; i++) AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &watched[i], q, b);
+	clack_watch *w = calloc(1, sizeof *w);
+	w->queue = (__bridge_retained void *)q;
+	w->block = (__bridge_retained void *)b;
+	return w;
+}
+
+void clack_watch_free(void *p) {
+	clack_watch *w = p;
+	if (!w) return;
+	dispatch_queue_t q = (__bridge_transfer dispatch_queue_t)w->queue;
+	AudioObjectPropertyListenerBlock b = (__bridge_transfer AudioObjectPropertyListenerBlock)w->block;
+	for (int i = 0; i < 3; i++) AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &watched[i], q, b);
+	dispatch_sync(q, ^{}); // one already on its way
+	free(w);
 }
 
 void clack_voice_close(void *p) {
 	clack_voice *v = p;
-	if (v->block) {
-		dispatch_queue_t q = (__bridge_transfer dispatch_queue_t)v->queue;
-		AudioObjectPropertyListenerBlock b = (__bridge_transfer AudioObjectPropertyListenerBlock)v->block;
-		for (int i = 0; i < 2; i++) AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &watched[i], q, b);
-		dispatch_sync(q, ^{}); // one already on its way
-	}
+	clack_watch_free(v->watch);
 	if (v->unit) {
 		AudioOutputUnitStop(v->unit);
 		AudioUnitUninitialize(v->unit);
@@ -194,6 +237,7 @@ void clack_voice_close(void *p) {
 void *clack_voice_open(uintptr_t h, void *ring, void *speak, const char *mic, const char *speakers, int *channels, int *step, int *err) {
 	clack_voice *v = calloc(1, sizeof *v);
 	v->h = h;
+	v->watch = clack_watch_new(h, mic, speakers); // before they are opened: one may go meanwhile
 	v->ring = ring;
 	v->out = speak;
 	AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_VoiceProcessingIO, kAudioUnitManufacturer_Apple, 0, 0};
@@ -238,13 +282,5 @@ void *clack_voice_open(uintptr_t h, void *ring, void *speak, const char *mic, co
 		return NULL;
 	}
 	*channels = v->channels;
-	if (!mic[0] || !speakers[0]) {
-		dispatch_queue_t q = dispatch_queue_create("clack.voice", DISPATCH_QUEUE_SERIAL);
-		AudioObjectPropertyListenerBlock b = ^(UInt32 n, const AudioObjectPropertyAddress *a) { clackVoiceMoved(h); };
-		b = [b copy];
-		for (int i = 0; i < 2; i++) AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &watched[i], q, b);
-		v->queue = (__bridge_retained void *)q;
-		v->block = (__bridge_retained void *)b;
-	}
 	return v;
 }
