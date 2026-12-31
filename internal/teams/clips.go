@@ -132,7 +132,9 @@ func toAAC(ctx context.Context, sound []byte) ([]byte, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "/usr/bin/afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", from, to).CombinedOutput(); err != nil {
+	cmd := exec.CommandContext(ctx, "/usr/bin/afconvert", "-f", "m4af", "-d", "aac", "-b", "64000", from, to)
+	cmd.WaitDelay = time.Second
+	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("afconvert: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return os.ReadFile(to)
