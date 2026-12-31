@@ -65,6 +65,8 @@ func (b *Bridge) FindPeople(q string) {
 // exists only here until the first message is sent: nobody is told that a
 // chat was opened and left empty.
 func (b *Bridge) Start(users []string) (string, bool) {
+	b.starting.Lock() // two at once would begin two
+	defer b.starting.Unlock()
 	var mris []string
 	b.umu.RLock()
 	for _, id := range users {
@@ -117,46 +119,92 @@ func samePeople(x, y []string) bool {
 
 // stillOnly asks Teams who is in a group before a message for want goes there:
 // somebody may have added people to it since the list of chats was read. No
-// answer is no news.
+// answer is no news; one that they aren't in it is.
 func (b *Bridge) stillOnly(ch string, want []string) bool {
-	b.mu.Lock()
-	_, unborn := b.unborn[ch]
-	b.mu.Unlock()
-	if unborn || b.remote == nil || !strings.HasPrefix(ch, "G") {
+	if b.isUnborn(ch) || b.remote == nil || !strings.HasPrefix(ch, "G") {
 		return true
 	}
-	ids, ok := b.recount(ch)
-	return !ok || samePeople(ids, want)
+	now, err := b.recount(ch)
+	switch {
+	case isStatus(err, 403), isStatus(err, 404):
+		return false
+	case err != nil, len(now) == 0:
+		return true
+	}
+	return samePeople(b.readers(now), b.readers(want))
+}
+
+// readers are the people among ids: a bot is nobody's reader.
+func (b *Bridge) readers(ids []string) []string {
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return strings.HasPrefix(b.users[id].MRI, "28:") })
 }
 
 // recount reads who is in a group now.
-func (b *Bridge) recount(ch string) ([]string, bool) {
+func (b *Bridge) recount(ch string) ([]string, error) {
 	conv, ok := b.convOf(ch)
 	if !ok {
-		return nil, false
+		return nil, errNotHere
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 6*time.Second)
 	defer cancel()
 	mris, err := b.remote.members(ctx, conv)
 	if err != nil {
 		log.Printf("teams: %v", err)
+		return nil, err
 	}
-	mris = slices.DeleteFunc(mris, func(m string) bool { return !strings.HasPrefix(m, "8:") }) // a bot is nobody's reader
-	if err != nil || len(mris) == 0 {
-		return nil, false
+	mris = slices.DeleteFunc(mris, func(m string) bool { return !strings.HasPrefix(m, "8:") })
+	if len(mris) == 0 {
+		return nil, nil
 	}
-	b.introduce(mris)
-	ids := b.userIDs(mris)
+	now := b.userIDs(mris)
 	b.umu.Lock()
-	same := samePeople(ids, b.members[ch])
+	for _, id := range b.members[ch] { // the bots it has aren't always told
+		if strings.HasPrefix(b.users[id].MRI, "28:") {
+			now = append(now, id)
+		}
+	}
+	same := samePeople(now, b.members[ch])
 	if !same {
-		b.members[ch] = ids
+		b.members[ch] = now
 	}
 	b.umu.Unlock()
 	if !same {
-		b.sess.World.SetMembers(ch, ids)
+		go func() { // who they are takes as long as it takes
+			b.introduce(mris)
+			b.umu.RLock()
+			now := slices.Clone(b.members[ch])
+			b.umu.RUnlock()
+			b.sess.World.SetMembers(ch, now)
+		}()
 	}
-	return ids, true
+	return now, nil
+}
+
+func (b *Bridge) isUnborn(ch string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.unborn[ch] != nil
+}
+
+// expect changes who a chat that Teams doesn't have yet will be created with;
+// false when it has it.
+func (b *Bridge) expect(ch string, came []string, gone string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	was := b.unborn[ch]
+	if was == nil {
+		return false
+	}
+	now := slices.DeleteFunc(slices.Clone(was), func(m string) bool { return m == gone })
+	for _, m := range came {
+		if !slices.Contains(now, m) {
+			now = append(now, m)
+		}
+	}
+	b.unborn[ch] = now
+	return true
 }
 
 // directID is the id Teams gives a one-to-one chat.
@@ -185,8 +233,14 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	b.umu.RUnlock()
 	b.link(ch, id, who)
 	b.mu.Lock()
+	late := slices.DeleteFunc(slices.Clone(b.unborn[ch]), func(m string) bool { return slices.Contains(members, m) })
 	delete(b.unborn, ch)
 	b.mu.Unlock()
+	if len(late) > 0 { // added while it was being created
+		if err := b.remote.thread(ctx, "convidar", "PUT", id, "/members", newMembers(late)); err != nil {
+			return "", err
+		}
+	}
 	return id, nil
 }
 

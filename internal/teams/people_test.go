@@ -121,6 +121,80 @@ func TestGroupThatGrewIsAnother(t *testing.T) {
 	}
 }
 
+// People added to a chat before its first message are in the one Teams makes.
+func TestAddedBeforeTheFirstMessage(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	ana, bia, carla := "8:orgid:ana", "8:orgid:bia", "8:orgid:carla"
+	b.umu.Lock()
+	for _, m := range []string{ana, bia, carla} {
+		b.users[slackID("U", m)] = User{MRI: m, Name: strings.TrimPrefix(m, "8:orgid:")}
+	}
+	b.umu.Unlock()
+	p.set("POST /v1/threads", `{"id":"19:novo@thread.v2"}`)
+	p.set("POST 19:novo@thread.v2/messages", `{"OriginalArrivalTime":1700000100000}`)
+	c, _ := call("conversations.open", "users", b.userID(ana)+","+b.userID(bia))["channel"].(map[string]any)
+	ch, _ := c["id"].(string)
+	if !strings.HasPrefix(ch, "G") {
+		t.Fatalf("%v", c)
+	}
+	if r := call("conversations.invite", "channel", ch, "users", b.userID(carla)); r["ok"] != true {
+		t.Fatalf("before the first message: %v", r)
+	}
+	if r := call("conversations.kick", "channel", ch, "user", b.userID(bia)); r["ok"] != true {
+		t.Fatalf("%v", r)
+	}
+	if r := call("chat.postMessage", "channel", ch, "text", "oi"); r["ok"] != true {
+		t.Fatalf("%v", r)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, a := range p.asked {
+		if strings.HasPrefix(a, "POST ") && strings.HasSuffix(a, "/v1/threads") {
+			if s := p.sent[i]; !strings.Contains(s, ana) || !strings.Contains(s, carla) || strings.Contains(s, bia) {
+				t.Errorf("made with %s", s)
+			}
+			return
+		}
+	}
+	t.Error("the chat wasn't made")
+}
+
+// A group with a bot is still found by its people, and one the viewer left isn't.
+func TestGroupWithABotAndOneLeft(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	const conv = "19:g@thread.v2"
+	ana, bia, bot := "8:orgid:ana", "8:orgid:bia", "28:robo"
+	b.umu.Lock()
+	for _, m := range []string{ana, bia, bot} {
+		b.users[slackID("U", m)] = User{MRI: m, Name: m[strings.LastIndex(m, ":")+1:]}
+	}
+	b.umu.Unlock()
+	c := b.conversation(Chat{ID: conv, Members: []string{b.tenant.Self, ana, bot}, Topic: "Obra", Open: true})
+	b.sess.World.AddConv(c, "")
+	roster := "threads/" + conv + "/members?"
+	p.set(roster, `{"members":[{"id":"`+b.tenant.Self+`"},{"id":"`+ana+`"}]}`)
+	want := []string{b.userID(ana), b.userID(bot)}
+	for range 2 {
+		if got, ok := b.Start(want); !ok || got != c.ID {
+			t.Fatalf("the group with a bot: %q, %v", got, ok)
+		}
+	}
+
+	two := b.conversation(Chat{ID: "19:h@thread.v2", Members: []string{b.tenant.Self, ana, bia}, Topic: "Outra", Open: true})
+	b.sess.World.AddConv(two, "")
+	if got, _ := b.Start([]string{b.userID(ana), b.userID(bia)}); got == two.ID { // the page answers 404: they are out of it
+		t.Error("a group they aren't in anymore")
+	}
+	p.set("DELETE threads/"+conv+"/members/8:orgid:", "null")
+	if r := call("conversations.leave", "channel", c.ID); r["ok"] != true {
+		t.Fatalf("%v", r)
+	}
+	p.set(roster, `{"members":[]}`)
+	if got, _ := b.Start(want); got == c.ID {
+		t.Error("the group they left")
+	}
+}
+
 // Somebody else adds a person to a group: it is told as a message, and from then
 // on they are one of the group's.
 func TestSomebodyElseAddsToAGroup(t *testing.T) {

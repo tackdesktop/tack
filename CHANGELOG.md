@@ -18,6 +18,8 @@
 
 **Groups**
 
+- People can be added to a new conversation before its first message, and taken out of it.
+- A group you left is no longer where a new message to its people goes.
 - When somebody else adds a person to a group, or takes one out, Tack knows it at once: they are rung in a huddle and can open the documents sent there. It took a restart.
 
 **Channels**

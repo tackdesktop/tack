@@ -245,15 +245,23 @@ func (r *Remote) thread(ctx context.Context, what, method, conv, rest string, bo
 	return r.do(ctx, what, method, audIC3, r.chat+"/v1/threads/"+url.PathEscape(conv)+rest, body, nil)
 }
 
-func (b *Bridge) Leave(ch string) error { return b.drop(ch, b.tenant.Self, "sair do grupo") }
+func (b *Bridge) Leave(ch string) error {
+	if err := b.drop(ch, b.tenant.Self, "sair do grupo"); err != nil {
+		return err
+	}
+	b.regroup(ch, nil, demo.SelfID)
+	return nil
+}
 
 func (b *Bridge) Kick(ch, user string) error {
 	u, ok := b.person(user)
 	if !ok {
 		return logged(errNotHere)
 	}
-	if err := b.drop(ch, u.MRI, "remover do grupo"); err != nil {
-		return err
+	if !b.expect(ch, nil, u.MRI) {
+		if err := b.drop(ch, u.MRI, "remover do grupo"); err != nil {
+			return err
+		}
 	}
 	b.regroup(ch, nil, user)
 	return nil
@@ -294,21 +302,31 @@ func (b *Bridge) Invite(ch string, users []string) error {
 	if err != nil {
 		return err
 	}
-	var members []obj
+	var mris []string
 	for _, id := range users {
 		u, ok := b.person(id)
 		if !ok || !strings.HasPrefix(u.MRI, "8:") {
 			return logged(errNotHere)
 		}
-		members = append(members, obj{"id": u.MRI, "role": "Admin", "shareHistoryTime": -1})
+		mris = append(mris, u.MRI)
 	}
-	ctx, cancel := b.writing()
-	defer cancel()
-	if err := logged(b.remote.thread(ctx, "convidar", "PUT", conv, "/members", obj{"members": members})); err != nil {
-		return err
+	if !b.expect(ch, mris, "") {
+		ctx, cancel := b.writing()
+		defer cancel()
+		if err := logged(b.remote.thread(ctx, "convidar", "PUT", conv, "/members", newMembers(mris))); err != nil {
+			return err
+		}
 	}
 	b.regroup(ch, users, "")
 	return nil
+}
+
+func newMembers(mris []string) obj {
+	var members []obj
+	for _, m := range mris {
+		members = append(members, obj{"id": m, "role": "Admin", "shareHistoryTime": -1})
+	}
+	return obj{"members": members}
 }
 
 func (b *Bridge) Rename(ch, name string) error {

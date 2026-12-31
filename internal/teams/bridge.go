@@ -72,6 +72,7 @@ type Bridge struct {
 	onSignIn   func()        // Teams asks the viewer to sign in again
 	askSignIn  func()        // brings its window up now, for who asked
 	signInUp   chan struct{} // it is up because they asked
+	starting   sync.Mutex    // Start
 	onSignedIn func()        // and answers once more
 
 	media1 sync.Mutex        // guards pics, photos and org

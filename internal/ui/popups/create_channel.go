@@ -758,8 +758,9 @@ func (p *AddPeopleModal) Add() {
 		ids[i] = u.ID
 	}
 	a := p.h.Core()
-	if a != p.of { // another workspace came up under the dialog: its people are others
+	if !sameWorkspace(a, p.of) { // another came up under the dialog: its people are others
 		p.modal.Dismiss()
+		p.h.Toast(i18n.L("Nobody was added: another workspace is open now."))
 		return
 	}
 	wait := asyncTimeout
@@ -788,6 +789,14 @@ func (p *AddPeopleModal) Add() {
 			p.h.Navigate("c/" + cv.ID)
 		}
 	})
+}
+
+// sameWorkspace: a workspace that connected again is another App of the same.
+func sameWorkspace(x, y *core.App) bool {
+	if x == y || x == nil || y == nil || x.C == nil || y.C == nil {
+		return x == y
+	}
+	return x.C.Creds.Team == y.C.Creds.Team && x.C.Creds.UserID == y.C.Creds.UserID && x.NotSlack == y.NotSlack
 }
 
 func (p *AddPeopleModal) search(q string) {

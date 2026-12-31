@@ -60,6 +60,7 @@ func TestAddPeopleStaysInItsWorkspace(t *testing.T) {
 	other, fs := ccEnv(t)
 	add := NewAddPeopleModal(h, core.Conv{ID: "C1"})
 	add.Pick(core.User{ID: "UPICKED"})
+	other.a.C.Creds.Team = "TOTHER"
 	h.a = other.a
 	add.Add()
 	settleAsync(10 * time.Second)
