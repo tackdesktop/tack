@@ -244,7 +244,10 @@ func testPinsTimeIsALink(t *testing.T) {
 	v := NewChannelPins(h, fakeslack.PinsChannelID)
 	e := &vaEnv{size: image.Pt(1100, 900)}
 	pfDraw(e, ph, v.Layout)
-	e.until(t, "the pins", func() bool { return v.Loaded() && len(v.Items()) == 4 })
+	// who may edit the tabs, which the menu asks, comes on its own
+	e.until(t, "the pins", func() bool {
+		return v.Loaded() && len(v.Items()) == 4 && app.CanEditTabs(fakeslack.PinsChannelID)
+	})
 	e.frame()
 	key := fakeslack.PinnedTS[0]
 	r := v.rows[key]
