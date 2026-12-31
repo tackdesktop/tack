@@ -98,7 +98,6 @@ var english = map[string]string{
 	"uma das pessoas":                                                            "one of the people",
 	"Você está na sala de espera. Alguém da reunião precisa deixar você entrar.": "You’re in the lobby. Someone in the meeting has to let you in.", "O Teams pede que você entre de novo. A janela de login volta em 10 minutos, ou quando você abrir o Tack outra vez.": "Teams asks you to sign in again. The sign-in window comes back in 10 minutes, or when you open Tack again.",
 	"Perdi a conexão com o Teams e sigo tentando voltar. O que você vê pode estar desatualizado.": "Tack lost its connection to Teams and keeps trying to get it back. What you see may be out of date.",
-	"<p><em>[mídia: abra no Teams]</em></p>":                                                      "<p><em>[media: open it in Teams]</em></p>",
 	"<p><em>[cartão de aplicativo: abra no Teams]</em></p>":                                       "<p><em>[app card: open it in Teams]</em></p>",
 	"(mensagem que não foi possível encaminhar)":                                                  "(a message that couldn’t be forwarded)",
 	"o login do Teams não foi concluído a tempo":                                                  "the Teams sign-in took too long",

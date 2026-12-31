@@ -605,6 +605,7 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	_ = json.Unmarshal(m.Properties["edittime"], &edited)
 	p.EditTime = int64(edited)
 
+	var other slack.Attachment
 	switch {
 	case m.MessageType == "RichText/Html", m.MessageType == "Text", m.MessageType == "RichText":
 	case m.MessageType == "Event/Call":
@@ -628,7 +629,8 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	case m.MessageType == "RichText/Media_Card":
 		out.MessageType, out.Content = "RichText/Html", ""
 	case strings.HasPrefix(m.MessageType, "RichText/Media_"):
-		out.MessageType, out.Content = "RichText/Html", tr("<p><em>[mídia: abra no Teams]</em></p>")
+		out.MessageType = "RichText/Html"
+		out.Content, other = otherMedia(m)
 	default:
 		return out, false, false
 	}
@@ -639,6 +641,9 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
 	out.Attachments = append(out.Attachments, previews(m)...)
+	if other.Blocks != nil {
+		out.Attachments = append(out.Attachments, other)
+	}
 	if link, ok := recordingOf(m); ok && strings.Contains(link, ".sharepoint.com/") {
 		out.Attachments = append(out.Attachments, recordingButton(m.ID))
 	}

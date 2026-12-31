@@ -324,8 +324,8 @@ func (w *cardWriter) done() (slack.Attachment, bool) {
 		w.buttons = append(w.buttons, el)
 	}
 	if len(there) > 0 {
-		w.block("context", "No Teams: "+escape(strings.Join(there, "  ·  ")))
-		w.buttons = append(w.buttons, obj{"type": "button", "action_id": openCard, "value": openCard, "text": obj{"type": "plain_text", "text": "Responder no Teams", "emoji": true}})
+		w.block("context", say("In Teams: ", "No Teams: ")+escape(strings.Join(there, "  ·  ")))
+		w.buttons = append(w.buttons, obj{"type": "button", "action_id": openCard, "value": openCard, "text": obj{"type": "plain_text", "text": say("Answer in Teams", "Responder no Teams"), "emoji": true}})
 	}
 	if len(w.buttons) > 0 {
 		w.blocks = append(w.blocks, obj{"type": "actions", "elements": w.buttons})

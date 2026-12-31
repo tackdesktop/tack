@@ -305,7 +305,7 @@ func (b *Bridge) perform(ch, ts, token string, a cardAct, values map[string]any)
 		}
 	case res.Status >= 400:
 		log.Printf("teams: o aplicativo respondeu %d ao botão", res.Status)
-		b.whisper(ch, ts, strings.TrimSpace("O aplicativo recusou “"+escape(a.Title)+"”. "+cardText(clip(text(res.Value), 300))))
+		b.whisper(ch, ts, strings.TrimSpace(say("The app refused “", "O aplicativo recusou “")+escape(a.Title)+"”. "+cardText(clip(text(res.Value), 300))))
 	case strings.HasSuffix(res.Type, "activity.message"):
 		if s := text(res.Value); s != "" {
 			b.whisper(ch, ts, cardText(s))
