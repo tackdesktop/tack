@@ -1132,7 +1132,7 @@ func aboutMonoW(gtx layout.Context, th *theme.Theme, s string) int {
 // message for an AI app with revamp_agent_app_profile, else the app's.
 func appNotFound(gtx layout.Context, th *theme.Theme, cl *Colors, w, h int, agent bool) layout.Dimensions {
 	title := "App not found"
-	msg := "The app may have been uninstalled or you do not have permission to view it."
+	msg := i18n.L("The app may have been uninstalled or you do not have permission to view it.")
 	if agent {
 		title = "Agent not found"
 		msg = "The agent may have been uninstalled or you do not have permission to view it."

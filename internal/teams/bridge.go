@@ -68,7 +68,9 @@ type Bridge struct {
 	// remote is the real Teams; nil for the made-up tenant.
 	remote     *Remote
 	ctx        context.Context
+	outages    outageListener
 	onSignIn   func() // Teams asks the viewer to sign in again
+	askSignIn  func() // brings its window up now, for who asked
 	onSignedIn func() // and answers once more
 
 	media1 sync.Mutex        // guards pics, photos and org
@@ -125,6 +127,9 @@ const appID = "U0TEAMSAPP"
 
 // New bridges a tenant held in memory.
 func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
+	if outgoing == nil {
+		outgoing = func(string, string, any) {}
+	}
 	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
 		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, coded: map[meetingCode]meetingAt{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
@@ -417,8 +422,11 @@ func (b *Bridge) user(u User) slack.User {
 	_, off := time.Now().Zone()
 	presence, status, statusEmoji := presenceOf(u.Presence)
 	su := slack.User{ID: b.userID(u.MRI), TeamID: demo.TeamID, Name: slug(u.Name), RealName: u.Name, Presence: presence, TZOffset: off,
-		Updated: time.Now().Unix(), Profile: slack.Profile{Title: u.Title, Email: u.Email, RealName: u.Name, DisplayName: u.Name,
+		Updated: time.Now().Unix(), Profile: slack.Profile{Title: u.Title, Email: u.Email, RealName: u.Name,
 			FirstName: first, LastName: last, StatusText: status, StatusEmoji: statusEmoji, Team: demo.TeamID, Fields: json.RawMessage(`{}`)}}
+	if strings.HasPrefix(u.MRI, "28:") { // an app: its conversation is under Apps, and it is in no list of people
+		su.IsBot, su.Profile.BotID = true, slackID("B", u.MRI)
+	}
 	b.setAvatar(&su)
 	return su
 }

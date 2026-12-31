@@ -369,7 +369,7 @@ func (s *listState) imForewordLayout(gtx layout.Context, h Host, c *colors, w in
 			fw.rects["photo"] = image.Rectangle{Max: pd.Size}.Add(image.Pt(px, y))
 		}
 		y += bd.Size.Y
-	case typ == fwBot:
+	case typ == fwBot && (app == nil || !app.NotSlack): // there is no page about an app elsewhere
 		y += dp(gtx, 8)
 		hd := at(gtx, x0, y, func(gtx layout.Context) layout.Dimensions {
 			return fwHelpButton(gtx, th, c, &fw.help, nsForeword.T("How does {name} work?", "name", name))

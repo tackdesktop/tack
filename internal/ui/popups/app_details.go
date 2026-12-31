@@ -6,7 +6,7 @@ import (
 	_ "embed"
 	"image"
 	"image/png"
-	"strconv"
+	"slices"
 	"strings"
 	"sync"
 
@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -404,6 +405,19 @@ func (v *AppDetailsView) openTab(c core.AppCard, tab string) {
 	pfMessage(v.h, c.AppUserID)
 }
 
+// elsewhere is whether the app is another service's: no Slack page sets it up
+// and nobody adds it to a channel from here.
+func (v *AppDetailsView) elsewhere() bool {
+	c := v.h.Core()
+	return c != nil && c.NotSlack
+}
+
+// talks is whether a conversation with the app opens: elsewhere, only one
+// there is already.
+func (v *AppDetailsView) talks(app string) bool {
+	return !v.elsewhere() || slices.ContainsFunc(v.h.Core().RecentSnapshot().Convs, func(c core.Conv) bool { return c.User == app })
+}
+
 // overflow is AppDetailsOverflow's parity template: Message and App home
 // unless the main button is that action, the app's slash commands (three
 // at most, typed into the open conversation's composer), Add to channel,
@@ -441,7 +455,7 @@ func (v *AppDetailsView) overflow(c core.AppCard) []MenuItem {
 			name := cm.Name
 			sub = append(sub, MenuItem{Label: name, Subtitle: cm.Desc, Do: func() {
 				if !ComposerInsert(name + " ") {
-					h.Toast("Open a conversation to use " + name)
+					h.Toast(i18n.F("Open a conversation to use {name}", "name", name))
 				}
 			}})
 		}
@@ -449,6 +463,7 @@ func (v *AppDetailsView) overflow(c core.AppCard) []MenuItem {
 	}
 	sep()
 	switch app := c.AppUserID; {
+	case v.elsewhere():
 	case f.parity: // ez: canAddToChannel, not the main button; onAddToChannel
 		if f.canAdd && main != adMainAddToChannel {
 			prefill := f.prefill()
@@ -469,7 +484,7 @@ func (v *AppDetailsView) overflow(c core.AppCard) []MenuItem {
 		out = append(out, MenuItem{Label: label, Icon: ic, Do: func() { pfToggleVIP(h, u) }})
 	}
 	sep()
-	if c.Active && !c.External && !self.Guest && c.BotID != "" && h.Core() != nil {
+	if c.Active && !c.External && !self.Guest && c.BotID != "" && h.Core() != nil && !v.elsewhere() {
 		if base := strings.TrimSuffix(h.Core().C.Creds.TeamURL, "/"); base != "" {
 			link := base + "/services/" + c.BotID + "?settings=1"
 			out = append(out, MenuItem{Label: "Configuration", Icon: "new-window", Do: func() {
@@ -618,7 +633,7 @@ func (v *AppDetailsView) header(gtx layout.Context, th *theme.Theme, cl *Colors,
 			at(gtx, image.Pt(dp(gtx, 28), 0), func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, w-dp(gtx, 28)), dp(gtx, 20))}
 				return vcenter(gtx, dp(gtx, 20), func(gtx layout.Context) layout.Dimensions {
-					return text(gtx, th, 13, theme.Regular, cl.Fg2, name+" is installed on "+v.team)
+					return text(gtx, th, 13, theme.Regular, cl.Fg2, i18n.F("{name} is installed on {team}", "name", name, "team", v.team))
 				})
 			})
 			return layout.Dimensions{Size: image.Pt(w, dp(gtx, 20))}
@@ -657,6 +672,18 @@ func (v *AppDetailsView) header(gtx layout.Context, th *theme.Theme, cl *Colors,
 	case adMainAddToChannel: // a8
 		label, ic = "Add to Channel", "plus"
 	}
+	label = i18n.L(label)
+	if !v.talks(c.AppUserID) {
+		if len(items) == 0 {
+			return y - dp(gtx, 20)
+		}
+		at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(bh36, bh36)}
+			return Button(gtx, th, &v.moreBtn, BtnOutline, BtnMedium, "", "kebab", 0)
+		})
+		v.moreBox = image.Rect(0, y, bh36, y+bh36).Add(image.Pt(dp(gtx, 20), dp(gtx, 49)+dp(gtx, 20)-v.list.Position.Offset))
+		return y + bh36
+	}
 	if c.AppUserID != "" {
 		mw := maxInt(bh36, w-moreW)
 		at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
@@ -687,7 +714,7 @@ func adActiveIn(n int) string {
 	if n == 1 {
 		return "Active in 1 channel or DM"
 	}
-	return "Active in " + strconv.Itoa(n) + " channels and DMs"
+	return i18n.F("Active in {count} channels and DMs", "count", n)
 }
 
 //go:embed assets/magnifying-glass-d8a6430@512.png
@@ -716,7 +743,7 @@ func adGlass() (paint.ImageOp, bool) {
 // of the 128px image (the 100×68 SVG fit into it), the title and the
 // message.
 func (v *AppDetailsView) notFound(gtx layout.Context, th *theme.Theme, cl *Colors, w, h int) layout.Dimensions {
-	return notFoundBox(gtx, th, cl, w, h, "App not found", "The app may have been uninstalled or you do not have permission to view it.")
+	return notFoundBox(gtx, th, cl, w, h, "App not found", i18n.L("The app may have been uninstalled or you do not have permission to view it."))
 }
 
 // notFoundBox lays AppNotFound's column out w×h.

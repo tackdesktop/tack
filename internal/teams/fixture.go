@@ -61,7 +61,7 @@ func Fixture(now time.Time) Tenant {
 	dm := func(n int) string {
 		return "19:" + strings.TrimPrefix(mri(eu), "8:orgid:") + "_" + strings.TrimPrefix(mri(n), "8:orgid:") + "@unq.gbl.spaces"
 	}
-	grupo, semNome := "19:grupo-app-loja@thread.v2", "19:grupo-sem-nome@thread.v2"
+	grupo, semNome, robot := "19:grupo-app-loja@thread.v2", "19:grupo-sem-nome@thread.v2", "19:alertas-app@unq.gbl.spaces"
 	t.Chats = []Chat{
 		{ID: dm(ana), Members: []string{mri(eu), mri(ana)}},
 		{ID: dm(bruno), Members: []string{mri(eu), mri(bruno)}},
@@ -70,6 +70,7 @@ func Fixture(now time.Time) Tenant {
 		{ID: "19:meeting_plan@thread.v2", Topic: "Planejamento da quinzena", Meeting: true, Join: "https://teams.microsoft.com/l/meetup-join/exemplo/0", Members: []string{mri(eu), mri(ana), mri(carla)}},
 		{ID: notesID, Direct: true, Members: []string{mri(eu)}},
 		{ID: semNome, Members: []string{mri(eu), mri(carla), mri(fabio)}},
+		{ID: robot, Members: []string{mri(eu), robo}},
 	}
 
 	used := map[int64]bool{}
@@ -205,6 +206,8 @@ func Fixture(now time.Time) Tenant {
 	raw(c, mri(diego), 45*time.Minute, "RichText/Html", `<p>Isso ajuda: <a href="https://contoso.example/guia">https://contoso.example/guia</a></p>`, map[string]any{
 		"pinned": `{"creatorId":"","pinnedTime":` + strconv.FormatInt(now.UnixMilli(), 10) + `}`,
 		"links":  `[{"url":"https://contoso.example/guia","preview":{"title":"Guia de latência","description":"Como achar a consulta lenta em cinco passos"}}]`})
+	c = robot
+	raw(c, robo, 90*time.Minute, "RichText/Html", "<p>Você entrou no plantão desta semana</p>", nil)
 	c = "19:meeting_plan@thread.v2"
 	raw(c, mri(ana), 26*h, "ThreadActivity/AddMember", "<addmember><target>"+mri(carla)+"</target></addmember>", nil)
 	raw(c, mri(ana), 25*h, "Event/Call", `<ended/><partlist><part identity="a"><duration>2710</duration></part></partlist>`, nil)
