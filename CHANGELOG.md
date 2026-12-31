@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.9.12
+
+**Writing**
+
+- Slack's commands work: type / and there they are, /status, /dnd, /away, /mute, /who, /me, /shrug, /invite, /msg, /leave, /topic and the others, with what each does in your language. Only /important, /urgent and /gif were listed before.
+- An emoji is found by its name in Portuguese too, here and in the picker: :rir, :festa, :foguete.
+- A person's name is no longer written twice in the @ list.
+
+**Huddles**
+
+- "Start a huddle" finds anyone in the organization, not only who you already talk to, and shows their picture. The arrows and Enter work in it.
+- The Huddles page suggests the people you talk to most lately, no longer bots.
+
+**When Teams doesn't answer**
+
+- Tack says so, in a line across the top and in the message box, and tries again by itself. Before, it looked connected while nothing arrived.
+- After signing in, Teams' page is no longer reloaded over and over; a page that failed to load is.
+
+**Closer to Slack**
+
+- Teams' bots are apps, as in Slack: in their own section, with the APP label, a page about them, and no huddle button.
+- Search boxes don't mind accents: "joao" finds João, in the sidebar, the quick switcher and every list.
+- A channel's details have its description, which you can change there, and its team.
+- What only Slack has is gone from the screens: other workspaces, canvases and lists in Files, "Also send to channel" in a thread, invitations.
+
+**Portuguese**
+
+- Every sentence with something in bold or a link in it was in English. So were many with a name in the middle ("Added Ana to VIPs"), most dates, and the line about paused notifications.
+
 ## 0.9.11
 
 **Huddles**

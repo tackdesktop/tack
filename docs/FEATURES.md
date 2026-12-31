@@ -27,8 +27,11 @@
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
 | @channel, @everyone, @here (as @channel) and #channel | ✅ @channel and #channel; 🧪 @everyone |
 | Important and urgent messages: `/important`, `/urgent`, and marked when they arrive | ✅ `/important`; 🧪 `/urgent` |
+| Slack's commands: `/status`, `/dnd`, `/away`, `/mute`, `/who`, `/me`, `/shrug`, `/invite`, `/msg`, `/leave`, `/topic` and the others | 🧪 |
+| An emoji by its name in Portuguese (`:festa`) | ✅ |
 | Who has seen a message, in chats | ✅ |
 | Search on the server | ✅ |
+| Search boxes that don't mind accents ("joao" finds João) | ✅ |
 | Search by date, person and channel, up to 200 messages | ✅ |
 | "Is typing" | 🧪 |
 
