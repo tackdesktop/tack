@@ -62,6 +62,7 @@ func (w *World) SetPins(ch string, ps []Pin) {
 		}
 	}
 	w.pins[ch] = now
+	w.pinsTabLocked(ch, len(old) > 0)
 	w.mu.Unlock()
 	w.pushAll(evs)
 }

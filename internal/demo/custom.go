@@ -1032,6 +1032,7 @@ func (w *World) notePin(ch string, m *slack.Message) {
 		}
 		return
 	}
+	defer w.pinsTabLocked(ch, len(w.pins[ch]) > 0)
 	switch {
 	case m.PinnedInfo == nil && i >= 0:
 		w.pins[ch] = slices.Delete(w.pins[ch], i, i+1)
@@ -1041,6 +1042,16 @@ func (w *World) notePin(ch string, m *slack.Message) {
 	if m.PinnedInfo != nil {
 		m.PinnedTo, m.PinnedInfo.Channel = []string{ch}, ch
 	}
+}
+
+// pinsTabLocked has the client read ch's tabs again when its first pin came or
+// its last one went: the Pins tab comes and goes with them. had: it had pins
+// before. w.mu is held.
+func (w *World) pinsTabLocked(ch string, had bool) {
+	if w.custom == nil || had == (len(w.pins[ch]) > 0) {
+		return
+	}
+	go w.fs.Push(map[string]any{"type": "channel_updated", "channel": ch, "event_ts": w.nextTSLocked()})
 }
 
 // remoteHits asks the service for messages matching a query, once per

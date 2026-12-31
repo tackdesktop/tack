@@ -217,6 +217,33 @@ func tourPages(tr *tour) {
 		tr.e.settle(600 * time.Millisecond)
 	})
 	a.CloseSecondary()
+	for _, name := range []string{"alertas", "engenharia-geral"} {
+		ch := tr.find(name)
+		tr.open(ch)
+		if name == "engenharia-geral" {
+			if err := a.data.core.Pin(context.Background(), ch, tr.last(ch).TS); err != nil {
+				tr.t.Errorf("pin: %v", err)
+			}
+			tr.e.settle(600 * time.Millisecond)
+		}
+		tab := func(is func(chTab) bool) func() {
+			return func() {
+				tr.open(ch)
+				tr.e.until("the tabs", 5*time.Second, func() bool { return len(a.channelTabs(ch)) > 1 })
+				for i, t := range a.channelTabs(ch) {
+					if is(t) {
+						a.selectChannelTab(ch, i, t)
+					}
+				}
+				tr.e.settle(900 * time.Millisecond)
+			}
+		}
+		tr.shot("p07-files-tab-"+name, tab(isFilesTab))
+		if name == "engenharia-geral" {
+			tr.shot("p08-pins-tab", tab(isPinsTab))
+		}
+		a.selectChannelTab(ch, 0, a.channelTabs(ch)[0])
+	}
 	for i, name := range []string{"engenharia-geral", "deploys", "vendas-geral"} {
 		tr.open(tr.find(name)) // its messages load as it opens
 		m, due := tr.last(tr.find(name)), int64(0)

@@ -397,6 +397,7 @@ func (w *World) setPin(user, ch, ts string, on bool) string {
 	}
 	m := copyMsg(*p)
 	ev := w.pinEventLocked(ch, user, m, now, on)
+	w.pinsTabLocked(ch, len(w.pins[ch]) > 1 || !on)
 	w.mu.Unlock()
 	w.fs.Push(ev)
 	return ""

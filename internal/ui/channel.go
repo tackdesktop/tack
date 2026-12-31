@@ -1002,8 +1002,8 @@ func (a *App) layoutChannelTabs(gtx layout.Context, ch string) layout.Dimensions
 		a.tabsMoreFor(ch).hidden = nil
 	}
 	a.tabDragOverlay(gtx, sz)
-	if ci := a.model().conv(ch); ci != nil && ci.Preview {
-		return layout.Dimensions{Size: sz} // Slack: no "+" (add a tab) for a channel you aren't in
+	if ci := a.model().conv(ch); ci != nil && ci.Preview || a.Core() != nil && a.Core().NotSlack {
+		return layout.Dimensions{Size: sz} // Slack: no "+" (add a tab) for a channel you aren't in; elsewhere what it adds isn't there
 	}
 	at(gtx, image.Pt(x+gtx.Dp(4), (sz.Y-gtx.Dp(28))/2), image.Pt(gtx.Dp(28), gtx.Dp(28)), func(gtx layout.Context) layout.Dimensions {
 		return iconButton(gtx, a.clicks.get("tab.add"), "plus", 28, 18, c.FgMuted, c.BgHover, 6)
