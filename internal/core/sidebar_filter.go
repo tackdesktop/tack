@@ -62,9 +62,9 @@ func (a *App) SidebarTextFilterM3() bool {
 	return a.SidebarTextFilterOn() && a.experiment(ExpSidebarTextFilterM3) == "on"
 }
 
-// normalizeSidebarFilterText is bFRk $.
+// normalizeSidebarFilterText is bFRk $, and "joao" finds "João".
 func normalizeSidebarFilterText(s string) string {
-	s = strings.ToLower(s)
+	s = acrank.Fold(s)
 	s = strings.ReplaceAll(s, "-", "")
 	return strings.ReplaceAll(s, " ", "")
 }

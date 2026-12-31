@@ -16,6 +16,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
@@ -293,7 +294,7 @@ func (m *selectMenu) refresh() {
 	if m.done {
 		return
 	}
-	q := strings.ToLower(strings.TrimSpace(m.query))
+	q := acrank.Fold(strings.TrimSpace(m.query))
 	gen := m.gen.Add(1)
 	m.busy, m.errMsg = false, ""
 	h := m.w.o.host()
@@ -305,7 +306,7 @@ func (m *selectMenu) refresh() {
 			for i := range os {
 				o := &os[i]
 				l := textOf(&o.Text)
-				if q == "" || strings.Contains(strings.ToLower(l), q) {
+				if q == "" || strings.Contains(acrank.Fold(l), q) {
 					m.items = append(m.items, item{opt: o, label: l, sub: textOf(o.Description)})
 				}
 			}
@@ -432,7 +433,7 @@ func (m *selectMenu) refresh() {
 		}
 		m.items = m.items[:0]
 		for _, it := range m.local {
-			if q == "" || strings.Contains(strings.ToLower(it.label), q) {
+			if q == "" || strings.Contains(acrank.Fold(it.label), q) {
 				m.items = append(m.items, it)
 				if len(m.items) >= 50 {
 					break

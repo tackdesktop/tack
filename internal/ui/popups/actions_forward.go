@@ -16,6 +16,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -473,10 +474,10 @@ func actFwdTargets(h Host) []actFwdTarget {
 					continue
 				}
 				if u.RealName != "" && u.RealName != userName(u) {
-					t.keys = append(t.keys, strings.ToLower(u.RealName))
+					t.keys = append(t.keys, acrank.Fold(u.RealName))
 				}
 				if u.Handle != "" {
-					t.keys = append(t.keys, strings.ToLower(u.Handle))
+					t.keys = append(t.keys, acrank.Fold(u.Handle))
 				}
 			}
 		}
@@ -495,7 +496,7 @@ func actFwdTargets(h Host) []actFwdTarget {
 		if t.title == "" {
 			continue
 		}
-		t.lower = strings.ToLower(t.title)
+		t.lower = acrank.Fold(t.title)
 		out = append(out, t)
 	}
 	return out
@@ -575,7 +576,7 @@ func (f *actForward) chosen(id string) bool {
 }
 
 func (f *actForward) refilter() {
-	q := strings.ToLower(strings.TrimSpace(f.to.Text()))
+	q := acrank.Fold(strings.TrimSpace(f.to.Text()))
 	if q == f.query {
 		return
 	}

@@ -848,10 +848,10 @@ func srTSF(s string) float64 {
 
 // srACStatic is searchStaticValues: the values whose label starts with q.
 func srACStatic(vals []srACValue, typ, q string) []srACItem {
-	q = strings.ToLower(q)
+	q = acrank.Fold(q)
 	var out []srACItem
 	for _, v := range vals {
-		if q != "" && !strings.HasPrefix(strings.ToLower(v.label), q) {
+		if q != "" && !strings.HasPrefix(acrank.Fold(v.label), q) {
 			continue
 		}
 		out = append(out, srACItem{kind: srAIValue, id: v.id, label: v.label, icon: srACValueIcon[v.id],

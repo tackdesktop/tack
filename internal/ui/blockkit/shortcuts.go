@@ -16,6 +16,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -287,7 +288,7 @@ func (p *picker) filter() {
 		p.filterMessageActions()
 		return
 	}
-	q := strings.ToLower(strings.TrimSpace(p.ed.Text()))
+	q := acrank.Fold(strings.TrimSpace(p.ed.Text()))
 	p.rows = p.rows[:0]
 	if q == "" && p.kind == "global_action" {
 		recentMu.Lock()
@@ -306,8 +307,8 @@ func (p *picker) filter() {
 		if seen[s.ActionID] {
 			continue
 		}
-		if q == "" || strings.Contains(strings.ToLower(s.Name), q) || strings.Contains(strings.ToLower(s.AppName), q) ||
-			strings.Contains(strings.ToLower(s.Desc), q) {
+		if q == "" || strings.Contains(acrank.Fold(s.Name), q) || strings.Contains(acrank.Fold(s.AppName), q) ||
+			strings.Contains(acrank.Fold(s.Desc), q) {
 			p.rows = append(p.rows, s)
 		}
 	}

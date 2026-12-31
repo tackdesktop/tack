@@ -30,12 +30,12 @@ const (
 	srExact            // whole name equals the query
 )
 
-// srFold lower-cases s rune by rune (one rune in, one rune out, so rune
-// indexes line up with the original string).
+// srFold lower-cases s and drops its accents rune by rune (one rune in, one
+// rune out, so rune indexes line up with the original string).
 func srFold(s string) []rune {
 	rs := []rune(s)
 	for i, r := range rs {
-		rs[i] = unicode.ToLower(r)
+		rs[i] = acrank.FoldRune(r)
 	}
 	return rs
 }
@@ -606,10 +606,7 @@ func srHighlight(s string, terms []string) []srSeg {
 		return []srSeg{{Text: s}}
 	}
 	rs := []rune(s)
-	low := make([]rune, len(rs))
-	for i, r := range rs {
-		low[i] = unicode.ToLower(r)
-	}
+	low := srFold(s)
 	hit := make([]bool, len(rs))
 	var words, phrases [][]rune
 	for _, t := range terms {

@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -91,10 +92,10 @@ func OpenAddAgentToChannels(h Host, memberID, prefill string) *addAgentChannels 
 	d.sel.canPick = func() bool { return len(d.sel.picked) < aacMax }
 	opts := d.opts
 	d.sel.search = func(_ context.Context, q string) ([]ugOption, error) {
-		q = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "#"))
+		q = acrank.Fold(strings.TrimPrefix(strings.TrimSpace(q), "#"))
 		var out []ugOption
 		for _, o := range opts {
-			if q == "" || strings.Contains(strings.ToLower(o.Label), q) {
+			if q == "" || strings.Contains(acrank.Fold(o.Label), q) {
 				out = append(out, o)
 			}
 		}

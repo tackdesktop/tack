@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -51,7 +52,7 @@ func (p *prefsModal) setExcluded(opts []pickerOption) {
 // pickerMatches are the channels whose name contains q (prefix matches
 // first), not already chosen, at most 8.
 func (p *prefsModal) pickerMatches(q string, chosen []pickerOption) []pickerOption {
-	q = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "#"))
+	q = acrank.Fold(strings.TrimPrefix(strings.TrimSpace(q), "#"))
 	if q == "" {
 		return nil
 	}
@@ -64,12 +65,12 @@ func (p *prefsModal) pickerMatches(q string, chosen []pickerOption) []pickerOpti
 		if in[id] || c.Kind == "im" || c.Kind == "mpim" || c.Kind == "app" || c.Name == "" {
 			continue
 		}
-		if strings.Contains(strings.ToLower(c.Name), q) {
+		if strings.Contains(acrank.Fold(c.Name), q) {
 			out = append(out, pickerOption{id, c.Name})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		pi, pj := strings.HasPrefix(strings.ToLower(out[i].name), q), strings.HasPrefix(strings.ToLower(out[j].name), q)
+		pi, pj := strings.HasPrefix(acrank.Fold(out[i].name), q), strings.HasPrefix(acrank.Fold(out[j].name), q)
 		if pi != pj {
 			return pi
 		}

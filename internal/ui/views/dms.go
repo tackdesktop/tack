@@ -29,6 +29,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
@@ -1047,12 +1048,12 @@ func (d *DMs) matchText(dm *core.DM) string {
 			sb.WriteString(" " + u.RealName + " " + u.Handle)
 		}
 	}
-	return strings.ToLower(sb.String())
+	return acrank.Fold(sb.String())
 }
 
 func (d *DMs) rebuild() {
 	d.dirty = false
-	q := strings.ToLower(d.find.text())
+	q := acrank.Fold(d.find.text())
 	d.view = d.view[:0]
 	have := map[string]bool{}
 	for i := range d.items {
@@ -1072,7 +1073,7 @@ func (d *DMs) rebuild() {
 		return
 	}
 	v, ok, _ := d.people.get()
-	if !ok || v.q == "" || !strings.HasPrefix(q, strings.ToLower(v.q)) {
+	if !ok || v.q == "" || !strings.HasPrefix(q, acrank.Fold(v.q)) {
 		return
 	}
 	head := false
@@ -1080,7 +1081,7 @@ func (d *DMs) rebuild() {
 		if have[u.ID] {
 			continue
 		}
-		t := strings.ToLower(displayName(u) + " " + u.RealName + " " + u.Handle)
+		t := acrank.Fold(displayName(u) + " " + u.RealName + " " + u.Handle)
 		if !strings.Contains(t, q) {
 			continue
 		}

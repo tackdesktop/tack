@@ -263,7 +263,7 @@ func (w *World) searchChannels(f url.Values) any {
 }
 
 func (w *World) searchPeople(f url.Values) any {
-	q := strings.ToLower(strings.TrimSpace(f.Get("query")))
+	q := strings.TrimSpace(f.Get("query"))
 	items := []any{}
 	for _, u := range w.matchUsers(q, false) {
 		items = append(items, u)
@@ -275,6 +275,7 @@ func (w *World) searchPeople(f url.Values) any {
 // matchUsers are the users whose handle or names contain q ("" all),
 // sorted by real name; bots only with withBots.
 func (w *World) matchUsers(q string, withBots bool) []slack.User {
+	q = foldText(q)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var out []slack.User
@@ -282,7 +283,7 @@ func (w *World) matchUsers(q string, withBots bool) []slack.User {
 		if u.IsBot && !withBots {
 			continue
 		}
-		hay := strings.ToLower(u.Name + " " + u.RealName + " " + u.Profile.DisplayName + " " + u.Profile.RealName)
+		hay := foldText(u.Name + " " + u.RealName + " " + u.Profile.DisplayName + " " + u.Profile.RealName)
 		if q == "" || strings.Contains(hay, q) {
 			out = append(out, *u)
 		}
