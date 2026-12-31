@@ -25,6 +25,11 @@
 - What only Slack has is gone from more screens: agents and apps to add to a channel, permissions for members and guests, the topic of a conversation, the link of a huddle, external connections and lists in Preferences, and the form to send Slack feedback about a search.
 - A person's name is no longer written twice in the search results.
 
+**Small windows**
+
+- The filters of the Files page go to a second line instead of out of the window, those of Activity fit in a narrow list, and a profile's buttons show whole words ("Hud…" was the huddle's, in a big window too).
+- In the panel of keyboard shortcuts the keys go under a title that has no room next to them.
+
 **Portuguese**
 
 - Preferences: sentences with a link in the middle are whole, times read "das 9h às 18h", and the last English texts are gone.
