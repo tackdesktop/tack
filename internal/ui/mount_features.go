@@ -252,6 +252,12 @@ func (a *App) toggleSearch(query string) {
 // people open and users picked.
 func (a *App) OpenInviteToChannel(ch string, users []string) {
 	a.Post(func() {
+		if c := a.Core(); c != nil && c.NotSlack {
+			if cv, ok := c.Conv(ch); ok {
+				a.ShowOverlay(popups.NewInviteModal(a, cv, users))
+			}
+			return
+		}
 		d := views.NewChannelDetails(a, ch)
 		d.InviteOnOpen(users)
 		a.ShowOverlay(detailsOverlay{d: d, a: a})

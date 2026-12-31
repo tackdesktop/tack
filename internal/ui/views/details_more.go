@@ -1888,6 +1888,13 @@ type cdAddPeople struct {
 }
 
 func (d *ChannelDetails) openAddPeople(inf core.ChannelDetails) {
+	if c := d.h.Core(); c != nil && c.NotSlack { // conversations.createChild is Slack's
+		if o, ok := d.h.(interface{ OpenInviteToChannel(string, []string) }); ok {
+			d.closed = true
+			o.OpenInviteToChannel(d.id, nil)
+		}
+		return
+	}
 	d.openDialog(cdDlgAddPeople)
 	a := &cdAddPeople{q: newSearch(i18n.L("ex. Matt or @mbrewer")), tokClk: map[string]*widget.Clickable{}, resClk: map[string]*widget.Clickable{}, members: map[string]bool{}}
 	for _, u := range d.dmMembers(d.conv(inf, true)) {

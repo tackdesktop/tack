@@ -344,6 +344,37 @@ func (a *App) Invite(ctx context.Context, ch string, users ...string) error {
 	return nil
 }
 
+// AddPeople adds users to ch where there is no Slack, and returns the
+// conversation they are in. In a group they come in; a conversation between
+// two stays theirs, and one with everybody starts.
+func (a *App) AddPeople(ctx context.Context, ch string, users ...string) (Conv, error) {
+	c, ok := a.S.Conv(ch)
+	if ok && c.IsIM {
+		return a.OpenDM(ctx, append([]string{c.User}, users...)...)
+	}
+	if err := a.Invite(ctx, ch, users...); err != nil {
+		return Conv{}, err
+	}
+	if ok && c.IsMPIM { // its people are part of it
+		if full, err := a.C.ConversationInfo(ctx, ch); err == nil {
+			a.S.PutConvLocal(*full)
+			v := a.conv(full)
+			a.emit(Event{Type: "conv", Channel: ch, Conv: &v})
+		}
+	}
+	v, _ := a.Conv(ch)
+	return v, nil
+}
+
+// MaxDM is how many people a conversation without a name holds, the viewer
+// apart.
+func (a *App) MaxDM() int {
+	if a.NotSlack {
+		return 249 // Teams' group chats
+	}
+	return 8
+}
+
 // Archive archives a channel (it leaves the sidebar).
 func (a *App) Archive(ctx context.Context, ch string) error {
 	if err := a.C.Call(ctx, "conversations.archive", url.Values{"channel": {ch}}, nil); err != nil {

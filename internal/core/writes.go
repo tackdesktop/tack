@@ -792,8 +792,8 @@ func (a *App) AddToDM(ctx context.Context, ch string, users ...string) (Conv, er
 			all = append(all, u)
 		}
 	}
-	if len(all) > 8 {
-		return Conv{}, errors.New("core: a group DM holds at most 9 people")
+	if n := a.MaxDM(); len(all) > n {
+		return Conv{}, fmt.Errorf("core: a group DM holds at most %d people", n+1)
 	}
 	return a.OpenDM(ctx, all...)
 }

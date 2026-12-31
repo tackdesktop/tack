@@ -286,6 +286,8 @@ func tourDialogs(tr *tour) {
 	tr.shot("d07-shortcuts", func() { a.toggleKeyboardShortcuts() })
 	tr.shot("d08-huddle", func() { a.toggleKeyboardShortcuts(); a.openHuddleStart() })
 	tr.shot("d09-invite-channel", func() { a.OpenInviteToChannel(ch, nil) })
+	tr.shot("d09-invite-dm", func() { a.OpenInviteToChannel(dm, nil) })
+	tr.shot("d09-invite-group", func() { a.OpenInviteToChannel(tr.find("App da loja"), nil) })
 	tr.shot("d10-section", func() { a.openCreateSectionWith(ch) })
 	tr.shot("d11-down", func() { a.data.core.SetServiceDown(true, nil) })
 	tr.shot("d12-signin", func() { a.data.core.SetServiceDown(true, func() {}) })

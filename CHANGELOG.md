@@ -13,6 +13,10 @@
 - "Start a huddle" finds anyone in the organization, not only who you already talk to, and shows their picture. The arrows and Enter work in it.
 - The Huddles page suggests the people you talk to most lately, no longer bots.
 
+**People**
+
+- Adding people to a group or to a conversation works, from its details and with /invite. It always failed. A group takes more than nine, as in Teams; a conversation between two becomes a new one, with everybody.
+
 **When Teams doesn't answer**
 
 - Tack says so, in a line across the top and in the message box, and tries again by itself. Before, it looked connected while nothing arrived.
@@ -27,7 +31,7 @@
 
 **Portuguese**
 
-- Every sentence with something in bold or a link in it was in English. So were many with a name in the middle ("Added Ana to VIPs"), most dates, and the line about paused notifications.
+- Every sentence with something in bold or a link in it was in English. So were many with a name in the middle ("Added Ana to VIPs"), most dates, the line about paused notifications, the note at the top of your own space, and what is said when a conversation is muted.
 
 ## 0.9.11
 

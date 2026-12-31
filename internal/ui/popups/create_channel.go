@@ -624,6 +624,48 @@ type AddPeopleModal struct {
 	adding  bool
 	skip    *ModalButton
 	add     *ModalButton
+	in      map[string]bool // who is in it already
+}
+
+// NewInviteModal is it for a conversation there was already, with users
+// picked: where there is no Slack, everything that adds people opens it.
+func NewInviteModal(h Host, ch core.Conv, users []string) *AddPeopleModal {
+	p := NewAddPeopleModal(h, ch)
+	p.skip.Label = nsCreateCh.T("Cancel")
+	if ch.Kind == "im" || ch.Kind == "mpim" {
+		p.modal.o.Title, p.modal.o.TitleIcon, p.modal.o.TitleAfter = i18n.L("Add people to this conversation"), "", ""
+		p.in = map[string]bool{ch.User: true}
+		for _, id := range ch.Members {
+			p.in[id] = true
+		}
+	}
+	if a := h.Core(); a != nil {
+		for _, id := range users {
+			if u, ok := a.User(id); ok && !p.in[id] {
+				p.picked = append(p.picked, u)
+			}
+		}
+	}
+	p.sync()
+	return p
+}
+
+// note says what adding somebody means there, "" when it is only that.
+func (p *AddPeopleModal) note() string {
+	a := p.h.Core()
+	if a == nil || !a.NotSlack {
+		return ""
+	}
+	switch p.ch.Kind {
+	case "im":
+		return i18n.L("A new conversation starts, with everyone in it. What you two said stays here.")
+	case "mpim":
+		return i18n.L("They see what is said from now on, not what was said before.")
+	}
+	if team, _ := a.InviteTeam(p.ch.ID); team != "" {
+		return i18n.F("Everyone in {team} is already in it. Who you add joins the whole team, with all its open channels.", "team", team)
+	}
+	return ""
 }
 
 // NewAddPeopleModal builds the invite step for a channel just created.
@@ -714,13 +756,16 @@ func (p *AddPeopleModal) Add() {
 	for i, u := range p.picked {
 		ids[i] = u.ID
 	}
-	run(p.h, func(ctx context.Context) (struct{}, error) {
-		a := p.h.Core()
+	a := p.h.Core()
+	run(p.h, func(ctx context.Context) (core.Conv, error) {
 		if a == nil {
-			return struct{}{}, context.Canceled
+			return core.Conv{}, context.Canceled
 		}
-		return struct{}{}, a.Invite(ctx, p.ch.ID, ids...)
-	}, func(_ struct{}, err error) {
+		if a.NotSlack {
+			return a.AddPeople(ctx, p.ch.ID, ids...)
+		}
+		return core.Conv{}, a.Invite(ctx, p.ch.ID, ids...)
+	}, func(cv core.Conv, err error) {
 		p.adding = false
 		if err != nil {
 			// the add people modal's SUBMIT_ERROR fallback, the modal kept
@@ -730,6 +775,9 @@ func (p *AddPeopleModal) Add() {
 			return
 		}
 		p.modal.Dismiss()
+		if cv.ID != "" && cv.ID != p.ch.ID && p.h.Core() == a { // a new one, with everybody
+			p.h.Navigate("c/" + cv.ID)
+		}
 	})
 }
 
@@ -757,7 +805,7 @@ func (p *AddPeopleModal) search(q string) {
 		}
 		out := us[:0:0]
 		for _, u := range us {
-			if u.ID == self || u.IsBot {
+			if u.ID == self || u.IsBot || p.in[u.ID] {
 				continue
 			}
 			out = append(out, u)
@@ -812,15 +860,13 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 	cl := colorsOf(th)
 	w := gtx.Constraints.Max.X
 	y := 0
-	if a := p.h.Core(); a != nil {
-		if team, _ := a.InviteTeam(p.ch.ID); team != "" {
-			at(gtx, image.Point{}, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
-				d := para(gtx, th, 13, 18, theme.Regular, cl.Muted, i18n.F("Everyone in {team} is already in it. Who you add joins the whole team, with all its open channels.", "team", team), 3)
-				y = d.Size.Y + dp(gtx, 12)
-				return d
-			})
-		}
+	if note := p.note(); note != "" {
+		at(gtx, image.Point{}, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
+			d := para(gtx, th, 13, 18, theme.Regular, cl.Muted, note, 3)
+			y = d.Size.Y + dp(gtx, 12)
+			return d
+		})
 	}
 	// picked people: chips (name + ×), wrapping
 	if len(p.picked) > 0 {

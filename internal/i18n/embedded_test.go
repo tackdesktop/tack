@@ -16,6 +16,16 @@ import (
 // constant is e when it is a text written in the source.
 func constant(e ast.Expr) (string, bool) {
 	switch x := e.(type) {
+	case *ast.Ident: // a constant, or a variable given texts in its function
+		if x.Obj != nil {
+			if v, ok := x.Obj.Decl.(*ast.ValueSpec); ok {
+				for i, n := range v.Names {
+					if n.Name == x.Name && i < len(v.Values) {
+						return constant(v.Values[i])
+					}
+				}
+			}
+		}
 	case *ast.BasicLit:
 		if x.Kind == token.STRING {
 			s, err := strconv.Unquote(x.Value)
@@ -45,6 +55,20 @@ func sourceTexts(t *testing.T) map[string]string {
 			if err != nil {
 				return err
 			}
+			// what each variable is given, wherever it is
+			given := map[*ast.Object][]string{}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if as, ok := n.(*ast.AssignStmt); ok && len(as.Lhs) == len(as.Rhs) {
+					for i, l := range as.Lhs {
+						if id, ok := l.(*ast.Ident); ok && id.Obj != nil {
+							if src, ok := constant(as.Rhs[i]); ok {
+								given[id.Obj] = append(given[id.Obj], src)
+							}
+						}
+					}
+				}
+				return true
+			})
 			ast.Inspect(f, func(n ast.Node) bool {
 				c, ok := n.(*ast.CallExpr)
 				if !ok {
@@ -59,8 +83,16 @@ func sourceTexts(t *testing.T) map[string]string {
 					at = 1 // the namespace comes first
 				}
 				if slices.Contains([]string{"T", "A", "RT", "L", "F"}, s.Sel.Name) && len(c.Args) > at {
-					if src, ok := constant(c.Args[at]); ok && strings.TrimSpace(src) != "" {
-						out[src] = set.Position(c.Pos()).String()
+					srcs := []string{}
+					if src, ok := constant(c.Args[at]); ok {
+						srcs = append(srcs, src)
+					} else if id, ok := c.Args[at].(*ast.Ident); ok && id.Obj != nil {
+						srcs = given[id.Obj]
+					}
+					for _, src := range srcs {
+						if strings.TrimSpace(src) != "" {
+							out[src] = set.Position(c.Pos()).String()
+						}
 					}
 				}
 				return true

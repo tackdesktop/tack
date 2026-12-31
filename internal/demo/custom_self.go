@@ -126,6 +126,9 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		}
 	}
 	if s == nil {
+		if method == "conversations.invite" && strings.HasPrefix(ch, "G") { // a made-up organization
+			return w.people(ch, func(ids []string) []string { return append(ids, strings.Split(f.Get("users"), ",")...) }), true
+		}
 		return nil, false
 	}
 	switch method {

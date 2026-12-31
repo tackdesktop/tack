@@ -426,7 +426,7 @@ func (m *ShareSectionModal) resolve() {
 			add(c.t.user)
 		}
 	}
-	if len(users) > 8 {
+	if c := m.h.Core(); c != nil && len(users) > c.MaxDM() {
 		m.destErr = "too_many_users"
 		return
 	}
