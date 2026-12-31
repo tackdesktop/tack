@@ -1474,9 +1474,11 @@ func (f *Files) fileMeta(it *fileItem) string {
 		case l != i18n.EnUS:
 			// no Slack string for the line: its "Last updated" and the
 			// locale's date
-			when := listTime(t)
-			if sameDay(t, time.Now()) {
-				when = i18n.RelativeDay(l, t, time.Now(), true)
+			when := i18n.RelativeDay(l, t, time.Now(), true) // inside the sentence: "ontem"
+			if when == "" {
+				if when = listTime(t); !strings.HasPrefix(l, "de") { // a weekday
+					when = strings.ToLower(when)
+				}
 			}
 			parts = append(parts, nsFiles.T("Last updated")+" "+when)
 		case sameDay(t, time.Now()):

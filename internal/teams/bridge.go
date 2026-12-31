@@ -173,7 +173,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 			c.Shortcuts, c.OnShortcut, c.Commands, c.OnCommand = b.shortcuts, b.shortcut, b.commands, b.command
 		}
 	} else {
-		c.Rewrite, c.OnPost, c.OnReact = b.rewrite, b.onPost, b.onReact
+		c.Rewrite, c.OnPost, c.OnReact, c.Docs = b.rewrite, b.onPost, b.onReact, fixtureDocs
 	}
 	s, err := demo.StartCustom(ln, c, demo.Options{})
 	if err != nil {

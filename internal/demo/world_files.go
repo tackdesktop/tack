@@ -36,6 +36,9 @@ func (w *World) filesLocked() []sharedFile {
 				continue
 			}
 			seen[f.ID] = true
+			if f.User == "" {
+				f.User = m.User // who shared it
+			}
 			out = append(out, sharedFile{f: f, ch: ch, ts: m.TS})
 		}
 	}
