@@ -295,7 +295,8 @@ type Session struct {
 
 	changeMu   sync.Mutex
 	changeT    *time.Timer
-	changeMore bool // than a picture
+	changeMore bool      // than a picture
+	changeAt   time.Time // last told
 
 	stats struct {
 		outPeak, inPeak              float64   // since the diary's last line
@@ -567,6 +568,16 @@ func (s *Session) changed() { s.change(true) }
 // pictured schedules OnPicture, or OnChange when something else changed too.
 func (s *Session) pictured() { s.change(false) }
 
+// changeWait is how long a change is kept for others to join it. A picture that
+// comes when nothing was told for that long is shown at once: it is late enough.
+func changeWait(more bool, since time.Duration) time.Duration {
+	const most = 33 * time.Millisecond
+	if more {
+		return most
+	}
+	return min(most, max(0, most-since))
+}
+
 func (s *Session) change(more bool) {
 	if s.o.OnChange == nil {
 		return
@@ -577,10 +588,10 @@ func (s *Session) change(more bool) {
 	if s.changeT != nil {
 		return
 	}
-	s.changeT = time.AfterFunc(33*time.Millisecond, func() {
+	s.changeT = time.AfterFunc(changeWait(s.changeMore, time.Since(s.changeAt)), func() {
 		s.changeMu.Lock()
 		more := s.changeMore
-		s.changeT, s.changeMore = nil, false
+		s.changeT, s.changeMore, s.changeAt = nil, false, time.Now()
 		s.changeMu.Unlock()
 		if more {
 			s.o.OnChange()

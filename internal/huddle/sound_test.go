@@ -216,12 +216,21 @@ func TestPictureIsNoChange(t *testing.T) {
 	told := make(chan string, 9)
 	s := &Session{o: Options{OnChange: func() { told <- "change" }, OnPicture: func() { told <- "picture" }}}
 	next := func() string {
+		defer func() {
+			s.changeMu.Lock()
+			s.changeAt = time.Now().Add(time.Hour) // as if one was told just now
+			s.changeMu.Unlock()
+		}()
 		select {
 		case what := <-told:
 			return what
 		case <-time.After(5 * time.Second):
 			return "nothing"
 		}
+	}
+	s.pictured() // at once
+	if got := next(); got != "picture" {
+		t.Error(got)
 	}
 	s.pictured()
 	s.pictured()
@@ -241,5 +250,17 @@ func TestPictureIsNoChange(t *testing.T) {
 	}
 	if len(told) > 0 {
 		t.Error("told twice")
+	}
+}
+
+func TestPictureIsShownAtOnce(t *testing.T) {
+	for _, c := range []struct {
+		more  bool
+		since time.Duration
+		want  time.Duration
+	}{{false, time.Second, 0}, {false, ms(33), 0}, {false, ms(10), ms(23)}, {false, -time.Second, ms(33)}, {true, time.Second, ms(33)}} {
+		if w := changeWait(c.more, c.since); w != c.want {
+			t.Errorf("a change (more than a picture: %v) %v after the last is told after %v", c.more, c.since, w)
+		}
 	}
 }

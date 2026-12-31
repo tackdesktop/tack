@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.11
+
+**Huddles**
+
+- The others' pictures are shown as soon as they are there. Each waited for a thirtieth of a second for another to come along.
+
 ## 0.9.10
 
 **Huddles**
