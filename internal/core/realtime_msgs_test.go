@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -690,6 +691,49 @@ func TestRealtime(t *testing.T) {
 		})
 		if n := countWhere(timelineOf(a, ch), func(m *slack.Message) bool { return m.TS == ts2 }); n != 0 {
 			t.Errorf("a plain reply shows in the channel")
+		}
+	})
+
+	// Without a network the polls thin out, and come as before once one works.
+	t.Run("PollsThinOut", func(t *testing.T) {
+		fs, err := fakeslack.Start(fakeslack.Small)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fs.Close()
+		a := New(slack.New(fs.Creds()), store.New(t.TempDir()))
+		a.pollEvery = 20 * time.Millisecond
+		defer a.Shutdown()
+		if err := a.Boot(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		var asked atomic.Int32
+		var down atomic.Bool
+		down.Store(true)
+		fs.SetHook(func(method string, _ url.Values) (any, bool) {
+			if method != "client.counts" {
+				return nil, false
+			}
+			asked.Add(1)
+			return map[string]any{"ok": false, "error": "fatal_error"}, down.Load()
+		})
+		time.Sleep(200 * time.Millisecond)
+		asked.Store(0)
+		time.Sleep(1200 * time.Millisecond) // 60 turns
+		if n := asked.Load(); n == 0 || n > 15 {
+			t.Errorf("asked %d times in 60 turns without an answer", n)
+		}
+		down.Store(false)
+		for end := time.Now().Add(5 * time.Second); a.countsFailed.Load(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("never asked again")
+			}
+		}
+		asked.Store(0)
+		for end := time.Now().Add(5 * time.Second); asked.Load() < 10; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%d polls since it answers", asked.Load())
+			}
 		}
 	})
 

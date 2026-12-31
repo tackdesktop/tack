@@ -13,6 +13,10 @@
 
 - When Teams takes long to look for documents, the page adds them as they come, without searching again.
 
+**Battery**
+
+- With no network for long, as on a laptop left open overnight, Tack asks a Slack workspace for news less and less often, and at once when the network is back. It asked three times a minute all night.
+
 ## 0.9.13
 
 **Files**

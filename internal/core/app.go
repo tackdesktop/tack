@@ -214,15 +214,16 @@ type App struct {
 	// Realtime (Slack's websocket gateway) is opt-in; see SetRealtime.
 	retry bootRetry // boot's reads with no network (boot_retry.go)
 
-	rtMu      sync.Mutex
-	rtWant    bool               // the user turned live updates on
-	rtBooted  bool               // Boot finished; the transport may run
-	rtStop    context.CancelFunc // stops the running RTM.Run
-	rtDone    chan struct{}      // closed when that Run returned
-	pollEvery time.Duration      // PollInterval, or tests' override
-	pollSeen  map[string]string  // conversation -> counts latest|updated at the last poll
-	watchCh   string             // conversation last opened (History), refreshed every poll
-	watchTh   []watchedThread    // threads last opened (Replies), newest first
+	rtMu         sync.Mutex
+	rtWant       bool               // the user turned live updates on
+	rtBooted     bool               // Boot finished; the transport may run
+	rtStop       context.CancelFunc // stops the running RTM.Run
+	rtDone       chan struct{}      // closed when that Run returned
+	pollEvery    time.Duration      // PollInterval, or tests' override
+	countsFailed atomic.Bool        // the last read of the counts
+	pollSeen     map[string]string  // conversation -> counts latest|updated at the last poll
+	watchCh      string             // conversation last opened (History), refreshed every poll
+	watchTh      []watchedThread    // threads last opened (Replies), newest first
 	// msgThread is the thread_ts of messages looked up by ts ("ch/ts" to
 	// the message's thread_ts, "" for none): jumpToMessage's lookups and a
 	// reply's ts a thread was fetched with (reply_thread.go)
@@ -423,6 +424,7 @@ func (a *App) pollLoop(ctx context.Context) {
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
+	fails, skip := 0, 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -433,6 +435,11 @@ func (a *App) pollLoop(ctx context.Context) {
 			return
 		}
 		if a.RTM.Connected() {
+			fails, skip = 0, 0
+			continue
+		}
+		if skip > 0 {
+			skip--
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -441,6 +448,13 @@ func (a *App) pollLoop(ctx context.Context) {
 			a.refreshTeamIcon(cctx)
 		}
 		cancel()
+		// Without a network at all, as in a night with the lid open, each read
+		// is only a wait: every other one, then one in four, one in eight. The
+		// socket says when it is back.
+		if fails++; !a.countsFailed.Load() {
+			fails = 0
+		}
+		skip = 1<<min(max(fails-1, 0), 3) - 1
 	}
 }
 
@@ -1495,7 +1509,9 @@ func (a *App) fetchLatest(ctx context.Context, ch string) error {
 func (a *App) refreshCounts(ctx context.Context) {
 	since := a.S.Seq()
 	chSince := a.chActMark()
-	if c, err := a.C.Counts(ctx); err == nil {
+	c, err := a.C.Counts(ctx)
+	a.countsFailed.Store(err != nil)
+	if err == nil {
 		// a mark or message while it was out stays (store/journal.go); an
 		// answer merged with one is partly older than Slack is now, so the
 		// counts are read once more (not again after that read: a busy
