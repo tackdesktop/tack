@@ -19,5 +19,6 @@ func init() {
 	)
 	// the same in one colour, on the icons' 20-unit grid
 	reg("tack-logo", f("M4.68 2.62 L8.64 2.62 A2.19 2.19 0 0 1 8.64 7 L4.68 7 A2.19 2.19 0 0 1 4.68 2.62 Z M13.76 2.62 L15.3 2.62 A2.19 2.19 0 0 1 15.3 7 L13.76 7 A2.19 2.19 0 0 1 13.76 2.62 Z M10.83 9.93 L10.83 15.2 A2.19 2.19 0 0 1 6.45 15.2 L6.45 9.93 A2.19 2.19 0 0 1 10.83 9.93 Z M11.57 9.93 A2.19 2.19 0 1 1 15.95 9.93 A2.19 2.19 0 1 1 11.57 9.93 Z"))
+	registry["clack-logo"].own = registry["tack-logo"]
 	registry["slack-logo"].own = registry["tack-logo"] // Slack's is there: files' inits run in the order of their names
 }

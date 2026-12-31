@@ -419,50 +419,17 @@ func (p *prefsModal) messagesPage(f *prefsForm) {
 	f.option("pref.messages_theme=light_with_avatars", "Clean", "", mt == "light_with_avatars" || mt == "default", true,
 		func() { p.setPref("messages_theme", "light_with_avatars") })
 	f.option("pref.messages_theme=dense", "Compact", "", dense, true, func() { p.setPref("messages_theme", "dense") })
-	p.messageExample(f, dense, "Slackbot", exampleSlackbot, []examplePart{{text: "Feeling great!"}})
+	who, face := "Slackbot", exampleSlackbot
+	if c := p.a.Core(); c != nil && c.NotSlack { // it isn't there: the person's own message
+		m := p.a.model()
+		who, face = m.SelfName, m.SelfAvatar
+	}
+	p.messageExample(f, dense, who, face, []examplePart{{text: pt("Feeling great!")}})
 	f.y += f.gtx.Dp(14)
 	f.hr()
-	f.subheading("Names")
-	// MessageNamesPref: display_real_names_override is 1/-1 against the
-	// team's display_real_names default, 0 when it matches.
-	team := false
-	if c := p.a.Core(); c != nil {
-		team = c.PrefBool("display_real_names", false)
+	if c := p.a.Core(); c == nil || !c.NotSlack { // elsewhere a person has one name, and it isn't changed here
+		p.namesPart(f, dense)
 	}
-	ov := p.prefInt("display_real_names_override", 0)
-	full := ov > 0 || (ov == 0 && team)
-	setNames := func(full bool) {
-		v := 0
-		switch {
-		case team && !full:
-			v = -1
-		case !team && full:
-			v = 1
-		}
-		p.setPref("display_real_names_override", v)
-	}
-	f.option("names.real", "Full & display names", "", full, true, func() { setNames(true) })
-	f.option("names.display", "Just display names", "", !full, true, func() { setNames(false) })
-	// MessageNamesPref's example: "Megan Anne" with full names, else
-	// "Meg"; the mention stays "@Meg" (aE.kz is false without the
-	// mentions_full_names_only_pref experiment)
-	who := pt("Meg")
-	if full {
-		who = pt("Megan Anne")
-	}
-	// "{wave_emoji} Hi, I’m {name}": the text between the two
-	hi, after := ptBetween("{wave_emoji} Hi, I’m {name}", "wave_emoji", "name")
-	parts := []examplePart{{emoji: "wave"}, {text: hi}, {text: "@" + pt("Meg"), slug: true}}
-	if after != "" {
-		parts = append(parts, examplePart{text: after})
-	}
-	p.messageExample(f, dense, who, exampleMeg, parts)
-	f.y += f.gtx.Dp(16) // p.margin_top_100
-	f.para(prefsChain.T("To change your full or display name, head to {profileLink}.", "profileLink", pt("your profile")))
-	// Clack keeps its card: Slack's link closes the dialog and opens the
-	// edit profile modal (prefs-dialog MessageNamesPref), which Clack lacks
-	f.linkDo("own_profile", "your profile", func() { p.a.OpenProfileCard(p.a.PointerPos(), p.a.model().SelfID) })
-	f.hr()
 	f.subheading("Additional options")
 	f.check("show_typing", "Display information about who is currently typing a message", "", true, false)
 	f.check("time24", "Show times with 24-hour clock", "", false, false)
@@ -511,6 +478,50 @@ func (p *prefsModal) messagesPage(f *prefsForm) {
 	f.subheading("Bring emails into Slack")
 	f.para("You can upload any important email to Slack by forwarding it to a unique email address. Slack will deliver the email, and you can keep it private or share it with your team.")
 	p.emailForwarding(f) // prefs_a.go
+}
+
+// namesPart is MessageNamesPref: which of their names people go by.
+func (p *prefsModal) namesPart(f *prefsForm, dense bool) {
+	f.subheading("Names")
+	// MessageNamesPref: display_real_names_override is 1/-1 against the
+	// team's display_real_names default, 0 when it matches.
+	team := false
+	if c := p.a.Core(); c != nil {
+		team = c.PrefBool("display_real_names", false)
+	}
+	ov := p.prefInt("display_real_names_override", 0)
+	full := ov > 0 || (ov == 0 && team)
+	setNames := func(full bool) {
+		v := 0
+		switch {
+		case team && !full:
+			v = -1
+		case !team && full:
+			v = 1
+		}
+		p.setPref("display_real_names_override", v)
+	}
+	f.option("names.real", "Full & display names", "", full, true, func() { setNames(true) })
+	f.option("names.display", "Just display names", "", !full, true, func() { setNames(false) })
+	// MessageNamesPref's example: "Megan Anne" with full names, else
+	// "Meg"; the mention stays "@Meg" (aE.kz is false without the
+	// mentions_full_names_only_pref experiment)
+	who := pt("Meg")
+	if full {
+		who = pt("Megan Anne")
+	}
+	// "{wave_emoji} Hi, I’m {name}": the text between the two
+	hi, after := ptBetween("{wave_emoji} Hi, I’m {name}", "wave_emoji", "name")
+	parts := []examplePart{{emoji: "wave"}, {text: hi}, {text: "@" + pt("Meg"), slug: true}}
+	if after != "" {
+		parts = append(parts, examplePart{text: after})
+	}
+	p.messageExample(f, dense, who, exampleMeg, parts)
+	f.y += f.gtx.Dp(16) // p.margin_top_100
+	// Clack keeps its card: Slack's link closes the dialog and opens the
+	// edit profile modal (prefs-dialog MessageNamesPref), which Clack lacks
+	f.paraLink(prefsChain.T("To change your full or display name, head to {profileLink}.", "profileLink", pt("your profile")), "own_profile", "your profile", func() { p.a.OpenProfileCard(p.a.PointerPos(), p.a.model().SelfID) })
+	f.hr()
 }
 
 // ---- Language & region ----
@@ -592,8 +603,7 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 	f.check("a11y_animations", "Allow animations", "Applies to emoji animation, GIFs, and reactions & effects in huddles and across Slack", true, false)
 	f.hr()
 	f.subheading("Keyboard")
-	f.para("You can improve the way you use Slack by learning our handy keyboard shortcuts.")
-	f.linkDo("shortcuts", "handy keyboard shortcuts", p.a.showShortcutsHelp)
+	f.paraLink("You can improve the way you use Slack by learning our handy keyboard shortcuts.", "shortcuts", "handy keyboard shortcuts", p.a.showShortcutsHelp)
 	f.subheading("Press ↑ in the empty message field to:")
 	// Slack keeps this client-side (localStorage composerUpArrowShortcutBehavior);
 	// Clack keeps it in ui.json. The composer reads it (composer/editor_keys.go upArrow).
@@ -636,11 +646,9 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 	f.check("a11y_dm_read_out", "Automatically read new messages in the current conversation", "", true, false)
 	f.check("huddles_reactions_read_out_loud", "Read emoji reactions received in a huddle", "", false, false)
 	f.check("huddles_reactions_play_sound", "Play a sound when an emoji is sent or received in a huddle", "", false, false)
-	f.para("To change notification sounds, go to Notifications")
-	f.linkDo("to_notifications", "Notifications", func() { p.selectTab("notifications") })
+	f.paraLink("To change notification sounds, go to Notifications", "to_notifications", "Notifications", func() { p.selectTab("notifications") })
 	f.hr()
-	f.para("Looking to change the font of Slack? Check out Font under Appearance preferences.")
-	f.linkDo("to_font", "Font", func() { p.selectTab("appearance") })
+	f.paraLink("Looking to change the font of Slack? Check out Font under Appearance preferences.", "to_font", "Font", func() { p.selectTab("appearance") })
 }
 
 // ---- Mark as read ----

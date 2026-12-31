@@ -398,7 +398,8 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 	at(gtx, image.Pt(cx, sy), func(gtx layout.Context) layout.Dimensions {
 		return dtFieldIn(gtx, th, look, &p.daysBtn, dp(gtx, 160), dtLarge, "", avDaysLabel(days), true, false, !p.loaded)
 	})
-	toW := textW(gtx, th, 15, theme.Regular, "to")
+	until := i18n.Own("to", "às") // "8:00 to 22:00"
+	toW := textW(gtx, th, 15, theme.Regular, until)
 	// the two selects and "to" between them (p-dnd_preferences__time_select_to: margin 0 8)
 	pair := func(x, y int, from string, fromOpts []string, pickFrom func(string), to string, toOpts []string, pickTo func(string), fromSel, toSel *avSelect, hideTo bool) {
 		fromSel.layout(gtx, p, org, x, y, from, fromOpts, pickFrom)
@@ -406,7 +407,7 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 			return
 		}
 		x += dp(gtx, 130+8)
-		avText(gtx, th, x, y+dp(gtx, 18), 15, toW+1, "to", false)
+		avText(gtx, th, x, y+dp(gtx, 18), 15, toW+1, until, false)
 		x += toW + dp(gtx, 8)
 		toSel.layout(gtx, p, org, x, y, to, toOpts, pickTo)
 	}
@@ -467,6 +468,7 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 		{"mantelpiece_clock", "Outside work hours", " for outside working hours", p.hr.OutsideShown()},
 	}
 	for i, r := range rows {
+		r.bold, r.rest = i18n.L(r.bold), i18n.L(r.rest) // measured below as they are drawn
 		cy := off + dp(gtx, 375) + i*dp(gtx, 26)
 		rh := dp(gtx, 26)
 		at(gtx, image.Pt(cx, cy-rh/2), func(gtx layout.Context) layout.Dimensions {

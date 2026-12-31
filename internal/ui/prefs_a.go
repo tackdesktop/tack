@@ -432,7 +432,7 @@ func (p *prefsModal) vipList(f *prefsForm) {
 			p.searchVIPs(strings.TrimSpace(r.vipQ.Text()))
 		}
 	}
-	p.textField(f, "vip_search", r.vipQ, "Search to add people, apps and workflows")
+	p.textField(f, "vip_search", r.vipQ, p.vipHint())
 	if strings.TrimSpace(r.vipQ.Text()) != "" {
 		self := a.model().SelfID
 		n := 0
@@ -572,6 +572,14 @@ func (p *prefsModal) addVIP(id, name string) {
 	}()
 }
 
+// vipHint is what the VIP list's empty field says.
+func (p *prefsModal) vipHint() string {
+	if c := p.a.Core(); c != nil && c.NotSlack { // workflows are Slack's
+		return pt("Search to add people and apps")
+	}
+	return pt("Search to add people, apps and workflows")
+}
+
 // textField is an editable 36px field with a placeholder.
 func (p *prefsModal) textField(f *prefsForm, key string, ed *widget.Editor, placeholder string) {
 	gtx, a := f.gtx, p.a
@@ -597,11 +605,9 @@ func (p *prefsModal) textField(f *prefsForm, key string, ed *widget.Editor, plac
 			return vcenter(gtx, bh, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				if ed.Len() == 0 && !focused {
-					at(gtx, image.Point{}, image.Pt(gtx.Constraints.Max.X, bh), func(gtx layout.Context) layout.Dimensions {
-						return vcenter(gtx, bh, func(gtx layout.Context) layout.Dimensions {
-							return a.th.Label(gtx, 15, theme.Regular, p.colors().subtext, placeholder)
-						})
-					})
+					m := op.Record(gtx.Ops)
+					a.th.Label(gtx, 15, theme.Regular, p.colors().subtext, placeholder)
+					m.Stop().Add(gtx.Ops) // on the editor's line: vcenter places both
 				}
 				return a.th.Editor(gtx, ed, 15, c.Fg, c.Link)
 			})

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"maps"
 	"os"
@@ -42,7 +43,7 @@ func TestTackTour(t *testing.T) {
 		lang = i18n.EnUS
 	}
 	only := os.Getenv("TACK_TOUR_ONLY")
-	for part, steps := range map[string]func(tr *tour){"pages": tourPages, "menus": tourMenus, "dialogs": tourDialogs} {
+	for part, steps := range map[string]func(tr *tour){"pages": tourPages, "menus": tourMenus, "dialogs": tourDialogs, "prefs": tourPrefs} {
 		t.Run(part, func(t *testing.T) {
 			var mu sync.Mutex
 			missing := map[string]bool{}
@@ -58,8 +59,16 @@ func TestTackTour(t *testing.T) {
 				raw, _ := json.MarshalIndent(slices.Sorted(maps.Keys(missing)), "", " ")
 				_ = os.WriteFile(filepath.Join(dir, "missing-"+part+".json"), raw, 0o644)
 			}()
-			e, _, ids := tackWindow(t, lang, image.Pt(1440, 900), 1)
+			size := image.Pt(1440, 900)
+			if part == "prefs" {
+				size.Y = 740
+			}
+			e, _, ids := tackWindow(t, lang, size, 1)
 			e.setDark(dark)
+			name := AppName
+			SetAppName("Tack")
+			i18n.SetBrand("Tack")
+			defer SetAppName(name)
 			drawn := map[string]bool{}
 			theme.DrawHook = func(s string) { drawn[strings.TrimSpace(s)] = true }
 			defer func() {
@@ -295,4 +304,26 @@ func tourDialogs(tr *tour) {
 	tr.shot("d13-forward", func() {
 		a.ShowOverlay(popups.NewForwardModal(a, tr.last(ch)))
 	})
+}
+
+func tourPrefs(tr *tour) {
+	a := tr.e.a
+	tr.open(tr.find("engenharia-geral"))
+	for i, t := range (&prefsModal{a: a}).pages() {
+		name := fmt.Sprintf("s%02d-%s", i, t.id)
+		if tr.only != "" && !strings.Contains(name, tr.only) {
+			continue
+		}
+		tr.shot(name, func() { a.openPrefsSection(t.id) })
+		for part := 2; part < 6; part++ { // the rest of the page
+			s := &a.prefsDlg.scroll
+			was := s.y
+			s.y += 500
+			tr.e.settle(200 * time.Millisecond)
+			if s.y <= was {
+				break
+			}
+			tr.e.shotTo(tr.t, tr.dir, fmt.Sprintf("%s-%d", name, part))
+		}
+	}
 }
