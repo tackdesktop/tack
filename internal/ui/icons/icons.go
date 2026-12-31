@@ -40,6 +40,7 @@ type def struct {
 	parts []part
 	once  sync.Once
 	segs  [][]seg
+	own   *def // drawn instead with ownMark (tack_mark.go)
 }
 
 // DrawHook, when set (tests), sees the name of each icon drawn, the
@@ -156,6 +157,9 @@ func Names() []string {
 }
 
 func (d *def) draw(gtx layout.Context, size unit.Dp, col color.NRGBA) layout.Dimensions {
+	if d.own != nil && ownMark.Load() {
+		d = d.own
+	}
 	if DrawHook != nil {
 		DrawHook(d.name)
 	}

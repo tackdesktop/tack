@@ -8,6 +8,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/views"
@@ -18,6 +19,7 @@ import (
 
 func (a *App) brandFor(c *core.App) {
 	c.HasCalendar = c.NotSlack && a.opts.Agenda != nil
+	icons.SetOwnMark(c.NotSlack)
 	if c.NotSlack {
 		i18n.SetBrand(AppName)
 	} else {

@@ -41,6 +41,9 @@ func HasArt(name string) bool { _, ok := artRegistry[name]; return ok }
 // Art paints the named illustration px pixels square at the origin. An
 // unknown name draws nothing (and is logged once, like Get's misses).
 func Art(gtx layout.Context, name string, px int) layout.Dimensions {
+	if name == "slack-logo-mark" && ownMark.Load() {
+		name = "tack-mark"
+	}
 	d, ok := artRegistry[name]
 	if !ok {
 		noteMissing(name, "nothing")
