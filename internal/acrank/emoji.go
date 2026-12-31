@@ -167,6 +167,15 @@ func matchEmoji(e *entry, q string, m *Matcher) bool {
 			exact = q == Normalize(name) || (name == "ok_hand" && q == "ok")
 		}
 	}
+	for i, w := range c.Words {
+		s, whole := scoreWord(w, q)
+		if i > 0 { // the first is its name, the others are about it
+			s.score, whole = s.score+0.1, false
+		}
+		if s.score < best.score {
+			best, bestName, exact = s, c.Name, whole
+		}
+	}
 	if math.IsInf(best.score, 1) {
 		if m == nil || !keywordMatches(c.Keywords, m) {
 			return false
@@ -181,6 +190,36 @@ func matchEmoji(e *entry, q string, m *Matcher) bool {
 	e.emojiBest = bestName
 	e.exact, e.emojiExact = exact, exact
 	return true
+}
+
+// scoreWord scores q against one of Cand.Words: only its start, or the start
+// of a word in it, which comes a little after. whole: it is the word.
+func scoreWord(w, q string) (s emojiScore, whole bool) {
+	s = emojiScore{score: Inf, combo: -1}
+	q = strings.ReplaceAll(Fold(q), " ", "_")
+	late := 0.0
+	for rest := w; q != ""; late = 0.25 {
+		if strings.HasPrefix(rest, q) {
+			ratio := float64(len(q)) / float64(len(rest))
+			return emojiScore{score: 1 - ratio + late, ratio: ratio}, rest == q && late == 0
+		}
+		_, next, ok := strings.Cut(rest, "_")
+		if !ok {
+			break
+		}
+		rest = next
+	}
+	return s, false
+}
+
+// WordsMayMatch is scoreWord's answer without the score.
+func WordsMayMatch(words []string, q string) bool {
+	for _, w := range words {
+		if s, _ := scoreWord(w, q); !math.IsInf(s.score, 1) {
+			return true
+		}
+	}
+	return false
 }
 
 // keywordMatches is matchEmoji's t.keywords.some(k => Inf >

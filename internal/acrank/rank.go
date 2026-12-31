@@ -83,6 +83,10 @@ type Cand struct {
 	// matchKeywords), normalized or not
 	Names    []string
 	Keywords []string
+	// Words are what the emoji is called in the language in use, folded and
+	// with "_" for spaces, its name first: one that starts with the query
+	// stands for a name
+	Words    []string
 	EmojiCtr float64 // offline features user_ctr_30dd (0: Slack's default)
 
 	// commands
@@ -424,6 +428,22 @@ func demotePassthrough(es []*entry, nq string) []*entry {
 }
 
 func lowerDeburr(s string) string { return Deburr(strings.ToLower(s)) }
+
+// Fold is s as a search box compares it: "João" is found by "joao".
+func Fold(s string) string { return lowerDeburr(s) }
+
+// FoldRune is Fold of one rune, for a caller that needs as many runes out as
+// in: "ß" and "æ" stay as they are.
+func FoldRune(r rune) rune {
+	r = unicode.ToLower(r)
+	if r < 0xc0 {
+		return r
+	}
+	if m, ok := deburred[r]; ok && len(m) == 1 {
+		return rune(m[0])
+	}
+	return r
+}
 
 // matchMember is filterMembers/scoreMember: the lowest score of the real
 // name and the display name ("me"/"you" match the viewer at 0). The

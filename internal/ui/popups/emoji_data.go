@@ -536,6 +536,17 @@ func (s *epSearcher) search(x *emojiIndex, q string, limit int) ([]int32, []int3
 		s.buckets[r] = s.buckets[r][:0]
 		s.boost[r] = s.boost[r][:0]
 	}
+	put := func(row, id int32, r int) {
+		if s.stamp[id] != g || uint8(r) < s.best[id] {
+			s.stamp[id] = g
+			s.best[id] = uint8(r)
+		}
+		if boosted && s.fstamp[id] == g {
+			s.boost[r] = append(s.boost[r], row)
+		} else {
+			s.buckets[r] = append(s.buckets[r], row)
+		}
+	}
 	for i, name := range x.sLower {
 		if len(name) < len(q) {
 			continue
@@ -544,15 +555,20 @@ func (s *epSearcher) search(x *emojiIndex, q string, limit int) ([]int32, []int3
 		if r < 0 {
 			continue
 		}
-		id := x.sID[i]
-		if s.stamp[id] != g || uint8(r) < s.best[id] {
-			s.stamp[id] = g
-			s.best[id] = uint8(r)
-		}
-		if boosted && s.fstamp[id] == g {
-			s.boost[r] = append(s.boost[r], int32(i))
-		} else {
-			s.buckets[r] = append(s.buckets[r], int32(i))
+		put(int32(i), x.sID[i], r)
+	}
+	if w := x.std.words(); w != nil { // after the names, in each tier
+		q := epWordFold(q)
+		for _, row := range w.rows {
+			if len(row.word) < len(q) {
+				continue
+			}
+			if r := epRank(row.word, q); r >= 0 && r < 3 {
+				if row.tag {
+					r = max(r, 1)
+				}
+				put(-row.id-1, row.id, r)
+			}
 		}
 	}
 	for r := range s.buckets {
@@ -560,9 +576,9 @@ func (s *epSearcher) search(x *emojiIndex, q string, limit int) ([]int32, []int3
 			// stable insertion sort by score: ties keep (length, name)
 			for i := 1; i < len(b); i++ {
 				row := b[i]
-				sc := s.fscore[x.sID[row]]
+				sc := s.fscore[x.rowID(row)]
 				j := i
-				for j > 0 && s.fscore[x.sID[b[j-1]]] < sc {
+				for j > 0 && s.fscore[x.rowID(b[j-1])] < sc {
 					b[j] = b[j-1]
 					j--
 				}
@@ -579,11 +595,28 @@ func (s *epSearcher) search(x *emojiIndex, q string, limit int) ([]int32, []int3
 	return s.ids, s.names
 }
 
+// rowID is the emoji of a search row: one of the table's, or below zero an
+// emoji found by a word in the language in use.
+func (x *emojiIndex) rowID(row int32) int32 {
+	if row < 0 {
+		return -row - 1
+	}
+	return x.sID[row]
+}
+
+// rowName is the name the row matched; the emoji's own when it was a word.
+func (x *emojiIndex) rowName(row int32) string {
+	if row < 0 {
+		return x.names[x.rowID(row)]
+	}
+	return x.sName[row]
+}
+
 // emit appends the rows of tier r whose emoji ranked best in r (once per
 // emoji) and reports whether limit was reached.
 func (s *epSearcher) emit(x *emojiIndex, rows []int32, r, limit int) bool {
 	for _, row := range rows {
-		id := x.sID[row]
+		id := x.rowID(row)
 		if s.best[id] != uint8(r) {
 			continue
 		}
@@ -791,7 +824,7 @@ func SearchEmoji(h Host, query string, limit int) []EmojiMatch {
 	}
 	out := make([]EmojiMatch, len(ids))
 	for i, id := range ids {
-		name := x.sName[rows[i]]
+		name := x.rowName(rows[i])
 		m := EmojiMatch{Name: name, URL: x.url(id, tone), Custom: x.custom(id), Toned: name}
 		if tone >= 2 && x.hasSkins(id) {
 			m.Toned = name + "::skin-tone-" + strconv.Itoa(tone)

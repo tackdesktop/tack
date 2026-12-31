@@ -14,6 +14,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -503,7 +504,7 @@ func (p *EmojiPicker) gifEmpty(gtx layout.Context, th *theme.Theme, cl *Colors, 
 	}
 	header, sub := nsGifPicker.T("No GIFs to show"), nsGifPicker.T("You\u2019ve stumped the GIF search. Impressive.")
 	if g.err != "" {
-		header, sub = "Couldn't load GIFs: "+g.err, ""
+		header, sub = i18n.F("Couldn’t load GIFs: {error}", "error", g.err), ""
 	}
 	p.noResults(gtx, th, cl, w, h, header, sub, &g.clear, nsGifPicker.T("Clear Search"))
 }

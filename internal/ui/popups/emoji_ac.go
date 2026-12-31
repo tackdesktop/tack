@@ -33,12 +33,17 @@ func epAutocomplete(x *emojiIndex, tone int, query string, o acrank.Options) []E
 	q := []rune(acrank.Normalize(query))
 	cands := make([]acrank.Cand, 0, 256)
 	ids := make([]int32, 0, 256)
+	words, wq := x.std.words(), epWordFold(query)
 	add := func(id int32, kws []string) {
 		names := x.allNames(id)
-		if !epMayMatch(names, q) && !acrank.KeywordsMayMatch(kws, q) {
+		var ws []string
+		if words != nil && int(id) < len(words.of) {
+			ws = words.of[id]
+		}
+		if !epMayMatch(names, q) && !acrank.KeywordsMayMatch(kws, q) && !acrank.WordsMayMatch(ws, wq) {
 			return
 		}
-		cands = append(cands, acrank.Cand{Kind: acrank.Emoji, ID: core.EmojiFrecencyID(names[0]), Name: names[0], Names: names, Keywords: kws})
+		cands = append(cands, acrank.Cand{Kind: acrank.Emoji, ID: core.EmojiFrecencyID(names[0]), Name: names[0], Names: names, Keywords: kws, Words: ws})
 		ids = append(ids, id)
 	}
 	if len(x.std.order) == x.nStd {

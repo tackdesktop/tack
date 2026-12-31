@@ -17,6 +17,7 @@ Clack is MIT licensed (see `LICENSE`). It includes or links the following third-
 | [wazero](https://github.com/tetratelabs/wazero) | WebAssembly runtime for plugins | Apache-2.0 |
 | [QuickJS-NG](https://github.com/quickjs-ng/quickjs) (compiled to `internal/jsrt` wasm) | JS engine for plugins | MIT (`internal/jsrt/vendor/LICENSE.quickjs-ng`) |
 | [React](https://react.dev), react-reconciler, scheduler (`internal/jsrt/vendor`) | plugin UI rendering | MIT (`internal/jsrt/vendor/LICENSE.*`) |
+| [Unicode CLDR](https://github.com/unicode-org/cldr-json) annotations in Portuguese (`internal/emoji/words.pt-BR.json.gz`, their words for each emoji) | finding an emoji by its name in the app's language | Unicode License (`internal/jsrt/vendor/LICENSE.unicode`) |
 | Unicode data (`internal/jsrt/vendor`) | text processing | Unicode License (`internal/jsrt/vendor/LICENSE.unicode`) |
 | [Pion WebRTC](https://github.com/pion/webrtc) and its modules (dtls, ice, interceptor, rtp, rtcp, sctp, sdp, srtp, stun, turn, transport, mdns, datachannel, logging, randutil) | huddle media | MIT |
 | [goh264](https://github.com/thesyncim/goh264) | H.264 decoding (huddle screen shares) | LGPL-2.1 |
