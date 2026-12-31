@@ -48,8 +48,9 @@ func TestHandsAndReactions(t *testing.T) {
 		mu     sync.Mutex
 		posts  = map[string][]string{}
 		refuse bool
-		silent bool   // about the number of a raised hand
-		says   string // where the call passes messages on
+		silent bool     // about the number of a raised hand
+		slow   chan int // what a raised hand is answered with, when it comes
+		says   string   // where the call passes messages on
 	)
 	posted := func(what string) string {
 		mu.Lock()
@@ -64,6 +65,13 @@ func TestHandsAndReactions(t *testing.T) {
 		what, ok := strings.CutPrefix(u, mixerAt)
 		mu.Lock()
 		defer mu.Unlock()
+		if c := slow; what == "publish" && c != nil {
+			posts[what] = append(posts[what], body)
+			mu.Unlock()
+			status := <-c
+			mu.Lock()
+			return status, `{"publishStateResponse":{"stateId":"s9"}}`
+		}
 		switch {
 		case ok && (what == "publish" || what == "remove" || what == "say"):
 			posts[what] = append(posts[what], body)
@@ -211,6 +219,42 @@ func TestHandsAndReactions(t *testing.T) {
 	until("its number came with the list", func() bool {
 		return s.SetSticker("") == nil && strings.Contains(posted("remove"), `"stateIds":["s8"]`)
 	})
+
+	// raised and lowered at once: the list that says it is up comes in between
+	mu.Lock()
+	slow = make(chan int)
+	had := len(posts["publish"])
+	mu.Unlock()
+	sent := func(n int) func() bool {
+		return func() bool { mu.Lock(); defer mu.Unlock(); return len(posts["publish"]) == n }
+	}
+	up, down := make(chan error, 1), make(chan error, 1)
+	go func() { up <- s.SetSticker(huddle.RaisedHand) }()
+	until("not raised", sent(had+1))
+	go func() { down <- s.SetSticker("") }()
+	until("not lowered here", func() bool { return s.Sticker() == "" })
+	m.roster(obj{b.tenant.Self: with(inCall("Me", 10, 0, 0), hand(1, "s9"))})
+	time.Sleep(100 * time.Millisecond)
+	slow <- 200
+	if e1, e2 := <-up, <-down; e1 != nil || e2 != nil || s.Sticker() != "" || !strings.Contains(posted("remove"), `"stateIds":["s9"]`) {
+		t.Errorf("%v, %v, the hand is %q, %s", e1, e2, s.Sticker(), posted("remove"))
+	}
+	m.roster(obj{b.tenant.Self: inCall("Me", 10, 0, 0)})
+	// raised, and only the answer is lost
+	go func() { up <- s.SetSticker(huddle.RaisedHand) }()
+	until("not raised", sent(had+2))
+	m.roster(obj{b.tenant.Self: with(inCall("Me", 10, 0, 0), hand(1, "s10"))})
+	time.Sleep(100 * time.Millisecond)
+	slow <- 504
+	if err := <-up; err != nil || s.Sticker() == "" {
+		t.Errorf("%v: it is up for the others, and %q here", err, s.Sticker())
+	}
+	mu.Lock()
+	slow = nil
+	mu.Unlock()
+	if err := s.SetSticker(""); err != nil || !strings.Contains(posted("remove"), `"stateIds":["s10"]`) {
+		t.Errorf("%v: %s", err, posted("remove"))
+	}
 
 	if err := s.React("pizza", ""); err == nil || person(demo.SelfID).Reaction != "" {
 		t.Error("a reaction the others don't see shows")

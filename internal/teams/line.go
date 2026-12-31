@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
@@ -191,7 +192,8 @@ type line struct {
 	soon    chan relayed          // relays asked for ahead of time
 	askedAt string                // where the seats' cameras were asked for (mu)
 
-	raising sync.Mutex // one change of the viewer's hand at a time
+	raising sync.Mutex   // one change of the viewer's hand at a time
+	turning atomic.Int32 // changes of it still being told
 
 	mu   sync.Mutex
 	hand struct { // the viewer's, while it is up

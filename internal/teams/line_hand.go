@@ -81,6 +81,8 @@ func (l *line) React(name string) error {
 // RaiseHand implements huddle.HandLine. Before the call goes through the hand
 // waits for it.
 func (l *line) RaiseHand(up bool) error {
+	l.turning.Add(1)
+	defer l.turning.Add(-1)
 	l.raising.Lock() // up and down again are told in that order
 	defer l.raising.Unlock()
 	l.mu.Lock()
@@ -118,6 +120,11 @@ func (l *line) RaiseHand(up bool) error {
 	}
 	if err := l.post(l.b.ctx, "levantar a mão", "POST", l.link("publishState"), obj{"from": l.from,
 		"publishedState": obj{"content": obj{}, "level": "user", "stateType": raisedHands, "sequenceNumber": seq}}, &a); err != nil {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if h.id != "" { // it is up: only the answer was lost
+			return nil
+		}
 		return err
 	}
 	if a.Is.ID == "" && len(a.Is.Results) > 0 {
@@ -185,6 +192,9 @@ func (l *line) ownHand(leg *huddle.Leg, raw json.RawMessage) {
 		h.id, h.seen = "", false
 	}
 	l.mu.Unlock()
+	if l.turning.Load() > 0 { // the viewer is changing it: what they chose last stands
+		return
+	}
 	if raised {
 		leg.HandRaised()
 	} else if lowered {
