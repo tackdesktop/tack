@@ -84,10 +84,10 @@
 | | |
 |---|---|
 | Your sections and favorites, kept in Teams | ✅ reading, making, renaming and deleting them; 🧪 moving conversations between them |
-| A conversation's files and links | 🧪 as far back as you scroll |
+| A conversation's files and links, in a tab next to its messages | 🧪 as far back as you scroll |
 | A channel's folder in SharePoint, in its Files tab | ✅ the 200 changed last |
 | A channel's people | ✅ |
-| The apps and pages pinned to a channel, as bookmarks | ✅ reading them; opening one 🧪 |
+| The apps and pages pinned to a channel, in its Bookmarks tab | ✅ reading them; opening one 🧪 |
 | Add people to a team, for its owners | 🧪 |
 | Start a chat with someone new | 🧪 |
 | Pin a message in a chat, or a post in a channel; see what is pinned | ✅ not a reply in a channel, which Teams doesn't pin |

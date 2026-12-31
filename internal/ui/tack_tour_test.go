@@ -241,6 +241,7 @@ func tourPages(tr *tour) {
 		tr.shot("p07-files-tab-"+name, tab(isFilesTab))
 		if name == "engenharia-geral" {
 			tr.shot("p08-pins-tab", tab(isPinsTab))
+			tr.shot("p09-bookmarks-tab", tab(isFolderTab))
 		}
 		a.selectChannelTab(ch, 0, a.channelTabs(ch)[0])
 	}

@@ -164,6 +164,9 @@ func (a *App) canEditChannelManagers(ch string, member bool) bool {
 // view that reads it each frame updates when they land (Slack's hook
 // re-renders the same way).
 func (a *App) CanEditTabs(ch string) bool {
+	if a.NotSlack { // they are made in the service's own app
+		return false
+	}
 	c, ok := a.S.Conv(ch)
 	if !ok {
 		if c, ok = a.S.ExtConv(ch); !ok {

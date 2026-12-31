@@ -31,6 +31,8 @@ import (
 	"strings"
 
 	"gioui.org/io/key"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // GOOS is the platform shortcuts are formatted and bound for. Tests set
@@ -112,7 +114,7 @@ func keyLabel(k string) string {
 	case "enter", "return":
 		return "Enter"
 	case "space":
-		return "Space"
+		return i18n.L("Space")
 	case "tab":
 		return "Tab"
 	}

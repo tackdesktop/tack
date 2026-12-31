@@ -48,7 +48,8 @@ func Fixture(now time.Time) Tenant {
 	)
 	t.Teams = []Team{
 		{Name: "Engenharia", Channels: []Channel{
-			{ID: thread(engGeral), Name: "Geral", Description: "Avisos do time"},
+			{ID: thread(engGeral), Name: "Geral", Description: "Avisos do time", Tabs: []Tab{
+				{ID: "tab-1", Name: "Painel do time", Link: "https://contoso.example/painel"}, {ID: "tab-2", Name: "Planejamento"}}},
 			{ID: thread(engDeploy), Name: "Deploys", Description: "O que subiu e quando"},
 			{ID: thread("eng-alertas"), Name: "Alertas", Description: "O que o monitoramento avisa"},
 			{ID: thread(engInc), Name: "Incidentes", Description: "Só incidente em andamento", Private: true, Members: []string{mri(eu), mri(bruno), mri(diego)}},

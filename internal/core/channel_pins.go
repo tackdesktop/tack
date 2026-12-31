@@ -450,6 +450,9 @@ func (a *App) UnpinFromTab(ctx context.Context, it PinsTabItem) error {
 // CanEditBookmarks is the folder menus' gate: canUserPostInChannel and
 // isMemberOfChannel (o/IU c, JUrK bl).
 func (a *App) CanEditBookmarks(ch string) bool {
+	if a.NotSlack { // what is at a channel's top is put there in the service's own app
+		return false
+	}
 	c, ok := a.S.Conv(ch)
 	if !ok {
 		if c, ok = a.S.ExtConv(ch); !ok {

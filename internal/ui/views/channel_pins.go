@@ -244,7 +244,7 @@ func (v *ChannelPins) menuItems(it core.PinsTabItem) []popups.MenuItem {
 			cdCopy(gtx, link)
 		}})
 	}
-	if c != nil && c.CanEditTabs(v.ch) {
+	if c != nil && (c.CanEditTabs(v.ch) || c.NotSlack) { // elsewhere who sees a pin may take it out; the tabs are another matter
 		items = append(items, popups.MenuItem{Key: "unpin", Label: nsTabbed.T("Remove pin"), Danger: true, Do: func() {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

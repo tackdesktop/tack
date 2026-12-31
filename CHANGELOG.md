@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.9.13
+
+**Files**
+
+- The Files page has the documents you made and those shared with you, wherever in Teams they are, and its search looks inside everything you may open. It had only what was in messages Tack had read.
+- Every conversation has a "Files & links" tab next to its messages, "Pins" while something is pinned, and "Bookmarks" with the apps and pages of a Teams channel, which were only in its details.
+- A file says who shared it.
+
+**Messages**
+
+- A voice message, and anything else Teams doesn't let other apps play, says what it is and opens in Teams. They came empty.
+
+**Connection**
+
+- Changing from Wi-Fi to cable, or to another network, no longer drops the connection inside Tack: only what talks to Teams connects again.
+
+**Channels**
+
+- The name of a new channel is held to Teams' limit of 50 characters, and what Teams doesn't take in one is said while you type, instead of after it refuses.
+
+**Closer to Slack**
+
+- What only Slack has is gone from more screens: agents and apps to add to a channel, permissions for members and guests, the topic of a conversation, the link of a huddle, external connections and lists in Preferences, and the form to send Slack feedback about a search.
+- A person's name is no longer written twice in the search results.
+
+**Portuguese**
+
+- Preferences: sentences with a link in the middle are whole, times read "das 9h às 18h", and the last English texts are gone.
+
 ## 0.9.12
 
 **Writing**

@@ -384,8 +384,8 @@ func (w *World) membersLocked(c *slack.Conversation) []string {
 // (canvases and lists shared to the channel, the bookmarks folder, pins,
 // files) when the Workspace didn't write one.
 func (w *World) withTabsLocked(c slack.Conversation) json.RawMessage {
-	if w.custom != nil {
-		return w.customTabsLocked(c)
+	if w.custom != nil { // conversations.info has them (convInfo): the lists of conversations go without
+		return c.Properties
 	}
 	if c.IsIM || c.IsMPIM {
 		return c.Properties
@@ -429,35 +429,35 @@ func (w *World) withTabsLocked(c slack.Conversation) json.RawMessage {
 }
 
 // customTabsLocked are the tabs of a workspace of the caller's: every
-// conversation between people has its files, and its pins once there are some.
-func (w *World) customTabsLocked(c slack.Conversation) json.RawMessage {
-	if w.custom.Local != nil && w.custom.Local(c.ID) || c.IsIM && w.botLocked(c.User) {
-		return c.Properties
-	}
+// conversation between people has its files, its pins once there are some, and
+// what is kept at its top (marked). w.mu is held.
+func (w *World) customTabsLocked(c slack.Conversation, marked bool) json.RawMessage {
 	props := map[string]any{}
 	if len(c.Properties) > 0 && json.Unmarshal(c.Properties, &props) != nil {
 		return c.Properties
 	}
-	tabs := []any{map[string]any{"id": "files", "type": "files", "label": ""}}
+	var tabs []any
+	if marked {
+		tabs = append(tabs, map[string]any{"id": "Ft" + c.ID, "type": "folder", "label": ""})
+	}
+	if !c.IsIM || !w.users[c.User].IsBot {
+		tabs = append(tabs, map[string]any{"id": "files", "type": "files", "label": ""})
+	}
 	if len(w.pins[c.ID]) > 0 {
 		tabs = append(tabs, map[string]any{"id": "bookmarks", "type": "bookmarks", "label": ""})
+	}
+	if len(tabs) == 0 {
+		return c.Properties
 	}
 	props["tabs"] = tabs
 	b, _ := json.Marshal(props)
 	return b
 }
 
-func (w *World) botLocked(id string) bool {
-	for i := range w.ws.Users {
-		if w.ws.Users[i].ID == id {
-			return w.ws.Users[i].IsBot
-		}
-	}
-	return false
-}
-
 func (w *World) convInfo(f url.Values) (any, bool) {
 	id := f.Get("channel")
+	custom := w.custom != nil && (w.custom.Local == nil || !w.custom.Local(id)) // asked before the lock: they have one of their own
+	marked := custom && w.custom.Bookmarks != nil && len(w.custom.Bookmarks(id)) > 0
 	w.mu.Lock()
 	c, ok := w.convLocked(id)
 	if !ok {
@@ -467,6 +467,9 @@ func (w *World) convInfo(f url.Values) (any, bool) {
 	cc := w.convOutLocked(*c)
 	if cc.IsIM {
 		cc.IsOpen = c.IsOpen
+	}
+	if custom {
+		cc.Properties = w.customTabsLocked(cc, marked)
 	}
 	tz := w.tzCountLocked(&cc)
 	w.mu.Unlock()
