@@ -256,11 +256,13 @@ func probeInterfaces() bool {
 // idle API connections and the realtime socket, which reconnects at once
 // with a fresh gateway URL.
 func (a *App) networkChanged(why string) {
-	a.C.ResetConns()
 	a.kickBootRetry() // boot's requests on the old path (boot_retry.go)
-	a.C.ForgetUnanswered()
-	if a.RTM != nil {
-		a.RTM.Reconnect(why)
+	if !a.NotSlack { // else the API is on this computer, and no network leads to it
+		a.C.ResetConns()
+		a.C.ForgetUnanswered()
+		if a.RTM != nil {
+			a.RTM.Reconnect(why)
+		}
 	}
 	if a.NetworkChanged != nil {
 		a.NetworkChanged()
