@@ -781,7 +781,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			later[raw.ID] = true
 		}
 	}
-	seen, pinned, over := map[string]bool{}, (*rawMessage)(nil), began(raws)
+	seen, pinned, over, moved := map[string]bool{}, (*rawMessage)(nil), began(raws), false
 	var ms []slack.Message
 	for _, raw := range raws {
 		if seen[raw.ID] {
@@ -791,6 +791,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 		if raw.MessageType == pinsNotice && later[raw.ID] && pinned == nil { // the newest
 			pinned = &raw
 		}
+		moved = moved || later[raw.ID] && (raw.MessageType == "ThreadActivity/AddMember" || raw.MessageType == "ThreadActivity/DeleteMember")
 		if over[raw.ID] {
 			continue
 		}
@@ -817,6 +818,9 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 	b.dropBegan(ch, over)
 	if pinned != nil {
 		go b.repin(ch, *pinned)
+	}
+	if moved && strings.HasPrefix(ch, "G") { // who rings, who may open a document and who is listed go by it
+		go b.recount(ch)
 	}
 	return failed
 }

@@ -16,6 +16,10 @@
 
 - Changing from Wi-Fi to cable, or to another network, no longer drops the connection inside Tack: only what talks to Teams connects again.
 
+**Groups**
+
+- When somebody else adds a person to a group, or takes one out, Tack knows it at once: they are rung in a huddle and can open the documents sent there. It took a restart.
+
 **Channels**
 
 - The name of a new channel is held to Teams' limit of 50 characters, and what Teams doesn't take in one is said while you type, instead of after it refuses.

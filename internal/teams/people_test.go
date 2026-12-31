@@ -121,6 +121,25 @@ func TestGroupThatGrewIsAnother(t *testing.T) {
 	}
 }
 
+// Somebody else adds a person to a group: it is told as a message, and from then
+// on they are one of the group's.
+func TestSomebodyElseAddsToAGroup(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:g@thread.v2"
+	c := b.conversation(Chat{ID: conv, Members: []string{b.tenant.Self, "8:orgid:ana"}, Topic: "Obra", Open: true})
+	b.sess.World.AddConv(c, "")
+	p.set("threads/"+conv+"/members?", `{"members":[{"id":"`+b.tenant.Self+`"},{"id":"8:orgid:ana"},{"id":"8:orgid:bia"}]}`)
+	count := func() int {
+		b.umu.RLock()
+		defer b.umu.RUnlock()
+		return len(b.members[c.ID])
+	}
+	if err := b.sync(c.ID, []rawMessage{{ID: "1700000005000", MessageType: "ThreadActivity/AddMember", Content: "<addmember><target>8:orgid:bia</target></addmember>"}}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "who was added isn't one of them", func() bool { return count() == 3 })
+}
+
 func TestDocument(t *testing.T) {
 	d := document{Name: "Plano Q3.DOCX", URL: "https://contoso-my.sharepoint.com/personal/ann_contoso_com/Documents/Plano.DOCX", UID: "u"}
 	p := d.property()

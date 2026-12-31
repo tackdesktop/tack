@@ -119,12 +119,21 @@ func samePeople(x, y []string) bool {
 // somebody may have added people to it since the list of chats was read. No
 // answer is no news.
 func (b *Bridge) stillOnly(ch string, want []string) bool {
-	conv, ok := b.convOf(ch)
 	b.mu.Lock()
 	_, unborn := b.unborn[ch]
 	b.mu.Unlock()
-	if !ok || unborn || b.remote == nil || !strings.HasPrefix(ch, "G") {
+	if unborn || b.remote == nil || !strings.HasPrefix(ch, "G") {
 		return true
+	}
+	ids, ok := b.recount(ch)
+	return !ok || samePeople(ids, want)
+}
+
+// recount reads who is in a group now.
+func (b *Bridge) recount(ch string) ([]string, bool) {
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return nil, false
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 6*time.Second)
 	defer cancel()
@@ -134,16 +143,20 @@ func (b *Bridge) stillOnly(ch string, want []string) bool {
 	}
 	mris = slices.DeleteFunc(mris, func(m string) bool { return !strings.HasPrefix(m, "8:") }) // a bot is nobody's reader
 	if err != nil || len(mris) == 0 {
-		return true
+		return nil, false
 	}
 	b.introduce(mris)
 	ids := b.userIDs(mris)
-	if samePeople(ids, want) {
-		return true
+	b.umu.Lock()
+	same := samePeople(ids, b.members[ch])
+	if !same {
+		b.members[ch] = ids
 	}
-	b.link(ch, conv, ids)
-	b.sess.World.SetMembers(ch, ids)
-	return false
+	b.umu.Unlock()
+	if !same {
+		b.sess.World.SetMembers(ch, ids)
+	}
+	return ids, true
 }
 
 // directID is the id Teams gives a one-to-one chat.
