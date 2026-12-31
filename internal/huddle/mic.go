@@ -245,6 +245,11 @@ func (s *Session) checkMic(now time.Time) {
 		return
 	}
 	silent, why := s.mic.silent(now)
+	if cur == MicOK && !silent && s.mic.heard() { // it works: when it stops it is looked into soon
+		s.mu.Lock()
+		s.quiet = quietMic{}
+		s.mu.Unlock()
+	}
 	switch {
 	case silent && cur == MicOK && (s.voiced() || lidClosed()):
 		s.mic.started(now) // looked at again later
@@ -252,7 +257,7 @@ func (s *Session) checkMic(now time.Time) {
 		due := s.quiet.due(now, theirs)
 		s.mu.Unlock()
 		if due || lidClosed() {
-			go s.checkVoice(why)
+			go s.checkVoice(why, due)
 		}
 	case silent && cur == MicOK:
 		s.setMic(MicSilent, why)

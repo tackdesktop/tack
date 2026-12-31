@@ -110,6 +110,53 @@ func TestLidClosed(t *testing.T) {
 	}
 }
 
+// micsOnly counts the times it is opened as a microphone only.
+type micsOnly struct {
+	Device
+	n *atomic.Int32
+}
+
+func (c micsOnly) Start(capture, playback func([]int16)) error {
+	if playback == nil {
+		c.n.Add(1)
+	}
+	return c.Device.Start(capture, playback)
+}
+
+// Under a closed lid too, a microphone that isn't the laptop's is left alone
+// while the other side talks.
+func TestQuietUnderTheLid(t *testing.T) {
+	voice, plain, lid, own := openVoiceDevice, openDefaultDevice, lidClosed, laptopMic
+	defer func() { openVoiceDevice, openDefaultDevice, lidClosed, laptopMic = voice, plain, lid, own }()
+	var opened atomic.Int32
+	openVoiceDevice = func(func()) (Device, error) { return &madeUp{0, make(chan struct{}), sync.Once{}}, nil }
+	openDefaultDevice = func(func(string, ...any)) (Device, error) {
+		return micsOnly{&madeUp{4, make(chan struct{}), sync.Once{}}, &opened}, nil
+	}
+	lidClosed, laptopMic = func() bool { return true }, func(AudioDevice) bool { return false }
+	l := &scripted{do: make(chan func()), up: make(chan struct{})}
+	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Logf: t.Logf, Line: func(string) Line { return l },
+		MicAccess: answer(avperm.Authorized, 0)}, "D1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Leave()
+	waitMic(t, s, MicOK, 5*time.Second)
+	for end := time.Now().Add(2*micSilentAfter + time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		s.mu.Lock()
+		s.stats.heardAt = time.Now()
+		s.mu.Unlock()
+	}
+	if n := opened.Load(); n != 0 {
+		t.Errorf("%d more were opened while they talked", n)
+	}
+	for end := time.Now().Add(10 * time.Second); opened.Load() == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it isn't looked into once they are quiet")
+		}
+	}
+}
+
 // The laptop's own camera is under the lid: another one opens, even when it is
 // the one picked. Alone, it is all there is.
 func TestCameraUnderTheLid(t *testing.T) {

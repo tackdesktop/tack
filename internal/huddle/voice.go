@@ -87,14 +87,18 @@ func (s *Session) voiced() bool {
 // checkVoice looks into a voice device that gives nothing. In a quiet room, or
 // while the other side talks, that is its job. But a microphone that hears the
 // viewer while nothing of it comes out leaves them mute without knowing:
-// better an echo than that.
-func (s *Session) checkVoice(why string) {
+// better an echo than that. Another microphone is opened for it only when that
+// is due (quietMic).
+func (s *Session) checkVoice(why string, due bool) {
 	if micAsleep() { // the lid was closed meanwhile
 		s.openMic()
 		return
 	}
 	if !s.voiced() {
 		s.setMic(MicSilent, why)
+		return
+	}
+	if !due {
 		return
 	}
 	open := s.openAudio()
