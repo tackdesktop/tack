@@ -131,9 +131,9 @@ type soundVoice struct {
 
 func (p *playBuffer) push(pcm []int16) {
 	p.mu.Lock()
-	if cut := fadeLen * 2; p.over >= cut && len(pcm) >= cut+fadeLen && (p.over > lateBad-playGoal || level(pcm) < quiet) {
-		pcm = shorten(pcm, cut)
-		p.over -= cut
+	if n := len(pcm); p.over >= fadeLen*2 && n >= 4*fadeLen && (p.over > lateBad-playGoal || level(pcm) < quiet) {
+		pcm = shorter(pcm, fadeLen*2)
+		p.over -= n - len(pcm)
 	}
 	if !p.primed {
 		p.room = 0 // it begins with that much
@@ -152,46 +152,50 @@ func (p *playBuffer) push(pcm []int16) {
 	p.mu.Unlock()
 }
 
-// shorten takes cut samples out of pcm's start, going over from one place to
-// the other.
-func shorten(pcm []int16, cut int) []int16 {
-	out := append([]int16(nil), pcm[cut:]...)
+// shorter takes a part out of pcm's start, at most most of it: as much as makes
+// the seam go over into what is most like it, whole waves of a voice.
+func shorter(pcm []int16, most int) []int16 {
+	const c = playChannels
+	by := wave(most/c, func(by int) ([]int16, []int16) { return pcm[:fadeLen], pcm[by*c : by*c+fadeLen] })
+	out := append([]int16(nil), pcm[by*c:]...)
 	for i := range fadeLen {
-		out[i] = int16((int32(pcm[i])*int32(fadeLen-i) + int32(out[i])*int32(i)) / fadeLen)
+		k := int32(i / c)
+		out[i] = int16((int32(pcm[i])*(fadeLen/c-k) + int32(out[i])*k) / (fadeLen / c))
 	}
 	return out
+}
+
+// wave is by how many frames, up to most, two parts of a sound are apart that
+// are most like each other.
+func wave(most int, parts func(by int) (a, b []int16)) int {
+	least := min(most, sampleRate/400) // of a high voice
+	by, best := most, 0.0
+	for n := least; n <= most; n++ {
+		a, b := parts(n)
+		var like, there float64
+		for i := 0; i < len(a); i += 2 * playChannels {
+			x, y := float64(a[i]), float64(b[i])
+			like, there = like+x*y, there+y*y
+		}
+		if like > 0 {
+			if v := like * like / there; v > best {
+				by, best = n, v
+			}
+		}
+	}
+	return by
 }
 
 // longer has a part of pcm twice, at most most of it: as much as makes the seam
 // go over into what is most like it, whole waves of a voice.
 func longer(pcm []int16, most int) []int16 {
 	const c = playChannels
-	n := len(pcm) / c
-	fade, most := fadeLen/c, min(most/c, n-2*fadeLen/c)
-	least := sampleRate / 400 // a wave of a high voice
-	if most < least {
-		most = least
-	}
-	end := n - fade // the seam: what comes there goes over into what came by before
-	by, best := most, -1.0
-	for back := least; back <= most; back++ {
-		var like, there float64
-		for i := 0; i < fade; i += 2 {
-			a, b := float64(pcm[(end+i)*c]), float64(pcm[(end+i-back)*c])
-			like, there = like+a*b, there+b*b
-		}
-		if there > 0 && like > 0 {
-			if v := like * like / there; v > best {
-				by, best = back, v
-			}
-		}
-	}
-	out := make([]int16, 0, (n+by)*c)
-	out = append(append(out, pcm...), pcm[(n-by)*c:]...)
-	for i := range fade * c {
-		a, b := int32(pcm[end*c+i]), int32(pcm[(end-by)*c+i])
+	end := len(pcm) - fadeLen // the seam: what comes there goes over into what came by before
+	by := c * wave(min(most, end-fadeLen)/c, func(by int) ([]int16, []int16) { return pcm[end:], pcm[end-by*c : end-by*c+fadeLen] })
+	out := append(append(make([]int16, 0, len(pcm)+by), pcm...), pcm[len(pcm)-by:]...)
+	for i := range fadeLen {
 		k := int32(i / c)
-		out[end*c+i] = int16((a*(int32(fade)-k) + b*k) / int32(fade))
+		out[end+i] = int16((int32(pcm[end+i])*(fadeLen/c-k) + int32(pcm[end-by+i])*k) / (fadeLen / c))
 	}
 	return out
 }

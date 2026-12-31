@@ -116,33 +116,48 @@ func TestLossesDontAddUp(t *testing.T) {
 	}
 }
 
-// What is drawn out goes on without a click, and sounds as before.
-func TestLonger(t *testing.T) {
+// What is drawn out, or cut short, goes on without a click, and as the voice did.
+func TestLongerAndShorter(t *testing.T) {
 	for _, hz := range []float64{90, 137, 220, 440, 1000} {
 		pcm := make([]int16, frameSamples*playChannels)
 		for i := range frameSamples {
 			pcm[2*i] = int16(8000 * math.Sin(2*math.Pi*hz*float64(i)/sampleRate))
 			pcm[2*i+1] = pcm[2*i] / 2
 		}
-		out := longer(pcm, 10*playMs)
-		if by := len(out) - len(pcm); by < 2*playMs || by > 10*playMs || by%2 != 0 {
-			t.Fatalf("%.0f Hz: longer by %d", hz, by)
-		}
-		if out[len(out)-2] != pcm[len(pcm)-2] || out[0] != pcm[0] {
-			t.Errorf("%.0f Hz: it begins or ends otherwise", hz)
-		}
-		steepest := 0
-		for i := 2; i < len(pcm); i++ {
-			steepest = max(steepest, abs(int(pcm[i])-int(pcm[i-2])))
-		}
-		for i := 2; i < len(out); i++ {
-			if d := abs(int(out[i]) - int(out[i-2])); d > steepest*3/2+2 {
-				t.Errorf("%.0f Hz: a click of %d at %d", hz, d, i)
-				break
+		for name, out := range map[string][]int16{"longer": longer(pcm, 10*playMs), "shorter": shorter(pcm, 10*playMs)} {
+			if by := abs(len(out) - len(pcm)); by < 2*playMs || by > 10*playMs || by%2 != 0 || (len(out) > len(pcm)) != (name == "longer") {
+				t.Fatalf("%.0f Hz: %s by %d", hz, name, by)
+			}
+			if out[len(out)-2] != pcm[len(pcm)-2] || out[0] != pcm[0] {
+				t.Errorf("%.0f Hz, %s: it begins or ends otherwise", hz, name)
+			}
+			steepest, low := 0, 32767
+			for i := 2; i < len(pcm); i++ {
+				steepest = max(steepest, abs(int(pcm[i])-int(pcm[i-2])))
+			}
+			for i := 2; i < len(out); i++ {
+				if d := abs(int(out[i]) - int(out[i-2])); d > steepest*3/2+2 {
+					t.Errorf("%.0f Hz, %s: a click of %d at %d", hz, name, d, i)
+					break
+				}
+			}
+			if hz < 200 {
+				continue // less than a wave in the seam's reach
+			}
+			for i, n := 0, int(sampleRate/hz)*2; i+n <= len(out); i += n / 2 { // each wave is as high
+				top := 0
+				for _, v := range out[i : i+n] {
+					top = max(top, int(v))
+				}
+				low = min(low, top)
+			}
+			if low < 7600 {
+				t.Errorf("%.0f Hz, %s: a wave of only %d", hz, name, low)
 			}
 		}
 	}
-	longer(make([]int16, 4*fadeLen), 1) // silence, and the shortest there is
+	longer(make([]int16, 4*fadeLen), 2) // silence, and the shortest there is
+	shorter(make([]int16, 4*fadeLen), 2*fadeLen)
 }
 
 func abs(n int) int { return max(n, -n) }

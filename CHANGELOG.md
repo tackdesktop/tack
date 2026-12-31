@@ -1,11 +1,5 @@
 # Changelog
 
-## 0.9.11
-
-**Huddles**
-
-- The others' pictures are shown as soon as they are there. Each waited for a thirtieth of a second for another to come along.
-
 ## 0.9.10
 
 **Huddles**
@@ -15,6 +9,7 @@
 - Your camera and your screen no longer get in the way of your voice. A whole picture went out at once, over a hundred packets of it, and filled what a router keeps: pieces were lost, the picture stood still, and your words waited behind it. The packets go one after the other now.
 - On a Mac the others' cameras and screens are decoded by the system: a tenth of the work for the processor, and close to 200 MB less memory with a single camera on. Where it can't, Tack does it as before.
 - The others' pictures are no longer washed out when their client doesn't say how dark black is.
+- The others' pictures are shown as soon as they are there. Each waited for a thirtieth of a second for another to come along.
 
 ## 0.9.9
 
