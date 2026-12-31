@@ -407,8 +407,15 @@ func (v *AppDetailsView) openTab(c core.AppCard, tab string) {
 
 // elsewhere is whether the app is another service's: no Slack page sets it up
 // and nobody adds it to a channel from here.
-func (v *AppDetailsView) elsewhere() bool {
-	c := v.h.Core()
+func (v *AppDetailsView) elsewhere() bool { return elsewhere(v.h) }
+
+// elsewhere reports whether h is on a service that isn't Slack, which has
+// no one there to take what a form of Slack's own asks.
+func elsewhere(h Host) bool {
+	if h == nil {
+		return false
+	}
+	c := h.Core()
 	return c != nil && c.NotSlack
 }
 

@@ -257,7 +257,7 @@ func probeInterfaces() bool {
 // with a fresh gateway URL.
 func (a *App) networkChanged(why string) {
 	a.kickBootRetry() // boot's requests on the old path (boot_retry.go)
-	if !a.NotSlack { // else the API is on this computer, and no network leads to it
+	if !a.NotSlack {  // else the API is on this computer, and no network leads to it
 		a.C.ResetConns()
 		a.C.ForgetUnanswered()
 		if a.RTM != nil {

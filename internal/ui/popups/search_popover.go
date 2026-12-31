@@ -1874,7 +1874,7 @@ func (p *SearchPopover) inputRow(gtx layout.Context, th *theme.Theme, cl *Colors
 			if p.ed.Len() == 0 && p.ghostText() == "" {
 				call, _ := record(gtx, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}
-					return text(gtx, th, 15, theme.Regular, cl.Placeholder, nsSearch.T("Search across people, channels, files, workflows, and more"))
+					return text(gtx, th, 15, theme.Regular, cl.Placeholder, searchHint(p.h))
 				})
 				call.Add(gtx.Ops)
 			}
@@ -2123,6 +2123,14 @@ func (p *SearchPopover) footer(gtx layout.Context, th *theme.Theme, cl *Colors, 
 	return layout.Dimensions{Size: sz}
 }
 
+// searchHint is what the empty box says.
+func searchHint(h Host) string {
+	if elsewhere(h) {
+		return nsSearch.T("Search across people, channels, files, and more")
+	}
+	return nsSearch.T("Search across people, channels, files, workflows, and more")
+}
+
 // feedbackLink is the footer's FeedbackLink (experimentOmniPolish: just
 // "Give feedback").
 func (p *SearchPopover) feedbackLink(gtx layout.Context, th *theme.Theme, cl *Colors, sz image.Point) {
@@ -2308,7 +2316,7 @@ func (p *SearchPopover) suggestionLeft(gtx layout.Context, th *theme.Theme, cl *
 	x := dp(gtx, 52)
 	maxX := right
 	x = p.drawTitle(gtx, th, fg, r, x, maxX, sz.Y)
-	if r.alt != "" && x < maxX {
+	if r.alt != "" && x < maxX && !(r.alt == r.title && elsewhere(p.h)) { // elsewhere a person has one name
 		s := " · " + r.alt
 		at(gtx, image.Pt(x, 0), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(maxX-x, sz.Y)}

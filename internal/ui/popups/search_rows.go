@@ -169,6 +169,9 @@ func srTruthy(raw json.RawMessage) bool {
 // which closes the search and opens the help article, underlined under
 // a11y_underline_button_link and the underline_links pref (CX15 bF).
 func (p *SearchPopover) footerLinks(gtx layout.Context, th *theme.Theme, cl *Colors, sz image.Point) {
+	if elsewhere(p.h) {
+		return
+	}
 	if srShowFeedbackLink(p.h) {
 		p.feedbackLink(gtx, th, cl, sz)
 		return

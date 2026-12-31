@@ -386,7 +386,7 @@ func (v *SearchInChannel) body(gtx layout.Context, th *theme.Theme, cl *Colors, 
 	if len(v.msgs) == 0 {
 		if v.searched {
 			// GenericSearchEmptyState (Slack's eu: a search ran)
-			srNothing(gtx, th, cl, pad, dp(gtx, 32), inner, &v.emptyFb)
+			srNothing(gtx, th, cl, pad, dp(gtx, 32), inner, srFeedbackIn(v.h, &v.emptyFb))
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}
 		// "Not searching in this channel? Go to full search (CTRL G)": a
@@ -422,6 +422,9 @@ func (v *SearchInChannel) body(gtx layout.Context, th *theme.Theme, cl *Colors, 
 	// the unstyled "Give feedback" (content-ter) at its right
 	bodyH := gtx.Constraints.Max.Y
 	fh := dp(gtx, 40)
+	if elsewhere(v.h) { // it holds only the feedback link
+		fh = 0
+	}
 	fy := maxInt(headH, bodyH-fh)
 	at(gtx, image.Pt(0, fy), func(gtx layout.Context) layout.Dimensions { return v.footer(gtx, th, cl, w, fh) })
 	n := len(v.msgs)
@@ -536,6 +539,9 @@ func (v *SearchInChannel) footer(gtx layout.Context, th *theme.Theme, cl *Colors
 	bg := cl.BgAlt
 	if th != nil && th.Dark {
 		bg = rgb(0x212428)
+	}
+	if fh == 0 {
+		return layout.Dimensions{}
 	}
 	fill(gtx, image.Rect(0, 0, w, fh), bg)
 	fw := textW(gtx, th, 13, theme.Regular, nsSearch.T("Give feedback"))

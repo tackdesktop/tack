@@ -1394,6 +1394,9 @@ func (v *SearchView) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	fw := textW(gtx, th, 13, theme.Regular, nsSearch.T("Give feedback"))
 	at(gtx, image.Pt(right-dp(gtx, 23)-fw, ry), func(gtx layout.Context) layout.Dimensions {
+		if elsewhere(v.h) {
+			return layout.Dimensions{}
+		}
 		return clickBox(gtx, &v.feedback, nil, func(gtx layout.Context) layout.Dimensions {
 			return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
 				return text(gtx, th, 13, theme.Regular, cl.Link, nsSearch.T("Give feedback"))
@@ -1523,9 +1526,18 @@ func srResultsFor() string {
 	return t
 }
 
+// srFeedbackIn is the no-results state's link where there is somebody to take
+// the feedback.
+func srFeedbackIn(h Host, c *widget.Clickable) *widget.Clickable {
+	if elsewhere(h) {
+		return nil
+	}
+	return c
+}
+
 // srNothing draws GenericSearchEmptyState centred in w at y: the title
 // (18 Black), then the two description lines (15/22 secondary), the first
-// with its "Give feedback" link (fb). It returns the height used.
+// with its "Give feedback" link (fb; without one, only the second). It returns the height used.
 func srNothing(gtx layout.Context, th *theme.Theme, cl *Colors, x, y, w int, fb *widget.Clickable) int {
 	title := nsSearch.T(srNothingTitle)
 	tw := textW(gtx, th, 18, theme.Black, title)
@@ -1534,6 +1546,9 @@ func srNothing(gtx layout.Context, th *theme.Theme, cl *Colors, x, y, w int, fb 
 	})
 	y += dp(gtx, 32)
 	lh := dp(gtx, 22)
+	if fb == nil {
+		return srNothingHelp(gtx, th, cl, x, y, w)
+	}
 	ask := nsSearch.T("Not the results you expected?") + " " // FeedbackLink's (RhHp)
 	feedback := nsSearch.T("Give feedback")
 	aw := textW(gtx, th, 15, theme.Regular, ask)
@@ -1557,7 +1572,11 @@ func srNothing(gtx layout.Context, th *theme.Theme, cl *Colors, x, y, w int, fb 
 			return text(gtx, th, 15, theme.Regular, cl.Fg2, ".")
 		})
 	})
-	y += lh
+	return srNothingHelp(gtx, th, cl, x, y+lh, w)
+}
+
+// srNothingHelp is its last lines, at y.
+func srNothingHelp(gtx layout.Context, th *theme.Theme, cl *Colors, x, y, w int) int {
 	sw := minInt(w, dp(gtx, 420))
 	d := at(gtx, image.Pt(x+(w-sw)/2, y), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(sw, 1<<20)}
@@ -1589,7 +1608,7 @@ func (v *SearchView) results(gtx layout.Context, th *theme.Theme, cl *Colors, px
 		if strings.TrimSpace(v.q.String()) == "" {
 			return layout.Dimensions{Size: sz}
 		}
-		y := srNothing(gtx, th, cl, px, dp(gtx, 72), cw, &v.emptyFb)
+		y := srNothing(gtx, th, cl, px, dp(gtx, 72), cw, srFeedbackIn(v.h, &v.emptyFb))
 		if v.tab == srTabMessages && v.unfiltered > 0 {
 			// RelaxationSuggestion: container__LKaiN (column, centred,
 			// min-height 84, margin-top 16) holding the outline medium
