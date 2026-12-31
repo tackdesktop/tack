@@ -735,3 +735,24 @@ func intlDate(loc string, t time.Time, timeOnly bool, style string) string {
 	}
 	return FormatDayjs(loc, t, "LL")
 }
+
+// MediumDate is a day as fields and lists show it: "Nov 6, 2026",
+// "6 de nov. de 2026", the year only when asked.
+func MediumDate(t time.Time, year bool) string {
+	l := Locale()
+	if l == EnUS {
+		if year {
+			return t.Format("Jan 2, 2006")
+		}
+		return t.Format("Jan 2")
+	}
+	return CalendarDate(l, t, CalendarOpts{ShortenMonth: true, ShortenDay: true, ExcludeYear: !year})
+}
+
+// DateAt is a day and an hour together: "Today at 3:04 PM", "Hoje às 15:04".
+func DateAt(date, clock string) string {
+	if Locale() == EnUS {
+		return date + " at " + clock
+	}
+	return T("lists", "{date} at {time}", "date", date, "time", clock)
+}

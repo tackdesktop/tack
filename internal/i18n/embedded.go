@@ -68,6 +68,9 @@ func L(src string) string {
 	return src
 }
 
+// F is L with {name}s in it: F("Added {name} to VIPs", "name", n).
+func F(src string, args ...any) string { return T("", src, args...) }
+
 // Phrase is L for what may be somebody's words: only a text of three words or
 // more, which nobody writes by chance just as the interface does.
 func Phrase(src string) string {
