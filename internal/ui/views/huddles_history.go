@@ -734,6 +734,15 @@ func (v *Huddles) participantRow(gtx C, c *widget.Clickable, uid string) D {
 // CopyLink: rooms.getLink, the clipboard and Slack's toast).
 type huddleLinkCopier interface{ CopyHuddleLink(ch string) }
 
+// huddleLinks is who copies a huddle's link; a call elsewhere has none.
+func huddleLinks(h any) (huddleLinkCopier, bool) {
+	if w, ok := h.(interface{ Core() *core.App }); ok && w.Core() != nil && w.Core().NotSlack {
+		return nil, false
+	}
+	l, ok := h.(huddleLinkCopier)
+	return l, ok
+}
+
 // openRowMenu is HuddleHistoryOverflowMenu (bottom-left of the ⋯): "See N
 // participants" (N members), under huddle_page_enhancements the thread,
 // files & links and notes rows and a separator; "Save for later"; "Copy
@@ -782,7 +791,7 @@ func (v *Huddles) openRowMenu(gtx C, h *core.Huddle, art hdArtifacts, anchor *wi
 	}
 	items = append(items, popups.MenuItem{Key: "save", Label: nsHuddles.T("Save for later"), Do: func() { v.saveForLater(ch, hc.ThreadTS) }})
 	if !gone {
-		if lc, ok := v.h.(huddleLinkCopier); ok {
+		if lc, ok := huddleLinks(v.h); ok {
 			items = append(items, popups.MenuItem{Key: "copy-link", Label: nsHuddles.T("Copy huddle link"), Do: func() { lc.CopyHuddleLink(ch) }})
 		}
 	}

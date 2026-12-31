@@ -290,6 +290,9 @@ func (p *prefsModal) navigationPage(f *prefsForm) {
 	f.option("pref.ia4_compact_mode=off", "Icons & text", "", !compact, true, func() { p.setPref("ia4_compact_mode", false) })
 	f.option("pref.ia4_compact_mode=on", "Icons only", "Makes navigation tabs smaller, and automatically turns off numerical badges.", compact, true,
 		func() { p.setPref("ia4_compact_mode", true) })
+	if c != nil && c.NotSlack { // agents are Slack's
+		return
+	}
 	f.gap()
 	f.subheading("App agents & assistants")
 	// show_ai_apps: Slack's top nav AI apps container reads it (boot-render);
@@ -337,7 +340,9 @@ func (p *prefsModal) homePage(f *prefsForm) {
 	f.check("disable_channel_join_banner", "Show suggestions for getting started in new channels", "", false, true)
 	// Slack's servers file a joined channel into a section (the client
 	// only reads the placement back): the box is the pref's negation.
-	f.check("disable_auto_channel_sort", "Sort channels into sidebar sections automatically", "", false, true)
+	if c := p.a.Core(); c == nil || !c.NotSlack {
+		f.check("disable_auto_channel_sort", "Sort channels into sidebar sections automatically", "", false, true)
+	}
 	f.hr()
 	f.subheading("Show activity")
 	// HomeUnreadDotPreferences: the input is named enable_home_unread_dot
@@ -394,7 +399,10 @@ func (p *prefsModal) homePage(f *prefsForm) {
 	f.check("boost_mentions", "Move items with unread Mentions to top of sections", "", false, false)
 	// isSlackConnectSectionVisible: core files externally shared
 	// conversations into the slack_connect section (core/app.go sections)
-	f.check("should_show_connect_section", "Organize external conversations into the External Connections section", "", false, false)
+	c := p.a.Core()
+	if c == nil || !c.NotSlack {
+		f.check("should_show_connect_section", "Organize external conversations into the External Connections section", "", false, false)
+	}
 	// improve_mute_pref: the box is the pref's negation
 	f.check("show_muted_items_outside_sidebar_menus", "Hide muted channels from your sidebar", "", false, true)
 	f.muted("You’ll always be able to find them in the channel section menu and they’ll pop up again if someone mentions you.", true)
@@ -624,7 +632,7 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 	// lists_tabbing_navigation experiment; Data entry is checked while the
 	// pref is unset; a pick writes the pref with setUserPrefByApi. The
 	// grid reads it (listview/keys.go kbMode).
-	if c := p.a.Core(); c == nil || c.Experiment(listview.ExpListsTabbing) == "on" {
+	if c := p.a.Core(); c == nil || !c.NotSlack && c.Experiment(listview.ExpListsTabbing) == "on" {
 		f.subheading("Lists keyboard interactions")
 		f.para("Choose how you want to use your keyboard with lists.")
 		lk := p.prefStr(listview.PrefListsTabbing)

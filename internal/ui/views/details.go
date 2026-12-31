@@ -1626,6 +1626,9 @@ func (d *ChannelDetails) aboutItems(inf core.ChannelDetails) []W {
 	switch cdGroup(d.kind) {
 	case "im":
 		items = []W{cdGap(16), d.cdCard(topic), cdGap(16), d.cdCard(func(gtx C) D { return d.localTimeField(gtx, inf) })}
+		if d.elsewhere() { // a chat has no topic there
+			items = items[2:]
+		}
 		items = append(items, cdGap(16), d.cdCard(d.addPeopleField))
 		if d.inviting {
 			items = append(items, cdGap(8), func(gtx C) D { return d.invitePanel(gtx, d.dmMembers(cv)) })
@@ -1636,7 +1639,9 @@ func (d *ChannelDetails) aboutItems(inf core.ChannelDetails) []W {
 		if d.h.Core().CanNameMpdm(d.id) { // MpdmConversationNameField
 			items = append(items, d.cdCard(d.mpdmNameField), cdGap(16))
 		}
-		items = append(items, d.cdCard(topic))
+		if !d.elsewhere() {
+			items = append(items, d.cdCard(topic))
+		}
 		items = append(items, d.emailsItems()...)
 	default:
 		rows := []W{topic, func(gtx C) D { return d.purposeField(gtx, cv) }}

@@ -41,7 +41,11 @@ func (p *prefsModal) spellcheckPrefs(f *prefsForm) {
 	if s := spell.Default(); s != nil {
 		s.SetEnabled(on) // follows the box at once, before users.prefs answers
 	}
-	f.check("webapp_spellcheck", "Enable spellcheck on your messages and canvases", "", true, false)
+	what := "Enable spellcheck on your messages and canvases"
+	if c := p.a.Core(); c != nil && c.NotSlack {
+		what = "Enable spellcheck on your messages"
+	}
+	f.check("webapp_spellcheck", what, "", true, false)
 	if spellMac {
 		f.para(spellMacHint)
 		return

@@ -193,6 +193,9 @@ func (s *listState) imForewordLayout(gtx layout.Context, h Host, c *colors, w in
 		}
 	}
 	presence := !u.Deleted
+	if app != nil && app.NotSlack && u.IsBot { // Teams' bots are never away
+		presence = false
+	}
 	pron, rec, ctl := s.introHeader(h, u.ID)
 	rowH := dp(gtx, 27)
 	if presence {

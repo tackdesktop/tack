@@ -223,7 +223,7 @@ func (d *DMs) dmMenu(ph popups.Host, dm *core.DM) []popups.MenuItem {
 			{Key: "copy_name", Label: nsActivity.T("Copy name"), DoCtx: func(gtx C) { popups.CopyText(gtx, name) }},
 			{Key: "copy_link", Label: nsActivity.T("Copy link"), DoCtx: func(gtx C) { popups.CopyText(gtx, link) }},
 		}
-		if hl, ok := d.h.(huddleLinkCopier); ok {
+		if hl, ok := huddleLinks(d.h); ok {
 			sub = append(sub, popups.MenuItem{Key: "copy_huddle_link", Label: nsActivity.T("Copy huddle link"), Do: func() { hl.CopyHuddleLink(ch) }})
 		}
 		g2 = append(g2, popups.MenuItem{Key: "copy_link", Label: nsActivity.T("Copy"), Sub: sub})

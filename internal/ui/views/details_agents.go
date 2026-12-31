@@ -164,10 +164,16 @@ func (d *ChannelDetails) membersAddLabel() string {
 	if d.agentsImproved() {
 		return nsChannelDetails.T("Add people")
 	}
-	if cdGroup(d.kind) != "channel" {
-		return "Add people" // a group DM takes no agents
+	if cdGroup(d.kind) != "channel" || d.elsewhere() {
+		return "Add people" // a group DM takes no agents, and only Slack has them
 	}
 	return "Add people or agents"
+}
+
+// elsewhere reports whether the workspace isn't Slack's.
+func (d *ChannelDetails) elsewhere() bool {
+	c := d.h.Core()
+	return c != nil && c.NotSlack
 }
 
 // membersSearch sets the Members search's placeholder: "Find people"
@@ -175,6 +181,8 @@ func (d *ChannelDetails) membersAddLabel() string {
 func (d *ChannelDetails) membersSearch() {
 	if d.agentsImproved() {
 		d.find.ph, d.find.ns = "Find people", nsChannelDetails
+	} else if d.elsewhere() {
+		d.find.ph, d.find.ns = "Find people", ""
 	} else {
 		d.find.ph, d.find.ns = "Find people or agents", ""
 	}

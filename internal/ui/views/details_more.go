@@ -235,6 +235,12 @@ func (d *ChannelDetails) settingsSections(inf core.ChannelDetails) []string {
 			out = append(out, cdSecRename)
 		}
 		out = append(out, cdSecPermissions)
+		if d.elsewhere() { // the rest of what may be done there is the service's own to say
+			if o := d.manageOpts(inf); o.archive || o.del || o.toPrivate {
+				out = append(out, cdSecManaging)
+			}
+			return out
+		}
 		if c.Experiment("move_channel_tabs_settings") == "on" {
 			out = append(out, cdSecTabPermissions)
 		}
@@ -673,11 +679,19 @@ func (d *ChannelDetails) huddlesField(gtx C) D {
 				layout.Rigid(func(gtx C) D {
 					return d.para(gtx, 15, 22, wReg, col, 1, "Members can start and join huddles in this channel. ")
 				}),
-				layout.Rigid(func(gtx C) D { return cdLinkReg(&d.base, gtx, &d.x.huddleLearn, 15, "Learn more") }),
+				layout.Rigid(func(gtx C) D {
+					if d.elsewhere() {
+						return D{}
+					}
+					return cdLinkReg(&d.base, gtx, &d.x.huddleLearn, 15, "Learn more")
+				}),
 			)
 		},
 		content: func(gtx C) D {
 			return layout.Inset{Top: 12}.Layout(gtx, func(gtx C) D {
+				if d.elsewhere() {
+					return cdBtn(&d.base, gtx, &d.huddleStart, "headphones", "Start Huddle", false, 0)
+				}
 				return row(gtx, layout.Middle,
 					layout.Rigid(func(gtx C) D { return cdBtn(&d.base, gtx, &d.huddleStart, "headphones", "Start Huddle", false, 0) }),
 					hgap(12),

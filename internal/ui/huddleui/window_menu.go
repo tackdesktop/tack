@@ -83,8 +83,9 @@ func (h winHost) Toast(text string)                         { h.w.c.h.Toast(text
 // window when the menu opens there (nil: the docked bar).
 func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []popups.MenuItem {
 	ch := st.Channel
-	items := []popups.MenuItem{
-		{Key: "copy-huddle-link", Label: nsHuddles.T("Copy huddle link"), Do: func() { c.CopyLink(ch) }},
+	var items []popups.MenuItem
+	if app := c.h.Core(); app == nil || !app.NotSlack { // a call there has no link
+		items = append(items, popups.MenuItem{Key: "copy-huddle-link", Label: nsHuddles.T("Copy huddle link"), Do: func() { c.CopyLink(ch) }})
 	}
 	if g := c.goToLabel(ch); g != "" { // HuddleGoToMenuItem
 		h := c.h
@@ -92,7 +93,9 @@ func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []p
 			c.post(func() { h.Navigate("c/" + ch); h.Invalidate() })
 		}})
 	}
-	items = append(items, popups.Sep())
+	if len(items) > 0 {
+		items = append(items, popups.Sep())
+	}
 	var ph popups.Host // where the menu's dialogs open: the window it's in
 	if w != nil {
 		ph = winHost{w}
