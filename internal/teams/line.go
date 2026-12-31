@@ -209,6 +209,8 @@ type line struct {
 	up       bool
 	room     time.Time
 	people   map[string]huddle.LinePerson
+	asked    map[string]string // who was asked in later and isn't here yet, by MRI
+	over     bool
 	replayed bool
 	waiting  chan error      // who changed what the viewer sends, until it is answered
 	minor    bool            // and it is only our addresses, said again
@@ -856,6 +858,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				}
 			case "conversation/rosterUpdate", "conversation/conversationUpdate":
 				l.roster(leg, e.body)
+			case "conversation/addParticipantFailure":
+				l.unanswered(e.body)
 			case "conversation/receiveMessage":
 				l.message(leg, e.body)
 			case "conversation/conversationEnd", "call/end":
@@ -1593,6 +1597,7 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 			who.Source = l.people[mri].Source
 		}
 		l.people[mri] = who
+		delete(l.asked, mri)
 	}
 	n := len(l.people)
 	l.mu.Unlock()
@@ -1613,12 +1618,13 @@ func (l *line) show(event string, ended bool) {
 	if l.echo {
 		return
 	}
+	who, invites := []string{demo.SelfID}, l.rung()
 	l.mu.Lock()
-	who, invites := []string{demo.SelfID}, map[string]string{}
 	for _, p := range l.people {
 		who = append(who, p.User)
 	}
 	up := l.up
+	l.over = l.over || ended
 	l.mu.Unlock()
 	if !up && l.meet == nil {
 		to, _ := l.others()

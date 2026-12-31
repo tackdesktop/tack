@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.14
+
+**Huddles**
+
+- More people can be called into a huddle: **Invite people**, in its ⋯ menu, as in Slack. It says who is in it, offers the people of the conversation and those you talk to most, and shows who was invited until they come or decline. A huddle between two becomes a group's in Teams, with a conversation for everybody.
+
 ## 0.9.13
 
 **Files**

@@ -29,7 +29,7 @@ import (
 //	────
 //	Huddle preferences
 //
-// Clack keeps the rows it can do: copying the link (rooms.getLink), going
+// Clack keeps the rows it can do: inviting people (invite_people.go), copying the link (rooms.getLink), going
 // to the conversation, the topic (screenhero.rooms.rename, topic.go), the
 // closed captions (rooms.startTranscription, captions_log.go), hiding your
 // own tile and the preferences. Huddle themes, layouts, the jukebox, the
@@ -83,7 +83,16 @@ func (h winHost) Toast(text string)                         { h.w.c.h.Toast(text
 // window when the menu opens there (nil: the docked bar).
 func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []popups.MenuItem {
 	ch := st.Channel
+	var ph popups.Host // where the menu's dialogs open: the window it's in
+	if w != nil {
+		ph = winHost{w}
+	} else if h, ok := c.h.(popups.Host); ok {
+		ph = h
+	}
 	var items []popups.MenuItem
+	if s.CanInvite() && ph != nil {
+		items = append(items, popups.MenuItem{Key: "huddle-invite-people-menu-item", Label: nsHuddles.T("Invite people"), Do: func() { c.invitePeople(s, ph) }})
+	}
 	if app := c.h.Core(); app == nil || !app.NotSlack { // a call there has no link
 		items = append(items, popups.MenuItem{Key: "copy-huddle-link", Label: nsHuddles.T("Copy huddle link"), Do: func() { c.CopyLink(ch) }})
 	}
@@ -95,12 +104,6 @@ func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []p
 	}
 	if len(items) > 0 {
 		items = append(items, popups.Sep())
-	}
-	var ph popups.Host // where the menu's dialogs open: the window it's in
-	if w != nil {
-		ph = winHost{w}
-	} else if h, ok := c.h.(popups.Host); ok {
-		ph = h
 	}
 	// HuddleEditTopicMenuItem (topic.go), then a divider before captions
 	if stickers, _, _ := s.Offers(); stickers { // the others don't get a topic in a call of another service

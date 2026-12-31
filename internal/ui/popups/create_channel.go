@@ -626,6 +626,11 @@ type AddPeopleModal struct {
 	skip    *ModalButton
 	add     *ModalButton
 	in      map[string]bool // who is in it already
+	huddle  *HuddleInvite   // it rings people into a huddle instead
+	tabs    [2]widget.Clickable
+	tab     int
+	people  layout.List
+	sugBtn  map[string]*widget.Clickable
 }
 
 // NewInviteModal is it for a conversation there was already, with users
@@ -653,6 +658,9 @@ func NewInviteModal(h Host, ch core.Conv, users []string) *AddPeopleModal {
 
 // note says what adding somebody means there, "" when it is only that.
 func (p *AddPeopleModal) note() string {
+	if p.huddle != nil {
+		return p.huddle.Note
+	}
 	a := p.h.Core()
 	if a == nil || !a.NotSlack {
 		return ""
@@ -740,6 +748,13 @@ func (p *AddPeopleModal) unpick(i int) {
 }
 
 func (p *AddPeopleModal) sync() {
+	if p.huddle != nil {
+		p.add.Label = nsHuddles.T("Send Invite")
+		if len(p.picked) > 1 {
+			p.add.Label = nsHuddles.T("Send Invites")
+		}
+		return
+	}
 	if len(p.picked) > 0 {
 		p.modal.o.Buttons = []*ModalButton{p.add}
 	} else {
@@ -756,6 +771,10 @@ func (p *AddPeopleModal) Add() {
 	ids := make([]string, len(p.picked))
 	for i, u := range p.picked {
 		ids[i] = u.ID
+	}
+	if p.huddle != nil {
+		p.ring(ids)
+		return
 	}
 	a := p.h.Core()
 	if !sameWorkspace(a, p.of) { // another came up under the dialog: its people are others
@@ -853,7 +872,7 @@ func (p *AddPeopleModal) events(gtx layout.Context) {
 		case widget.SubmitEvent:
 			if len(p.results) > 0 {
 				p.Pick(p.results[0])
-			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" && p.note() == "" {
+			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" && (p.note() == "" || p.huddle != nil) {
 				p.Add() // with something to read first, only the button adds
 			}
 		}
@@ -873,18 +892,23 @@ func (p *AddPeopleModal) events(gtx layout.Context) {
 }
 
 func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
+	if p.huddle != nil {
+		p.present()
+	}
 	p.events(gtx)
 	th := p.h.Theme()
 	cl := colorsOf(th)
 	w := gtx.Constraints.Max.X
 	y := 0
+	if p.huddle != nil {
+		y = p.whoIsHere(gtx, th, cl, w)
+	}
 	if note := p.note(); note != "" {
-		at(gtx, image.Point{}, func(gtx layout.Context) layout.Dimensions {
+		d := at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
-			d := para(gtx, th, 13, 18, theme.Regular, cl.Muted, note, 3)
-			y = d.Size.Y + dp(gtx, 12)
-			return d
+			return para(gtx, th, 13, 18, theme.Regular, cl.Muted, note, 3)
 		})
+		y += d.Size.Y + dp(gtx, 12)
 	}
 	// picked people: chips (name + ×), wrapping
 	if len(p.picked) > 0 {
@@ -929,7 +953,11 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 	ih := dp(gtx, 44)
 	at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(w, ih))
-		return field(gtx, th, &p.ed, nsCreateCh.T(ccInviteSearch), "", 44, 18)
+		hint := nsCreateCh.T(ccInviteSearch)
+		if p.huddle != nil {
+			hint = nsHuddles.T("Find someone to invite…")
+		}
+		return field(gtx, th, &p.ed, hint, "", 44, 18)
 	})
 	y += ih
 	if len(p.results) > 0 {
@@ -980,6 +1008,8 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 			ry += rh
 		}
 		y = box.Max.Y
+	} else if p.huddle != nil {
+		y += p.suggestions(gtx, th, cl, w, y)
 	}
 	y += dp(gtx, 20)
 	return layout.Dimensions{Size: image.Pt(w, y)}
