@@ -60,7 +60,7 @@ func (w *World) filesLocked() []sharedFile {
 }
 
 // shelvedWith adds to the shared files the ones kept for ch no message here
-// has, by when they were last changed.
+// has (kept for no conversation, with ch ""), by when they were last changed.
 func shelvedWith(shared []sharedFile, ch string, shelf []slack.File) []sharedFile {
 	if len(shelf) == 0 {
 		return shared
@@ -68,7 +68,7 @@ func shelvedWith(shared []sharedFile, ch string, shelf []slack.File) []sharedFil
 	bare := func(link string) string { link, _, _ = strings.Cut(link, "?"); return strings.ToLower(link) }
 	seen := map[string]bool{}
 	for _, s := range shared {
-		if s.ch == ch {
+		if s.ch == ch || ch == "" {
 			seen[bare(s.f.URLPrivate)] = true
 		}
 	}
@@ -107,6 +107,9 @@ func (w *World) fileItemLocked(sf sharedFile) map[string]any {
 	if sf.kept {
 		m["shares"] = map[string]any{}
 	}
+	if sf.ch == "" {
+		delete(m, key)
+	}
 	m["is_public"] = key == "channels"
 	m["file_access"] = "visible"
 	return m
@@ -125,6 +128,7 @@ var inChanRE = regexp.MustCompile(`in:<#([A-Z0-9]+)(\|[^>]*)?>`)
 // type:/-type: and words.
 type fileQuery struct {
 	in, from        string
+	mine            bool // creator: the viewer
 	types, notTypes map[string]bool
 	words           []string
 }
@@ -141,6 +145,9 @@ func (w *World) parseFileQuery(q string) fileQuery {
 			o.notTypes[strings.TrimPrefix(t, "-type:")] = true
 		case strings.HasPrefix(t, "type:"):
 			o.types[strings.TrimPrefix(t, "type:")] = true
+		case strings.HasPrefix(t, "creator:"):
+			v := strings.Trim(strings.TrimPrefix(t, "creator:"), "<>@")
+			o.mine = v == SelfID || v == "me"
 		case strings.HasPrefix(t, "from:"):
 			v := strings.Trim(strings.TrimPrefix(t, "from:"), "<>@")
 			if p, ok := w.person(v); ok {
@@ -176,19 +183,43 @@ func fileKind(f slack.File) string {
 		return "images"
 	case strings.HasPrefix(f.Mimetype, "video/"):
 		return "videos"
+	case strings.HasPrefix(f.Mimetype, "audio/"):
+		return "audio"
 	case f.Filetype == "pdf":
 		return "pdfs"
+	}
+	switch strings.ToLower(f.Filetype) {
+	case "xls", "xlsx", "xlsm", "xlsb", "csv", "ods", "tsv", "numbers":
+		return "spreadsheets"
+	case "ppt", "pptx", "pptm", "ppsx", "odp", "key":
+		return "presentations"
 	}
 	return "documents"
 }
 
+// wants reports whether a file of kind k is asked for. Asked for documents
+// alone, spreadsheets and the like are documents too.
+func (o fileQuery) wants(k string) bool {
+	if o.notTypes[k] {
+		return false
+	}
+	if len(o.types) == 0 || o.types[k] {
+		return true
+	}
+	switch k {
+	case "spreadsheets", "presentations", "pdfs":
+		return o.types["documents"] && !o.types["spreadsheets"] && !o.types["presentations"] && !o.types["pdfs"]
+	}
+	return false
+}
+
 // searchFiles answers search.modules.files for the channel tab and the
 // search results; the Files page's canvas and list browsers (type:quip,
-// type:lists) go on to the fake.
+// type:lists) go on to the fake, which has the demo's.
 func (w *World) searchFiles(f url.Values) (any, bool) {
 	q := f.Get("query")
 	tab := f.Get("search_context") == "desktop_files_channel_tab"
-	if !tab && (strings.Contains(q, "type:quip") || strings.Contains(q, "type:lists")) {
+	if !tab && w.custom == nil && (strings.Contains(q, "type:quip") || strings.Contains(q, "type:lists")) {
 		return nil, false
 	}
 	o := w.parseFileQuery(q)
@@ -203,7 +234,7 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		defer w.mu.Unlock()
 		n := 0
 		for _, sf := range w.filesLocked() {
-			if k := fileKind(sf.f); sf.ch == o.in && !o.notTypes[k] && (len(o.types) == 0 || o.types[k]) {
+			if sf.ch == o.in && o.wants(fileKind(sf.f)) {
 				n++
 			}
 		}
@@ -213,20 +244,20 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 	if tab && w.custom != nil && w.custom.Shelf != nil && o.in != "" {
 		shelf = w.custom.Shelf(o.in)
 	}
+	others := f.Get("shared_with_you") == "1"
+	if w.custom != nil && w.custom.Docs != nil && !tab && o.in == "" && o.from == "" && !(others && len(o.words) == 0) {
+		shelf = w.custom.Docs(strings.Join(o.words, " "), o.mine || len(o.words) == 0)
+	}
 	w.mu.Lock()
 	var items []map[string]any
 	for _, sf := range shelvedWith(w.filesLocked(), o.in, shelf) {
-		k := fileKind(sf.f)
 		if o.in != "" && sf.ch != o.in {
 			continue
 		}
-		if o.from != "" && sf.f.User != o.from {
+		if o.from != "" && sf.f.User != o.from || o.mine && sf.f.User != SelfID || others && sf.f.User == SelfID {
 			continue
 		}
-		if len(o.types) > 0 && !o.types[k] {
-			continue
-		}
-		if o.notTypes[k] {
+		if !o.wants(fileKind(sf.f)) {
 			continue
 		}
 		text := strings.ToLower(sf.f.Title + " " + sf.f.Name)

@@ -3,7 +3,6 @@ package teams
 import (
 	"context"
 	"net/url"
-	"path"
 	"strings"
 	"time"
 
@@ -101,16 +100,10 @@ func (b *Bridge) folderFiles(conv string) ([]slack.File, error) {
 	}
 	files := []slack.File{}
 	for _, it := range list.Value {
-		if it.ID == "" || it.Name == "" || !safeURL(it.Web) {
+		f, ok := it.file()
+		if !ok {
 			continue
 		}
-		kind := strings.ToLower(strings.TrimPrefix(path.Ext(it.Name), "."))
-		pretty := strings.ToUpper(kind)
-		if it.Folder != nil {
-			kind, pretty = "folder", say("Folder", "Pasta")
-		}
-		f := slack.File{ID: slackID("F", "shelf"+it.ID), Name: it.Name, Title: it.Name, Filetype: kind, PrettyType: pretty, Size: it.Size,
-			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: it.Web, Permalink: it.Web, Created: it.Changed.Unix()}
 		id := b.userID("8:orgid:" + it.By.User.ID)
 		if _, known := b.person(id); known {
 			f.User = id

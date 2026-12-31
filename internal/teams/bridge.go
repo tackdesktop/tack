@@ -88,9 +88,10 @@ type Bridge struct {
 	backs    map[string]back        // MRI -> when they return (away.go)
 	backing  atomic.Bool            // that is being looked up
 	cal      calendar
-	muted    map[string]bool   // conversation -> as Teams last said
-	offers   []*gifOffer       // GIFs being chosen (gif.go)
-	shelves  map[string]*shelf // channel -> its folder's files (shelf.go)
+	muted    map[string]bool      // conversation -> as Teams last said
+	offers   []*gifOffer          // GIFs being chosen (gif.go)
+	shelves  map[string]*shelf    // channel -> its folder's files (shelf.go)
+	docs     map[string]docsFound // what was asked -> the documents (mydocs.go)
 	loads    map[string]*loaded
 	archive  *Archive // nil: no messages on disk
 
@@ -162,7 +163,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 		if b.remote.write {
 			c.OnActivityRead = b.activityRead
 		}
-		c.Remote, c.Search = b, b.Search
+		c.Remote, c.Search, c.Docs = b, b.Search, b.findDocs
 		c.Rewrite = b.requote
 		c.OnTyping, c.OnTickle = b.typed, b.touch
 		c.FindPeople, c.Start = b.FindPeople, b.Start

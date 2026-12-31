@@ -222,12 +222,39 @@ func NewFiles(h Host) *Files {
 	f := &Files{base: newBase(h), search: newSearchIn(nsFiles, filesNav[0].placeholder), clicks: map[string]*fileClicks{}, reload: true, tplOpen: true,
 		picked: map[string]bool{}}
 	f.editName.SingleLine, f.editName.Submit = true, true
-	for i := 0; i < 6; i++ {
-		f.typeOn[i] = true
+	for i := range f.typeOn {
+		f.typeOn[i] = f.typeUsual(i)
 	}
 	f.list.Axis = layout.Vertical
 	f.tplList.Axis = layout.Horizontal
 	return f
+}
+
+// typeShown reports whether the Types menu has fileTypeMenu's row i: outside
+// Slack there are no lists, skill sets or snippets.
+func (f *Files) typeShown(i int) bool {
+	a := f.h.Core()
+	if a == nil || !a.NotSlack {
+		return true
+	}
+	switch fileTypeMenu[i].label {
+	case "Lists", "Skill Sets", "Snippets", "Emails":
+		return false
+	}
+	return true
+}
+
+// typeUsual reports whether row i is on to begin with.
+func (f *Files) typeUsual(i int) bool { return i < 6 && f.typeShown(i) }
+
+func (f *Files) typeRows() []int {
+	var out []int
+	for i := range fileTypeMenu {
+		if f.typeShown(i) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 func (f *Files) kind() string { return filesNav[f.nav].kind }
@@ -279,7 +306,7 @@ func (f *Files) visible(it *fileItem) bool {
 // (the first six on: effectiveDefaultFileTypes).
 func (f *Files) defaultTypes() bool {
 	for i, on := range f.typeOn {
-		if on != (i < 6) {
+		if on != f.typeUsual(i) {
 			return false
 		}
 	}
@@ -385,7 +412,7 @@ func (f *Files) update(gtx C) {
 	}
 	if f.clearFilters.Clicked(gtx) { // clearAdvancedFiltersAndShowAllFileTypes
 		for i := range f.typeOn {
-			f.typeOn[i] = true
+			f.typeOn[i] = f.typeShown(i)
 		}
 		f.adv, f.advCount = popups.FilesFilters{}, 0
 		f.reload = true
@@ -469,6 +496,9 @@ func (f *Files) sortOptions() []fileSortOption {
 	}
 	if f.seg == 1 {
 		return []fileSortOption{{"Last updated", "timestamp"}}
+	}
+	if a := f.h.Core(); a != nil && a.NotSlack { // when somebody last looked at one isn't told
+		return []fileSortOption{{"Last updated", ""}}
 	}
 	return []fileSortOption{{"Recently viewed", ""}, {"Last updated", "timestamp"}}
 }
@@ -1149,8 +1179,14 @@ func (f *Files) segButton(gtx C, c *widget.Clickable, active bool, icon, label s
 
 func (f *Files) typesMenu(gtx C) D {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	return actStack(gtx, len(fileTypeMenu), func(gtx C, i int) D {
-		return f.menuItem(gtx, &f.typeClicks[i], fileTypeMenu[i].icon, nsBrowsers.T(fileTypeMenu[i].label), true, f.typeOn[i])
+	rows := f.typeRows()
+	return actStack(gtx, len(rows), func(gtx C, i int) D {
+		i = rows[i]
+		label := nsBrowsers.T(fileTypeMenu[i].label)
+		if a := f.h.Core(); a != nil && a.NotSlack && fileTypeMenu[i].icon == "canvas" {
+			label = i18n.L("Documents")
+		}
+		return f.menuItem(gtx, &f.typeClicks[i], fileTypeMenu[i].icon, label, true, f.typeOn[i])
 	})
 }
 
@@ -1180,7 +1216,7 @@ func (f *Files) sortMenu(gtx C) D {
 // "No lists yet", each with an outline + New Canvas / New List; with
 // either: "No results" / "You may want to try adjusting your filters.".
 func (f *Files) empty(gtx C) D {
-	e := filesEmptyCopy(f.kind(), f.query != "", f.adv.Set(), f.typeCount() == len(fileTypeMenu))
+	e := filesEmptyCopy(f.kind(), f.query != "", f.adv.Set(), f.typeCount() == len(f.typeRows()))
 	var btn *widget.Clickable
 	switch e.button {
 	case "Clear Filters":

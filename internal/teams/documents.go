@@ -35,8 +35,8 @@ var (
 	uidRe       = regexp.MustCompile(`(?i)\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?`)
 )
 
-// allowedGraph is what the bridge asks of Microsoft Graph: people by name and
-// a channel's folder; and, to write, an upload and who may open it.
+// allowedGraph is what the bridge asks of Microsoft Graph: people by name, a
+// channel's folder and documents; and, to write, an upload and who may open it.
 func allowedGraph(method, raw string, write bool) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.Host != "graph.microsoft.com" || u.User != nil || strings.Contains(u.Path, "..") {
@@ -47,6 +47,9 @@ func allowedGraph(method, raw string, write bool) bool {
 	case "GET":
 		return graphRead.MatchString(p) || graphPerson.MatchString(p)
 	case "POST":
+		if p == graphFind && u.RawQuery == "" { // it only reads
+			return true
+		}
 		return write && u.RawQuery == "" && (graphUpload.MatchString(p) || graphInvite.MatchString(p) || allowedCalendar(method, p))
 	case "PATCH":
 		return write && u.RawQuery == "" && allowedCalendar(method, p)
