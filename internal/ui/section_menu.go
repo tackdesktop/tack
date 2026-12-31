@@ -192,7 +192,7 @@ func (a *App) createConversationItem(sec *sbSection) *MenuItem {
 }
 
 func (a *App) shareItem(sec *sbSection) *MenuItem {
-	if !custom(sec) || len(sec.All) == 0 {
+	if !custom(sec) || len(sec.All) == 0 || a.Core() != nil && a.Core().NotSlack { // a section is sent as something of Slack's own
 		return nil
 	}
 	name, emoji, ids := sec.Name, sec.Emoji, append([]string(nil), sec.All...)
