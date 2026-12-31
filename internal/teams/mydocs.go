@@ -21,32 +21,69 @@ const (
 	docsPage   = 100
 	docsFresh  = time.Minute
 	docsWait   = 12 * time.Second
-	docsLookup = 32 // lookups kept
+	docsHold   = 4 * time.Second // the page shows without them after this
+	docsLookup = 32              // lookups kept
 )
 
+// docsFound is one question to Graph, and what it had: files once done is closed.
 type docsFound struct {
 	at    time.Time
+	done  chan struct{}
 	files []slack.File
+	was   []slack.File // the time before, while there is nothing newer
 }
 
 // findDocs are documents by when they were last changed: the viewer's own
-// with mine, else any with the words. Failing is having none to add.
+// with mine, else any with the words. Failing is having none to add. An answer
+// that takes too long is there the next time they are asked for.
 func (b *Bridge) findDocs(words string, mine bool) []slack.File {
 	q := docsQuery(words, mine, b.remote.me.Name)
 	if q == "" {
 		return nil
 	}
 	b.mu.Lock()
-	had, ok := b.docs[q]
-	b.mu.Unlock()
-	if ok && time.Since(had.at) < docsFresh {
-		return had.files
+	d := b.docs[q]
+	if d == nil || time.Since(d.at) >= docsFresh {
+		now := &docsFound{at: time.Now(), done: make(chan struct{})}
+		if d != nil {
+			select {
+			case <-d.done:
+				now.was = d.files
+			default:
+				now.was = d.was
+			}
+		}
+		if d = now; len(b.docs) >= docsLookup || b.docs == nil {
+			b.docs = map[string]*docsFound{}
+		}
+		b.docs[q] = d
+		go func() {
+			files, err := b.askDocs(q, words == "", mine)
+			if err != nil {
+				log.Printf("teams: %v", err)
+				files = now.was
+			}
+			now.files = files
+			close(now.done)
+		}()
 	}
+	b.mu.Unlock()
+	late := time.NewTimer(docsHold)
+	defer late.Stop()
+	select {
+	case <-d.done:
+		return d.files
+	case <-late.C:
+		return d.was
+	}
+}
+
+func (b *Bridge) askDocs(q string, newest, mine bool) ([]slack.File, error) {
 	ctx, cancel := context.WithTimeout(b.ctx, docsWait)
 	defer cancel()
 	begun := time.Now()
 	ask := obj{"entityTypes": []string{"driveItem"}, "query": obj{"queryString": q}, "from": 0, "size": docsPage}
-	if words == "" { // else what fits the words best comes first
+	if newest { // else what fits the words best comes first
 		ask["sortProperties"] = []any{obj{"name": "lastModifiedDateTime", "isDescending": true}}
 	}
 	var res struct {
@@ -67,8 +104,7 @@ func (b *Bridge) findDocs(words string, mine bool) []slack.File {
 		} `json:"value"`
 	}
 	if err := b.remote.do(ctx, "documentos", "POST", audGraph, "https://graph.microsoft.com"+graphFind, obj{"requests": []any{ask}}, &res); err != nil {
-		log.Printf("teams: %v", err)
-		return had.files
+		return nil, err
 	}
 	files := []slack.File{}
 	for _, v := range res.Value {
@@ -78,23 +114,19 @@ func (b *Bridge) findDocs(words string, mine bool) []slack.File {
 				if !ok {
 					continue
 				}
-				if who := h.Resource.By.User; mine {
-					f.User = demo.SelfID
-				} else if who.Email != "" {
+				who := h.Resource.By.User
+				if who.Email != "" {
 					f.User = b.byEmail(who.Email)
+				}
+				if mine && f.User == "" && (who.Name == "" || strings.EqualFold(who.Name, b.remote.me.Name)) {
+					f.User = demo.SelfID // Graph finds authors by name, and somebody's may have the viewer's in it
 				}
 				files = append(files, f)
 			}
 		}
 	}
 	log.Printf("teams: %d documents in %s", len(files), time.Since(begun).Round(time.Millisecond))
-	b.mu.Lock()
-	if len(b.docs) >= docsLookup || b.docs == nil {
-		b.docs = map[string]docsFound{}
-	}
-	b.docs[q] = docsFound{time.Now(), files}
-	b.mu.Unlock()
-	return files
+	return files, nil
 }
 
 // docsQuery is what is asked, in the search's own language: nothing somebody
@@ -144,8 +176,11 @@ func (it driveItem) file() (slack.File, bool) {
 }
 
 func (b *Bridge) byEmail(mail string) string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	if strings.EqualFold(mail, b.remote.me.Email) {
+		return demo.SelfID
+	}
+	b.umu.RLock()
+	defer b.umu.RUnlock()
 	for id, u := range b.users {
 		if strings.EqualFold(u.Email, mail) {
 			return id

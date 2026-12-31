@@ -198,7 +198,7 @@ func (c *Controller) autoLowerHand(s *huddle.Session, st huddle.State) {
 	}
 	c.mu.Unlock()
 	if lower {
-		_ = s.SetSticker("")
+		go func() { _ = s.SetSticker("") }() // a call of another service waits for the others to be told
 	}
 }
 

@@ -1,7 +1,11 @@
 package teams
 
 import (
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/some-du6e/clack/internal/demo"
@@ -55,6 +59,50 @@ func TestDocumentsPage(t *testing.T) {
 			t.Errorf("asked %s", p.sent[i])
 		}
 	}
+}
+
+// What Graph finds by what is inside a document has none of the words in its name.
+// An author with the viewer's name inside theirs isn't the viewer.
+func TestDocumentsByWhatIsInside(t *testing.T) {
+	b, p, call := serveRemote(t)
+	b.remote.me.Name = "Ana Lima"
+	const item = `{"resource":{"id":"%s","name":"%s","webUrl":"https://contoso.sharepoint.com/sites/t/%[2]s","lastModifiedDateTime":"2026-03-01T10:00:00Z","createdBy":{"user":{"displayName":"%s","email":"%s"}}}}`
+	hits := func(items ...string) string {
+		return `{"value":[{"hitsContainers":[{"hits":[` + strings.Join(items, ",") + `]}]}]}`
+	}
+	p.set("/search/query", hits(fmt.Sprintf(item, "1", "plano.docx", "Bia", "bia@contoso.example"), fmt.Sprintf(item, "2", "metas.docx", "Mariana Lima", ""),
+		fmt.Sprintf(item, "3", "notas.docx", "Ana Lima", b.remote.me.Email)))
+	list := func(q string) string {
+		var s []string
+		for _, x := range call("search.modules.files", "module", "files", "search_context", "desktop_files_browser", "count", "50", "page", "1", "query", q)["items"].([]any) {
+			s = append(s, x.(map[string]any)["name"].(string))
+		}
+		slices.Sort(s)
+		return strings.Join(s, " ")
+	}
+	if got := list("orçamento type:documents"); got != "metas.docx notas.docx plano.docx" {
+		t.Errorf("found %q", got)
+	}
+	if got := list("type:documents creator:<@" + demo.SelfID + ">"); got != "notas.docx" {
+		t.Errorf("the viewer's: %q", got)
+	}
+}
+
+// People come while a search looks for who made what.
+func TestAuthorsWhilePeopleCome(t *testing.T) {
+	b, _, _ := serveRemote(t)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := range 2000 {
+			b.meet("8:orgid:p"+strconv.Itoa(i), "P")
+		}
+	}()
+	for range 2000 {
+		b.byEmail("nobody@contoso.example")
+	}
+	wg.Wait()
 }
 
 func TestDocsQuery(t *testing.T) {

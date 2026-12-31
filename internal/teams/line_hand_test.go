@@ -48,6 +48,7 @@ func TestHandsAndReactions(t *testing.T) {
 		mu     sync.Mutex
 		posts  = map[string][]string{}
 		refuse bool
+		silent bool   // about the number of a raised hand
 		says   string // where the call passes messages on
 	)
 	posted := func(what string) string {
@@ -68,6 +69,9 @@ func TestHandsAndReactions(t *testing.T) {
 			posts[what] = append(posts[what], body)
 			if refuse {
 				return 403, `{}`
+			}
+			if what == "publish" && silent {
+				return 200, `{}`
 			}
 			if what == "publish" {
 				return 200, `{"publishStateResponse":{"stateId":"s1"}}`
@@ -129,6 +133,13 @@ func TestHandsAndReactions(t *testing.T) {
 	if stickers, up, reactions := s.Offers(); stickers || !up || !reactions {
 		t.Errorf("before the call goes through: %v %v %v", stickers, up, reactions)
 	}
+	if s.State().Phase != huddle.Connected { // it waits for the call
+		if err := s.SetSticker(huddle.RaisedHand); err != nil || s.Sticker() == "" {
+			t.Errorf("a hand raised while it rings: %v", err)
+		}
+		until("the hand that waited wasn't raised", func() bool { return posted("publish") != "" })
+		until("and lowered", func() bool { return s.SetSticker("") == nil && posted("remove") != "" })
+	}
 	until("never connected", func() bool { return s.State().Phase == huddle.Connected })
 	if stickers, up, reactions := s.Offers(); stickers || !up || !reactions {
 		t.Errorf("a call with both: %v %v %v", stickers, up, reactions)
@@ -178,6 +189,28 @@ func TestHandsAndReactions(t *testing.T) {
 	m.roster(obj{b.tenant.Self: with(inCall("Me", 10, 0, 0), hand(1, "s1"))})
 	m.roster(obj{b.tenant.Self: inCall("Me", 10, 0, 0)}) // somebody lowered it
 	until("our hand stayed after they lowered it", func() bool { return s.Sticker() == "" })
+
+	// it is up there, and nobody said so here
+	m.roster(obj{b.tenant.Self: with(inCall("Me", 10, 0, 0), hand(1, "s7"))})
+	until("our hand is up only for the others", func() bool { return s.Sticker() == huddle.RaisedHand })
+	if err := s.SetSticker(""); err != nil || !strings.Contains(posted("remove"), `"stateIds":["s7"]`) {
+		t.Errorf("%v: %s", err, posted("remove"))
+	}
+	m.roster(obj{b.tenant.Self: with(inCall("Me", 10, 0, 0), hand(1, "s7"))}) // an older list
+	time.Sleep(100 * time.Millisecond)
+	if s.Sticker() != "" {
+		t.Error("a list from before raised it again")
+	}
+	mu.Lock()
+	silent = true
+	mu.Unlock()
+	if err := s.SetSticker(huddle.RaisedHand); err != nil || s.Sticker() == "" {
+		t.Errorf("raised, and Teams didn't say its number: %v", err)
+	}
+	m.roster(obj{b.tenant.Self: with(inCall("Me", 10, 0, 0), hand(1, "s8"))})
+	until("its number came with the list", func() bool {
+		return s.SetSticker("") == nil && strings.Contains(posted("remove"), `"stateIds":["s8"]`)
+	})
 
 	if err := s.React("pizza", ""); err == nil || person(demo.SelfID).Reaction != "" {
 		t.Error("a reaction the others don't see shows")

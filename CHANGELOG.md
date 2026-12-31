@@ -4,7 +4,7 @@
 
 **Files**
 
-- The Files page has the documents you made and those shared with you, wherever in Teams they are, and its search looks inside everything you may open. It had only what was in messages Tack had read.
+- The Files page has the documents you made, wherever they are kept, and its search looks inside everything you may open. It had only what was in messages Tack had read.
 - Every conversation has a "Files & links" tab next to its messages, "Pins" while something is pinned, and "Bookmarks" with the apps and pages of a Teams channel, which were only in its details.
 - A file says who shared it.
 
@@ -12,7 +12,7 @@
 
 - The microphone in the message field records an audio clip, as Slack's does. In Teams it arrives as an audio file anybody can play.
 - Audio files in a conversation play right there: M4A, MP3 and WAV.
-- Before a message calls a whole channel, the app asks, and says how many people that is.
+- Before a message calls a whole channel of more than five people, the app asks, and says how many they are.
 - @here, @channel and @everyone are written in your language, and found by either name.
 - A voice message, and anything else Teams doesn't let other apps play, says what it is and opens in Teams. They came empty.
 
@@ -27,7 +27,7 @@
 
 **Groups**
 
-- People can be added to a new conversation before its first message, and taken out of it.
+- People can be added to a new conversation before its first message.
 - A group you left is no longer where a new message to its people goes.
 - When somebody else adds a person to a group, or takes one out, Tack knows it at once: they are rung in a huddle and can open the documents sent there. It took a restart.
 

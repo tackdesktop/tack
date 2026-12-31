@@ -487,6 +487,17 @@ func (l *Leg) HandLowered() {
 	}
 }
 
+// HandRaised is the call having the viewer's hand up: raised on another device, or
+// here when nobody could tell.
+func (l *Leg) HandRaised() {
+	l.s.mu.Lock()
+	up := isHand(l.s.sticker)
+	l.s.mu.Unlock()
+	if !up {
+		l.s.setSticker(RaisedHand)
+	}
+}
+
 // Speaking marks user as speaking now.
 func (l *Leg) Speaking(users ...string) {
 	s := l.s

@@ -89,10 +89,10 @@ type Bridge struct {
 	backs    map[string]back        // MRI -> when they return (away.go)
 	backing  atomic.Bool            // that is being looked up
 	cal      calendar
-	muted    map[string]bool      // conversation -> as Teams last said
-	offers   []*gifOffer          // GIFs being chosen (gif.go)
-	shelves  map[string]*shelf    // channel -> its folder's files (shelf.go)
-	docs     map[string]docsFound // what was asked -> the documents (mydocs.go)
+	muted    map[string]bool       // conversation -> as Teams last said
+	offers   []*gifOffer           // GIFs being chosen (gif.go)
+	shelves  map[string]*shelf     // channel -> its folder's files (shelf.go)
+	docs     map[string]*docsFound // what was asked -> the documents (mydocs.go)
 	loads    map[string]*loaded
 	archive  *Archive // nil: no messages on disk
 

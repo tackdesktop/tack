@@ -62,22 +62,27 @@ func (w *World) filesLocked() []sharedFile {
 	return out
 }
 
+// bareLink is a link to compare: without what comes after "?".
+func bareLink(link string) string {
+	link, _, _ = strings.Cut(link, "?")
+	return strings.ToLower(link)
+}
+
 // shelvedWith adds to the shared files the ones kept for ch no message here
 // has (kept for no conversation, with ch ""), by when they were last changed.
 func shelvedWith(shared []sharedFile, ch string, shelf []slack.File) []sharedFile {
 	if len(shelf) == 0 {
 		return shared
 	}
-	bare := func(link string) string { link, _, _ = strings.Cut(link, "?"); return strings.ToLower(link) }
 	seen := map[string]bool{}
 	for _, s := range shared {
 		if s.ch == ch || ch == "" {
-			seen[bare(s.f.URLPrivate)] = true
+			seen[bareLink(s.f.URLPrivate)] = true
 		}
 	}
 	out := shared
 	for _, f := range shelf {
-		if !seen[bare(f.URLPrivate)] {
+		if !seen[bareLink(f.URLPrivate)] {
 			out = append(out, sharedFile{f: f, ch: ch, ts: strconv.FormatInt(f.Created, 10) + ".000000", kept: true})
 		}
 	}
@@ -247,9 +252,13 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 	if tab && w.custom != nil && w.custom.Shelf != nil && o.in != "" {
 		shelf = w.custom.Shelf(o.in)
 	}
+	found := map[string]bool{} // by what is inside them too, which only who found them knows
 	others := f.Get("shared_with_you") == "1"
 	if w.custom != nil && w.custom.Docs != nil && !tab && o.in == "" && o.from == "" && !(others && len(o.words) == 0) {
 		shelf = w.custom.Docs(strings.Join(o.words, " "), o.mine || len(o.words) == 0)
+		for _, f := range shelf {
+			found[bareLink(f.URLPrivate)] = true
+		}
 	}
 	w.mu.Lock()
 	var items []map[string]any
@@ -268,6 +277,7 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		for _, wd := range o.words {
 			match = match && strings.Contains(text, wd)
 		}
+		match = match || found[bareLink(sf.f.URLPrivate)]
 		if !match {
 			continue
 		}

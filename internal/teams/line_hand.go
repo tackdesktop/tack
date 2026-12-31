@@ -78,25 +78,33 @@ func (l *line) React(name string) error {
 	}}}, nil)
 }
 
-// RaiseHand implements huddle.HandLine.
+// RaiseHand implements huddle.HandLine. Before the call goes through the hand
+// waits for it.
 func (l *line) RaiseHand(up bool) error {
 	l.raising.Lock() // up and down again are told in that order
 	defer l.raising.Unlock()
 	l.mu.Lock()
-	id := l.hand.id
-	l.hand.seq++
-	seq := l.hand.seq
+	h := &l.hand
+	id, there := h.id, l.up
+	h.seq++
+	seq := h.seq
+	h.waits = up && !there
+	if !up {
+		h.gone = id // lists from before it came down may still arrive
+	}
 	l.mu.Unlock()
-	if up == (id != "") {
+	if !there || up == (id != "") {
 		return nil
 	}
 	if !up {
-		if err := l.post(l.b.ctx, "abaixar a mão", "POST", l.link("removeState"), obj{"from": l.from, "sequenceNumber": seq, "scope": "specified", "stateIds": []string{id}}, nil); err != nil && !gone(err) {
+		err := l.post(l.b.ctx, "abaixar a mão", "POST", l.link("removeState"), obj{"from": l.from, "sequenceNumber": seq, "scope": "specified", "stateIds": []string{id}}, nil)
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if err != nil && !gone(err) {
+			h.gone = ""
 			return err
 		}
-		l.mu.Lock()
-		l.hand.id, l.hand.seen = "", false
-		l.mu.Unlock()
+		h.id, h.seen = "", false
 		return nil
 	}
 	type state struct {
@@ -117,13 +125,23 @@ func (l *line) RaiseHand(up bool) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	h.gone = ""
 	if a.Is.ID != "" {
-		l.hand.id = a.Is.ID
-	}
-	if l.hand.id == "" { // it has to be known to come down again
-		return errors.New("teams: a mão levantada veio sem número")
+		h.id = a.Is.ID
+	} else if h.id == "" { // the list of people says it
+		l.logf("a mão levantada veio sem número")
 	}
 	return nil
+}
+
+// raiseWaiting raises the hand that waited for the call.
+func (l *line) raiseWaiting(leg *huddle.Leg) {
+	l.mu.Lock()
+	waits := l.hand.waits
+	l.mu.Unlock()
+	if waits && l.RaiseHand(true) != nil {
+		leg.HandLowered()
+	}
 }
 
 const raisedHands = "raiseHands"
@@ -152,20 +170,26 @@ func handOf(raw json.RawMessage) (publishedState, bool) {
 	return all[i], true
 }
 
-// ownHand takes what the call says of the viewer's hand, and reports somebody
-// having lowered it.
-func (l *line) ownHand(raw json.RawMessage) (lowered bool) {
+// ownHand takes what the call says of the viewer's hand: up without them having
+// been told, or lowered by somebody. Who has none published comes without the
+// field, as Teams' own app reads it.
+func (l *line) ownHand(leg *huddle.Leg, raw json.RawMessage) {
 	is, up := handOf(raw)
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	switch {
-	case up && is.ID != "":
-		l.hand.id, l.hand.seen = is.ID, true
-	case !up && l.hand.seen: // not one the call hasn't heard of yet
-		l.hand.id, l.hand.seen = "", false
-		return true
+	h := &l.hand
+	raised := up && is.ID != "" && is.ID != h.gone
+	lowered := !up && h.seen // not one the call hasn't heard of yet
+	if raised {
+		h.id, h.seen = is.ID, true
+	} else if lowered {
+		h.id, h.seen = "", false
 	}
-	return false
+	l.mu.Unlock()
+	if raised {
+		leg.HandRaised()
+	} else if lowered {
+		leg.HandLowered()
+	}
 }
 
 // message takes one sent to the call: a reaction is the only one for us.

@@ -195,9 +195,11 @@ type line struct {
 
 	mu   sync.Mutex
 	hand struct { // the viewer's, while it is up
-		id   string
-		seen bool // the call told everybody of it
-		seq  int
+		id    string
+		seen  bool // the call told everybody of it
+		waits bool // for the call to go through
+		gone  string
+		seq   int
 	}
 	links    map[string]string // the conversation's
 	media    map[string]string // the media leg's
@@ -1477,6 +1479,7 @@ func (l *line) connected(leg *huddle.Leg, by string) {
 	leg.Connected()
 	l.tell(leg)
 	l.show("sh_room_join", false)
+	go l.raiseWaiting(leg)
 }
 
 func (l *line) tell(leg *huddle.Leg) {
@@ -1532,8 +1535,8 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 	if len(r.Participants) == 0 {
 		return
 	}
-	if own := r.Participants[l.b.tenant.Self]; own != nil && l.ownHand(own.Published) {
-		leg.HandLowered()
+	if own := r.Participants[l.b.tenant.Self]; own != nil {
+		l.ownHand(leg, own.Published)
 	}
 	l.mu.Lock()
 	for mri, p := range r.Participants {

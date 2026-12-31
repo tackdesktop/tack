@@ -2,6 +2,7 @@ package teams
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/url"
 	"regexp"
@@ -65,30 +66,30 @@ func (b *Bridge) FindPeople(q string) {
 // exists only here until the first message is sent: nobody is told that a
 // chat was opened and left empty.
 func (b *Bridge) Start(users []string) (string, bool) {
-	b.starting.Lock() // two at once would begin two
-	defer b.starting.Unlock()
-	var mris []string
-	b.umu.RLock()
-	for _, id := range users {
-		if u, ok := b.users[id]; ok && id != demo.SelfID && strings.HasPrefix(u.MRI, "8:") {
-			mris = append(mris, u.MRI)
-		}
-	}
 	want := append([]string{demo.SelfID}, users...)
 	slices.Sort(want)
 	want = slices.Compact(want)
-	var found []string
-	for ch, who := range b.members {
-		if !strings.HasPrefix(ch, "C") && b.joins[ch] == "" && samePeople(who, want) && (len(want) == 2) == strings.HasPrefix(ch, "D") {
-			found = append(found, ch)
-		}
-	}
-	b.umu.RUnlock()
-	for _, ch := range found {
+	asked := b.chatsOf(want)
+	for _, ch := range asked {
 		if b.stillOnly(ch, want) {
 			return ch, true
 		}
 	}
+	b.starting.Lock() // two at once would begin two
+	defer b.starting.Unlock()
+	for _, ch := range b.chatsOf(want) {
+		if !slices.Contains(asked, ch) {
+			return ch, true
+		}
+	}
+	var mris []string
+	b.umu.RLock()
+	for _, id := range want {
+		if u, ok := b.users[id]; ok && id != demo.SelfID && strings.HasPrefix(u.MRI, "8:") {
+			mris = append(mris, u.MRI)
+		}
+	}
+	b.umu.RUnlock()
 	if len(mris) == 0 || len(mris) != len(want)-1 {
 		return "", false
 	}
@@ -108,6 +109,19 @@ func (b *Bridge) Start(users []string) (string, bool) {
 	b.mu.Unlock()
 	b.sess.World.AddConv(conv, "")
 	return conv.ID, true
+}
+
+// chatsOf are the chats with exactly these people, as far as is known here.
+func (b *Bridge) chatsOf(want []string) []string {
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	var found []string
+	for ch, who := range b.members {
+		if !strings.HasPrefix(ch, "C") && b.joins[ch] == "" && samePeople(who, want) && (len(want) == 2) == strings.HasPrefix(ch, "D") {
+			found = append(found, ch)
+		}
+	}
+	return found
 }
 
 func samePeople(x, y []string) bool {
@@ -224,7 +238,7 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	if members == nil {
 		return conv, nil
 	}
-	id, err := b.remote.create(ctx, members)
+	id, err := b.remote.create(ctx, members, strings.HasPrefix(ch, "D"))
 	if err != nil {
 		return "", err
 	}
@@ -233,25 +247,33 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	b.umu.RUnlock()
 	b.link(ch, id, who)
 	b.mu.Lock()
-	late := slices.DeleteFunc(slices.Clone(b.unborn[ch]), func(m string) bool { return slices.Contains(members, m) })
+	now := b.unborn[ch]
 	delete(b.unborn, ch)
 	b.mu.Unlock()
-	if len(late) > 0 { // added while it was being created
-		if err := b.remote.thread(ctx, "convidar", "PUT", id, "/members", newMembers(late)); err != nil {
-			return "", err
-		}
+	without := func(x, y []string) []string {
+		return slices.DeleteFunc(slices.Clone(x), func(m string) bool { return slices.Contains(y, m) })
+	}
+	// who came or went while it was being created
+	if late := without(now, members); len(late) > 0 {
+		err = b.remote.thread(ctx, "convidar", "PUT", id, "/members", newMembers(late))
+	}
+	for _, m := range without(members, now) {
+		err = errors.Join(err, b.remote.thread(ctx, "remover do grupo", "DELETE", id, "/members/"+url.PathEscape(m), nil))
+	}
+	if err != nil {
+		_, _ = b.recount(ch) // the list here says otherwise
+		return "", err
 	}
 	return id, nil
 }
 
 var threadsPath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/threads$`)
 
-func (r *Remote) create(ctx context.Context, mris []string) (string, error) {
+func (r *Remote) create(ctx context.Context, mris []string, one bool) (string, error) {
 	var members []obj
 	for _, m := range mris {
 		members = append(members, obj{"id": m, "role": "Admin"})
 	}
-	one := len(mris) == 2
 	var res struct{ ID, ThreadID, Location string }
 	if err := r.do(ctx, "conversa nova", "POST", audIC3, r.chat+"/v1/threads", obj{"members": members,
 		"properties": obj{"threadType": "chat", "fixedRoster": one, "uniquerosterthread": one, "chatFilesIndexId": "2"}}, &res); err != nil {

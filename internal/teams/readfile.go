@@ -30,6 +30,7 @@ import (
 
 const (
 	readMost     = 15 << 20 // bytes of the file
+	hearMost     = 40 << 20 // of one that is played or shown whole
 	readUnzipped = 40 << 20 // of what is inside a Word, Excel or PowerPoint one
 	readText     = 60_000   // letters
 )
@@ -75,7 +76,7 @@ func (b *Bridge) readFile(ch, ts, name string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 45*time.Second)
 	defer cancel()
-	data, err := b.remote.attached(ctx, f.URLPrivate)
+	data, err := b.remote.attached(ctx, f.URLPrivate, readMost)
 	if err != nil {
 		if errors.Is(err, errBig) || errors.Is(err, errFileGone) {
 			return "", err
@@ -114,11 +115,11 @@ func (b *Bridge) Document(ctx context.Context, link string) ([]byte, error) {
 	if b.remote == nil {
 		return nil, errFile
 	}
-	return b.remote.attached(ctx, link)
+	return b.remote.attached(ctx, link, hearMost)
 }
 
 // attached is the content of the document link leads to.
-func (r *Remote) attached(ctx context.Context, link string) ([]byte, error) {
+func (r *Remote) attached(ctx context.Context, link string, most int64) ([]byte, error) {
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "https" || u.Port() != "" || !strings.HasSuffix(u.Hostname(), ".sharepoint.com") {
 		return nil, errFileGone
@@ -135,18 +136,18 @@ func (r *Remote) attached(ctx context.Context, link string) ([]byte, error) {
 		return nil, errFileGone
 	case err != nil:
 		return nil, err
-	case item.Size > readMost:
+	case item.Size > most:
 		return nil, errBig
 	}
 	at := orDefault(item.At, item.Graph)
 	if !allowedDownload(at, u.Host) {
 		return nil, errors.New("teams: endereço de arquivo inesperado")
 	}
-	return r.download(ctx, at)
+	return r.download(ctx, at, most)
 }
 
 // download reads an address that needs no sign-in, inside the page.
-func (r *Remote) download(ctx context.Context, at string) ([]byte, error) {
+func (r *Remote) download(ctx context.Context, at string, most int64) ([]byte, error) {
 	raw, _ := json.Marshal(at)
 	expr := fmt.Sprintf(`(async () => {
 		const response = await fetch(%s, {credentials: 'omit'});
@@ -156,7 +157,7 @@ func (r *Remote) download(ctx context.Context, at string) ([]byte, error) {
 		let text = '';
 		for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
 		return {results: [{status: 200, body: {base64: btoa(text), contentType: ''}}]};
-	})()`, raw, readMost)
+	})()`, raw, most)
 	var b blob
 	err := r.run(ctx, "arquivo", expr, &b)
 	if isStatus(err, 413) {

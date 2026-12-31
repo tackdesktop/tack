@@ -1,6 +1,9 @@
 package teams
 
 import (
+	"context"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -157,6 +160,69 @@ func TestAddedBeforeTheFirstMessage(t *testing.T) {
 		}
 	}
 	t.Error("the chat wasn't made")
+}
+
+// Two left of a new group are still a group: their own chat is another. Who went
+// while Teams was making it doesn't stay in it.
+func TestLeftBeforeTheFirstMessage(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	ana, bia, carla := "8:orgid:ana", "8:orgid:bia", "8:orgid:carla"
+	b.umu.Lock()
+	for _, m := range []string{ana, bia, carla} {
+		b.users[slackID("U", m)] = User{MRI: m, Name: strings.TrimPrefix(m, "8:orgid:")}
+	}
+	b.umu.Unlock()
+	open := func(who ...string) string {
+		t.Helper()
+		var ids []string
+		for _, m := range who {
+			ids = append(ids, b.userID(m))
+		}
+		c, _ := call("conversations.open", "users", strings.Join(ids, ","))["channel"].(map[string]any)
+		id, _ := c["id"].(string)
+		return id
+	}
+	dm := open(ana)
+	ch := open(ana, bia)
+	if again := open(ana, bia); again != ch || dm == "" || dm == ch {
+		t.Fatalf("%q, %q, %q", dm, ch, again)
+	}
+	if err := b.Kick(ch, b.userID(bia)); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		if method == "POST" && strings.HasSuffix(u, "/v1/threads") {
+			made = append(made, body)
+			if len(made) == 2 { // somebody goes meanwhile
+				b.mu.Lock()
+				for id := range b.unborn {
+					if id != dm {
+						b.unborn[id] = slices.DeleteFunc(slices.Clone(b.unborn[id]), func(m string) bool { return m == carla })
+					}
+				}
+				b.mu.Unlock()
+			}
+			return 201, `{"threadId":"19:novo` + strconv.Itoa(len(made)) + `@thread.v2"}`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	if id, err := b.born(context.Background(), ch, "x"); err != nil || id != "19:novo1@thread.v2" || !strings.Contains(made[0], `"fixedRoster":false`) || strings.Contains(made[0], bia) {
+		t.Errorf("%q %v %q", id, err, made)
+	}
+	if conv, _ := b.convOf(dm); strings.HasPrefix(conv, "19:novo") {
+		t.Errorf("the chat of two is %s", conv)
+	}
+	p.set("DELETE threads/19:novo2@thread.v2/members/"+carla, "null")
+	ch = open(ana, bia, carla)
+	if id, err := b.born(context.Background(), ch, "x"); err != nil || id != "19:novo2@thread.v2" {
+		t.Errorf("%q %v", id, err)
+	}
+	if n := p.count("19:novo2@thread.v2/members/" + carla); n != 1 {
+		t.Errorf("who went while it was being made was taken out %d times", n)
+	}
 }
 
 // A group with a bot is still found by its people, and one the viewer left isn't.
