@@ -336,3 +336,64 @@ func TestThreadInActivityKnowsItsPlace(t *testing.T) {
 		}
 	}
 }
+
+// The page takes Google Calendar's keys, also after a dialog over it closed.
+func TestCalendarKeys(t *testing.T) {
+	e, src, shot := calendarEnv(t, false)
+	e.until("the calendar", 10*time.Second, func() bool { c := e.a.Core(); return c != nil && c.HasCalendar })
+	e.a.Navigate("calendar")
+	e.settle(300 * time.Millisecond)
+	page := func() string { // what is shown, in the bar's words
+		v := e.a.views[e.a.router.Current()].(*views.Calendar)
+		return v.Shown()
+	}
+	press := func(k key.Name) { e.press(k, 0); e.settle(50 * time.Millisecond) }
+	week := page()
+	press(key.NameRightArrow)
+	if page() == week {
+		t.Errorf("the arrow doesn't move: %s", week)
+	}
+	press("T")
+	if page() != week {
+		t.Errorf("T: %s, not %s", page(), week)
+	}
+	press("D")
+	day := page()
+	if !strings.HasPrefix(day, "Segunda-feira") {
+		t.Errorf("D: %s", day)
+	}
+	press("M")
+	if got := page(); got != "Dezembro 2026" && got != "Dezembro de 2026" {
+		t.Errorf("M: %s", got)
+	}
+	press("W")
+	if page() != week {
+		t.Errorf("W: %s", page())
+	}
+	press("C")
+	select {
+	case m := <-src.made:
+		if m.at.Hour() != 10 || m.at.Minute() != 0 || m.length != 30*time.Minute {
+			t.Errorf("C: %v for %v", m.at, m.length)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("C asks for nothing")
+	}
+
+	e.a.OpenQuickSwitcher() // typing there is no command here
+	e.settle(300 * time.Millisecond)
+	press("D")
+	if page() != week {
+		t.Error("a letter typed in a dialog moved the page")
+	}
+	e.a.closeOverlays()
+	e.settle(600 * time.Millisecond)
+	press("D")
+	if page() != day {
+		t.Errorf("after the dialog the keys are dead: %s", page())
+	}
+	press("W")
+	e.move(f32.Pt(230, 136))
+	e.settle(700 * time.Millisecond)
+	shot("tip")
+}

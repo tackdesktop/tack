@@ -14,6 +14,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/agenda"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -78,6 +80,8 @@ type Calendar struct {
 	wake     wake
 	clicks   map[string]*widget.Clickable
 	modes    []widget.Clickable
+	tips     map[string]*popups.TipState
+	keyTag   int // the keys' tag
 	grid     int // the pointer's tag
 	pull     calPull
 	drag     calDrag
@@ -159,7 +163,7 @@ func calColumn(cols []int, x float32) int {
 var CalendarNow = time.Now
 
 func NewCalendar(h Host, src agenda.Source) *Calendar {
-	v := &Calendar{base: newBase(h), src: src, now: CalendarNow, mode: calWork, clicks: map[string]*widget.Clickable{}, modes: make([]widget.Clickable, len(calModes))}
+	v := &Calendar{base: newBase(h), src: src, now: CalendarNow, mode: calWork, clicks: map[string]*widget.Clickable{}, tips: map[string]*popups.TipState{}, modes: make([]widget.Clickable, len(calModes))}
 	v.at = v.now()
 	if d := v.at.Weekday(); d == time.Saturday || d == time.Sunday {
 		v.mode = calWeek
@@ -268,6 +272,7 @@ func (v *Calendar) Layout(gtx C) D {
 	v.wake.schedule(v.h, now, now.Truncate(time.Minute).Add(time.Minute)) // the line of now
 	size := gtx.Constraints.Max
 	defer clipMax(gtx).Pop()
+	event.Op(gtx.Ops, &v.keyTag)
 	fill(gtx, image.Rectangle{Max: size}, v.p.Bg)
 	top := v.title(gtx)
 	part := func(y int, w func(gtx C)) {
@@ -301,11 +306,101 @@ func (v *Calendar) actions(gtx C, now time.Time) {
 		}
 	}
 	for v.clk("new").Clicked(gtx) {
-		at := now.Truncate(time.Minute).Add(time.Duration(30-now.Minute()%30) * time.Minute)
-		if v.mode == calDay && !sameDay(v.at, now) && v.at.After(now) {
-			at = agenda.Day(v.at).Add(9 * time.Hour)
+		v.next(now)
+	}
+	v.keys(gtx, now)
+}
+
+// next asks for a meeting at the next half hour, or in the morning of the day
+// shown.
+func (v *Calendar) next(now time.Time) {
+	at := now.Truncate(time.Minute).Add(time.Duration(30-now.Minute()%30) * time.Minute)
+	if v.mode == calDay && !sameDay(v.at, now) && v.at.After(now) {
+		at = agenda.Day(v.at).Add(9 * time.Hour)
+	}
+	v.create(at, 30*time.Minute)
+}
+
+// calKeys are the page's keys: Google Calendar's, and the arrows. W goes from
+// the work week to the whole one and back.
+var calKeys = map[string]key.Name{"today": "T", "back": key.NameLeftArrow, "next": key.NameRightArrow, "new": "C"}
+var calModeKeys = []key.Name{"D", "W", "W", "M"}
+
+// keys takes them while nothing else has the focus: a press on the page, or a
+// dialog that closed, gives it back.
+func (v *Calendar) keys(gtx C, now time.Time) {
+	if o, ok := v.h.(interface{ OverlayOpen() bool }); gtx.Focused(nil) && (!ok || !o.OverlayOpen()) {
+		gtx.Execute(key.FocusCmd{Tag: &v.keyTag})
+	}
+	fs := []event.Filter{key.FocusFilter{Target: &v.keyTag}, pointer.Filter{Target: &v.keyTag, Kinds: pointer.Press}}
+	for _, k := range calKeys {
+		fs = append(fs, key.Filter{Focus: &v.keyTag, Name: k})
+	}
+	for _, k := range []key.Name{"D", "W", "M"} {
+		fs = append(fs, key.Filter{Focus: &v.keyTag, Name: k})
+	}
+	for {
+		ev, ok := gtx.Event(fs...)
+		if !ok {
+			return
 		}
-		v.create(at, 30*time.Minute)
+		switch e := ev.(type) {
+		case pointer.Event:
+			if !gtx.Focused(&v.keyTag) {
+				gtx.Execute(key.FocusCmd{Tag: &v.keyTag})
+			}
+		case key.Event:
+			if e.State != key.Press {
+				continue
+			}
+			switch e.Name {
+			case calKeys["today"]:
+				v.at, v.scrolled = now, false
+			case calKeys["back"]:
+				v.step(-1)
+			case calKeys["next"]:
+				v.step(1)
+			case calKeys["new"]:
+				v.next(now)
+			case "D":
+				v.mode = calDay
+			case "W":
+				if v.mode == calWork {
+					v.mode = calWeek
+				} else {
+					v.mode = calWork
+				}
+			case "M":
+				v.mode = calMonth
+			}
+			v.h.Invalidate()
+		}
+	}
+}
+
+// tip says what a button does and which key does it.
+func (v *Calendar) tip(gtx C, name string, over bool, size image.Point, says string, k key.Name) {
+	t := v.tips[name]
+	if t == nil {
+		t = new(popups.TipState)
+		v.tips[name] = t
+	}
+	hint := string(k)
+	switch k {
+	case key.NameLeftArrow:
+		hint = "Left"
+	case key.NameRightArrow:
+		hint = "Right"
+	}
+	popups.Tooltip(gtx, v.th, t, over, size, popups.Below, says, hint)
+}
+
+// tipped is a button of the bar with its tip.
+func (v *Calendar) tipped(name, says string, w W) W {
+	return func(gtx C) D {
+		d := w(gtx)
+		v.tip(gtx, name, v.clk(name).Hovered(), d.Size, says, calKeys[name])
+		return d
 	}
 }
 
@@ -318,6 +413,9 @@ func (v *Calendar) create(at time.Time, length time.Duration) {
 	token := c.Interactive().ClientToken()
 	go v.src.New(token, at, length)
 }
+
+// Shown is what the page shows, as its bar says it (tests).
+func (v *Calendar) Shown() string { return v.period() }
 
 // period is what is shown, in words: "March 2026".
 func (v *Calendar) period() string {
@@ -362,9 +460,15 @@ func (v *Calendar) title(gtx C) int {
 	inset(0, 16, 0, 20, func(gtx C) D {
 		mid := layout.Middle
 		ch := []layout.FlexChild{
-			layout.Rigid(func(gtx C) D { return v.button(gtx, v.clk("today"), btnOutline, true, nsAgenda.T("Today")) }), hgap(8),
-			layout.Rigid(func(gtx C) D { return v.iconButton(gtx, v.clk("back"), "chevron-left", 28, 18, v.p.Sec) }),
-			layout.Rigid(func(gtx C) D { return v.iconButton(gtx, v.clk("next"), "chevron-right", 28, 18, v.p.Sec) }), hgap(8),
+			layout.Rigid(v.tipped("today", nsAgenda.T("Go to today"), func(gtx C) D {
+				return v.button(gtx, v.clk("today"), btnOutline, true, nsAgenda.T("Today"))
+			})), hgap(8),
+			layout.Rigid(v.tipped("back", nsAgenda.T("Earlier days"), func(gtx C) D {
+				return v.iconButton(gtx, v.clk("back"), "chevron-left", 28, 18, v.p.Sec)
+			})),
+			layout.Rigid(v.tipped("next", nsAgenda.T("Later days"), func(gtx C) D {
+				return v.iconButton(gtx, v.clk("next"), "chevron-right", 28, 18, v.p.Sec)
+			})), hgap(8),
 			layout.Flexed(1, func(gtx C) D {
 				w := gtx.Constraints.Max.X
 				gtx.Constraints.Min.X, gtx.Constraints.Max.X = 0, w-gtx.Dp(12)
@@ -379,7 +483,9 @@ func (v *Calendar) title(gtx C) int {
 			if narrow {
 				name = "+"
 			}
-			ch = append(ch, hgap(12), layout.Rigid(func(gtx C) D { return v.button(gtx, v.clk("new"), btnPrimary, true, name) }))
+			ch = append(ch, hgap(12), layout.Rigid(v.tipped("new", nsAgenda.T("New meeting"), func(gtx C) D {
+				return v.button(gtx, v.clk("new"), btnPrimary, true, name)
+			})))
 		}
 		return row(gtx, mid, ch...)
 	})(g)
@@ -411,6 +517,7 @@ func (v *Calendar) modeButtons(gtx C) D {
 				}
 				return layout.Center.Layout(gtx, func(gtx C) D { return v.label(gtx, 13, wBold, fg, nsAgenda.T(m)) })
 			})
+			v.tip(gtx, m, v.modes[i].Hovered(), g.Constraints.Max, nsAgenda.T(m), calModeKeys[i])
 		}()
 		x += widths[i]
 	}

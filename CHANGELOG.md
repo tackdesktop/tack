@@ -26,6 +26,10 @@
 
 - The name of a new channel is held to Teams' limit of 50 characters, and what Teams doesn't take in one is said while you type, instead of after it refuses.
 
+**Calendar**
+
+- It takes keys, as Google Calendar does: T for today, the arrows to move, D, W and M for the day, the week and the month, C for a new meeting. Each button says its own.
+
 **Closer to Slack**
 
 - What only Slack has is gone from more screens: agents and apps to add to a channel, permissions for members and guests, the topic of a conversation, the link of a huddle, external connections and lists in Preferences, and the form to send Slack feedback about a search.

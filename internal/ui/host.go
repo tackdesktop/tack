@@ -308,6 +308,9 @@ func (a *App) focusChannelComposer(ch string) {
 	}
 }
 
+// OverlayOpen is overlayOpen for a page that takes the keys nothing else has.
+func (a *App) OverlayOpen() bool { return a.overlayOpen() }
+
 // overlayOpen reports an overlay still up (n7.ZV: no focus move then).
 func (a *App) overlayOpen() bool {
 	for _, o := range a.overlays {

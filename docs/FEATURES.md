@@ -122,7 +122,7 @@
 | Camera and screen inside the app, with one person | 🟡 the camera works between people, and took up to half a minute to show until 0.9.8; the screen isn't tried between people |
 | Camera and screen in a group huddle, inside the app: up to nine cameras at once | 🧪 the camera is checked with Teams' echo service, not between people |
 | Camera and screen in a meeting | ✅ in Teams web, in your browser |
-| Calendar in a page of its own: day, work week, week and month | 🧪 |
+| Calendar in a page of its own: day, work week, week and month, with Google Calendar's keys | 🧪 |
 | Drag a meeting to another time, or its lower edge to change how long it is | 🧪 |
 | Click or drag over free hours to make a meeting; open one to join, answer, move or cancel it | 🧪 |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
