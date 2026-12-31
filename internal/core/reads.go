@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/some-du6e/clack/internal/acrank"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/logtag"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
@@ -632,14 +634,14 @@ func (a *App) Usergroups(ctx context.Context, query string, limit int) ([]Usergr
 			return nil, err
 		}
 	}
-	needle := strings.ToLower(strings.TrimPrefix(query, "@"))
+	needle := acrank.Fold(strings.TrimPrefix(query, "@"))
 	a.S.RLock()
 	out := make([]Usergroup, 0, len(a.S.Groups))
 	for _, g := range a.S.Groups {
 		if g.DateDelete != 0 {
 			continue // a deactivated group the directory or subteam_updated stored: nothing to mention
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(g.Handle), needle) && !strings.Contains(strings.ToLower(g.Name), needle) {
+		if needle != "" && !strings.Contains(acrank.Fold(g.Handle), needle) && !strings.Contains(acrank.Fold(g.Name), needle) {
 			continue
 		}
 		out = append(out, Usergroup{ID: g.ID, Handle: g.Handle, Name: g.Name, Description: g.Description, UserCount: g.UserCount})
@@ -647,7 +649,7 @@ func (a *App) Usergroups(ctx context.Context, query string, limit int) ([]Usergr
 	a.S.RUnlock()
 	if needle != "" {
 		sort.SliceStable(out, func(i, j int) bool {
-			pi, pj := strings.HasPrefix(strings.ToLower(out[i].Handle), needle), strings.HasPrefix(strings.ToLower(out[j].Handle), needle)
+			pi, pj := strings.HasPrefix(acrank.Fold(out[i].Handle), needle), strings.HasPrefix(acrank.Fold(out[j].Handle), needle)
 			if pi != pj {
 				return pi
 			}
@@ -1170,14 +1172,18 @@ func (a *App) Commands(ctx context.Context, query string) ([]Command, error) {
 		if cmds, err = a.C.Commands(ctx); err != nil {
 			return nil, err
 		}
+		cmds = a.withHereCommands(cmds)
 		a.mu.Lock()
 		a.cmdCache, a.cmdAt = cmds, time.Now()
 		a.mu.Unlock()
 	}
-	needle := strings.TrimPrefix(strings.ToLower(query), "/")
+	needle := strings.TrimPrefix(acrank.Fold(query), "/")
 	out := make([]Command, 0, len(cmds))
 	for _, c := range cmds {
-		if needle == "" || strings.Contains(strings.ToLower(c.Name), needle) {
+		if needle == "" || strings.Contains(acrank.Fold(c.Name), needle) {
+			if a.NotSlack && c.Type == "core" { // the app's own, in its language
+				c.Desc, c.Usage = i18n.L(c.Desc), i18n.L(c.Usage)
+			}
 			out = append(out, Command{Name: c.Name, Desc: c.Desc, Usage: c.Usage, Type: c.Type, AppID: c.AppID,
 				AppName: c.AppName, IconURL: c.IconURL(), Teams: c.Teams})
 		}

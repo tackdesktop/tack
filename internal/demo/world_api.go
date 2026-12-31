@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -130,6 +131,9 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 		w.mu.Unlock()
 		return okMap("presence", orStr(u.Presence, "away"), "online", u.Presence == "active"), true
 	case "users.setPresence":
+		w.mu.Lock()
+		w.away = f.Get("presence") == "away"
+		w.mu.Unlock()
 		w.setPresence(SelfID, map[string]string{"auto": "active", "away": "away"}[f.Get("presence")])
 		return okMap(), true
 	case "users.profile.set":
@@ -1140,8 +1144,9 @@ func (w *World) setSelfProfile(f url.Values) any {
 func (w *World) botsInfo(f url.Values) any {
 	ids := strings.Split(orStr(f.Get("bots"), f.Get("bot")), ",")
 	var out []map[string]any
+	bots := w.knownBots()
 	for _, id := range ids {
-		for _, b := range w.ws.Bots {
+		for _, b := range bots {
 			if b.BotID == id {
 				icons := map[string]any{}
 				for k, v := range b.Icons {
@@ -1158,20 +1163,49 @@ func (w *World) botsInfo(f url.Values) any {
 	return okMap("bots", out, "bot", out[0])
 }
 
+// knownBots are the workspace's bots and, in one of somebody else's service,
+// the people of it that are apps.
+func (w *World) knownBots() []Bot {
+	bots := slices.Clone(w.ws.Bots)
+	if w.custom == nil {
+		return bots
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for id, u := range w.users {
+		if !u.IsBot || u.Profile.BotID == "" || slices.ContainsFunc(bots, func(b Bot) bool { return b.UserID == id }) {
+			continue
+		}
+		app := orStr(u.Profile.APIAppID, "A"+strings.TrimPrefix(u.Profile.BotID, "B"))
+		icons := map[string]string{}
+		for k, v := range map[string]string{"image_48": u.Profile.Image48, "image_72": u.Profile.Image72, "image_192": u.Profile.Image192, "image_512": u.Profile.Image512} {
+			if v != "" {
+				icons[k] = v
+			}
+		}
+		bots = append(bots, Bot{UserID: id, BotID: u.Profile.BotID, AppID: app, Name: orStr(u.RealName, u.Name), Desc: u.Profile.Title, Icons: icons})
+	}
+	return bots
+}
+
 func (w *World) appProfile(bot, app string) (map[string]any, bool) {
-	for _, b := range w.ws.Bots {
+	for _, b := range w.knownBots() {
 		if (bot != "" && b.BotID == bot) || (app != "" && b.AppID == app) {
 			icons := map[string]any{}
 			for k, v := range b.Icons {
 				icons[k] = v
 			}
 			handle := strings.ToLower(b.Name)
+			by := "U0DEMOTHEO"
+			if w.custom != nil {
+				by = "" // nobody knows who added it
+			}
 			return map[string]any{"id": b.AppID, "name": b.Name, "desc": b.Desc, "app_card_color": b.Color,
 				"app_user_id": b.UserID, "team_id": TeamID, "enterprise_id": fakeslack.EnterpriseID,
 				"is_xoxa_app": false, "is_slack_integration": false, "is_workflow_app": false, "is_directory_published": false,
 				"is_installed": true, "is_shown_as_agent": b.UserID == InkwellID, "icons": icons,
 				"bot_user": map[string]any{"id": b.UserID, "username": handle},
-				"auth":     map[string]any{"created_by": "U0DEMOTHEO", "date_created": strconv.FormatInt(w.t0.Add(-90*24*3600e9).Unix(), 10), "revoked": false},
+				"auth":     map[string]any{"created_by": by, "date_created": strconv.FormatInt(w.t0.Add(-90*24*3600e9).Unix(), 10), "revoked": false},
 				"config":   map[string]any{"real_name": b.Name, "username": handle, "descriptive_label": b.Desc},
 				"commands": map[string]any{}}, true
 		}

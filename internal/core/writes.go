@@ -861,5 +861,10 @@ func (a *App) Command(ctx context.Context, o CommandOpts) (CommandResult, error)
 			return a.inviteCommand(ctx, o, cmd)
 		}
 	}
+	if a.NotSlack { // here_commands.go
+		if res, ran, err := a.hereCommand(ctx, o, cmd); ran {
+			return res, err
+		}
+	}
 	return a.serverCommand(ctx, cmd, o) // command.go
 }

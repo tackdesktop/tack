@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 	"strconv"
@@ -416,7 +417,7 @@ func (rc *acRowCtx) member(it acItem) {
 		box := rc.square(acPresBox, 4)
 		drawPresence(gtx, box, it.Presence == "active", rc.sel)
 	}
-	if it.Secondary != "" && rc.x < rc.right {
+	if it.Secondary != "" && rc.x < rc.right && (it.Secondary != it.Name || i18n.Brand() == "") { // elsewhere a person has one name
 		rc.line(acTextSize, font.Normal, acText, it.Secondary)
 		rc.gap(4)
 	}
@@ -470,7 +471,7 @@ func (rc *acRowCtx) channel(it acItem) {
 	col := acText
 	name := it.Name
 	if it.Archived {
-		col, name = acContext, name+" (archived)"
+		col, name = acContext, i18n.F("{name} (archived)", "name", name)
 	}
 	// SmallChannelEntity's ChannelIcon (client-boot 0FpA, /HhV
 	// getChannelIconType unfilled): the SvgIcon archive, lock or channel
@@ -532,7 +533,7 @@ func (rc *acRowCtx) command(it acItem) {
 		// App command: the app's icon (placeholder gray while it loads).
 		fillRRect(gtx, icon, gtx.Dp(acAvatarR), acPlaceBg)
 		rc.ac.drawImage(gtx, it.Command.IconURL, icon, gtx.Dp(acAvatarR), acPlaceBg)
-	case cmdSource(it.Command) == "Slack":
+	case it.Command == nil || it.Command.Type == "" || it.Command.Type == "core":
 		// a core or client command (omi8 gives it appName "Slack"):
 		// SlashCommandsAutocompleteMenuEntityIcon (boot-shared olrj)
 		// shows /img/slack_logo_mark.svg at 20px, on the row's own
@@ -568,7 +569,7 @@ func (rc *acRowCtx) command(it acItem) {
 // built-ins, "App · <AppName>" for app commands (matching Slack).
 func cmdSource(c *core.Command) string {
 	if c == nil || c.Type == "" || c.Type == "core" {
-		return "Slack"
+		return cmp.Or(i18n.Brand(), "Slack")
 	}
 	if c.AppName != "" {
 		return "App · " + c.AppName
@@ -641,17 +642,17 @@ func (ac *Autocomplete) layoutFooter(gtx layout.Context, r image.Rectangle) {
 	x += space
 	glyph(icons.Get("arrow-down-medium"), 10, 20)
 	x += space
-	txt(s, "to navigate")
+	txt(s, i18n.L("to navigate"))
 	x += gtx.Dp(16)
 	glyph(icons.Get("enter-font"), 12, 12)
 	x += space
-	txt(s, "to select")
+	txt(s, i18n.L("to select"))
 	x += gtx.Dp(16)
 	b := s
 	b.Weight = font.Bold
 	txt(b, "esc")
 	x += space
-	txt(s, "to dismiss")
+	txt(s, i18n.L("to dismiss"))
 }
 
 // layoutOfflineFooter is TextyAutocompleteMenu's showOfflineHelp item
