@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.11
+
+**Security**
+
+- A video made to keep Tack busy no longer can: thousands of made-up descriptions in one picture were each looked for among the others.
+
 ## 0.9.10
 
 **Huddles**

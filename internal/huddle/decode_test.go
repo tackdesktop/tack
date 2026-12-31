@@ -2,9 +2,11 @@ package huddle
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
+	"math/bits"
 	"math/rand/v2"
 	"os"
 	"slices"
@@ -279,6 +281,20 @@ func TestReadingUnits(t *testing.T) {
 	p.all = [][]byte{{0x67, 1, 2, 3, 0x80}, {0x68, 0x80, 1}}
 	if p.take([]byte{0x68, 0x80, 1}) || !p.take([]byte{0x68, 0x80, 2}) || len(p.all) != 2 || p.all[0][0] != 0x67 {
 		t.Errorf("%v", p.all)
+	}
+}
+
+// Thousands of made-up parameters in one picture are no work.
+func TestMadeUpParameters(t *testing.T) {
+	var units [][]byte
+	for n := range 50_000 {
+		v, zeros := uint32(n+1), bits.Len32(uint32(n+1))-1
+		b := binary.BigEndian.AppendUint32([]byte{0x68}, v<<(31-2*zeros))
+		units = append(units, append(b, 0x80))
+	}
+	p := parameters{}
+	if p.from(units); len(p.all) > 256 {
+		t.Errorf("%d are kept", len(p.all))
 	}
 }
 

@@ -215,6 +215,9 @@ type parameters struct {
 
 // take keeps a set, and reports whether it is another than before.
 func (p *parameters) take(nal []byte) bool {
+	if setID(nal) > 255 { // there is none: somebody makes them up, and each is looked for among the others
+		return false
+	}
 	same := func(o []byte) bool { return o[0]&0x1f == nal[0]&0x1f && setID(o) == setID(nal) }
 	if i := slices.IndexFunc(p.all, same); i >= 0 {
 		if bytes.Equal(p.all[i], nal) {
