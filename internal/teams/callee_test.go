@@ -470,6 +470,7 @@ func TestHuddleWithSomeone(t *testing.T) {
 	clear(p.numbers)
 	p.mu.Unlock()
 	both("with the camera, and Opus renumbered")
+	until("they get no picture", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return len(p.numbers) >= 2 }) // a slow Mac takes seconds to make an encoder
 	p.mu.Lock()
 	if p.numbers["audio 111"] != 0 || p.numbers["audio 104"] == 0 || len(p.numbers) < 2 {
 		t.Errorf("they got %v", p.numbers)
