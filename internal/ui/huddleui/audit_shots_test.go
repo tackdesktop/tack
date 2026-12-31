@@ -74,7 +74,7 @@ func TestHuddleShotsAudit(t *testing.T) {
 			labels = append(labels, it.Label)
 		}
 	}
-	want := []string{"Copy huddle link", "Go to #huddle-test", "Add topic", "Show captions", "Hide self-view", "Huddle preferences"}
+	want := []string{"Invite people", "Copy huddle link", "Go to #huddle-test", "Add topic", "Show captions", "Hide self-view", "Huddle preferences"}
 	if len(labels) != len(want) {
 		t.Fatalf("⋯ menu %q, want %q", labels, want)
 	}

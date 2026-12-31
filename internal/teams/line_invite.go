@@ -106,32 +106,9 @@ func (l *line) calls(mris []string, rings bool) {
 }
 
 // unanswered takes what Teams says of those who declined, or whom it couldn't
-// ring: by their ids, or with more about each.
+// ring.
 func (l *line) unanswered(raw json.RawMessage) {
-	var a struct {
-		Infos []struct {
-			ID string `json:"id"`
-		} `json:"participantInfos"`
-		People json.RawMessage `json:"participants"`
-	}
-	if json.Unmarshal(raw, &a) != nil {
-		return
-	}
-	var mris []string
-	for _, p := range a.Infos {
-		mris = append(mris, p.ID)
-	}
-	var ids []string
-	if json.Unmarshal(a.People, &ids) != nil {
-		var by []struct {
-			ID string `json:"id"`
-		}
-		_ = json.Unmarshal(a.People, &by)
-		for _, p := range by {
-			ids = append(ids, p.ID)
-		}
-	}
-	mris = append(mris, ids...)
+	mris := whom(raw)
 	l.logf("%d pessoa(s) não vieram", len(mris))
 	l.calls(mris, false)
 }

@@ -92,8 +92,9 @@ func (w *window) tileR(gtx C, s *huddle.Session, p huddle.Participant, cam strin
 		activeSpeaker(gtx, r, rad)
 	}
 	key := "tile:" + p.UserID + "/" + p.AttendeeID
+	over := w.tileInput(gtx, s, p, key, r)
 	at(gtx, r.Min, sz, func(gtx C) D {
-		return button(gtx, w.click(key), sz, func(gtx C, hov bool) {
+		return button(gtx, w.click(key), sz, func(gtx C, _ bool) {
 			tileEdge(gtx, sz, rad)
 			theme.RRect(gtx, image.Rectangle{Max: sz}, rad, hudTileBg)
 			drawn := false
@@ -116,16 +117,18 @@ func (w *window) tileR(gtx C, s *huddle.Session, p huddle.Participant, cam strin
 			if p.Muted || speaking {
 				w.micPill(gtx, sz, p.Muted, speaking, ink, now)
 			}
-			if hov {
+			if over && !p.Self {
 				w.namePill(gtx, sz, w.c.userName(p.UserID), p.Muted, speaking, ink, now)
-			}
-			if p.Reaction != "" && now.Sub(p.ReactedAt) < 4*time.Second {
-				w.reactionPill(gtx, p.Reaction, sz, now.Sub(p.ReactedAt))
-			} else if p.Sticker != "" {
-				w.stickerPill(gtx, p, sz)
 			}
 		}, nil)
 	})
+	if over && p.Self {
+		at(gtx, r.Min, sz, func(gtx C) D {
+			nr := w.namePill(gtx, sz, w.c.userName(p.UserID), p.Muted, speaking, w.ink(), now)
+			return at(gtx, nr.Min, nr.Size(), func(gtx C) D { return button(gtx, w.click(key+":name"), nr.Size(), nil, nil) })
+		})
+	}
+	w.tileOver(gtx, w.st, p, r, key, over, now)
 }
 
 // activeSpeaker is .p-huddle_peer_tile__active_speaker around r: a 3px
@@ -158,8 +161,8 @@ func (w *window) micPill(gtx C, sz image.Point, muted, speaking bool, ink tileIn
 	})
 }
 
-// namePill is .p-huddle_peer_tile__name_overlay (hover).
-func (w *window) namePill(gtx C, sz image.Point, name string, muted, speaking bool, ink tileInk, now time.Time) {
+// namePill is .p-huddle_peer_tile__name_overlay (hover). It returns its place.
+func (w *window) namePill(gtx C, sz image.Point, name string, muted, speaking bool, ink tileInk, now time.Time) image.Rectangle {
 	h := gtx.Dp(pillH)
 	icon := muted || speaking
 	x := gtx.Dp(8)
@@ -170,7 +173,7 @@ func (w *window) namePill(gtx C, sz image.Point, name string, muted, speaking bo
 	ls := labelSize(gtx, w.th, 13, theme.Bold, name)
 	pw := min(x+ls.X+gtx.Dp(8), maxW)
 	if pw <= 0 {
-		return
+		return image.Rectangle{}
 	}
 	r := image.Rect(gtx.Dp(8), sz.Y-gtx.Dp(8)-h, gtx.Dp(8)+pw, sz.Y-gtx.Dp(8))
 	bg, fg := ink.invPry, ink.invInk
@@ -190,6 +193,7 @@ func (w *window) namePill(gtx C, sz image.Point, name string, muted, speaking bo
 	at(gtx, image.Pt(r.Min.X+x, r.Min.Y+(h-ls.Y)/2), image.Pt(max(tw, ls.X), ls.Y), func(gtx C) D {
 		return w.th.Label(gtx, 13, theme.Bold, fg, name)
 	})
+	return r
 }
 
 // tileEdge is .p-huddle_peer_tile's box-shadow 0 0 0 1px #1d1c1d21: a
@@ -344,11 +348,7 @@ func (w *window) stickerPill(gtx C, p huddle.Participant, sz image.Point) {
 	}
 	at(gtx, r.Min, r.Size(), func(gtx C) D {
 		if p.Self { // "Click to remove sticker"
-			cl := w.click("sticker:self")
-			if cl.Clicked(gtx) {
-				go func() { _ = w.c.ToggleHand() }()
-			}
-			return button(gtx, cl, r.Size(), draw, nil)
+			return button(gtx, w.click("sticker:self"), r.Size(), draw, nil)
 		}
 		draw(gtx, false)
 		return D{Size: r.Size()}

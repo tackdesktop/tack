@@ -322,7 +322,7 @@ func (w *window) layoutBanner(gtx C, s *huddle.Session, r image.Rectangle) int {
 			return button(gtx, cl, ls, nil, func(gtx C) D {
 				d := w.th.Label(gtx, 15, theme.Regular, hudWhite, b.link)
 				if cl.Hovered() {
-					theme.Fill(gtx, image.Rect(0, d.Baseline+gtx.Dp(2), ls.X, d.Baseline+gtx.Dp(3)), hudWhite)
+					underline(gtx, d, ls.X, hudWhite)
 				}
 				return d
 			})

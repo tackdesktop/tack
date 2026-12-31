@@ -54,6 +54,12 @@ type window struct {
 	videoBtn  image.Rectangle // its caret, in the toolbar
 	leaveMenu *popups.Menu    // Leave options (leave_options.go)
 	leaveBtn  image.Rectangle // its caret, in the toolbar
+	person    *popups.Menu    // a tile's menu (tile_menu.go)
+	personKey string          // whose
+	personBtn image.Rectangle // the ⋮ of the tile under the pointer
+	people    *peoplePanel    // people_panel.go
+	hushed    []string        // who asked to come in when their banner was closed
+	st        huddle.State    // this frame's, for the tiles
 	audio     *popups.Menu    // the mic's Audio settings menu (audiomenu.go)
 	audioBtn  image.Rectangle // its caret, in the toolbar
 	barTop    int             // the toolbar's top in the window
@@ -437,7 +443,13 @@ func (w *window) layoutCall(gtx C) {
 	// margin 4px 4px 6px; between two the margins collapse to 6px
 	top := titleH
 	gap := gtx.Dp(4)
-	if lh := w.layoutLounge(gtx, s, image.Rect(gtx.Dp(4), top+gap, sz.X-gtx.Dp(4), top+gap)); lh > 0 {
+	if w.c.takePeople() && len(st.Knocking) > 0 {
+		w.openPeople(s)
+	}
+	if kh := w.layoutKnocks(gtx, s, st, image.Rect(gtx.Dp(4), top+gap, sz.X-gtx.Dp(4), top+gap+gtx.Dp(bannerH))); kh > 0 {
+		top += gap + kh + gtx.Dp(6)
+		gap = 0
+	} else if lh := w.layoutLounge(gtx, s, image.Rect(gtx.Dp(4), top+gap, sz.X-gtx.Dp(4), top+gap)); lh > 0 {
 		top += gap + lh + gtx.Dp(6)
 		gap = 0
 	}
@@ -643,7 +655,8 @@ func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, r image.Rectan
 		}
 	}
 	selfCam(st, cams) // your own tile shows your (mirrored) preview
-	w.phase = st.Phase
+	w.phase, w.st = st.Phase, st
+	ps, pins := w.c.pinnedFirst(st.RoomID, ps)
 	n := len(ps) + len(st.Invites)
 	if share == nil && len(cams) == 0 {
 		g := compactTiles(gtx, r, n)
@@ -661,9 +674,22 @@ func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, r image.Rectan
 		return
 	}
 	area := r.Inset(gtx.Dp(12))
+	// column draws the people from i on at the right, one under the other
+	col := min(gtx.Dp(132), area.Dx()/4)
+	column := func(i int) {
+		tile := min(col, (area.Dy()-gtx.Dp(8)*(n-i-1))/max(n-i, 1))
+		for y := area.Min.Y; i < n && y+tile <= area.Max.Y; i++ {
+			tr := image.Rect(area.Max.X-col, y, area.Max.X-col+tile, y+tile)
+			if i < len(ps) {
+				w.tile(gtx, s, ps[i], cams[ps[i].AttendeeID], tr, now)
+			} else {
+				w.inviteTile(gtx, st.Invites[i-len(ps)], tr)
+			}
+			y += tile + gtx.Dp(8)
+		}
+	}
 	if share != nil {
 		// the share takes the stage; the people sit in a column on the right
-		col := min(gtx.Dp(132), area.Dx()/4)
 		sr := image.Rect(area.Min.X, area.Min.Y, area.Max.X-col-gtx.Dp(10), area.Max.Y)
 		theme.RRect(gtx, sr, gtx.Dp(8), color.NRGBA{R: 0x1a, G: 0x1d, B: 0x21, A: 0xff})
 		if img, ok := w.vids.get(s, share.Key); ok {
@@ -682,20 +708,10 @@ func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, r image.Rectan
 		w.popoutButton(gtx, share, sr)
 		// no presenter label on the shared screen: Slack names the presenter
 		// only on a screen share tile's footer in the grid
-		tile := min(col, (area.Dy()-gtx.Dp(8)*(n-1))/max(n, 1))
-		y := area.Min.Y
-		for i := 0; i < n; i++ {
-			if y+tile > area.Max.Y {
-				break
-			}
-			tr := image.Rect(area.Max.X-col, y, area.Max.X-col+tile, y+tile)
-			if i < len(ps) {
-				w.tile(gtx, s, ps[i], cams[ps[i].AttendeeID], tr, now)
-			} else {
-				w.inviteTile(gtx, st.Invites[i-len(ps)], tr)
-			}
-			y += tile + gtx.Dp(8)
-		}
+		column(0)
+	} else if pins > 0 {
+		w.pinnedTiles(gtx, s, ps[:pins], cams, area, col, n > pins, now)
+		column(pins)
 	} else if n > 0 {
 		gap := gtx.Dp(8)
 		best, bc := 0, 1

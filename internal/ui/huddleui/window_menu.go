@@ -125,19 +125,7 @@ func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []p
 	}
 	// useHideSelfMenuItem: only with someone else in the huddle
 	if len(st.Participants) > 1 {
-		hide := c.hideSelf.Load()
-		items = append(items, popups.MenuItem{Key: "hidingSelf", Label: nsHuddles.T("Hide self-view"), Checked: hide, Do: func() {
-			c.hideSelf.Store(!hide)
-			if !hide { // "user_self_view_is_hidden": Self-view is hidden. Undo
-				// HuddlesInformationalBanner (boot-shared): this banner's
-				// icon is the SvgIcon eye-closed
-				text, undo, _ := linkParts("<strong>Self-view is hidden.</strong> <a>Undo</a>")
-				c.showBannerLink(text, "eye-closed", undo, func() { c.hideSelf.Store(false) })
-			} else {
-				c.showBanner("", "")
-			}
-			c.changed()
-		}})
+		items = append(items, c.hideSelfItem())
 	}
 	// useAVPreferencesSettingsMenuItem("Huddle preferences", open-in-window)
 	items = append(items, popups.Sep(), popups.MenuItem{Key: "huddle-preferences", Label: nsHuddles.T("Huddle preferences"), External: true, Do: func() {
@@ -146,6 +134,23 @@ func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []p
 		}
 	}})
 	return items
+}
+
+// hideSelfItem is useHideSelfMenuItem, in the ⋯ menu and on your own tile.
+func (c *Controller) hideSelfItem() popups.MenuItem {
+	hide := c.hideSelf.Load()
+	return popups.MenuItem{Key: "hidingSelf", Label: nsHuddles.T("Hide self-view"), Checked: hide, Do: func() {
+		c.hideSelf.Store(!hide)
+		if !hide { // "user_self_view_is_hidden": Self-view is hidden. Undo
+			// HuddlesInformationalBanner (boot-shared): this banner's
+			// icon is the SvgIcon eye-closed
+			text, undo, _ := linkParts("<strong>Self-view is hidden.</strong> <a>Undo</a>")
+			c.showBannerLink(text, "eye-closed", undo, func() { c.hideSelf.Store(false) })
+		} else {
+			c.showBanner("", "")
+		}
+		c.changed()
+	}}
 }
 
 // goToLabel is HuddleGoToTipContent: "Go to direct message" for a DM or
@@ -203,7 +208,7 @@ func (w *window) toggleAudio(s *huddle.Session) {
 // closeMenus closes the toolbar's menus and pickers (one is open at a
 // time, as Slack's popovers close on the next click outside them).
 func (w *window) closeMenus() {
-	for _, m := range []**popups.Menu{&w.more, &w.audio, &w.video, &w.leaveMenu, &w.lounge.menu} {
+	for _, m := range []**popups.Menu{&w.more, &w.audio, &w.video, &w.leaveMenu, &w.lounge.menu, &w.person} {
 		if *m != nil {
 			(*m).Dismiss()
 			*m = nil
@@ -214,6 +219,7 @@ func (w *window) closeMenus() {
 		w.stick.Dismiss()
 		w.stick = nil
 	}
+	w.people = nil
 }
 
 // toggleStickers opens (or closes) the sticker caret's HuddleStickerGrid
@@ -267,7 +273,13 @@ func (w *window) layoutMore(gtx C) {
 			w.quick = nil
 		}
 	}
-	for _, m := range []**popups.Menu{&w.video, &w.leaveMenu, &w.lounge.menu, &w.more, &w.audio} {
+	if p := w.people; p != nil {
+		p.Layout(gtx, w.st)
+		if p.done && w.people == p {
+			w.people = nil
+		}
+	}
+	for _, m := range []**popups.Menu{&w.video, &w.leaveMenu, &w.lounge.menu, &w.more, &w.audio, &w.person} {
 		if mm := *m; mm != nil {
 			end := inspectLayer(gtx, mm)
 			mm.Layout(gtx)

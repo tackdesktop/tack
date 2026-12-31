@@ -112,6 +112,9 @@
 | No echo through the speakers (macOS) | 🟡 measured on a machine whose output is wired to its input |
 | Being muted by somebody else, and unmuting | 🧪 tried against a made-up call, not with Teams' own app |
 | Call more people into a huddle going on | 🧪 tried against a made-up call, not with Teams' own app |
+| See who waits in a meeting's lobby, and let them in or turn them away | 🧪 tried against a made-up call, not with Teams' own app |
+| Mute somebody else, or remove them from a huddle | 🧪 tried against a made-up call, not with Teams' own app |
+| Pin people on the stage | ✅ |
 | Raised hand and reactions, both ways | 🧪 tried against a made-up call, not with Teams' own app |
 | The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |
 | Receive and decline a huddle | 🧪 |

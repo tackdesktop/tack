@@ -279,6 +279,7 @@ func (c *Controller) layoutDock(gtx C, th *theme.Theme, sz image.Point) D {
 		return dd
 	})
 
+	ox = c.dockKnocks(gtx, th, st, ox-gtx.Dp(8), by+btnH/2, sz.X >= gtx.Dp(1220)) + gtx.Dp(8)
 	if collapsed {
 		d.resp = dockResp{} // HuddleToolbarCenterButtons unmounts
 		// headphones + the title, 15px bold, in the left 40%

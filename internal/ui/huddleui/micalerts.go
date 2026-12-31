@@ -123,7 +123,7 @@ func linkPara(gtx C, th *theme.Theme, cl *widget.Clickable, before, link, after 
 		return button(gtx, cl, image.Pt(lw, lh), nil, func(gtx C) D {
 			d := th.Label(gtx, 15, theme.Regular, th.C.Link, link)
 			if cl.Hovered() {
-				theme.Fill(gtx, image.Rect(0, d.Baseline+gtx.Dp(2), lw, d.Baseline+gtx.Dp(3)), th.C.Link)
+				underline(gtx, d, lw, th.C.Link)
 			}
 			return D{Size: image.Pt(lw, lh)}
 		})
@@ -403,7 +403,7 @@ func (w *window) layoutNoAudio(gtx C, s *huddle.Session, width int) D {
 	at(gtx, image.Pt(pad+ic+gap+lx, pad+ly), lw, func(gtx C) D {
 		return button(gtx, cl, lw, nil, func(gtx C) D {
 			d := th.Label(gtx, 13, theme.Bold, hudWhite, link)
-			theme.Fill(gtx, image.Rect(0, d.Baseline+gtx.Dp(2), lw.X, d.Baseline+gtx.Dp(3)), hudWhite)
+			underline(gtx, d, lw.X, hudWhite)
 			return d
 		})
 	})

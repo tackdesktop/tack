@@ -129,6 +129,9 @@ type State struct {
 	// Invites are the people the huddle rang who aren't in it (yet), in
 	// the order they were rung: Slack draws them as pending tiles.
 	Invites []Invite
+	// Knocking are the people outside who ask to come in, and whom the viewer may
+	// let in (Slack's knockingUsers).
+	Knocking []string
 }
 
 // Invite is one rung person: Status is Slack's invite status ("pending",
@@ -268,6 +271,7 @@ type Session struct {
 	people        map[string]*Participant // by user id
 	order         []string
 	invites       map[string]string // user -> invite status (Invite)
+	knocking      []string          // who asks to come in (line_door.go)
 	inviteOrd     []string
 	byAtt         map[string]string // attendee id -> people key (user id, or "U…/<attendee>" for a second device)
 	streamAt      map[uint32]string // audio stream id -> attendee id
@@ -452,7 +456,7 @@ func (s *Session) State() State {
 	st := State{Phase: s.phase, Ringing: s.ringing, Err: s.err, RoomID: s.join.RoomID, Channel: s.join.Channel,
 		ThreadChannel: s.join.ThreadCh, ThreadTS: s.join.ThreadTS, Name: s.join.Name, Background: s.join.Background,
 		SelfAttendee: s.join.Attendee.AttendeeID, Muted: s.muted, Deafened: s.deafened, CaptionsOn: s.captions,
-		Mic: s.micStatus, MicErr: s.micErr}
+		Mic: s.micStatus, MicErr: s.micErr, Knocking: s.knocking}
 	if s.join.DateStart > 0 {
 		st.Started = time.Unix(s.join.DateStart, 0)
 	}

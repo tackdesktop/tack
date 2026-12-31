@@ -670,7 +670,7 @@ func (c *Controller) displayName(id string) string {
 			return u.RealName
 		}
 	}
-	return "Someone"
+	return i18n.L("Someone")
 }
 
 func (c *Controller) workspaceName() string {

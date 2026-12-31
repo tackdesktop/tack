@@ -6,6 +6,8 @@
 
 - More people can be called into a huddle: **Invite people**, in its ⋯ menu, as in Slack. It says who is in it, offers the people of the conversation and those you talk to most, and shows who was invited until they come or decline. A huddle between two becomes a group's in Teams, with a conversation for everybody.
 - When somebody mutes you in a call in Teams, your microphone shows it, and turning it on again makes you heard. It looked on, and nobody heard you. Where only the organizer may unmute people, it goes back off instead of pretending.
+- Who runs a meeting in Teams sees who is waiting to come in, over the huddle and on the bar at the bottom of the main window, and lets them in or turns them away, one by one or all at once. They waited and nobody in Tack knew.
+- Each person in a huddle has a ⋮ menu, as in Slack: view their profile, mute their microphone, pin them, remove them from the huddle. In a Teams meeting, muting and removing are for who presents or organizes it. Pinned people take the stage, and a click on anybody opens their profile.
 - A reaction that didn't reach the call goes away instead of looking sent.
 - What a shared screen shows last no longer stays unfinished when the network loses its end and nothing moves after it.
 

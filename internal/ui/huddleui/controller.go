@@ -131,6 +131,8 @@ type Controller struct {
 
 	dockOrigin image.Point // the dock's window position (menus anchor to it)
 	hideSelf   atomic.Bool // the ⋯ menu's "Hide self-view" (isHidingSelf)
+	pins       pinned      // tile_menu.go; under mu
+	wantPeople bool        // the window opens with its people (people_panel.go); under mu
 
 	alone  aloneTimer // huddles_alone_timeout (alone.go)
 	tick   sessionTick

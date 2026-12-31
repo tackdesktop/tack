@@ -99,6 +99,13 @@ func emojiAt(gtx C, th *theme.Theme, box image.Point, px int, txt string) D {
 	return d
 }
 
+// underline draws a link's line under the label d, w wide: a label's baseline is
+// told from its bottom.
+func underline(gtx C, d D, w int, col color.NRGBA) {
+	y := d.Size.Y - d.Baseline + gtx.Dp(2)
+	theme.Fill(gtx, image.Rect(0, y, w, y+max(1, gtx.Dp(1))), col)
+}
+
 func labelSize(gtx C, th *theme.Theme, size unit.Sp, w font.Weight, txt string) image.Point {
 	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)} // natural size, whatever the caller's Min
 	m := op.Record(gtx.Ops)
