@@ -165,7 +165,7 @@ func (d *ChannelDetails) membersAddLabel() string {
 		return nsChannelDetails.T("Add people")
 	}
 	if cdGroup(d.kind) != "channel" || d.elsewhere() {
-		return "Add people" // a group DM takes no agents, and only Slack has them
+		return i18n.L("Add people") // a group DM takes no agents, and only Slack has them
 	}
 	return "Add people or agents"
 }
@@ -182,7 +182,7 @@ func (d *ChannelDetails) membersSearch() {
 	if d.agentsImproved() {
 		d.find.ph, d.find.ns = "Find people", nsChannelDetails
 	} else if d.elsewhere() {
-		d.find.ph, d.find.ns = "Find people", ""
+		d.find.ph, d.find.ns = i18n.L("Find people"), ""
 	} else {
 		d.find.ph, d.find.ns = "Find people or agents", ""
 	}
