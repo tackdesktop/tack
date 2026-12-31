@@ -70,6 +70,20 @@ func (v *videoSink) pli() {
 	_ = v.pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: v.ssrc}})
 }
 
+// The end of a picture that nothing comes after, as what a shared screen shows
+// last, is asked for after endAfter, then twice more, each after twice as long,
+// and then a whole picture is. What wasn't sent yet is nothing to who is asked.
+const (
+	endAfter = 60 * time.Millisecond
+	endTries = 3
+)
+
+func (v *videoSink) askEnd(next uint16) {
+	if v.pc != nil {
+		_ = v.pc.WriteRTCP([]rtcp.Packet{&rtcp.TransportLayerNack{MediaSSRC: v.ssrc, Nacks: []rtcp.NackPair{{PacketID: next, LostPackets: 7}}}})
+	}
+}
+
 func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 	in := &pictures{}
 	dec := newDecoder(v.logf)
@@ -120,6 +134,7 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 	}
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
+	asked := 0 // for the end of the newest picture
 	for {
 		select {
 		case <-done:
@@ -135,6 +150,10 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 		if in.waiting() || !broken.IsZero() { // nothing more may come to tell that a piece is missing
 			wait = pictureWait * 3 / 4
 		}
+		next, open := in.open()
+		if open && asked < endTries {
+			wait = endAfter << asked
+		}
 		_ = track.SetReadDeadline(time.Now().Add(wait))
 		pkt, _, err := track.ReadRTP()
 		if err != nil {
@@ -144,9 +163,18 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 			default:
 			}
 			if isTimeout(err) {
-				if !v.idle.Load() {
-					give()
+				if v.idle.Load() {
+					continue
 				}
+				if open {
+					if asked++; asked <= endTries {
+						v.askEnd(next)
+					} else if broken.IsZero() { // from here on it is asked for until it comes
+						broken = time.Now()
+						v.pli()
+					}
+				}
+				give()
 				continue
 			}
 			return
@@ -164,6 +192,7 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 			v.lastPLI = time.Time{}
 			v.pli()
 		}
+		asked = 0
 		in.push(pkt, time.Now())
 		give()
 	}

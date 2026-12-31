@@ -106,6 +106,16 @@ func (b *pictures) pop(now time.Time) (picture []byte, lost bool) {
 // waiting: something came that isn't a whole picture yet.
 func (b *pictures) waiting() bool { return b.started && int16(b.last-b.head) >= 0 }
 
+// open is the packet that should have come after the newest: the picture has not
+// ended there. What nothing comes after is in no list of what is missing.
+func (b *pictures) open() (next uint16, is bool) {
+	if !b.waiting() {
+		return 0, false
+	}
+	p := b.at(b.last)
+	return b.last + 1, p != nil && len(p.Payload) > 0 && !p.Marker
+}
+
 // end finds where the picture at head ends (the packet after it), or the first
 // one that is missing.
 func (b *pictures) end() (end uint16, whole bool) {
