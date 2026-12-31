@@ -1560,7 +1560,10 @@ func pfMetrics(size BtnSize) pfBtnMetrics {
 func pfBtnParts(gtx layout.Context, th *theme.Theme, m pfBtnMetrics, s pfBtnSpec) (iw, tw, cw int) {
 	tw = textW(gtx, th, m.fs, theme.Bold, s.label)
 	if s.lead != "" {
-		iw = dp(gtx, m.isz) + dp(gtx, 4)
+		iw = dp(gtx, m.isz)
+		if s.label != "" {
+			iw += dp(gtx, 4)
+		}
 	}
 	if s.caret {
 		cw = dp(gtx, 6) + dp(gtx, m.csz)
@@ -1658,7 +1661,9 @@ func pfBtnRow(gtx layout.Context, th *theme.Theme, size BtnSize, specs []pfBtnSp
 		avail = w - gap*(n-1)
 	}
 	sum, widest := 0, 0
+	var lead [4]string
 	for i := 0; i < n; i++ {
+		lead[i] = specs[i].lead
 		widths[i] = pfBtnNatural(gtx, th, m, specs[i])
 		sum, widest = sum+widths[i], max(widest, widths[i])
 	}
@@ -1667,6 +1672,15 @@ func pfBtnRow(gtx layout.Context, th *theme.Theme, size BtnSize, specs []pfBtnSp
 	for i := n - 1; i >= 0 && sum > avail; i-- {
 		if specs[i].lead != "" && specs[i].label != "" {
 			specs[i].lead = ""
+			sum -= widths[i]
+			widths[i] = pfBtnNatural(gtx, th, m, specs[i])
+			sum += widths[i]
+		}
+	}
+	// and where that isn't enough, the huddle's word: its icon says it
+	for i := n - 1; i >= 0 && sum > avail; i-- {
+		if lead[i] != "" && specs[i].caret {
+			specs[i].lead, specs[i].label = lead[i], ""
 			sum -= widths[i]
 			widths[i] = pfBtnNatural(gtx, th, m, specs[i])
 			sum += widths[i]

@@ -975,7 +975,8 @@ func (f *Files) tile(gtx C, t fileTemplate, c *widget.Clickable, sz image.Point)
 	})
 }
 
-// filterBar: segment buttons left; Types / sort / Filters right.
+// filterBar: segment buttons left; Types / sort / Filters right, or under
+// them where there isn't room for both (Slack's row wraps).
 func (f *Files) filterBar(gtx C) D {
 	all := nsBrowsers.T("All")
 	switch f.nav {
@@ -994,7 +995,8 @@ func (f *Files) filterBar(gtx C) D {
 			})
 		}))
 	}
-	ch = append(ch, layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }))
+	segments := ch
+	ch = make([]layout.FlexChild, 0, 5)
 	if f.nav == 0 {
 		ch = append(ch, layout.Rigid(func(gtx C) D {
 			// filter_file_types_recents: always "{n} Types" (the selected
@@ -1016,7 +1018,30 @@ func (f *Files) filterBar(gtx C) D {
 		hgap(8),
 		layout.Rigid(func(gtx C) D { return f.filtersButton(gtx) }),
 	)
-	return row(gtx, layout.Middle, ch...)
+	lay := func(ch []layout.FlexChild) (op.CallOp, image.Point) {
+		m := op.Record(gtx.Ops)
+		g := gtx
+		g.Constraints.Min = image.Point{}
+		g.Constraints.Max.X = 1 << 16
+		d := row(g, layout.Middle, ch...)
+		return m.Stop(), d.Size
+	}
+	left, ls := lay(segments)
+	right, rs := lay(ch)
+	w, at := gtx.Constraints.Max.X, image.Point{}
+	h := max(ls.Y, rs.Y)
+	if ls.X+rs.X <= w {
+		at.X = w - rs.X
+	} else {
+		at.Y = ls.Y + gtx.Dp(8)
+		h = at.Y + rs.Y
+	}
+	left.Add(gtx.Ops)
+	func() {
+		defer opOffset(gtx, at).Pop()
+		right.Add(gtx.Ops)
+	}()
+	return D{Size: image.Pt(w, h)}
 }
 
 // filtersLabel is the Filters control's value (filter_file_types_main):

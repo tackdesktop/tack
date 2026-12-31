@@ -63,6 +63,11 @@ func TestTackTour(t *testing.T) {
 			if part == "prefs" {
 				size.Y = 740
 			}
+			if s := os.Getenv("TACK_TOUR_SIZE"); s != "" { // 1000x680
+				if _, err := fmt.Sscanf(s, "%dx%d", &size.X, &size.Y); err != nil {
+					t.Fatalf("TACK_TOUR_SIZE: %v", err)
+				}
+			}
 			e, _, ids := tackWindow(t, lang, size, 1)
 			e.setDark(dark)
 			name := AppName
