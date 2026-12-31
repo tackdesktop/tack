@@ -323,7 +323,7 @@ func tourDialogs(tr *tour) {
 	tr.open(ch)
 	tr.shot("d01-status", func() { a.openStatusFromShortcut() })
 	tr.shot("d02-create-channel", func() { a.OpenCreateChannel() })
-	for i, tab := range []string{"Overview", "Members", "Tabs", "Settings"} {
+	for i, tab := range []string{"Overview", "Members", "Settings"} {
 		tr.shot("d03-details-"+string(rune('a'+i))+"-"+tab, func() { a.OpenDetailsTab(ch, tab) })
 	}
 	tr.shot("d04-details-dm", func() { a.OpenDetailsTab(dm, "about") })

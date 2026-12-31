@@ -337,8 +337,8 @@ func (d *ChannelDetails) setTabs() {
 			kinds = []int{cdAbout, cdMembers, cdTabs, cdAutomations}
 		}
 	}
-	if d.h.Core().NotSlack { // Slack's apps and workflows aren't there
-		kinds = slices.DeleteFunc(kinds, func(k int) bool { return k == cdApps || k == cdAutomations })
+	if d.h.Core().NotSlack { // Slack's apps and workflows aren't there, and the tabs are changed in the service's own app
+		kinds = slices.DeleteFunc(kinds, func(k int) bool { return k == cdApps || k == cdAutomations || k == cdTabs })
 	}
 	// BaseAboutChannelModal shows Settings when the settings sections
 	// (jf5b) aren't empty, never to guests

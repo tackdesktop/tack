@@ -273,8 +273,8 @@ func (v *KeyboardShortcuts) subtitle(gtx C) D {
 		k := k
 		ch = append(ch, layout.Rigid(func(gtx C) D { return v.keyChip(gtx, k, true) }))
 	}
-	ch = append(ch, layout.Rigid(func(gtx C) D { return v.label(gtx, 15, wReg, muted, " to toggle this panel") }))
-	return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D { return row(gtx, layout.Middle, ch...) })
+	ch = append(ch, layout.Flexed(1, func(gtx C) D { return v.para(gtx, 15, 22, wReg, muted, 2, " to toggle this panel") }))
+	return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx C) D { return row(gtx, layout.Middle, ch...) })
 }
 
 // shortcutRow is Shortcut: the title (a button when the row runs a
@@ -286,6 +286,10 @@ func (v *KeyboardShortcuts) shortcutRow(gtx C, i int, sc shortcut.Shortcut) D {
 	m := opRecordKeys(gtx, v, sc.Keys)
 	keysW := m.size.X
 	tw := max(0, cw-keysW-gtx.Dp(8))
+	under := tw < gtx.Dp(100) // a narrow pane: the keys go under the title, which would break inside its words
+	if under {
+		tw = cw
+	}
 	// the title on its 22px line, 12px above and below
 	tg := gtx
 	tg.Constraints = layout.Constraints{Max: image.Pt(tw, gtx.Constraints.Max.Y)}
@@ -319,12 +323,17 @@ func (v *KeyboardShortcuts) shortcutRow(gtx C, i int, sc shortcut.Shortcut) D {
 	}
 	tcall := rec.Stop()
 	h := max(td.Size.Y, m.size.Y)
+	at := image.Pt(in+cw-keysW, (h-m.size.Y)/2)
+	if under {
+		at = image.Pt(in-gtx.Dp(4), td.Size.Y-gtx.Dp(8))
+		h = at.Y + m.size.Y + gtx.Dp(8)
+	}
 	func() {
 		defer opOffset(gtx, image.Pt(in, 0)).Pop()
 		tcall.Add(gtx.Ops)
 	}()
 	func() {
-		defer opOffset(gtx, image.Pt(in+cw-keysW, (h-m.size.Y)/2)).Pop()
+		defer opOffset(gtx, at).Pop()
 		m.call.Add(gtx.Ops)
 	}()
 	hl := max(1, gtx.Dp(1))
