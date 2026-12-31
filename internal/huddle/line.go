@@ -498,6 +498,23 @@ func (l *Leg) HandRaised() {
 	}
 }
 
+// Silenced is the call having muted the viewer: their microphone goes off here
+// too, and they are told, as when somebody mutes them in Slack.
+func (l *Leg) Silenced() {
+	s := l.s
+	s.mu.Lock()
+	was, self := s.muted, s.join.Attendee.AttendeeID
+	s.mu.Unlock()
+	if was {
+		return
+	}
+	s.SetMuted(true)
+	if s.o.OnPeer != nil {
+		m := &PeerMessage{MuteRequest: &MuteRequest{PeerID: self}}
+		s.o.OnPeer(PeerEvent{Topic: TopicData, Message: m, Kind: m.Kind(), SelfAttendeeID: self})
+	}
+}
+
 // Speaking marks user as speaking now.
 func (l *Leg) Speaking(users ...string) {
 	s := l.s

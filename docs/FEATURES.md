@@ -110,6 +110,7 @@
 | A huddle goes on when the computer changes to another network | 🧪 checked by cutting the network between two connections here, not with Teams' own app |
 | A piece of a voice that the network loses is found again, theirs and yours | 🧪 checked over made-up networks and in a call between two connections here, not with Teams' own app |
 | No echo through the speakers (macOS) | 🟡 measured on a machine whose output is wired to its input |
+| Being muted by somebody else, and unmuting | 🧪 tried against a made-up call, not with Teams' own app |
 | Call more people into a huddle going on | 🧪 tried against a made-up call, not with Teams' own app |
 | Raised hand and reactions, both ways | 🧪 tried against a made-up call, not with Teams' own app |
 | The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |

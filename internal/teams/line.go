@@ -195,8 +195,10 @@ type line struct {
 	raising sync.Mutex   // one change of the viewer's hand at a time
 	turning atomic.Int32 // changes of it still being told
 
-	mu   sync.Mutex
-	hand struct { // the viewer's, while it is up
+	mu    sync.Mutex
+	side  *huddle.Leg // the session's, once connected
+	muted silenced
+	hand  struct { // the viewer's, while it is up
 		id    string
 		seen  bool // the call told everybody of it
 		waits bool // for the call to go through
@@ -1466,6 +1468,9 @@ func (l *line) hangup(ctx context.Context, accepted bool) {
 
 // SetMuted implements huddle.Line: the others see the microphone's state.
 func (l *line) SetMuted(muted bool) {
+	if !muted {
+		l.unmute()
+	}
 	l.mu.Lock()
 	l.seq++
 	seq, up := l.seq, l.up
@@ -1477,7 +1482,7 @@ func (l *line) SetMuted(muted bool) {
 
 func (l *line) connected(leg *huddle.Leg, by string) {
 	l.mu.Lock()
-	l.up = true
+	l.up, l.side = true, leg
 	if by != "" && by != l.b.tenant.Self {
 		l.people[by] = huddle.LinePerson{User: l.b.userID(by)}
 	}
@@ -1520,7 +1525,9 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 					Label     string  `json:"label"`
 					Direction string  `json:"direction"`
 					Source    flexInt `json:"sourceId"`
+					Muted     *bool   `json:"serverMuted"`
 				} `json:"mediaStreams"`
+				MuteVersion flexInt `json:"serverMuteVersion"`
 			} `json:"call"`
 		} `json:"endpoints"`
 	}
@@ -1543,6 +1550,14 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 	}
 	if own := r.Participants[l.b.tenant.Self]; own != nil {
 		l.ownHand(leg, own.Published)
+		me, _ := l.from["endpointId"].(string)
+		for id, e := range own.Endpoints {
+			for _, s := range e.Call.Streams {
+				if s.Type == "audio" && s.Muted != nil && (strings.EqualFold(id, me) || len(own.Endpoints) == 1) {
+					l.ownMute(leg, *s.Muted, int(e.Call.MuteVersion))
+				}
+			}
+		}
 	}
 	l.mu.Lock()
 	for mri, p := range r.Participants {
@@ -1579,6 +1594,9 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 				kind := s.Type
 				if s.Label == labelScreen || kind == "x"+labelScreen {
 					kind = labelScreen
+				}
+				if kind == "audio" && s.Muted != nil && *s.Muted {
+					who.Muted = true
 				}
 				switch {
 				case s.Source <= 0:
