@@ -809,6 +809,9 @@ func (m *HuddleStartModal) Start() {
 			pfOpenFull(h, uid) // as picking such a person in the search does
 			return
 		}
+		if h.Core() != c { // another workspace came to the front meanwhile
+			return
+		}
 		start(cv.ID)
 	})
 }
@@ -903,8 +906,11 @@ func (m *HuddleStartModal) keys(gtx layout.Context) {
 			m.list.Position = layout.Position{}
 			m.lookUp(m.query())
 		case widget.SubmitEvent:
-			if ms := m.Matches(); at < 0 && len(ms) > 0 && m.query() != "" {
-				m.pick = ms[0].ID
+			// against what is typed by now: the pick may be from before it
+			if ms := m.Matches(); m.query() != "" && !slices.ContainsFunc(ms, func(c SectionConv) bool { return c.ID == m.pick }) {
+				if m.pick = ""; len(ms) > 0 {
+					m.pick = ms[0].ID
+				}
 			}
 			if m.pick != "" {
 				m.Start()

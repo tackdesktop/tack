@@ -559,6 +559,44 @@ func TestSignInWindowIsClosed(t *testing.T) {
 	}
 }
 
+// Asked for, the window is up before who connects at the start tries again.
+func TestSignInAsked(t *testing.T) {
+	br, _, _ := fakeBrowser(t)
+	whoAnswers(t, br)
+	b := attach(Tenant{}, &Remote{page: br}, br)
+	select {
+	case <-b.SignInAsked():
+		t.Fatal("nobody asked")
+	default:
+	}
+	b.askSignIn()
+	select {
+	case <-b.SignInAsked():
+	case <-time.After(5 * time.Second):
+		t.Fatal("asked for, and nobody knows")
+	}
+	if !br.Signing() {
+		t.Error("the window isn't up")
+	}
+	b.Woke()
+	select {
+	case <-b.Awake():
+	default:
+		t.Error("another network wakes nobody")
+	}
+}
+
+// One conversation that didn't come isn't Teams not answering.
+func TestOneConversationIsNoOutage(t *testing.T) {
+	var err error = oneConv{context.DeadlineExceeded}
+	if !errors.As(err, new(oneConv)) || !unanswered(err) {
+		t.Error("it isn't what it is")
+	}
+	if errors.As(error(context.DeadlineExceeded), new(oneConv)) {
+		t.Error("everything is one conversation")
+	}
+}
+
 // A page that loads again takes its sockets with it and says nothing: who
 // listens to it is told. Before that there is nobody to tell.
 func TestReloadedPageIsTold(t *testing.T) {

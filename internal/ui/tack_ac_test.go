@@ -12,6 +12,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // The composer's lists open for each of their characters, one after another.
@@ -67,6 +68,7 @@ func TestTackCommands(t *testing.T) {
 		{"/away", "", "ausente"}, {"/away", "", "disponível"}, {"/away", "", "ausente"}, {"/active", "", "disponível"},
 		{"/dnd", "2 horas", "pausadas até"}, {"/dnd", "", "voltaram"}, {"/dnd", "amanhã", "amanhã às 9h"}, {"/dnd", "fim", "voltaram"}, {"/dnd", "sei lá", "erro: Não entendi"},
 		{"/status", ":palm_tree: De férias", "De férias"}, {"/status", "limpar", "limpo"},
+		{"/mute", "#canal-que-nao-existe", "erro: Não"},
 		{"/mute", "", "está sem som"}, {"/mute", "", "voltou a avisar"},
 		{"/who", "", "pessoas aqui"}, {"/me", "", "erro: Digite o que"}, {"/invite", "", "erro"}, {"/remind", "x", "erro: Digite só"},
 	} {
@@ -83,5 +85,63 @@ func TestTackCommands(t *testing.T) {
 			last := string(ms[len(ms)-1].Blocks)
 			return strings.Contains(richtext.PlainText(c.MessageFromSlack(ch, &ms[len(ms)-1]).Doc), want) && (cmd != "/me" || strings.Contains(last, `"italic":true`))
 		})
+	}
+}
+
+// What a command would change of what the person didn't name, or for longer
+// than they think, it asks about first.
+func TestTackCommandsAsk(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	c, ch, ctx := e.a.data.core, ids["engenharia-geral"], context.Background()
+	muted := func() bool { c.S.RLock(); defer c.S.RUnlock(); return c.S.Muted[ch] }
+	somebody := ""
+	for _, u := range c.KnownUsers() {
+		if u.ID != c.Self().ID && !u.IsBot {
+			somebody = u.ID
+		}
+	}
+	who := []core.CommandParam{{Type: "mention", Value: somebody}}
+	if _, err := c.Command(ctx, core.CommandOpts{Channel: ch, Command: "/mute", Text: "@x", Params: who}); err == nil || muted() {
+		t.Errorf("/mute somebody: %v, and here is muted: %v", err, muted())
+	}
+
+	in := func(team string, may bool) (*core.InviteModalRequest, error) {
+		c.TeamOf = func(string) (string, bool) { return team, may }
+		r, err := c.Command(ctx, core.CommandOpts{Channel: ch, Command: "/invite", Text: "@x", Params: who})
+		return r.Invite, err
+	}
+	if r, err := in("Engenharia", true); err != nil || r == nil || r.AddPeople != ch || len(r.AddUsers) != 1 || r.AddUsers[0] != somebody {
+		t.Errorf("/invite to a team's channel doesn't ask: %+v %v", r, err)
+	}
+	if r, err := in("Engenharia", false); err == nil || r != nil {
+		t.Errorf("/invite without the right to: %+v %v", r, err)
+	}
+
+	status := func(text string) string {
+		r, err := c.Command(ctx, core.CommandOpts{Channel: ch, Command: "/status", Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Response
+	}
+	status("Em viagem")
+	e.until("the status shows", 5*time.Second, func() bool { return strings.Contains(status(""), "Em viagem") })
+	status("limpar")
+	e.until("no status", 5*time.Second, func() bool { return strings.Contains(status(""), "sem status") })
+}
+
+// Return right after a name calls who it names, not who was picked before it.
+func TestHuddlePickerReturn(t *testing.T) {
+	e, _, _ := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	got := ""
+	m := popups.NewHuddleStartModal(e.a, []popups.SectionConv{{ID: "D1", Name: "Ana Modelo", DM: true}, {ID: "D2", Name: "Bruno Amostra", DM: true}}, func(ch string) { got = ch })
+	e.a.ShowOverlay(m)
+	e.settle(300 * time.Millisecond)
+	m.Pick("D1")
+	e.frame()
+	e.r.Queue(key.EditEvent{Text: "bruno"}, key.SelectionEvent{Start: 5, End: 5}, key.Event{Name: key.NameReturn, State: key.Press}, key.Event{Name: key.NameReturn, State: key.Release})
+	e.settle(200 * time.Millisecond)
+	if got != "D2" {
+		t.Errorf("it called %q", got)
 	}
 }

@@ -88,6 +88,15 @@ func (b *Bridge) Woke() {
 	}
 }
 
+// Awake has something when there is a reason to try again now: the network
+// changed, the viewer asked, or they came back to the window. It is Follow's,
+// and of who connects before Follow starts.
+func (b *Bridge) Awake() <-chan struct{} { return b.wake }
+
+// SignInAsked has something once the viewer asked for the sign-in window and
+// it is up.
+func (b *Bridge) SignInAsked() <-chan struct{} { return b.signInUp }
+
 // proveLive asks the page's sockets for a sign of life after a sleep: one that
 // gives none in seconds is dropped, and opened again.
 func (b *Bridge) proveLive(ctx context.Context) error {

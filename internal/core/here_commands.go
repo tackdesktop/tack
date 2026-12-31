@@ -95,7 +95,7 @@ func (a *App) hereCommand(ctx context.Context, o CommandOpts, cmd string) (res C
 		now := time.Now()
 		until, ok := quietUntil(text, now)
 		switch {
-		case text == "" && a.DNDActive(ctx), slices.Contains([]string{"off", "end", "stop", "fim"}, strings.ToLower(text)):
+		case text == "" && a.snoozing(ctx), slices.Contains([]string{"off", "end", "stop", "fim"}, strings.ToLower(text)):
 			if err := a.SetDND(ctx, 0); err != nil {
 				return done(err)
 			}
@@ -111,7 +111,15 @@ func (a *App) hereCommand(ctx context.Context, o CommandOpts, cmd string) (res C
 		return say("Notifications are paused until {time}. Type /dnd off to end it.", "time", untilText(until, now, a.Prefs().Time24))
 	case "/status":
 		emoji, words := statusOf(text)
-		if text == "" || slices.Contains([]string{"clear", "limpar"}, strings.ToLower(text)) {
+		if text == "" { // nothing is lost by asking what it is
+			u, _ := a.User(a.Self().ID)
+			now := strings.TrimSpace(u.StatusEmoji + " " + u.StatusText)
+			if now == "" {
+				return say("You have no status. Type /status and what to say to set one.")
+			}
+			return say("Your status is {status}. Type /status clear to clear it.", "status", now)
+		}
+		if slices.Contains([]string{"clear", "limpar"}, strings.ToLower(text)) {
 			emoji, words = "", ""
 		}
 		if err := a.SetStatus(ctx, words, emoji, 0); err != nil {
@@ -137,6 +145,8 @@ func (a *App) hereCommand(ctx context.Context, o CommandOpts, cmd string) (res C
 		ch := o.Channel
 		if p := mentioned(o.Params, "C", "G"); len(p) > 0 {
 			ch = p[0]
+		} else if text != "" || len(o.Params) > 0 { // some other conversation, never this one
+			return no("I couldn’t find that channel.")
 		}
 		if _, ok := a.Conv(ch); !ok {
 			return no("I couldn’t find that channel.")

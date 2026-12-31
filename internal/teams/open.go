@@ -27,8 +27,9 @@ func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
 	begun := time.Now()
 	start := begun
 	var t Tenant
-	told, loaded := br.first, br.first
-	if told {
+	told := br.first || br.Signing() // the window is up already
+	loaded := told
+	if br.first {
 		log.Print("teams: primeiro uso, esperando o login na janela do navegador")
 	}
 	for {
@@ -47,6 +48,9 @@ func signIn(ctx context.Context, br *Browser, r *Remote) (Tenant, error) {
 			if errors.As(err, &st) || br.Gone() {
 				return t, err
 			}
+		}
+		if errors.Is(err, errNoLoad) && ctx.Value(openingKey{}) != nil && time.Since(begun) > 6*time.Second {
+			return t, err // no way to Teams: who has a list to show says so, and tries again
 		}
 		if !loaded && errors.Is(err, errSignIn) && time.Since(start) > 3*time.Second {
 			log.Print("teams: a sessão venceu, renovando")
@@ -93,6 +97,13 @@ func pause(waited time.Duration) time.Duration {
 		return 60 * time.Millisecond
 	}
 	return 500 * time.Millisecond
+}
+
+// Signing reports whether the window is up for the viewer to sign in.
+func (b *Browser) Signing() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.signing
 }
 
 // Gone reports whether the browser ended.

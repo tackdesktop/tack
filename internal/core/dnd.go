@@ -129,6 +129,17 @@ func (a *App) DNDHeld() bool {
 	return known && st.Active(now)
 }
 
+// snoozing is DNDActive for a pause that was asked for, not the schedule's.
+func (a *App) snoozing(ctx context.Context) bool {
+	if !a.DNDActive(ctx) {
+		return false
+	}
+	a.dnd.mu.Lock()
+	defer a.dnd.mu.Unlock()
+	st := a.dnd.status
+	return !a.dnd.known || st.SnoozeEnabled && (st.SnoozeEnd == 0 || time.Now().Unix() < st.SnoozeEnd)
+}
+
 // DNDActive reports whether the viewer's notifications are paused now,
 // asking dnd.info the first time. Off the UI goroutine.
 func (a *App) DNDActive(ctx context.Context) bool {

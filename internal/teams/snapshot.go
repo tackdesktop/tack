@@ -214,7 +214,17 @@ func attach(t Tenant, r *Remote, br *Browser) *Bridge {
 	b.remote = r
 	w := &signInWindow{load: func() { _ = br.Load(b.ctx) }, show: func() { _ = br.Show(b.ctx) }, park: func() { _ = br.Park(b.ctx) }}
 	b.onSignIn, b.onSignedIn = w.wanted, w.done
-	b.askSignIn = func() { go func() { _ = br.Show(b.ctx) }() }
+	b.askSignIn = func() {
+		go func() {
+			if br.Show(b.ctx) != nil {
+				return
+			}
+			select {
+			case b.signInUp <- struct{}{}:
+			default:
+			}
+		}()
+	}
 	return b
 }
 

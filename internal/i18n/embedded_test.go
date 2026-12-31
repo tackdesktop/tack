@@ -55,10 +55,10 @@ func sourceTexts(t *testing.T) map[string]string {
 					return true
 				}
 				at := 0
-				if id, ok := s.X.(*ast.Ident); ok && id.Name == "i18n" && s.Sel.Name != "L" {
+				if id, ok := s.X.(*ast.Ident); ok && id.Name == "i18n" && s.Sel.Name != "L" && s.Sel.Name != "F" {
 					at = 1 // the namespace comes first
 				}
-				if slices.Contains([]string{"T", "A", "RT", "L"}, s.Sel.Name) && len(c.Args) > at {
+				if slices.Contains([]string{"T", "A", "RT", "L", "F"}, s.Sel.Name) && len(c.Args) > at {
 					if src, ok := constant(c.Args[at]); ok && strings.TrimSpace(src) != "" {
 						out[src] = set.Position(c.Pos()).String()
 					}

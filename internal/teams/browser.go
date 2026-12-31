@@ -64,6 +64,7 @@ type Browser struct {
 	turning  sync.Mutex // held while it is started again with them
 
 	reloaded time.Time // when a page that didn't load was last asked to again
+	reloads  int       // how many times in a row
 }
 
 type cdpReply struct {
@@ -933,9 +934,14 @@ var errNoLoad = errors.New("a página do Teams não carregou; tento de novo")
 // alone it stays the browser's error page, on which nothing works.
 func (b *Browser) reload(ctx context.Context, session string) {
 	b.mu.Lock()
-	soon := time.Since(b.reloaded) < 3*time.Second
+	since := time.Since(b.reloaded)
+	if since > time.Minute {
+		b.reloads = 0
+	}
+	// each one drops what the one before had: a slow network needs longer
+	soon := since < min(3*time.Second<<b.reloads, 24*time.Second)
 	if !soon {
-		b.reloaded = time.Now()
+		b.reloaded, b.reloads = time.Now(), min(b.reloads+1, 3)
 	}
 	b.mu.Unlock()
 	if !soon {

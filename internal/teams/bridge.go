@@ -69,9 +69,10 @@ type Bridge struct {
 	remote     *Remote
 	ctx        context.Context
 	outages    outageListener
-	onSignIn   func() // Teams asks the viewer to sign in again
-	askSignIn  func() // brings its window up now, for who asked
-	onSignedIn func() // and answers once more
+	onSignIn   func()        // Teams asks the viewer to sign in again
+	askSignIn  func()        // brings its window up now, for who asked
+	signInUp   chan struct{} // it is up because they asked
+	onSignedIn func()        // and answers once more
 
 	media1 sync.Mutex        // guards pics, photos and org
 	pics   map[string]string // the pictures messages showed: key -> URL
@@ -130,7 +131,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 	if outgoing == nil {
 		outgoing = func(string, string, any) {}
 	}
-	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
+	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), signInUp: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
 		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, coded: map[meetingCode]meetingAt{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u

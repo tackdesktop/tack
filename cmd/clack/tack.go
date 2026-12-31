@@ -274,14 +274,15 @@ func (t *tackRun) open() error {
 			}
 			// no network yet, or Teams having a bad moment: what is kept
 			// stays on the screen for as long as it takes
-			rest := min(time.Duration(5*try)*time.Second, 2*time.Minute)
-			if errors.Is(err, teams.ErrShut) {
-				rest = 10 * time.Minute
+			rest, sooner := min(time.Duration(5*try)*time.Second, 2*time.Minute), b.Awake()
+			if errors.Is(err, teams.ErrShut) { // they closed it: only they bring it back before that
+				rest, sooner = 10*time.Minute, b.SignInAsked()
 				b.SignInLater()
 			}
 			log.Printf("teams: %v (nova tentativa em %s)", err, rest)
 			select {
 			case <-t.ctx.Done():
+			case <-sooner:
 			case <-time.After(rest):
 			}
 			if err = t.ctx.Err(); err != nil {

@@ -392,7 +392,11 @@ func (b *Bridge) Follow(ctx context.Context) {
 			openAt = now
 		}
 		err := b.poll(ctx, refresh)
-		if out.tell(now, err) && ctx.Err() == nil {
+		reached := err
+		if errors.As(err, new(oneConv)) { // the list came: Teams answers
+			reached = nil
+		}
+		if out.tell(now, reached) && ctx.Err() == nil {
 			b.reached(out)
 		}
 		if err == nil && focused && (now.Sub(seenAt) > time.Minute && !up || now.Sub(seenAt) > 15*time.Minute) {
@@ -445,6 +449,11 @@ func unanswered(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errOffline) || errors.Is(err, errNoLoad) || errors.Is(err, errClosed) || isStatus(err, 0)
 }
 
+// oneConv is what went wrong with one conversation while the others came.
+type oneConv struct{ error }
+
+func (e oneConv) Unwrap() error { return e.error }
+
 // outageAfter is how long Teams has to be silent to be said to be: what a
 // network takes to be back after a sleep is nothing to tell.
 const outageAfter = 20 * time.Second
@@ -469,27 +478,28 @@ type outageListener struct {
 // sign-in up.
 func (b *Bridge) Reach(to func(down bool, signIn func())) {
 	b.outages.mu.Lock()
+	defer b.outages.mu.Unlock()
 	b.outages.to = to
-	last := b.outages.last
-	b.outages.mu.Unlock()
-	if last.down {
-		b.reached(last)
+	if b.outages.last.down {
+		b.outages.say(b.askSignIn)
 	}
 }
 
 func (b *Bridge) reached(o outage) {
-	b.outages.mu.Lock()
+	b.outages.mu.Lock() // held while it is told: what comes last is what stays
+	defer b.outages.mu.Unlock()
 	b.outages.last = o
-	to := b.outages.to
-	b.outages.mu.Unlock()
-	if to == nil {
+	b.outages.say(b.askSignIn)
+}
+
+func (l *outageListener) say(signIn func()) {
+	if l.to == nil {
 		return
 	}
-	if o.signIn {
-		to(o.down, b.askSignIn)
-	} else {
-		to(o.down, nil)
+	if !l.last.signIn {
+		signIn = nil
 	}
+	l.to(l.last.down, signIn)
 }
 
 // Arriving tells how a try to connect at the start ended, while what is on
@@ -702,7 +712,7 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 			var err error
 			if ch, ok, err = b.started(ctx, c.ID); !ok {
 				if err != nil {
-					failed = err
+					failed = oneConv{err}
 				}
 				continue
 			}
@@ -724,7 +734,7 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 				if ctx.Err() != nil {
 					return err
 				}
-				failed = err // the others still come; this one is asked for again
+				failed = oneConv{err} // the others still come; this one is asked for again
 				continue
 			}
 			refreshed = refreshed || ch == open
@@ -743,7 +753,7 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 	}
 	if conv := b.teamsConv(open); refreshOpen && !refreshed && conv != "" { // edits and reactions
 		if err := b.bring(ctx, open, conv, nil); err != nil {
-			return err
+			return oneConv{err}
 		}
 	}
 	b.live.mu.Lock() // changes that couldn't be read when they were told

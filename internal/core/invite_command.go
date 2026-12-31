@@ -195,6 +195,13 @@ func (a *App) inviteCommand(ctx context.Context, o CommandOpts, cmd string) (Com
 			return CommandResult{}, customErr(cmd, "*"+name+"* can be added in Channel Settings.")
 		}
 	}
+	// who is added to a team's channel joins the whole team: the dialog says
+	// so before it happens
+	team, may := a.InviteTeam(target)
+	if !may {
+		return CommandResult{}, customErr(cmd, "You don’t have permission to invite people to this channel.")
+	}
+	asks := tc.private || team != ""
 	invite := func(id string) (*InviteModalRequest, error) {
 		if strings.HasPrefix(id, "S") {
 			return nil, a.inviteGroup(ctx, cmd, target, id)
@@ -210,7 +217,7 @@ func (a *App) inviteCommand(ctx context.Context, o CommandOpts, cmd string) (Com
 			// an app: Slack's addAppToChannel; Clack leaves it to the server
 			_, err := a.serverCommand(ctx, cmd, CommandOpts{Channel: o.Channel, Command: cmd, Text: "<@" + id + ">", ThreadTS: o.ThreadTS})
 			return nil, err
-		case tc.private:
+		case asks:
 			return &InviteModalRequest{AddPeople: target, AddUsers: []string{id}}, nil
 		}
 		err := a.C.Call(ctx, "conversations.invite", url.Values{"channel": {target}, "users": {id}}, nil)
@@ -224,7 +231,7 @@ func (a *App) inviteCommand(ctx context.Context, o CommandOpts, cmd string) (Com
 		return CommandResult{Invite: r}, err
 	}
 	var people []string // eC: a private channel's people (not apps)
-	if tc.private {
+	if asks {
 		for _, id := range el {
 			if u, ok := a.User(id); ok && !u.IsBot && strings.HasPrefix(id, "U") || strings.HasPrefix(id, "W") {
 				people = append(people, id)

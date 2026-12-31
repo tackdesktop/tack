@@ -4,7 +4,7 @@
 
 **Writing**
 
-- Slack's commands work: type / and there they are, /status, /dnd, /away, /mute, /who, /me, /shrug, /invite, /msg, /leave, /topic and the others, with what each does in your language. Only /important, /urgent and /gif were listed before.
+- Slack's commands work: type / and there they are, /status, /dnd, /away, /mute, /who, /me, /shrug, /invite, /msg, /leave, /topic and the others, with what each does in your language. Only /important, /urgent and /gif were listed before. /invite in a team's channel says first that who you add joins the whole team.
 - An emoji is found by its name in Portuguese too, here and in the picker: :rir, :festa, :foguete.
 - A person's name is no longer written twice in the @ list.
 
