@@ -216,6 +216,7 @@ func (s *Session) installMic(dev Device, gen uint64) bool {
 	s.micDev = dev
 	s.micGen.Store(gen)
 	s.selfAudio = false // a new microphone: detect its sound afresh
+	s.quiet = quietMic{}
 	s.mu.Unlock()
 	if old != nil {
 		old.Close()
@@ -238,7 +239,7 @@ func (s *Session) RetryMic() {
 // clears the flag once sound arrives. sendAudio calls it every frame.
 func (s *Session) checkMic(now time.Time) {
 	s.mu.Lock()
-	cur := s.micStatus
+	cur, theirs := s.micStatus, now.Sub(s.stats.heardAt) < time.Second
 	s.mu.Unlock()
 	if cur != MicOK && cur != MicSilent && cur != MicLid {
 		return
@@ -247,12 +248,34 @@ func (s *Session) checkMic(now time.Time) {
 	switch {
 	case silent && cur == MicOK && (s.voiced() || lidClosed()):
 		s.mic.started(now) // looked at again later
-		go s.checkVoice(why)
+		s.mu.Lock()
+		due := s.quiet.due(now, theirs)
+		s.mu.Unlock()
+		if due || lidClosed() {
+			go s.checkVoice(why)
+		}
 	case silent && cur == MicOK:
 		s.setMic(MicSilent, why)
 	case !silent && cur != MicOK && s.mic.heard():
 		s.setMic(MicOK, "")
 	}
+}
+
+// quietMic is when a microphone that gives nothing is looked into (checkVoice).
+// That opens another one, which can be heard in what plays: not while the other
+// side talks, and less and less often in a room that is just quiet.
+type quietMic struct {
+	next time.Time
+	wait time.Duration
+}
+
+func (q *quietMic) due(now time.Time, theirs bool) bool {
+	if theirs || now.Before(q.next) {
+		return false
+	}
+	q.wait = min(max(2*q.wait, micSilentAfter), 10*time.Second)
+	q.next = now.Add(q.wait)
+	return true
 }
 
 // micWatch is micFramer's health record. Callers hold micFramer.mu.

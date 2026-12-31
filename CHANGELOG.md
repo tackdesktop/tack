@@ -2,6 +2,10 @@
 
 ## 0.9.11
 
+**Huddles**
+
+- While you only listen, Tack leaves the sound card alone. It opened a second microphone every few seconds to see whether yours still worked, also while the other person talked.
+
 **Security**
 
 - A video made to keep Tack busy no longer can: thousands of made-up descriptions in one picture were each looked for among the others.

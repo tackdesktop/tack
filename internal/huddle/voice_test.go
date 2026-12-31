@@ -3,6 +3,7 @@ package huddle
 import (
 	"context"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -80,6 +81,22 @@ func TestVoiceThatGivesNothing(t *testing.T) {
 			t.Errorf("room at %d: given up %v, together %v", room.amp, s.noVoice.Load(), together)
 		}
 		s.Leave()
+	}
+}
+
+// A room that is just quiet has its microphone looked into less and less, and
+// never while the other side talks.
+func TestQuietRoomIsLeftAlone(t *testing.T) {
+	var q quietMic
+	var at []int
+	start := time.Now()
+	for s := 0; s <= 60; s++ {
+		if q.due(start.Add(time.Duration(s)*time.Second), s < 5) {
+			at = append(at, s)
+		}
+	}
+	if want := []int{5, 8, 13, 23, 33, 43, 53}; !slices.Equal(at, want) {
+		t.Errorf("looked into after %v s, not %v", at, want)
 	}
 }
 

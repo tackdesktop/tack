@@ -228,6 +228,7 @@ type Session struct {
 	voiceMu    sync.Mutex       // openVoice
 	noVoice    atomic.Bool      // it didn't open, or gave nothing (voiceMute)
 	voiceMute  atomic.Bool
+	quiet      quietMic    // mu
 	voiceTries atomic.Bool // tryVoice is at it
 	watching   func()      // ends watchPlain (mu)
 	micDev     Device      // the default microphone, once the OS allowed it
