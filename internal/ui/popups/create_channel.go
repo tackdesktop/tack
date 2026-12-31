@@ -183,7 +183,7 @@ func (c *CreateChannelModal) NameError() string {
 	if !c.showErr {
 		return ""
 	}
-	return core.ChannelNameErrorText(c.code, c.workspaceName())
+	return channelNameError(c.h, c.code, c.workspaceName())
 }
 
 // CreateError is the error that replaced the content after Create.
@@ -258,7 +258,7 @@ func (c *CreateChannelModal) Create() {
 	}, func(v core.Conv, err error) {
 		c.creating = false
 		if err != nil {
-			c.createErr = core.ChannelNameErrorText(core.ChannelNameCode(err), c.workspaceName())
+			c.createErr = channelNameError(c.h, core.ChannelNameCode(err), c.workspaceName())
 			c.sync()
 			return
 		}
@@ -421,7 +421,7 @@ func (c *CreateChannelModal) layoutName(gtx layout.Context, th *theme.Theme, cl 
 		}
 		// .c-input_character_count--large: the characters left, 18px,
 		// content-sec (content-imp when negative), on the input's bg
-		left := core.MaxChannelNameLength - utf8.RuneCountInString(c.name)
+		left := c.h.Core().MaxChannelName() - utf8.RuneCountInString(c.name)
 		num := strconv.Itoa(left)
 		col := cl.Fg3
 		if left < 0 {

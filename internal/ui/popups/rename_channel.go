@@ -43,6 +43,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -121,7 +122,7 @@ func (m *RenameChannelModal) SetName(s string) {
 
 // NameError is the check's problem as the label shows it; Error is the
 // rename's failure at the top ("" for none).
-func (m *RenameChannelModal) NameError() string { return core.ChannelNameErrorText(m.code, "") }
+func (m *RenameChannelModal) NameError() string { return channelNameError(m.h, m.code, "") }
 func (m *RenameChannelModal) Error() string     { return m.err }
 
 // CanSave is Save Changes' `!f || S()` turned around: the name changed
@@ -257,7 +258,7 @@ func (m *RenameChannelModal) layout(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(w, ih))
 		d := field(gtx, th, &m.ed, nsCreateCh.T(rnPlaceholder), leading, 44, 18)
 		// the characters left (c-input_character_count--large)
-		left := core.MaxChannelNameLength - utf8.RuneCountInString(m.ed.Text())
+		left := m.h.Core().MaxChannelName() - utf8.RuneCountInString(m.ed.Text())
 		num := strconv.Itoa(left)
 		col := cl.Fg3
 		if left < 0 {
@@ -277,8 +278,25 @@ func (m *RenameChannelModal) layout(gtx layout.Context) layout.Dimensions {
 	y += ih + dp(gtx, 4)
 	hd := at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
-		return para(gtx, th, 13, 18, theme.Regular, cl.Fg2, strings.TrimSpace(nsCreateCh.T(rnHint)), 0)
+		return para(gtx, th, 13, 18, theme.Regular, cl.Fg2, strings.TrimSpace(channelNameHint(m.h)), 0)
 	})
 	y += hd.Size.Y
 	return layout.Dimensions{Size: image.Pt(w, y)}
+}
+
+// channelNameHint says what a channel's name may be. Elsewhere than in Slack
+// the capitals and the spaces are only not how names are written here.
+func channelNameHint(h Host) string {
+	if elsewhere(h) {
+		return i18n.F("Names can have up to {count} characters, with dashes in place of spaces.", "count", h.Core().MaxChannelName())
+	}
+	return nsCreateCh.T(rnHint)
+}
+
+// channelNameError is core.ChannelNameErrorText with the workspace's limit.
+func channelNameError(h Host, code, workspace string) string {
+	if code == core.NameMaxLength && elsewhere(h) {
+		return i18n.F("Channel names can’t be longer than {count} characters.", "count", h.Core().MaxChannelName())
+	}
+	return core.ChannelNameErrorText(code, workspace)
 }

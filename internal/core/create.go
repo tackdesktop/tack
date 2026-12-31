@@ -39,6 +39,14 @@ import (
 // MaxChannelNameLength is PvOQ getMaxLength.
 const MaxChannelNameLength = 80
 
+// MaxChannelName is it for the workspace: Teams takes fewer.
+func (a *App) MaxChannelName() int {
+	if a != nil && a.NotSlack {
+		return 50
+	}
+	return MaxChannelNameLength
+}
+
 // NormalizeChannelName is what Slack's channel name input does to each
 // edit (45Rv): lowercase, no leading "#", whitespace becomes "-".
 func NormalizeChannelName(s string) string {
@@ -118,7 +126,7 @@ func (a *App) ValidateChannelName(ctx context.Context, name string) (string, err
 	if name == "" { // Slack's server answers this too; skip the round trip
 		return "", &slack.Error{Method: "conversations.validateName", Code: NameRequired}
 	}
-	if utf8.RuneCountInString(name) > MaxChannelNameLength {
+	if utf8.RuneCountInString(name) > a.MaxChannelName() {
 		return "", &slack.Error{Method: "conversations.validateName", Code: NameMaxLength}
 	}
 	p := url.Values{"name": {name}, "reason": {"create-channel"}}
