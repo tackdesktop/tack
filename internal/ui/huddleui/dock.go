@@ -555,14 +555,22 @@ func (c *Controller) dockComps(st huddle.State) [][]ctl {
 	if len(cams) > 0 { // isHuddlesVideoEnabledForOrgWorkspaces
 		out = append(out, cams)
 	}
-	return append(out, []ctl{c.shareCtl(st)},
-		[]ctl{
-			// the caret is toggled on while the grid is open or a sticker
-			// is set (isEmojiMenuOpen || P)
-			{id: "hand", emoji: c.emojiText(face), on: mine != "", tip: handTip(mine), seg: segMain},
-			{id: "stickers", icon: caret, on: stick || mine != "", tip: nsHuddles.T("Choose sticker"), seg: segCaret},
-		},
-		[]ctl{{id: "react", icon: "emoji", hover: "emoji-filled", on: quick, tip: nsHuddles.T("Add reaction")}},
+	out = append(out, []ctl{c.shareCtl(st)})
+	// the caret is toggled on while the grid is open or a sticker is set
+	// (isEmojiMenuOpen || P)
+	mood := c.offered(
+		ctl{id: "hand", emoji: c.emojiText(face), on: mine != "", tip: handTip(mine), seg: segMain},
+		ctl{id: "stickers", icon: caret, on: stick || mine != "", tip: nsHuddles.T("Choose sticker"), seg: segCaret},
+		ctl{id: "react", icon: "emoji", hover: "emoji-filled", on: quick, tip: nsHuddles.T("Add reaction")})
+	for i := 0; i < len(mood); i++ {
+		if mood[i].seg == segMain {
+			out = append(out, mood[i:i+2])
+			i++
+			continue
+		}
+		out = append(out, mood[i:i+1])
+	}
+	return append(out,
 		[]ctl{{id: "thread", icon: "threads", tip: nsHuddles.T("Open thread")}},
 		[]ctl{{id: "more", icon: "ellipsis-vertical-filled", tip: nsHuddles.T("More actions")}},
 	)
@@ -797,7 +805,7 @@ func (c *Controller) dockClick(gtx C, id string, s *huddle.Session, st huddle.St
 			c.dock.quick = nil
 			break
 		}
-		c.dock.quick = newQuickPicker(ph, r, false, func(name string) { _ = s.React(name, "") })
+		c.dock.quick = reactionPicker(ph, r, false, s)
 		ph.ShowOverlay(c.dock.quick)
 	case "thread":
 		openTalk(c.h, st)

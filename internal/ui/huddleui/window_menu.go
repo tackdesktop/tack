@@ -103,7 +103,9 @@ func (c *Controller) moreMenu(s *huddle.Session, st huddle.State, w *window) []p
 		ph = h
 	}
 	// HuddleEditTopicMenuItem (topic.go), then a divider before captions
-	items = append(items, c.topicItem(s, st, ph), popups.Sep())
+	if stickers, _, _ := s.Offers(); stickers { // the others don't get a topic in a call of another service
+		items = append(items, c.topicItem(s, st, ph), popups.Sep())
+	}
 	// CaptionsSubmenu: "Show captions" › Display as… / Closed captions
 	on := st.CaptionsOn
 	items = append(items, popups.MenuItem{Key: "show-captions", Label: nsHuddles.T("Show captions"), Sub: []popups.MenuItem{
@@ -231,7 +233,7 @@ func (w *window) toggleQuick(s *huddle.Session) {
 	}
 	w.closeMenus()
 	anchor := w.reactBtn.Add(image.Pt(0, w.barTop))
-	w.quick = newQuickPicker(winHost{w}, anchor, w.popout == "", func(name string) { _ = s.React(name, "") })
+	w.quick = reactionPicker(winHost{w}, anchor, w.popout == "", s)
 }
 
 func (w *window) closeQuick() {

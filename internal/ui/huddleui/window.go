@@ -892,7 +892,8 @@ func (w *window) toolbar(gtx C, st huddle.State, r image.Rectangle) {
 	if !compact || r.Dx() >= gtx.Dp(unit.Dp(shareMin)) {
 		ctls = append(ctls, w.c.shareCtl(st))
 	}
-	ctls = append(ctls, hand, sticks, react, thread, more)
+	ctls = append(ctls, w.c.offered(hand, sticks, react)...)
+	ctls = append(ctls, thread, more)
 
 	h := gtx.Dp(40)
 	m := gtx.Dp(4) // each button's margin

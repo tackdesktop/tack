@@ -16,6 +16,11 @@
 - @here, @channel and @everyone are written in your language, and found by either name.
 - A voice message, and anything else Teams doesn't let other apps play, says what it is and opens in Teams. They came empty.
 
+**Huddles**
+
+- A raised hand and reactions reach the people in the call, in Teams too, and theirs show on their picture. Until now a raised hand showed only to who raised it, and a reaction did nothing.
+- Slack's other stickers ("Be right back", "Done") and the topic are gone from huddles in Teams, where nobody else would see them.
+
 **Connection**
 
 - Changing from Wi-Fi to cable, or to another network, no longer drops the connection inside Tack: only what talks to Teams connects again.

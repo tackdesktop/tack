@@ -479,7 +479,9 @@ func (s *Session) State() State {
 			p.Sharing = share.State.Sharing() // yours is local state (isScreenshareEnabled), not INDEX
 			p.Sticker, p.StickerTS = s.sticker, s.stickerTS
 		}
-		p.Sticker = stickerAt(p, now)
+		if s.line == nil { // a Line says when a hand goes down
+			p.Sticker = stickerAt(p, now)
+		}
 		if p.Sticker == "" {
 			p.StickerTS = 0
 		}
@@ -683,20 +685,28 @@ func (s *Session) SendPeer(topic string, m *PeerMessage) error {
 // React sends an emoji reaction (by emoji name, e.g. "tada") everyone
 // sees on your tile.
 func (s *Session) React(emoji, url string) error {
+	if s.line != nil {
+		return s.lineReact(emoji)
+	}
 	typ := ReacjiStandard
 	if url != "" {
 		typ = ReacjiGif
 	}
 	err := s.SendPeer(TopicData, &PeerMessage{Reacji: &Reacji{Emoji: emoji, Type: typ, EmojiURL: url}})
 	if err == nil {
-		s.mu.Lock()
-		p := s.person(s.o.SelfID)
-		p.Reaction, p.ReactedAt = emoji, time.Now()
-		s.pushEventLocked("SEND_REACTION", s.o.SelfID, emoji) // sendReaction
-		s.mu.Unlock()
-		s.changed()
+		s.reacted(emoji)
 	}
 	return err
+}
+
+// reacted shows your own reaction.
+func (s *Session) reacted(emoji string) {
+	s.mu.Lock()
+	p := s.person(s.o.SelfID)
+	p.Reaction, p.ReactedAt = emoji, time.Now()
+	s.pushEventLocked("SEND_REACTION", s.o.SelfID, emoji) // sendReaction
+	s.mu.Unlock()
+	s.changed()
 }
 
 // Leave leaves the huddle (the Chime LEAVE frame) and frees everything.

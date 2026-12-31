@@ -129,6 +129,26 @@ func (c *Controller) PickSticker(e string) error {
 	return s.ToggleSticker(c.withSkinTone(e))
 }
 
+// offered leaves out of the toolbar what the huddle can't show the others. The
+// hand is a button by itself where there are no other stickers.
+func (c *Controller) offered(hand, stickers, react ctl) (out []ctl) {
+	pick, raise, reactions := true, true, true
+	if s := c.Session(); s != nil {
+		pick, raise, reactions = s.Offers()
+	}
+	switch {
+	case pick:
+		out = append(out, hand, stickers)
+	case raise:
+		hand.seg = 0
+		out = append(out, hand)
+	}
+	if reactions {
+		out = append(out, react)
+	}
+	return out
+}
+
 // handTip is the main half's tooltip.
 func handTip(sticker string) string {
 	switch {

@@ -11,6 +11,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -76,6 +77,15 @@ func newQuickPicker(h popups.Host, anchor image.Rectangle, compact bool, react f
 			q.react(name)
 		}
 	})
+	return q
+}
+
+// reactionPicker is the quick picker for s, with what s can send.
+func reactionPicker(h popups.Host, anchor image.Rectangle, compact bool, s *huddle.Session) *quickPicker {
+	q := newQuickPicker(h, anchor, compact, func(name string) { _ = s.React(name, "") })
+	if stickers, _, _ := s.Offers(); !stickers { // a call of another service, with reactions of its own
+		q.picker.Only(s.Reacts)
+	}
 	return q
 }
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -190,7 +191,14 @@ type line struct {
 	soon    chan relayed          // relays asked for ahead of time
 	askedAt string                // where the seats' cameras were asked for (mu)
 
-	mu       sync.Mutex
+	raising sync.Mutex // one change of the viewer's hand at a time
+
+	mu   sync.Mutex
+	hand struct { // the viewer's, while it is up
+		id   string
+		seen bool // the call told everybody of it
+		seq  int
+	}
 	links    map[string]string // the conversation's
 	media    map[string]string // the media leg's
 	seq      int
@@ -844,6 +852,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				}
 			case "conversation/rosterUpdate", "conversation/conversationUpdate":
 				l.roster(leg, e.body)
+			case "conversation/receiveMessage":
+				l.message(leg, e.body)
 			case "conversation/conversationEnd", "call/end":
 				var end struct {
 					Call struct {
@@ -940,11 +950,17 @@ type conversationAnswer struct {
 
 func (l *line) joined(a conversationAnswer) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
+	news := false
 	for k, v := range a.Links {
 		if u := linkOf(v); u != "" {
+			news = news || l.links[k] == ""
 			l.links[k] = u
 		}
+	}
+	takes := strings.Join(slices.Sorted(maps.Keys(l.links)), ", ")
+	l.mu.Unlock()
+	if news {
+		l.logf("a conversa aceita: %s", takes)
 	}
 }
 
@@ -1480,6 +1496,7 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		Details struct {
 			Name string `json:"displayName"`
 		} `json:"details"`
+		Published json.RawMessage `json:"publishedStates"`
 		Endpoints map[string]struct {
 			State struct {
 				Muted bool `json:"isMuted"`
@@ -1515,6 +1532,9 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 	if len(r.Participants) == 0 {
 		return
 	}
+	if own := r.Participants[l.b.tenant.Self]; own != nil && l.ownHand(own.Published) {
+		leg.HandLowered()
+	}
 	l.mu.Lock()
 	for mri, p := range r.Participants {
 		if mri == l.b.tenant.Self {
@@ -1538,6 +1558,9 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		}
 		l.b.meet(mri, p.Details.Name)
 		who := huddle.LinePerson{User: l.b.userID(mri)}
+		if hand, up := handOf(p.Published); up {
+			who.Hand = max(1, int64(hand.Rank))
+		}
 		pic, streams := picture{}, false
 		for _, e := range p.Endpoints {
 			who.Muted = e.State.Muted || e.State.State.Muted

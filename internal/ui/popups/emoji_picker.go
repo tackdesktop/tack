@@ -170,6 +170,7 @@ type EmojiPicker struct {
 	base
 	h      Host
 	onPick func(name string)
+	only   func(name string) bool // what may be picked, nil for all
 
 	anchorPt   image.Point
 	anchorRect image.Rectangle
@@ -290,6 +291,27 @@ func NewEmbeddedEmojiPicker(h Host, onPick func(name string)) *EmojiPicker {
 	return p
 }
 
+// Only leaves out the emoji ok turns down. It goes before the first Layout.
+func (p *EmojiPicker) Only(ok func(name string) bool) { p.only = ok }
+
+func (p *EmojiPicker) allowed(ids []int32) []int32 {
+	if p.only == nil {
+		return ids
+	}
+	var out []int32
+	for _, id := range ids {
+		if p.only(p.idx.names[id]) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (p *EmojiPicker) find(q string) []int32 {
+	ids, _ := p.search.search(p.idx, q, 0)
+	return p.allowed(ids)
+}
+
 // LayoutEmbedded draws an embedded picker into gtx.Constraints.Max at the
 // origin: the search box (.p-emoji_picker__input_container: padding-top
 // 7px, 17.5px at the sides, 7px under), the list and the footer, which
@@ -372,11 +394,11 @@ func (p *EmojiPicker) refreshIndex() {
 	}
 	p.idx = x
 	for g := 1; g < epNumGroups; g++ {
-		p.lists[g] = x.group[g]
+		p.lists[g] = p.allowed(x.group[g])
 	}
 	p.loadFrequent()
 	if p.searching {
-		p.lists[epGroupSearch], _ = p.search.search(x, p.query, 0)
+		p.lists[epGroupSearch] = p.find(p.query)
 		p.sel = epNoCell
 		if len(p.lists[epGroupSearch]) > 0 {
 			p.sel = epCell{1, 0}
@@ -424,7 +446,7 @@ func (p *EmojiPicker) refreshPacks() {
 				in[id] = true
 			}
 		}
-		if len(ids) > 0 { // names the index doesn't hold yet come with its rebuild
+		if ids = p.allowed(ids); len(ids) > 0 { // names the index doesn't hold yet come with its rebuild
 			p.lists = append(p.lists, ids)
 			p.packNames = append(p.packNames, pk.Name)
 		}
@@ -439,7 +461,7 @@ func (p *EmojiPicker) refreshPacks() {
 		}
 		custom = kept
 	}
-	p.lists[epGroupCustom] = custom
+	p.lists[epGroupCustom] = p.allowed(custom)
 	p.rowsDirty = true
 }
 
@@ -466,7 +488,7 @@ func (p *EmojiPicker) loadFrequent() {
 			p.freq = append(p.freq, id)
 		}
 	}
-	p.lists[epGroupFrequent] = p.freq
+	p.lists[epGroupFrequent] = p.allowed(p.freq)
 }
 
 func (p *EmojiPicker) ensureRows(gtx layout.Context) {
@@ -489,7 +511,7 @@ func (p *EmojiPicker) setQuery(gtx layout.Context, q string) {
 	p.lists[epGroupSearch] = nil
 	p.sel = epNoCell
 	if p.searching {
-		p.lists[epGroupSearch], _ = p.search.search(p.idx, q, 0)
+		p.lists[epGroupSearch] = p.find(q)
 		if len(p.lists[epGroupSearch]) > 0 {
 			p.sel = epCell{1, 0}
 		}

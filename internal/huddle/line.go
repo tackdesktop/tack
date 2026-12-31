@@ -25,6 +25,19 @@ type Line interface {
 	SetMuted(muted bool)
 }
 
+// HandLine is a Line whose call can tell the others of a raised hand and of
+// reactions. The session offers nothing a call can't carry.
+type HandLine interface {
+	// Carries says which of the two this call takes. Before it is known,
+	// which is until the call goes through, both are.
+	Carries() (hand, reactions bool)
+	// RaiseHand puts the viewer's hand up, or down, and waits for the answer.
+	RaiseHand(up bool) error
+	React(emoji string) error
+	// Reacts reports whether emoji can be sent as a reaction.
+	Reacts(emoji string) bool
+}
+
 // LineScheme starts the signaling URL of a room carried by a Line.
 const LineScheme = "line:"
 
@@ -52,6 +65,8 @@ type ICEServer = webrtc.ICEServer
 type LinePerson struct {
 	User  string
 	Muted bool
+	// Hand is their place among the raised hands, 0 when theirs is down.
+	Hand int64
 	// Source is their sound's number in the mix the call sends, 0 unknown.
 	Source uint32
 }
@@ -425,6 +440,13 @@ func (l *Leg) People(who []LinePerson) {
 		in[w.User] = true
 		p := s.person(w.User)
 		p.InMedia, p.Muted = true, w.Muted
+		if up := w.Hand != 0; up != isHand(p.Sticker) {
+			p.Sticker, p.StickerAt = "", time.Time{}
+			if up {
+				p.Sticker, p.StickerAt = RaisedHand, time.Now()
+			}
+		}
+		p.StickerTS = w.Hand
 		delete(s.invites, w.User)
 	}
 	keep := s.order[:0]
@@ -438,6 +460,31 @@ func (l *Leg) People(who []LinePerson) {
 	s.order = keep
 	s.mu.Unlock()
 	s.changed()
+}
+
+// Reacted shows someone's reaction.
+func (l *Leg) Reacted(user, emoji string) {
+	s := l.s
+	s.mu.Lock()
+	p := s.people[user]
+	if p == nil || p.Self {
+		s.mu.Unlock()
+		return
+	}
+	p.Reaction, p.ReactedAt = emoji, time.Now()
+	s.pushEventLocked("SEND_REACTION", user, emoji)
+	s.mu.Unlock()
+	s.changed()
+}
+
+// HandLowered is someone else having lowered the viewer's hand.
+func (l *Leg) HandLowered() {
+	l.s.mu.Lock()
+	up := isHand(l.s.sticker)
+	l.s.mu.Unlock()
+	if up {
+		l.s.setSticker("")
+	}
 }
 
 // Speaking marks user as speaking now.

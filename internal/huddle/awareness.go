@@ -46,6 +46,14 @@ func (s *Session) Sticker() string {
 // (fieldTimestampMs: Date.now()); the stamp goes out only under
 // huddles_awareness_timestamp.
 func (s *Session) SetSticker(emoji string) error {
+	if s.line != nil {
+		return s.lineHand(emoji)
+	}
+	s.setSticker(emoji)
+	return s.broadcastAwareness()
+}
+
+func (s *Session) setSticker(emoji string) {
 	now := time.Now()
 	s.mu.Lock()
 	s.sticker = emoji
@@ -58,7 +66,6 @@ func (s *Session) SetSticker(emoji string) error {
 	}
 	s.mu.Unlock()
 	s.changed()
-	return s.broadcastAwareness()
 }
 
 // SetExperiments changes the experiments the session follows (the
