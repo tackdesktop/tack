@@ -275,6 +275,10 @@ func TestHandsAndReactions(t *testing.T) {
 	if err := s.SetSticker(huddle.RaisedHand); err == nil || s.Sticker() != "" {
 		t.Errorf("a hand nobody sees is up (%v)", err)
 	}
+	if err := s.React("heart", ""); err != nil {
+		t.Error(err)
+	}
+	until("a reaction nobody saw stays", func() bool { return person(demo.SelfID).Reaction == "" })
 }
 
 // A call that gives no address for them doesn't offer them.

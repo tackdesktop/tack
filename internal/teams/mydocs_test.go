@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
 )
@@ -85,6 +86,42 @@ func TestDocumentsByWhatIsInside(t *testing.T) {
 	}
 	if got := list("type:documents creator:<@" + demo.SelfID + ">"); got != "notas.docx" {
 		t.Errorf("the viewer's: %q", got)
+	}
+}
+
+// An answer that takes long says so, and is there when it is asked for again.
+func TestDocumentsLate(t *testing.T) {
+	was := docsHold
+	docsHold = 50 * time.Millisecond
+	defer func() { docsHold = was }()
+	b, p, call := serveRemote(t)
+	b.remote.me.Name = "Eu Mesmo"
+	come := make(chan struct{})
+	p.mu.Lock()
+	p.hook = func(_, u, _ string, _ bool) (int, string) {
+		if strings.HasSuffix(u, "/search/query") {
+			<-come
+			return 200, `{"value":[{"hitsContainers":[{"hits":[{"resource":{"id":"2","name":"metas.xlsx","webUrl":"https://contoso.sharepoint.com/sites/t/metas.xlsx","lastModifiedDateTime":"2026-03-01T10:00:00Z"}}]}]}]}`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	ask := func() (n int, late bool) {
+		r := call("search.modules.files", "module", "files", "search_context", "desktop_files_browser", "count", "50", "page", "1", "query", "type:spreadsheets")
+		late, _ = r["pagination"].(map[string]any)["late"].(bool)
+		return len(r["items"].([]any)), late
+	}
+	if n, late := ask(); n != 0 || !late {
+		t.Errorf("%d documents before the answer, late %v", n, late)
+	}
+	close(come)
+	for end := time.Now().Add(5 * time.Second); ; {
+		if n, late := ask(); n == 1 && !late {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("what was late never came")
+		}
 	}
 }
 

@@ -249,13 +249,14 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		return n
 	})
 	var shelf []slack.File
+	late := false
 	if tab && w.custom != nil && w.custom.Shelf != nil && o.in != "" {
 		shelf = w.custom.Shelf(o.in)
 	}
 	found := map[string]bool{} // by what is inside them too, which only who found them knows
 	others := f.Get("shared_with_you") == "1"
 	if w.custom != nil && w.custom.Docs != nil && !tab && o.in == "" && o.from == "" && !(others && len(o.words) == 0) {
-		shelf = w.custom.Docs(strings.Join(o.words, " "), o.mine || len(o.words) == 0)
+		shelf, late = w.custom.Docs(strings.Join(o.words, " "), o.mine || len(o.words) == 0)
 		for _, f := range shelf {
 			found[bareLink(f.URLPrivate)] = true
 		}
@@ -305,7 +306,7 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 		pages = max(pages, page+1)
 	}
 	return okMap("items", items, "pagination", map[string]any{"total_count": total, "page": page, "page_count": pages,
-		"per_page": count, "first": 1, "last": total}), true
+		"per_page": count, "first": 1, "last": total, "late": late}), true
 }
 
 // fileInfo answers files.info for a picture or PDF from the history; the

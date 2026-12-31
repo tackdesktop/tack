@@ -62,6 +62,7 @@ type File struct {
 type FilePage struct {
 	Files              []File
 	Page, Pages, Total int
+	Late               bool // more is on its way: ask again
 }
 
 // FilesOpts selects a page of the Files browser.
@@ -288,6 +289,7 @@ type searchPagination struct {
 	Page       int    `json:"page"`
 	PageCount  int    `json:"page_count"`
 	NextCursor string `json:"next_cursor"`
+	Late       bool   `json:"late"` // Tack's own service: more is on its way
 }
 
 // ---- files ----
@@ -461,7 +463,7 @@ func (a *App) Files(ctx context.Context, o FilesOpts) (FilePage, error) {
 		return FilePage{}, err
 	}
 	out := FilePage{Files: a.filePage(ctx, res.Items), Page: res.Pagination.Page, Pages: res.Pagination.PageCount,
-		Total: res.Pagination.Total}
+		Total: res.Pagination.Total, Late: res.Pagination.Late}
 	if out.Page == 0 {
 		out.Page, _ = strconv.Atoi(p.Get("page"))
 	}

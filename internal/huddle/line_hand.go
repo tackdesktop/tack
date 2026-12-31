@@ -3,6 +3,7 @@ package huddle
 import (
 	"errors"
 	"strings"
+	"time"
 )
 
 // RaisedHand is the sticker of a raised hand, before a skin tone.
@@ -62,6 +63,12 @@ func (s *Session) lineReact(emoji string) error {
 	go func() {
 		if err := l.React(emoji); err != nil {
 			s.logf("huddle: reaction: %v", err)
+			s.mu.Lock() // nobody saw it
+			if p := s.person(s.o.SelfID); p.Reaction == emoji {
+				p.Reaction, p.ReactedAt = "", time.Time{}
+			}
+			s.mu.Unlock()
+			s.changed()
 		}
 	}()
 	return nil

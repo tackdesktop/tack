@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -337,8 +338,42 @@ func TestFilesViewItems(t *testing.T) {
 		{"DeletedNav", testFilesViewDeletedNav},
 		{"TrashEvents", testFilesViewTrashEvents},
 		{"UnthumbedImage", testFilesViewUnthumbedImage},
+		{"Late", testFilesViewLate},
 	} {
 		t.Run(c.name, c.run)
+	}
+}
+
+// Tack: what the service still looks for comes without the page being asked for
+// again by the viewer, and what is there stays meanwhile.
+func testFilesViewLate(t *testing.T) {
+	v, _, e, fs := filesView(t)
+	var asked atomic.Int32
+	come := make(chan struct{})
+	fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		if method != "search.modules.files" {
+			return nil, false
+		}
+		file := func(id, name string) map[string]any {
+			return map[string]any{"id": id, "name": name, "title": name, "filetype": "docx", "mode": "external", "is_external": true, "url_private": "https://x.example/" + id, "permalink": "https://x.example/" + id}
+		}
+		items, late := []any{file("F1", "one.docx")}, true
+		if asked.Add(1) > 1 {
+			<-come
+			items, late = append(items, file("F2", "two.docx")), false
+		}
+		return map[string]any{"ok": true, "items": items, "pagination": map[string]any{"total_count": len(items), "page": 1, "page_count": 1, "late": late}}, true
+	})
+	t.Cleanup(func() { fs.SetHook(nil) })
+	v.reload = true
+	e.until(t, "what is there", func() bool { return len(v.items) == 1 && asked.Load() == 2 })
+	close(come)
+	e.until(t, "what was late", func() bool { return len(v.items) == 2 })
+	for range 5 {
+		e.frame()
+	}
+	if n := asked.Load(); n != 2 {
+		t.Errorf("asked %d times", n)
 	}
 }
 

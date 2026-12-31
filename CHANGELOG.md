@@ -6,7 +6,12 @@
 
 - More people can be called into a huddle: **Invite people**, in its ⋯ menu, as in Slack. It says who is in it, offers the people of the conversation and those you talk to most, and shows who was invited until they come or decline. A huddle between two becomes a group's in Teams, with a conversation for everybody.
 - When somebody mutes you in a call in Teams, your microphone shows it, and turning it on again makes you heard. It looked on, and nobody heard you. Where only the organizer may unmute people, it goes back off instead of pretending.
+- A reaction that didn't reach the call goes away instead of looking sent.
 - What a shared screen shows last no longer stays unfinished when the network loses its end and nothing moves after it.
+
+**Files**
+
+- When Teams takes long to look for documents, the page adds them as they come, without searching again.
 
 ## 0.9.13
 

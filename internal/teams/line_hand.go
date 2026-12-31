@@ -102,7 +102,7 @@ func (l *line) RaiseHand(up bool) error {
 		err := l.post(l.b.ctx, "abaixar a mão", "POST", l.link("removeState"), obj{"from": l.from, "sequenceNumber": seq, "scope": "specified", "stateIds": []string{id}}, nil)
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		if err != nil && !gone(err) {
+		if err != nil && !gone(err) && h.id != "" { // else it is down: only the answer was lost
 			h.gone = ""
 			return err
 		}

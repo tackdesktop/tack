@@ -95,7 +95,7 @@ type Custom struct {
 	// Docs, when set, finds documents no message here may have: with mine the
 	// ones the viewer made, else those with the words. It may take a while,
 	// and is asked without a lock.
-	Docs func(words string, mine bool) []slack.File
+	Docs func(words string, mine bool) (files []slack.File, late bool)
 	// Members, when set, is asked for a conversation's people.
 	Members func(ch string) ([]string, bool)
 	// Managers, when set, is asked who manages a channel. It may take a while,

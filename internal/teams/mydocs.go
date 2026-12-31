@@ -21,9 +21,11 @@ const (
 	docsPage   = 100
 	docsFresh  = time.Minute
 	docsWait   = 12 * time.Second
-	docsHold   = 4 * time.Second // the page shows without them after this
-	docsLookup = 32              // lookups kept
+	docsLookup = 32 // lookups kept
 )
+
+// docsHold is how long the page waits for them: it shows without them after this.
+var docsHold = 4 * time.Second
 
 // docsFound is one question to Graph, and what it had: files once done is closed.
 type docsFound struct {
@@ -35,11 +37,11 @@ type docsFound struct {
 
 // findDocs are documents by when they were last changed: the viewer's own
 // with mine, else any with the words. Failing is having none to add. An answer
-// that takes too long is there the next time they are asked for.
-func (b *Bridge) findDocs(words string, mine bool) []slack.File {
+// that takes too long is late: it is there when they are asked for again.
+func (b *Bridge) findDocs(words string, mine bool) (files []slack.File, late bool) {
 	q := docsQuery(words, mine, b.remote.me.Name)
 	if q == "" {
-		return nil
+		return nil, false
 	}
 	b.mu.Lock()
 	d := b.docs[q]
@@ -68,13 +70,13 @@ func (b *Bridge) findDocs(words string, mine bool) []slack.File {
 		}()
 	}
 	b.mu.Unlock()
-	late := time.NewTimer(docsHold)
-	defer late.Stop()
+	hold := time.NewTimer(docsHold)
+	defer hold.Stop()
 	select {
 	case <-d.done:
-		return d.files
-	case <-late.C:
-		return d.was
+		return d.files, false
+	case <-hold.C:
+		return d.was, true
 	}
 }
 

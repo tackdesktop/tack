@@ -10,7 +10,7 @@ import (
 )
 
 // fixtureDocs are the made-up organization's documents, as findDocs has them.
-func fixtureDocs(words string, mine bool) []slack.File {
+func fixtureDocs(words string, mine bool) ([]slack.File, bool) {
 	var out []slack.File
 	for i, d := range []struct {
 		name string
@@ -35,5 +35,5 @@ func fixtureDocs(words string, mine bool) []slack.File {
 			out = append(out, f)
 		}
 	}
-	return out
+	return out, false
 }

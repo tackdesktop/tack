@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/io/event"
@@ -116,6 +117,9 @@ type Files struct {
 	list   widget.List
 	clicks map[string]*fileClicks
 	reload bool
+	again  func(context.Context) (core.FilePage, error) // the page asked for last
+	asks   int
+	came   atomic.Bool // what was late, not shown yet
 	// paging (files_pages.go): the page asked for, its buttons
 	wantPage           int
 	prevPage, nextPage widget.Clickable
@@ -275,8 +279,13 @@ func (f *Files) start() {
 	if f.kind() == "" && !f.defaultTypes() {
 		q.Types = f.typeValues()
 	}
-	f.data.load(f.h, false, func(ctx context.Context) (core.FilePage, error) { return a.Files(ctx, q) })
+	f.again = func(ctx context.Context) (core.FilePage, error) { return a.Files(ctx, q) }
+	f.asks = 1
+	f.data.load(f.h, false, f.again)
 }
+
+// filesAsks is how often a page is asked for while some of it is late.
+const filesAsks = 4
 
 // typeValues are the Types menu's picks as the browser's fileType filter
 // (cX/T $Z values: Canvases and Documents is quip and documents).
@@ -441,11 +450,16 @@ func (f *Files) update(gtx C) {
 		f.reload = false
 		f.start()
 	}
-	if p, ok, err := f.data.get(); ok && err == nil && f.page == 0 {
+	if p, ok, err := f.data.get(); ok && err == nil && (f.page == 0 || f.came.Swap(false)) {
 		f.items = append(f.items[:0], f.cleanTitles(p.Files)...)
 		f.page, f.pages = max(p.Page, 1), p.Pages
 		for i := range f.items {
 			f.learn(f.items[i].File)
+		}
+		if p.Late && f.asks < filesAsks {
+			f.asks++
+			f.came.Store(false)
+			f.data.loadMerge(f.h, true, f.again, func(_, got core.FilePage) core.FilePage { f.came.Store(true); return got })
 		}
 	}
 	for i := range f.items {
