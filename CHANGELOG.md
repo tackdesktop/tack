@@ -7,6 +7,8 @@
 - The other person's voice survives a bad network better. A piece of it that is lost on the way is taken out of the next one, where Teams sends it a second time, instead of being made up. One that is overtaken by the next is waited for: Tack used to throw it away.
 - They hear you better over one, too. When their side says that pieces of your voice are lost, each goes again with the next one, and with the next two when many are.
 - Your camera and your screen no longer get in the way of your voice. A whole picture went out at once, over a hundred packets of it, and filled what a router keeps: pieces were lost, the picture stood still, and your words waited behind it. The packets go one after the other now.
+- On a Mac the others' cameras and screens are decoded by the system: a tenth of the work for the processor, and close to 200 MB less memory with a single camera on. Where it can't, Tack does it as before.
+- The others' pictures are no longer washed out when their client doesn't say how dark black is.
 
 ## 0.9.9
 

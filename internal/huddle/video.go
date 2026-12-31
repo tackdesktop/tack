@@ -8,7 +8,6 @@ import (
 
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
-	"github.com/thesyncim/goh264"
 )
 
 // VideoFrame is the newest decoded picture of one remote video. Img is
@@ -73,7 +72,8 @@ func (v *videoSink) pli() {
 
 func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 	in := &pictures{}
-	dec := goh264.NewDecoder()
+	dec := newDecoder(v.logf)
+	defer func() { dec.close() }()
 	var broken time.Time // since something is missing in what comes, zero when whole
 	if !v.idle.Load() {
 		v.pli()
@@ -95,13 +95,13 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 				}
 				break
 			}
-			frames, err := dec.DecodeFrames(picture)
+			frames, err := dec.decode(picture)
 			if err != nil && broken.IsZero() {
 				broken = now
 			}
 			for _, f := range frames {
 				v.decoded.Add(1)
-				if f.KeyFrame {
+				if f.whole() {
 					v.keyframe.Store(true)
 					broken = time.Time{}
 				}
@@ -157,7 +157,8 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 		}
 		if v.again.Swap(false) {
 			in = &pictures{}
-			dec = goh264.NewDecoder()
+			dec.close()
+			dec = newDecoder(v.logf)
 			broken = time.Time{}
 			v.keyframe.Store(false)
 			v.lastPLI = time.Time{}
@@ -174,7 +175,7 @@ func isTimeout(err error) bool {
 	return ok && t.Timeout()
 }
 
-func (v *videoSink) show(f *goh264.Frame) {
+func (v *videoSink) show(f decoded) {
 	now := time.Now()
 	if now.UnixNano()-v.wanted.Load() > int64(2*time.Second) && !v.lastShown.IsZero() {
 		// Nobody drew it for 2 s: decode (for references) but don't
@@ -194,13 +195,8 @@ func (v *videoSink) show(f *goh264.Frame) {
 	if now.Sub(v.lastShown) < time.Second/maxFPS {
 		return
 	}
-	if f.BitDepthLuma > 8 || len(f.Y) == 0 || f.ChromaFormatIDC != 1 {
-		return
-	}
-	w, h := f.Width, f.Height
-	if w <= 0 || h <= 0 || f.YStride <= 0 || f.CStride <= 0 ||
-		(f.CropTop+h-1)*f.YStride+f.CropLeft+w > len(f.Y) ||
-		((f.CropTop+h-1)/2)*f.CStride+(f.CropLeft+w-1)/2 >= min(len(f.Cb), len(f.Cr)) {
+	w, h := f.size()
+	if w == 0 || h == 0 {
 		return
 	}
 	v.lastShown = now
@@ -209,8 +205,10 @@ func (v *videoSink) show(f *goh264.Frame) {
 		img = image.NewRGBA(image.Rect(0, 0, w, h))
 		v.pool[v.next] = img
 	}
+	if !f.draw(img) {
+		return
+	}
 	v.next = (v.next + 1) % len(v.pool)
-	yuv420ToRGBA(img, f.Y, f.Cb, f.Cr, f.YStride, f.CStride, f.CropLeft, f.CropTop, f.VideoFullRangeFlag != 0, f.ColorMatrix == 1)
 	// A fresh header over the pooled pixels: Gio keys textures by image.
 	out := &image.RGBA{Pix: img.Pix, Stride: img.Stride, Rect: img.Rect}
 	v.mu.Lock()
