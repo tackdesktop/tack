@@ -223,7 +223,7 @@ func (p *playBuffer) ahead() (left, step int) {
 func (p *playBuffer) loses() {
 	p.mu.Lock()
 	if p.lossy == 0 {
-		p.room = lossGoal - playGoal
+		p.room = max(0, lossGoal-playGoal-len(p.buf)) // where there is that much left it is enough
 	}
 	p.lossy = lossFor
 	p.mu.Unlock()

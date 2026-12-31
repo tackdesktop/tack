@@ -31,8 +31,10 @@ func recording(t testing.TB, each int, sizes ...[2]int) (aus [][]byte) {
 	return aus
 }
 
-func clip(t testing.TB) [][]byte {
-	b, err := os.ReadFile("testdata/testsrc-320x180.h264")
+func clip(t testing.TB) [][]byte { return sample(t, "testsrc-320x180") }
+
+func sample(t testing.TB, name string) [][]byte {
+	b, err := os.ReadFile("testdata/" + name + ".h264")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +93,84 @@ func TestSystemDecoderShowsTheSame(t *testing.T) {
 			t.Errorf("%s: %d of %d shown", name, shown, len(aus))
 		}
 	}
+}
+
+// Whatever else a video does is shown as ours shows it, by whichever can.
+func TestAnyVideoIsShownTheSame(t *testing.T) {
+	sets := recording(t, 4, [2]int{320, 240}, [2]int{640, 360})
+	for name, aus := range map[string][][]byte{
+		"pictures between others": slices.Concat(sample(t, "b-96x64"), sample(t, "b-96x64")),
+		"whole bit by bit":        sample(t, "refresh-96x64"),
+		"another size":            sets,
+	} {
+		d := newDecoder(t.Logf)
+		a, aw := all(t, d, aus)
+		d.close()
+		b, bw := all(t, softDecoder{goh264.NewDecoder()}, aus)
+		if n := 9; name == "pictures between others" { // ours stands in, and shows them from the next whole one on
+			a, aw, b, bw = a[max(0, len(a)-n):], aw[max(0, len(aw)-n):], b[max(0, len(b)-n):], bw[max(0, len(bw)-n):]
+		}
+		if len(a) != len(b) || len(a) == 0 || !slices.Equal(aw, bw) {
+			t.Errorf("%s: %d pictures, whole %v, and %d, %v", name, len(a), aw, len(b), bw)
+			continue
+		}
+		for i := range a {
+			if d := furthest(a[i], b[i]); d > 2 {
+				t.Errorf("%s: picture %d is another, by %d", name, i, d)
+			}
+		}
+	}
+}
+
+// Ours knows what was said of a video before it stood in.
+func TestOursKnowsTheVideo(t *testing.T) {
+	if systemDecoder == nil {
+		t.Skip("the system has none")
+	}
+	aus := clip(t)
+	var sets, rest []byte
+	for _, n := range nals(aus[0]) {
+		to := &rest
+		if k := n[0] & 0x1f; k == nalSPS || k == nalPPS {
+			to = &sets
+		}
+		*to = append(append(*to, 0, 0, 0, 1), n...)
+	}
+	d := newDecoder(t.Logf).(*eitherDecoder)
+	defer d.close()
+	_, _ = d.decode(sets)
+	d.waited = mostWaited
+	_, _ = d.decode(aus[1]) // no whole one yet: ours takes over
+	if !d.soft {
+		t.Fatal("ours doesn't stand in")
+	}
+	if out, err := d.decode(rest); len(out) != 1 || !out[0].whole() {
+		t.Errorf("%d pictures, %v", len(out), err)
+	}
+}
+
+// all is what aus look like, in the order they are shown.
+func all(t testing.TB, d decoder, aus [][]byte) (pics []*image.RGBA, whole []bool) {
+	for _, au := range aus {
+		out, _ := d.decode(au)
+		for _, p := range out {
+			w, h := p.size()
+			img := image.NewRGBA(image.Rect(0, 0, w, h))
+			p.draw(img)
+			pics, whole = append(pics, img), append(whole, p.whole())
+		}
+	}
+	return pics, whole
+}
+
+func furthest(a, b *image.RGBA) (most int) {
+	if a.Rect != b.Rect {
+		return 256
+	}
+	for i := range a.Pix {
+		most = max(most, abs(int(a.Pix[i])-int(b.Pix[i])))
+	}
+	return most
 }
 
 // What is missing or broken is an error or nothing, never a crash, and the next
@@ -178,16 +258,25 @@ func TestReadingUnits(t *testing.T) {
 	}
 	setID([]byte{0x67})
 	setID([]byte{0x68, 0, 0, 0})
-	for want, sei := range map[bool][]byte{true: {6, 5, 2, 0, 0, 6, 1, 0x80}, false: {6, 5, 0xff, 1, 6}} {
+	for want, sei := range map[bool][]byte{true: {6, 5, 2, 0, 0, 6, 1, 0x80}, false: {6, 6, 1, 0x40}} {
 		if recovers(sei) != want {
 			t.Errorf("%v begins: %v", sei, !want)
 		}
 	}
 	recovers([]byte{6})
+	recovers([]byte{6, 6})
+	recovers([]byte{6, 5, 0xff, 1, 6})
+	if between([]byte{0x41, 0b1_00110_1_0}) || !between([]byte{0x41, 0b1_010_0000}) || !between([]byte{0x41, 0b1_00111_00}) || between([]byte{0x41, 0b1_0001000}) || between([]byte{0x41}) {
+		t.Error("pictures between others are told wrongly")
+	}
 	p := parameters{}
 	if !p.take([]byte{0x68, 0x80, 1}) || p.enough() || !p.take([]byte{0x67, 1, 2, 3, 0x80}) || !p.enough() {
 		t.Error("not enough with one of each")
 	}
+	if whole := [][]byte{{0x67, 1, 2, 3, 0x40}, {0x68, 0x80, 1}, {0x65}}; p.from([][]byte{{0x41}}) || !p.from(whole) || p.from(whole) || len(p.all) != 2 || !p.from([][]byte{{0x67, 1, 2, 3, 0x80}}) || len(p.all) != 3 {
+		t.Errorf("a whole picture with its own: %v", p.all)
+	}
+	p.all = [][]byte{{0x67, 1, 2, 3, 0x80}, {0x68, 0x80, 1}}
 	if p.take([]byte{0x68, 0x80, 1}) || !p.take([]byte{0x68, 0x80, 2}) || len(p.all) != 2 || p.all[0][0] != 0x67 {
 		t.Errorf("%v", p.all)
 	}

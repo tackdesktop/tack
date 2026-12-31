@@ -93,6 +93,29 @@ func TestPlayBufferRunsOut(t *testing.T) {
 	}
 }
 
+// One packet lost now and then doesn't have it later and later.
+func TestLossesDontAddUp(t *testing.T) {
+	voice, out := make([]int16, frameSamples*playChannels), make([]int16, 10*playMs)
+	for i := range voice {
+		voice[i] = 6000
+	}
+	p, most := &playBuffer{}, 0
+	p.push(voice)
+	p.push(voice)
+	for n := range 30 * 60 * 50 { // half an hour
+		p.push(voice)
+		if n%1600 == 1599 {
+			p.loses()
+		}
+		p.pull(out)
+		p.pull(out)
+		most = max(most, len(p.buf)/playMs)
+	}
+	if most > 60 {
+		t.Errorf("%d ms ahead", most)
+	}
+}
+
 // What is drawn out goes on without a click, and sounds as before.
 func TestLonger(t *testing.T) {
 	for _, hz := range []float64{90, 137, 220, 440, 1000} {

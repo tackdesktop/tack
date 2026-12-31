@@ -2,6 +2,7 @@ package huddle
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"image"
 	"slices"
@@ -25,7 +26,8 @@ type decoded interface {
 	draw(dst *image.RGBA) bool
 }
 
-// systemDecoder is the system's, nil where there is none.
+// systemDecoder is the system's, nil where there is none. A Mac's shows a picture
+// that is to be cut at its left or top from its corner on: nobody sends one.
 var systemDecoder func() decoder
 
 // errNotHere is a decoder saying that this video is not for it.
@@ -72,10 +74,19 @@ func (d *eitherDecoder) decode(au []byte) ([]decoded, error) {
 		return out, err
 	}
 	d.logf("huddle: decoding this video here: %v", err)
+	ours := softDecoder{goh264.NewDecoder()}
+	if k, ok := d.decoder.(interface{ known() []byte }); ok { // they may not say it again
+		_, _ = ours.decode(k.known())
+	}
 	d.decoder.close()
-	d.decoder, d.soft = softDecoder{goh264.NewDecoder()}, true
-	return d.decoder.decode(au)
+	d.decoder, d.soft = ours, true
+	if out, e := ours.decode(au); hasIDR(au) {
+		return out, e
+	}
+	return nil, cmp.Or(err, errNotHere) // it has nothing to build this one on: a whole one is to be asked for
 }
+
+func (d *eitherDecoder) close() { d.decoder.close() } // the one there is by then
 
 // ---- in Go ----
 
@@ -135,7 +146,8 @@ func nals(au []byte) (all [][]byte) {
 	return all
 }
 
-// recovers reports that a SEI unit marks a picture that can be begun with.
+// recovers reports that a SEI unit marks a picture that can be begun with, and
+// is whole itself: not one from which on it gets whole bit by bit.
 func recovers(sei []byte) bool {
 	number := func(b []byte) (n int, rest []byte) {
 		for len(b) > 0 {
@@ -152,20 +164,16 @@ func recovers(sei []byte) bool {
 		kind, b = number(b)
 		size, b = number(b)
 		if kind == 6 {
-			return true
+			return len(b) > 0 && b[0]&0x80 != 0 // after no more pictures
 		}
 		b = b[min(size, len(b)):]
 	}
 	return false
 }
 
-// setID is the number of a sequence's or a picture's parameters: the first
-// Exp-Golomb code in it.
-func setID(nal []byte) int {
-	b := nal[1:]
-	if nal[0]&0x1f == nalSPS {
-		b = b[min(3, len(b)):]
-	}
+// golomb reads an Exp-Golomb code of b from bit at on, and says where the next
+// begins.
+func golomb(b []byte, at int) (n, next int) {
 	bit := func(i int) int {
 		if i/8 >= len(b) {
 			return 1
@@ -173,14 +181,31 @@ func setID(nal []byte) int {
 		return int(b[i/8]>>(7-i%8)) & 1
 	}
 	zeros := 0
-	for zeros < 9 && bit(zeros) == 0 {
+	for zeros < 24 && bit(at+zeros) == 0 {
 		zeros++
 	}
-	n := 0
 	for i := range zeros + 1 {
-		n = n<<1 | bit(zeros+i)
+		n = n<<1 | bit(at+zeros+i)
 	}
-	return n - 1
+	return n - 1, at + 2*zeros + 1
+}
+
+// setID is the number of a sequence's or a picture's parameters.
+func setID(nal []byte) int {
+	b := nal[1:]
+	if nal[0]&0x1f == nalSPS {
+		b = b[min(3, len(b)):]
+	}
+	n, _ := golomb(b, 0)
+	return n
+}
+
+// between reports that a slice is of a picture between others, which comes
+// after one that is shown later.
+func between(slice []byte) bool {
+	_, at := golomb(slice[1:], 0)
+	kind, _ := golomb(slice[1:], at)
+	return kind%5 == 1
 }
 
 // parameters are the sets a video needs to be read, the newest of each number.
@@ -201,6 +226,29 @@ func (p *parameters) take(nal []byte) bool {
 	p.all = append(p.all, bytes.Clone(nal))
 	slices.SortStableFunc(p.all, func(a, b []byte) int { return int(a[0]&0x1f) - int(b[0]&0x1f) }) // the sequence's first
 	return true
+}
+
+// from takes the sets of an access unit. One that brings all it needs with a
+// whole picture leaves nothing of what was before.
+func (p *parameters) from(units [][]byte) (changed bool) {
+	alone, idr := parameters{}, false
+	for _, n := range units {
+		switch n[0] & 0x1f {
+		case nalSPS, nalPPS:
+			alone.take(n)
+		case nalIDR:
+			idr = true
+		}
+	}
+	if idr && alone.enough() {
+		changed = !slices.EqualFunc(p.all, alone.all, bytes.Equal)
+		p.all = alone.all
+		return changed
+	}
+	for _, n := range alone.all {
+		changed = p.take(n) || changed
+	}
+	return changed
 }
 
 func (p *parameters) enough() bool {

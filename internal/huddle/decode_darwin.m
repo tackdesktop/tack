@@ -68,7 +68,7 @@ int clack_dec_decode(void *p, void *slices, size_t n, int *made) {
 	clack_dec *d = p;
 	forget(d);
 	*made = 0;
-	if (!d->session) {
+	if (!d->session) @autoreleasepool {
 		NSDictionary *as = @{
 			(id)kCVPixelBufferPixelFormatTypeKey : @[ @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange), @(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) ],
 			(id)kCVPixelBufferIOSurfacePropertiesKey : @{},

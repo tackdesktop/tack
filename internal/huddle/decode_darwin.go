@@ -19,6 +19,7 @@ import "C"
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"slices"
@@ -31,6 +32,8 @@ func init() {
 	}
 }
 
+var errNotBegun = errors.New("huddle: no whole picture yet")
+
 // vtDecoder is VideoToolbox.
 type vtDecoder struct {
 	d     unsafe.Pointer
@@ -40,15 +43,17 @@ type vtDecoder struct {
 }
 
 func (v *vtDecoder) decode(au []byte) ([]decoded, error) {
-	changed, idr, whole := false, false, false
+	units, idr, whole := nals(au), false, false
+	changed := v.sets.from(units)
 	v.buf = v.buf[:0]
-	for _, n := range nals(au) {
+	for _, n := range units {
 		switch n[0] & 0x1f {
-		case nalSPS, nalPPS:
-			changed = v.sets.take(n) || changed
 		case nalSEI:
 			whole = whole || recovers(n)
 		case nalIDR, nalSlice:
+			if between(n) {
+				return nil, fmt.Errorf("%w (its pictures come in another order)", errNotHere)
+			}
 			idr = idr || n[0]&0x1f == nalIDR
 			v.buf = append(binary.BigEndian.AppendUint32(v.buf, uint32(len(n))), n...)
 		}
@@ -65,8 +70,11 @@ func (v *vtDecoder) decode(au []byte) ([]decoded, error) {
 		}
 		v.begun = v.begun && !idr // with a whole one it begins anew
 	}
-	if len(v.buf) == 0 || !v.begun && !idr || !v.sets.enough() {
+	switch {
+	case len(v.buf) == 0:
 		return nil, nil
+	case !v.begun && !idr || !v.sets.enough():
+		return nil, errNotBegun
 	}
 	var made C.int
 	e := C.clack_dec_decode(v.d, unsafe.Pointer(&v.buf[0]), C.size_t(len(v.buf)), &made)
@@ -82,8 +90,18 @@ func (v *vtDecoder) decode(au []byte) ([]decoded, error) {
 	return []decoded{p}, nil
 }
 
+// known is what was said of the video, for another decoder.
+func (v *vtDecoder) known() (all []byte) {
+	for _, s := range v.sets.all {
+		all = append(append(all, 0, 0, 0, 1), s...)
+	}
+	return all
+}
+
 func (v *vtDecoder) close() {
-	C.clack_dec_free(v.d)
+	if v.d != nil {
+		C.clack_dec_free(v.d)
+	}
 	v.d = nil
 }
 
