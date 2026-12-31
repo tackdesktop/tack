@@ -39,6 +39,91 @@ func TestPlayBufferComesBack(t *testing.T) {
 	}
 }
 
+// It may run down to nothing right when the next comes: nothing is missing then,
+// and nothing is turned down. When something is, it ends without a click.
+func TestPlayBufferRunsOut(t *testing.T) {
+	voice, n := make([]int16, frameSamples*playChannels), 0
+	next := func() []int16 {
+		for i := range frameSamples {
+			v := int16(6000 * math.Sin(2*math.Pi*300*float64(n)/sampleRate))
+			voice[2*i], voice[2*i+1] = v, v
+			n++
+		}
+		return voice
+	}
+	p, out := &playBuffer{}, make([]int16, 10*playMs)
+	p.push(next())
+	p.push(next())
+	var all []int16
+	pull := func() {
+		p.pull(out)
+		all = append(all, out...)
+	}
+	for range 50 {
+		for range 4 {
+			pull()
+		}
+		p.push(next())
+		p.push(next())
+	}
+	for i := range len(all) / 2 {
+		if want := int16(6000 * math.Sin(2*math.Pi*300*float64(i)/sampleRate)); all[2*i] != want {
+			t.Fatalf("sample %d is %d, not %d", i, all[2*i], want)
+		}
+	}
+	for range 5 { // four of it are there
+		pull()
+	}
+	for i := 2; i < len(all); i++ {
+		if d := int(all[i]) - int(all[i-2]); d > 400 || d < -400 {
+			t.Fatalf("a click at %d of %d: %d", i, len(all), d)
+		}
+	}
+	if all[len(all)-1] != 0 || p.primed {
+		t.Error("it goes on")
+	}
+	p.loses() // from then on there is room for one that comes with the next
+	p.push(next())
+	p.push(next())
+	if p.primed {
+		t.Error("40 ms are enough")
+	}
+	if p.push(next()); !p.primed {
+		t.Error("60 ms aren't")
+	}
+}
+
+// What is drawn out goes on without a click, and sounds as before.
+func TestLonger(t *testing.T) {
+	for _, hz := range []float64{90, 137, 220, 440, 1000} {
+		pcm := make([]int16, frameSamples*playChannels)
+		for i := range frameSamples {
+			pcm[2*i] = int16(8000 * math.Sin(2*math.Pi*hz*float64(i)/sampleRate))
+			pcm[2*i+1] = pcm[2*i] / 2
+		}
+		out := longer(pcm, 10*playMs)
+		if by := len(out) - len(pcm); by < 2*playMs || by > 10*playMs || by%2 != 0 {
+			t.Fatalf("%.0f Hz: longer by %d", hz, by)
+		}
+		if out[len(out)-2] != pcm[len(pcm)-2] || out[0] != pcm[0] {
+			t.Errorf("%.0f Hz: it begins or ends otherwise", hz)
+		}
+		steepest := 0
+		for i := 2; i < len(pcm); i++ {
+			steepest = max(steepest, abs(int(pcm[i])-int(pcm[i-2])))
+		}
+		for i := 2; i < len(out); i++ {
+			if d := abs(int(out[i]) - int(out[i-2])); d > steepest*3/2+2 {
+				t.Errorf("%.0f Hz: a click of %d at %d", hz, d, i)
+				break
+			}
+		}
+	}
+	longer(make([]int16, 4*fadeLen), 1) // silence, and the shortest there is
+}
+
+func abs(n int) int { return max(n, -n) }
+
 // Without any pause a short delay stays, and a long one doesn't.
 func TestPlayBufferWithoutPauses(t *testing.T) {
 	voice, out := make([]int16, frameSamples*playChannels), make([]int16, frameSamples*playChannels)

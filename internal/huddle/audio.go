@@ -21,6 +21,8 @@ const (
 
 	playMs   = sampleRate * playChannels / 1000
 	playGoal = 40 * playMs // what is kept ahead of the speakers
+	lossGoal = 60 * playMs // and while packets are lost: what was in one comes with the next, 20 ms later
+	lossFor  = 30 * sampleRate * playChannels
 )
 
 // quiet is a level below which nobody is saying anything, -50 dB.
@@ -105,8 +107,11 @@ type playBuffer struct {
 	// low is the least there was ahead in the current window, over what this
 	// one is known to have too much
 	low, over int
-	seen      int // pulled in the window
-	step      int // pulled last
+	seen      int            // pulled in the window
+	step      int            // pulled last
+	room      int            // to be drawn out by
+	lossy     int            // to be pulled until nothing was lost for a while
+	tail      [fadeLen]int16 // what was played last
 	// local is a sound mixed into your speakers only (the lounge music):
 	// it never reaches the microphone or the huddle
 	local     []int16
@@ -130,11 +135,18 @@ func (p *playBuffer) push(pcm []int16) {
 		pcm = shorten(pcm, cut)
 		p.over -= cut
 	}
+	if !p.primed {
+		p.room = 0 // it begins with that much
+	} else if p.room > 0 && len(pcm) >= 4*fadeLen {
+		n := len(pcm)
+		pcm = longer(pcm, p.room)
+		p.room -= len(pcm) - n
+	}
 	p.buf = append(p.buf, pcm...)
 	if over := len(p.buf) - maxPlayBuffer; over > 0 {
 		p.buf = append(p.buf[:0], p.buf[over:]...)
 	}
-	if len(p.buf) >= playGoal {
+	if len(p.buf) >= playGoal && p.lossy == 0 || len(p.buf) >= lossGoal {
 		p.primed = true
 	}
 	p.mu.Unlock()
@@ -150,6 +162,40 @@ func shorten(pcm []int16, cut int) []int16 {
 	return out
 }
 
+// longer has a part of pcm twice, at most most of it: as much as makes the seam
+// go over into what is most like it, whole waves of a voice.
+func longer(pcm []int16, most int) []int16 {
+	const c = playChannels
+	n := len(pcm) / c
+	fade, most := fadeLen/c, min(most/c, n-2*fadeLen/c)
+	least := sampleRate / 400 // a wave of a high voice
+	if most < least {
+		most = least
+	}
+	end := n - fade // the seam: what comes there goes over into what came by before
+	by, best := most, -1.0
+	for back := least; back <= most; back++ {
+		var like, there float64
+		for i := 0; i < fade; i += 2 {
+			a, b := float64(pcm[(end+i)*c]), float64(pcm[(end+i-back)*c])
+			like, there = like+a*b, there+b*b
+		}
+		if there > 0 && like > 0 {
+			if v := like * like / there; v > best {
+				by, best = back, v
+			}
+		}
+	}
+	out := make([]int16, 0, (n+by)*c)
+	out = append(append(out, pcm...), pcm[(n-by)*c:]...)
+	for i := range fade * c {
+		a, b := int32(pcm[end*c+i]), int32(pcm[(end-by)*c+i])
+		k := int32(i / c)
+		out[end*c+i] = int16((a*(int32(fade)-k) + b*k) / int32(fade))
+	}
+	return out
+}
+
 func fade(pcm []int16, in bool) {
 	n := int32(len(pcm))
 	for i := range pcm {
@@ -161,17 +207,31 @@ func fade(pcm []int16, in bool) {
 	}
 }
 
-// ahead is how much there is to play, and how much the speakers took last: some
-// headsets take over twenty milliseconds at a time.
+// ahead is how much there is to play, none before it begins, and how much the
+// speakers took last: some headsets take over twenty milliseconds at a time.
 func (p *playBuffer) ahead() (left, step int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if !p.primed {
+		return 0, p.step
+	}
 	return len(p.buf), p.step
+}
+
+// loses says that packets are lost. What is played is drawn out a little then,
+// so that there is time for what was in one to come with the next.
+func (p *playBuffer) loses() {
+	p.mu.Lock()
+	if p.lossy == 0 {
+		p.room = lossGoal - playGoal
+	}
+	p.lossy = lossFor
+	p.mu.Unlock()
 }
 
 func (p *playBuffer) pull(out []int16) {
 	p.mu.Lock()
-	p.step = len(out)
+	p.step, p.lossy = len(out), max(0, p.lossy-len(out))
 	n := 0
 	if p.primed {
 		n = copy(out, p.buf)
@@ -180,10 +240,16 @@ func (p *playBuffer) pull(out []int16) {
 			fade(out[:min(n, fadeLen)], true)
 			p.faint = false
 		}
-		if len(p.buf) == 0 {
-			p.primed, p.over = false, 0
-			fade(out[max(0, n-fadeLen):n], false)
-			p.faint = true
+		copy(p.tail[:], p.tail[min(n, fadeLen):])
+		copy(p.tail[max(0, fadeLen-n):], out[max(0, n-fadeLen):n])
+		if n < len(out) { // nothing more: down from there, back the way it came, not off with a click
+			p.primed, p.over, p.faint = false, 0, true
+			end := out[n:min(n+fadeLen, len(out))]
+			for i := range end {
+				end[i] = p.tail[fadeLen-playChannels*(i/playChannels+1)+i%playChannels]
+			}
+			fade(end, false)
+			n += len(end)
 		}
 		// after a stall in the network everything comes at once, and stays
 		// late: what is there even at the lowest is delay and nothing else

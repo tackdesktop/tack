@@ -76,6 +76,7 @@ type pacer struct {
 	credit  int       // bytes that may go now
 	at      time.Time // when that was counted
 	err     error     // of what went last
+	errTo   webrtc.TrackLocalWriter
 }
 
 func (p *pacer) put(x parcel, now time.Time) error {
@@ -92,6 +93,9 @@ func (p *pacer) put(x parcel, now time.Time) error {
 		p.runs = true
 		go p.run()
 	}
+	if x.to != p.errTo {
+		return nil
+	}
 	return p.err
 }
 
@@ -102,15 +106,10 @@ func (p *pacer) run() {
 		if !any {
 			return
 		}
-		var err error
-		for _, x := range now {
-			if _, err = x.to.WriteRTP(&x.h, x.b); err != nil {
-				break
-			}
-		}
-		if len(now) > 0 {
+		for _, x := range now { // one that can't go says nothing of the next: it may be for another connection
+			_, err := x.to.WriteRTP(&x.h, x.b)
 			p.mu.Lock()
-			p.err = err
+			p.err, p.errTo = err, x.to
 			p.mu.Unlock()
 		}
 		time.Sleep(paceStep)
@@ -140,7 +139,7 @@ func (p *pacer) due(now time.Time) (out []parcel, any bool) {
 // earn adds what may go since it was last counted (mu held).
 func (p *pacer) earn(now time.Time) {
 	rate := max(p.least, int(p.bps.Load())*5/2/8, paceLeast/8)
-	since := min(now.Sub(p.at), 10*paceStep) // after a stop of the computer's, not all of it at once
+	since := min(now.Sub(p.at), time.Second)
 	p.credit += int(int64(rate) * int64(since) / int64(time.Second))
 	p.at = now
 }

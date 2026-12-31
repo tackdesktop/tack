@@ -62,16 +62,61 @@ func TestPicturesAreSpreadOut(t *testing.T) {
 	}
 }
 
-// After the computer stood still what waits doesn't go all at once.
-func TestPacerAfterAStop(t *testing.T) {
-	p := &pacer{runs: true}
-	p.bps.Store(2_500_000)
-	now := time.Now()
-	for range 100 {
-		p.put(parcel{b: make([]byte, 1200)}, now)
+// On a computer that is too busy to send in time what is late goes at once: no
+// packet waits for longer than it would anyway.
+func TestPacerOnABusyComputer(t *testing.T) {
+	for _, every := range []time.Duration{paceStep, ms(100), ms(200), ms(400)} {
+		p := &pacer{runs: true}
+		p.bps.Store(1_500_000)
+		t0, worst, most := time.Now(), time.Duration(0), 0
+		next := every
+		for at := time.Duration(0); at < 30*time.Second; at += paceStep {
+			if at%(65*time.Millisecond) == 0 { // a picture, now and then a whole one
+				for range 10 + 50*b2i(at%(13*65*time.Millisecond) == 0) {
+					p.put(parcel{b: make([]byte, 1200), h: rtp.Header{Timestamp: uint32(at / time.Millisecond)}}, t0.Add(at))
+				}
+			}
+			most = max(most, p.waiting)
+			if at < next {
+				continue
+			}
+			next = at + every
+			out, _ := p.due(t0.Add(at))
+			p.runs = true // or it sends by itself, by another clock
+			for _, x := range out {
+				worst = max(worst, at-time.Duration(x.h.Timestamp)*time.Millisecond)
+			}
+		}
+		if worst > paceHolds+every+paceStep || most > 400_000 {
+			t.Errorf("every %v: one waited %v, %d bytes at most", every, worst, most)
+		}
 	}
-	if out, _ := p.due(now.Add(2 * time.Second)); len(out) > 40 {
-		t.Errorf("%d of 100 packets at once", len(out))
+}
+
+// What can't go to a connection that is closed doesn't keep back what is for
+// the next one.
+func TestPacerOverTwoConnections(t *testing.T) {
+	p, gone, there := &pacer{}, &numbers{err: io.ErrClosedPipe}, &numbers{}
+	p.bps.Store(1_500_000)
+	b := make([]byte, 1200)
+	for range 8 {
+		_, _ = pacedWriter{gone, p}.WriteRTP(&rtp.Header{}, b)
+	}
+	for range 60 {
+		if _, err := (pacedWriter{there, p}).WriteRTP(&rtp.Header{}, b); err != nil {
+			t.Fatal("told of the other's end:", err)
+		}
+	}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		there.mu.Lock()
+		n := len(there.went)
+		there.mu.Unlock()
+		if n == 60 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d of 60 went", n)
+		}
 	}
 }
 

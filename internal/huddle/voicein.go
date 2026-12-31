@@ -85,6 +85,7 @@ func (v *voiceIn) again(pkt *rtp.Packet, now time.Time) {
 		return
 	}
 	v.lost, v.saved = v.lost+1, v.saved+1
+	v.play.loses()
 	v.put(pkt, now)
 }
 
@@ -119,6 +120,7 @@ func (v *voiceIn) tick(now time.Time) {
 // fill stands in for gap packets that didn't come before next.
 func (v *voiceIn) fill(gap int, next *rtp.Packet) {
 	v.lost += gap
+	v.play.loses()
 	frame := int(int32(next.Timestamp-v.at)) / gap
 	if frame < sampleRate/400 || frame > 60*sampleRate/1000 || frame%(sampleRate/400) != 0 {
 		frame = frameSamples

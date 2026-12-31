@@ -642,8 +642,8 @@ func TestLineOpusRenumbered(t *testing.T) {
 		}
 		answer = a
 	})
-	if n := opusNumber(answer); n != ptMoved || strings.Contains(answer, "rtpmap:111 ") {
-		t.Errorf("we answered with Opus as %d", n)
+	if n := opusNumber(answer); n != ptMoved || strings.Contains(answer, "rtpmap:111 ") || !strings.Contains(answer, "a=fmtp:97 102/102\r\n") {
+		t.Errorf("we answered with Opus as %d:\n%s", n, answer)
 	}
 	p.moved.Store(true)
 	time.Sleep(100 * time.Millisecond)

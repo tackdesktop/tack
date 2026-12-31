@@ -162,6 +162,8 @@ func onlyVoice(sdp string, number, red uint8) string {
 			name, rest, _ := strings.Cut(line, ":")
 			if n, _, _ := strings.Cut(rest, " "); (name == "a=rtpmap" || name == "a=fmtp" || name == "a=rtcp-fb") && !slices.Contains(keep, n) && n != "*" {
 				continue
+			} else if name == "a=fmtp" && red != 0 && n == keep[1] { // pion says there what it was at first
+				line = "a=fmtp:" + n + " " + keep[0] + "/" + keep[0] + "\r\n"
 			}
 		}
 		b.WriteString(line)
