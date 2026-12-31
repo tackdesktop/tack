@@ -71,8 +71,12 @@ func TestTackTour(t *testing.T) {
 			defer SetAppName(name)
 			drawn := map[string]bool{}
 			theme.DrawHook = func(s string) { drawn[strings.TrimSpace(s)] = true }
+			cut := map[string]int{}
+			theme.CutHook = func(s string, room int) { cut[s] = max(cut[s], room) }
 			defer func() {
-				theme.DrawHook = nil
+				theme.DrawHook, theme.CutHook = nil, nil
+				cuts, _ := json.MarshalIndent(cut, "", " ")
+				_ = os.WriteFile(filepath.Join(dir, "cut-"+part+".json"), cuts, 0o644)
 				raw, _ := json.MarshalIndent(stillEnglish(t, lang, drawn), "", " ")
 				_ = os.WriteFile(filepath.Join(dir, "english-"+part+".json"), raw, 0o644)
 				raw, _ = json.MarshalIndent(slices.Sorted(maps.Keys(drawn)), "", " ")

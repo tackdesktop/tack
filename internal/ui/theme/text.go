@@ -291,6 +291,10 @@ func (t *Theme) Text(gtx layout.Context, o LabelOpts, txt string) layout.Dimensi
 // string Text draws.
 var DrawHook func(txt string)
 
+// CutHook, when set (tests), sees every label that ends in "…" for want of
+// room, and the room it had in pixels.
+var CutHook func(txt string, room int)
+
 // DrawHookOpts, when set (tests), sees every string Text draws with its
 // options: a label's weight (a sidebar row drawn bold) or color.
 var DrawHookOpts func(txt string, o LabelOpts)
@@ -553,6 +557,9 @@ func drawTextSlots(gtx layout.Context, sh *text.Shaper, o LabelOpts, txt string,
 	var glyphs [512]text.Glyph                                                                      // one batch per line in practice (see paint)
 	line := glyphs[:0]
 	for g, ok := sh.NextGlyph(); ok; g, ok = sh.NextGlyph() {
+		if g.Flags&text.FlagTruncator != 0 && CutHook != nil {
+			CutHook(txt, cs.Max.X)
+		}
 		var ok bool
 		if line, ok = it.paint(innerGtx, sh, g, line); !ok {
 			break

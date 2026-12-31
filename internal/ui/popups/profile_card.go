@@ -1602,8 +1602,9 @@ func pfBtn(gtx layout.Context, th *theme.Theme, size BtnSize, s pfBtnSpec, w int
 		x := pad + (w-nat)/2 // natural: icon, label and caret centered as a group
 		cx := x + iw + tw + dp(gtx, 6)
 		if s.caret && w > nat {
-			// stretched: label centered on the button, caret at the right
-			x = (w - iw - tw) / 2
+			// stretched: label centered on the button, caret at the right; to
+			// the left of the centre where the caret would cut the word
+			x = min((w-iw-tw)/2, w-pad-cw-iw-tw)
 			cx = w - pad - dp(gtx, m.csz)
 		}
 		if x < pad {
