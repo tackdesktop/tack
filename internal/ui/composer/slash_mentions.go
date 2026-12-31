@@ -11,6 +11,7 @@ import (
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/frecency"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // A typed @name or #channel that names exactly one member, user group,
@@ -615,10 +616,13 @@ func (st slugStore) search(q string) []slugHit {
 	d := st.data()
 	// a keyword's name (the keywords are ASCII: deburring changes none):
 	// only then does the search ask for the viewer's keywords here
-	switch q {
-	case core.KeywordEveryone, core.KeywordChannel, core.KeywordHere:
+	word := false
+	for _, k := range []string{core.KeywordEveryone, core.KeywordChannel, core.KeywordHere} {
+		word = word || q == k || q == acrank.Deburr(i18n.Broadcast(k))
+	}
+	if word {
 		for _, k := range d.keywordList() {
-			if k == q || acrank.Deburr(k) == q {
+			if k == q || acrank.Deburr(k) == q || acrank.Deburr(i18n.Broadcast(k)) == q {
 				return []slugHit{{id: broadcastRowID(k), keyword: true, name: k}}
 			}
 		}

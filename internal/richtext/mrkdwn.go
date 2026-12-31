@@ -6,6 +6,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // FromMrkdwn parses Slack mrkdwn (the escaped `text` field of messages,
@@ -734,7 +736,7 @@ type UsergroupMember interface {
 }
 
 func broadcastSpan(name string) Span {
-	return Span{Kind: Broadcast, Text: "@" + name, ID: name, Self: true}
+	return Span{Kind: Broadcast, Text: "@" + i18n.Broadcast(name), ID: name, Self: true}
 }
 
 // dateToken parses !date^1392734382^{date_short} at {time}^optional_link.

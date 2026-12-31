@@ -96,7 +96,7 @@ func TestNoBrowserUserAgentInSource(t *testing.T) {
 			}
 			src = deny.ReplaceAllString(src, "")
 		}
-		if strings.HasSuffix(p, filepath.Join("teams", "line.go")) { // what a call tells Teams, never Slack
+		if strings.HasSuffix(p, filepath.Join("teams", "line.go")) || strings.HasSuffix(p, filepath.Join("teams", "browser.go")) { // what a call, and the browser, tell Teams, never Slack
 			return nil
 		}
 		for _, s := range []string{"Slack_SSB", "Chrome/"} {

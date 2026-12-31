@@ -111,7 +111,7 @@ func audioSource(f *richtext.File, u string) media.Source {
 	case "m4a", "mp3", "wav", "mp4", "mov", "webm", "aac":
 	default:
 		e = strings.ToLower(f.Type)
-		if f.MediaURL != "" && u == f.MediaURL { // the aac rendition
+		if f.MediaURL != "" && u == f.MediaURL && f.MediaURL != f.URL { // the aac rendition
 			e = "m4a"
 		}
 	}
@@ -650,7 +650,9 @@ func (r *Row) drawAudio(gtx layout.Context, t *tile, s richview.MediaSlot, sz im
 		if dur > 0 {
 			meta = audioClock(dur) + " "
 		}
-		meta += "(" + sizeText(s.File.Size) + ")"
+		if s.File.Size > 0 { // a link's isn't known
+			meta += "(" + sizeText(s.File.Size) + ")"
+		}
 		mc, _ := r.text(gtx, meta, 13, false, pal.fg70)
 		off := op.Offset(image.Pt(hx, in.Min.Y+dp(18))).Push(gtx.Ops)
 		mc.Add(gtx.Ops)
@@ -671,7 +673,11 @@ func (r *Row) drawAudio(gtx layout.Context, t *tile, s richview.MediaSlot, sz im
 		}
 		// the controls: the scrubber (18px), the time
 		ry := z.play.Max.Y + dp(12)
-		tc, tsz := r.text(gtx, audioClock(shown), 13, false, pal.fg70)
+		clock := audioClock(shown)
+		if s.File.Size == 0 && dur == 0 && !a.interacted { // nor how long it is, until it is read
+			clock = ""
+		}
+		tc, tsz := r.text(gtx, clock, 13, false, pal.fg70)
 		right := in.Max.X
 		if c.transcribeUI() {
 			z.speed = image.Rect(right-dp(8)-dp(36), ry+(dp(18)-dp(28))/2, right-dp(8), ry+(dp(18)+dp(28))/2)

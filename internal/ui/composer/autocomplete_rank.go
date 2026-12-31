@@ -192,7 +192,7 @@ func (s memberSources) rankMembers(q string, includeAll bool) []acItem {
 		kws = []string{core.KeywordEveryone, core.KeywordChannel, core.KeywordHere}
 	}
 	for _, k := range kws {
-		cands = append(cands, acrank.Cand{Kind: acrank.Keyword, ID: broadcastRowID(k), Name: k, Name2: k})
+		cands = append(cands, acrank.Cand{Kind: acrank.Keyword, ID: broadcastRowID(k), Name: i18n.Broadcast(k), Name2: k})
 		srcs = append(srcs, src{kw: k})
 	}
 	rs := acrank.Rank(q, cands, r.opts(acrank.SourceTexty))
@@ -239,6 +239,14 @@ func groupItem(g core.Usergroup) acItem {
 
 // keywordHint is getBroadcastKeywordDescription.
 func keywordHint(k string) string {
+	if i18n.Brand() != "" { // elsewhere @here calls everybody
+		switch k {
+		case core.KeywordHere, core.KeywordChannel:
+			return i18n.L("Notify everyone in this channel.")
+		case core.KeywordEveryone:
+			return i18n.L("Notify everyone in this team.")
+		}
+	}
 	switch k {
 	case core.KeywordHere:
 		return i18n.L("Notify every online member in this channel.")
@@ -251,9 +259,10 @@ func keywordHint(k string) string {
 }
 
 func keywordItem(k string) acItem {
+	name := i18n.Broadcast(k)
 	return acItem{
-		Kind: acUser, ID: k, Name: k, Secondary: keywordHint(k),
-		Atom: &Atom{Kind: AtomBroadcast, ID: k, Text: "@" + k},
+		Kind: acUser, ID: k, Name: name, Secondary: keywordHint(k),
+		Atom: &Atom{Kind: AtomBroadcast, ID: k, Text: "@" + name},
 	}
 }
 

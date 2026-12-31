@@ -65,7 +65,8 @@ func FileIsPlayableAudio(f *File) bool {
 		return false
 	}
 	audio := fileIsSupportedAudio(f)
-	if !audio && !fileIsSupportedVideo(f) || !FileIsHosted(f) {
+	kept := f.IsExternal && f.AAC != "" // Tack: elsewhere a file is a link, and the service says which it can play
+	if !audio && !fileIsSupportedVideo(f) || !FileIsHosted(f) && !kept {
 		return false
 	}
 	return fileIsAudioClip(f) || audio

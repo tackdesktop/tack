@@ -1157,7 +1157,7 @@ func rtAtomFromSpan(s richtext.Span) *Atom {
 		if id == "" {
 			return nil
 		}
-		return &Atom{Kind: AtomBroadcast, ID: id, Text: "@" + id}
+		return &Atom{Kind: AtomBroadcast, ID: id, Text: "@" + i18n.Broadcast(id)}
 	case richtext.Emoji:
 		id := s.ID
 		if id == "" && rtIsColonName(s.Text) {
@@ -1466,7 +1466,7 @@ func rtAtomFromJSON(e *rtIn, r AtomResolver) *Atom {
 		if e.Range == "" {
 			return nil
 		}
-		return &Atom{Kind: AtomBroadcast, ID: e.Range, Text: "@" + e.Range}
+		return &Atom{Kind: AtomBroadcast, ID: e.Range, Text: "@" + i18n.Broadcast(e.Range)}
 	case "emoji":
 		if e.Name == "" {
 			return nil

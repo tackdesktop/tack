@@ -10,6 +10,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Rich paste: clipboard HTML (from a browser, Notes, Word, Google Docs,
@@ -555,7 +557,7 @@ func mentionAtom(id, label string) *Atom {
 	case strings.HasPrefix(id, "BK"):
 		switch r := strings.TrimPrefix(id, "BK"); r {
 		case "here", "channel", "everyone":
-			return &Atom{Kind: AtomBroadcast, ID: r, Text: "@" + r}
+			return &Atom{Kind: AtomBroadcast, ID: r, Text: "@" + i18n.Broadcast(r)}
 		}
 		return nil
 	case strings.HasPrefix(id, "S"):

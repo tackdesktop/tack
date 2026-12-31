@@ -375,7 +375,7 @@ func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Uplo
 		case len(f.Data) == 0:
 			return "", "", errNotHere
 		case f.Width == 0 || len(f.Data) > 20<<20: // these live in OneDrive
-			docs = append(docs, f)
+			docs = append(docs, audioClip(ctx, f))
 		default:
 			pics = append(pics, f)
 		}

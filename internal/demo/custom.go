@@ -192,6 +192,9 @@ func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
 		fs.SetImages(c.Images)
 	}
 	fs.OnTyping, fs.OnTickle = c.OnTyping, c.OnTickle
+	if !c.ReadOnly {
+		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "warn_before_at_channel": "always"}
+	}
 	w := newWorldWith(fs, ws, opts, &c)
 	ctx, cancel := context.WithCancel(context.Background())
 	w.Start(ctx)

@@ -684,8 +684,10 @@ func filesOf(m rawMessage) []slack.File {
 			continue
 		}
 		kind := strings.ToLower(f.Type)
-		out = append(out, slack.File{ID: slackID("F", m.ID+strconv.Itoa(i)+f.ID), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: strings.ToUpper(kind),
-			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link})
+		file := slack.File{ID: slackID("F", m.ID+strconv.Itoa(i)+f.ID), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: strings.ToUpper(kind),
+			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link}
+		playable(&file)
+		out = append(out, file)
 	}
 	return out
 }

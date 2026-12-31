@@ -207,6 +207,9 @@ func Fixture(now time.Time) Tenant {
 	raw(c, mri(diego), 45*time.Minute, "RichText/Html", `<p>Isso ajuda: <a href="https://contoso.example/guia">https://contoso.example/guia</a></p>`, map[string]any{
 		"pinned": `{"creatorId":"","pinnedTime":` + strconv.FormatInt(now.UnixMilli(), 10) + `}`,
 		"links":  `[{"url":"https://contoso.example/guia","preview":{"title":"Guia de latência","description":"Como achar a consulta lenta em cinco passos"}}]`})
+	raw(dm(elisa), mri(elisa), 49*h, "RichText/Html", "", map[string]any{
+		"files": `[{"id":"2","fileName":"audio_message_0m12s.m4a","fileType":"m4a","objectUrl":"https://contoso-my.sharepoint.com/personal/elisa/Documents/audio_message_0m12s.m4a"},
+			{"id":"3","fileName":"Entrevista com cliente.mp3","fileType":"mp3","objectUrl":"https://contoso-my.sharepoint.com/personal/elisa/Documents/Entrevista.mp3"}]`})
 	c = robot
 	raw(c, robo, 90*time.Minute, "RichText/Html", "<p>Você entrou no plantão desta semana</p>", nil)
 	c = "19:meeting_plan@thread.v2"

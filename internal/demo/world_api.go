@@ -471,7 +471,15 @@ func (w *World) convInfo(f url.Values) (any, bool) {
 	if custom {
 		cc.Properties = w.customTabsLocked(cc, marked)
 	}
-	tz := w.tzCountLocked(&cc)
+	tz, people := w.tzCountLocked(&cc), cc.NumMembers
+	if custom {
+		people = 0
+		for _, id := range w.membersLocked(&cc) {
+			if u, ok := w.users[id]; !ok || !u.IsBot {
+				people++
+			}
+		}
+	}
 	w.mu.Unlock()
 	if f.Get("timezone_count") != "true" && f.Get("display_counts") != "true" {
 		return okMap("channel", cc), true
@@ -483,7 +491,7 @@ func (w *World) convInfo(f url.Values) (any, bool) {
 		m["timezone_count"] = tz
 	}
 	if f.Get("display_counts") == "true" {
-		m["display_counts"] = map[string]int{"display_counts": cc.NumMembers, "guest_counts": 0}
+		m["display_counts"] = map[string]int{"display_counts": people, "guest_counts": 0}
 	}
 	return okMap("channel", m), true
 }

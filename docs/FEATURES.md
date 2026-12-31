@@ -26,6 +26,8 @@
 | Copy a link that opens in Tack (`tack://`) | 🧪 |
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
 | @channel, @everyone, @here (as @channel) and #channel | ✅ @channel and #channel; 🧪 @everyone |
+| A question before a message calls a whole channel, with how many people it is | 🧪 |
+| Audio clips recorded in the message field, and audio files that play in the conversation | 🧪 checked here, not yet in Teams' own app |
 | Important and urgent messages: `/important`, `/urgent`, and marked when they arrive | ✅ `/important`; 🧪 `/urgent` |
 | Slack's commands: `/status`, `/dnd`, `/away`, `/mute`, `/who`, `/me`, `/shrug`, `/invite`, `/msg`, `/leave`, `/topic` and the others | 🧪 |
 | An emoji by its name in Portuguese (`:festa`) | ✅ |

@@ -10,6 +10,10 @@
 
 **Messages**
 
+- The microphone in the message field records an audio clip, as Slack's does. In Teams it arrives as an audio file anybody can play.
+- Audio files in a conversation play right there: M4A, MP3 and WAV.
+- Before a message calls a whole channel, the app asks, and says how many people that is.
+- @here, @channel and @everyone are written in your language, and found by either name.
 - A voice message, and anything else Teams doesn't let other apps play, says what it is and opens in Teams. They came empty.
 
 **Connection**

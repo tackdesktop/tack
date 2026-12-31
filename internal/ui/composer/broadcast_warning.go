@@ -134,6 +134,17 @@ func broadcastWarningCopy(kw string, mpim bool, people, timezones int, scheduled
 	return c
 }
 
+// everybodyWarning is the dialog outside Slack: @here calls everybody there, and
+// where people are isn't known.
+func everybodyWarning(kw string, people int, scheduled bool) warnCopy {
+	c := broadcastWarningCopy(core.KeywordChannel, false, people, 0, false)
+	c.Body = messageInputNS.T("Using {keyword} pings everyone in the channel. It’s rather noisy! Are you sure you want to send this?", "keyword", "<!"+kw+">")
+	if scheduled {
+		c.Button = messageInputNS.T("Schedule Message")
+	}
+	return c
+}
+
 // adminNote is the admins' line, with the settings link as mrkdwn.
 func adminNote(settingsURL string) string {
 	link := messageInputNS.T("Workspace settings")
@@ -209,7 +220,9 @@ func openBroadcastWarning(h Host, api coreAPI, ask broadcastAsk, done func(ok bo
 	d := &broadcastWarning{h: h, api: api, ask: ask, kw: core.WarnKeyword(ask.Used)}
 	d.conv, _ = api.conv(ask.Channel)
 	d.members = api.memberCount(ask.Channel)
-	d.admin, d.url = api.broadcastWarningAdmin()
+	if d.admin, d.url = api.broadcastWarningAdmin(); api.a != nil && api.a.NotSlack {
+		d.admin = false // no such setting there
+	}
 	cp := d.copy()
 	icon := "hash"
 	if d.conv.Kind == "private" {
@@ -282,6 +295,9 @@ func (d *broadcastWarning) copy() warnCopy {
 	d.mu.Lock()
 	people, tz := d.members-1, d.timezones
 	d.mu.Unlock()
+	if d.api.a != nil && d.api.a.NotSlack {
+		return everybodyWarning(d.kw, people, d.ask.Scheduled)
+	}
 	return broadcastWarningCopy(d.kw, d.conv.Kind == "mpim", people, tz, d.ask.Scheduled)
 }
 
