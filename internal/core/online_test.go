@@ -18,6 +18,39 @@ import (
 	"github.com/some-du6e/clack/internal/store"
 )
 
+// A service behind an API on this computer that stops answering: the socket
+// stays up, and only SetServiceDown tells.
+func TestServiceDown(t *testing.T) {
+	a := New(slack.New(slack.Creds{}), store.New(""))
+	t.Cleanup(a.Shutdown)
+	a.PinNetwork()
+	var woke atomic.Int32
+	a.NetworkChanged = func() { woke.Add(1) }
+	evs, stop := a.Subscribe()
+	defer stop()
+	show := func() bool { _, show := a.ConnectionBanner(); return show }
+	if show() || !a.membersOnline() {
+		t.Fatal("in trouble from the start")
+	}
+	signedIn := false
+	a.SetServiceDown(true, func() { signedIn = true })
+	if ev := <-evs; ev.Type != "client_online" {
+		t.Errorf("event %q", ev.Type)
+	}
+	if !show() || a.membersOnline() || a.SignInAgain() == nil {
+		t.Error("nothing says that it is down")
+	}
+	a.SignInAgain()()
+	a.RetryConnection("test")
+	if !signedIn || woke.Load() != 1 {
+		t.Errorf("signed in %v, looked for a way %d times", signedIn, woke.Load())
+	}
+	a.SetServiceDown(false, nil)
+	if show() || !a.membersOnline() || a.SignInAgain() != nil {
+		t.Error("still down")
+	}
+}
+
 // isClientOnline (online.go): the first read probes, the watcher follows
 // the interfaces, an offline reading counts only once it lasts the
 // offline event's throttle, and each change is one "client_online" event.

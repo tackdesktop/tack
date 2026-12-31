@@ -39,7 +39,7 @@ func init() {
 		URL  string `json:"url"`
 	}
 	var pages []target
-	hung, attached := map[string]bool{}, map[string]int{}
+	hung, attached, reloaded := map[string]bool{}, map[string]int{}, false
 	made := 0
 	for {
 		line, err := in.ReadBytes(0)
@@ -108,7 +108,13 @@ func init() {
 			if hung[m.SessionID] || m.Params.Expression == "slow" {
 				continue
 			}
+			if m.Params.Expression == "stored" && !reloaded { // as on the browser's error page
+				res = obj{"result": obj{}, "exceptionDetails": obj{"text": "Uncaught (in promise)", "exception": obj{"description": "SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.\n at x"}}}
+				break
+			}
 			res = obj{"result": obj{"value": fmt.Sprint(os.Getpid(), m.SessionID)}}
+		case "Page.reload":
+			reloaded = true
 		case "Page.navigate": // what a page says as it loads again
 			b, _ := json.Marshal(obj{"method": "Runtime.executionContextsCleared", "params": obj{}, "sessionId": m.SessionID})
 			_, _ = out.Write(append(b, 0))
@@ -430,6 +436,7 @@ func TestSignInWindow(t *testing.T) {
 	w.wanted()
 	w.wanted() // too soon to tell
 	w.done()   // renewed by itself
+	w.parked = w.parked.Add(-time.Minute)
 	w.wanted()
 	w.loaded = w.loaded.Add(-time.Minute)
 	w.wanted()
@@ -438,10 +445,68 @@ func TestSignInWindow(t *testing.T) {
 	if got := strings.Join(did, " "); got != "load park load show park" {
 		t.Error(got)
 	}
+	w.wanted() // the page is on its way out of Teams web: nobody's for a moment
+	w.done()
+	if got := strings.Join(did, " "); got != "load park load show park" {
+		t.Errorf("it chases itself: %s", got)
+	}
 	for in, want := range map[string]bool{"TypeError: Failed to fetch": true, "HTTP 503": true, "HTTP 400": false, "interaction_required: all refresh tokens expired": false, "": false} {
 		if offline(in) != want {
 			t.Errorf("offline(%q) = %v", in, !want)
 		}
+	}
+}
+
+// A page that didn't load, as when the network was away, loads again by itself.
+func TestPageThatDidNotLoad(t *testing.T) {
+	b, _, _ := fakeBrowser(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var out string
+	if err := b.eval(ctx, "stored", &out); !errors.Is(err, errNoLoad) || !unanswered(err) {
+		t.Fatalf("%v", err)
+	}
+	if err := b.eval(ctx, "stored", &out); err != nil {
+		t.Errorf("still not there: %v", err)
+	}
+}
+
+// What the viewer is told of Teams not answering.
+func TestOutage(t *testing.T) {
+	now := time.Now()
+	long := now.Add(-time.Minute)
+	for _, c := range []struct {
+		name         string
+		begun        []time.Time
+		errs         []error
+		down, signIn bool
+		told         int
+	}{
+		{"one try that failed", []time.Time{now}, []error{statusError{"x", 0}}, false, false, 0},
+		{"for a while", []time.Time{long, now}, []error{statusError{"x", 0}, context.DeadlineExceeded}, true, false, 1},
+		{"and back", []time.Time{long, now, now}, []error{errOffline, errOffline, nil}, false, false, 2},
+		{"it answers, with an error", []time.Time{long, now}, []error{statusError{"x", 500}, statusError{"x", 429}}, false, false, 0},
+		{"it wants a sign-in", []time.Time{long, now}, []error{errSignIn, errNoPage}, true, true, 1},
+		{"it wants one in the end", []time.Time{long, now}, []error{context.DeadlineExceeded, errSignIn}, true, true, 2},
+	} {
+		var o outage
+		told := 0
+		for i, err := range c.errs {
+			if o.tell(c.begun[i], err) {
+				told++
+			}
+		}
+		if o.down != c.down || o.signIn != c.signIn || told != c.told {
+			t.Errorf("%s: down %v, sign-in %v, told %d times", c.name, o.down, o.signIn, told)
+		}
+	}
+	b := &Bridge{askSignIn: func() {}}
+	b.Arriving(ErrShut)
+	var got []bool
+	b.Reach(func(down bool, signIn func()) { got = append(got, down, signIn != nil) })
+	b.Arriving(nil)
+	if fmt.Sprint(got) != "[true true false false]" {
+		t.Errorf("told %v", got)
 	}
 }
 

@@ -62,6 +62,8 @@ type Browser struct {
 
 	windowed bool       // it runs with windows, for the viewer to sign in
 	turning  sync.Mutex // held while it is started again with them
+
+	reloaded time.Time // when a page that didn't load was last asked to again
 }
 
 type cdpReply struct {
@@ -915,9 +917,30 @@ func (b *Browser) eval(ctx context.Context, expr string, out any) error {
 	}
 	if e := r.ExceptionDetails; e != nil {
 		first, _, _ := strings.Cut(e.Exception.Description, "\n")
+		if strings.HasPrefix(first, "SecurityError") && strings.Contains(first, "localStorage") {
+			b.reload(ctx, s)
+			return errNoLoad
+		}
 		return fmt.Errorf("página do Teams: %s %s", e.Text, first)
 	}
 	return json.Unmarshal(r.Result.Value, out)
+}
+
+// errNoLoad is a page that is only the browser's own "no connection".
+var errNoLoad = errors.New("a página do Teams não carregou; tento de novo")
+
+// reload has a page that didn't load, as without a network, load again: left
+// alone it stays the browser's error page, on which nothing works.
+func (b *Browser) reload(ctx context.Context, session string) {
+	b.mu.Lock()
+	soon := time.Since(b.reloaded) < 3*time.Second
+	if !soon {
+		b.reloaded = time.Now()
+	}
+	b.mu.Unlock()
+	if !soon {
+		_ = b.call(ctx, session, "Page.reload", nil, nil)
+	}
 }
 
 // Park leaves Teams web, which keeps the session but stops running, and

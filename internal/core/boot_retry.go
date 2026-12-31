@@ -64,7 +64,7 @@ func (a *App) kickBootRetry() {
 // (slack.RTM.TroubleConnecting). A boot or a first connect that is merely
 // under way isn't.
 func (a *App) ConnectionTrouble() bool {
-	if a.retry.stalled.Load() {
+	if a.retry.stalled.Load() || a.serviceDown() {
 		return true
 	}
 	return a.Realtime() && (a.C.Unanswered() && !a.RTM.Live() || a.RTM.TroubleConnecting())
@@ -84,6 +84,9 @@ func (a *App) RetryConnection(why string) {
 	a.C.ResetConns()
 	a.kickBootRetry()
 	a.RTM.Reconnect(why)
+	if a.serviceDown() && a.NetworkChanged != nil { // who is behind the API looks for a way too
+		a.NetworkChanged()
+	}
 }
 
 // bootRead runs one of boot's reads, again while nothing answers it.

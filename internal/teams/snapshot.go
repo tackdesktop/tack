@@ -214,6 +214,7 @@ func attach(t Tenant, r *Remote, br *Browser) *Bridge {
 	b.remote = r
 	w := &signInWindow{load: func() { _ = br.Load(b.ctx) }, show: func() { _ = br.Show(b.ctx) }, park: func() { _ = br.Park(b.ctx) }}
 	b.onSignIn, b.onSignedIn = w.wanted, w.done
+	b.askSignIn = func() { go func() { _ = br.Show(b.ctx) }() }
 	return b
 }
 
@@ -223,10 +224,14 @@ func attach(t Tenant, r *Remote, br *Browser) *Bridge {
 type signInWindow struct {
 	load, show, park func()
 	loaded, shown    time.Time
+	parked           time.Time // when the page was sent away from Teams web
 }
 
 func (w *signInWindow) wanted() {
 	switch {
+	// on its way there it is nobody's page for a moment: loading Teams web
+	// again for that had the two chase each other, several times a second
+	case time.Since(w.parked) < 5*time.Second:
 	case !w.shown.IsZero() && time.Since(w.shown) < 10*time.Minute:
 	case w.loaded.IsZero():
 		w.loaded = time.Now()
@@ -239,7 +244,7 @@ func (w *signInWindow) wanted() {
 
 func (w *signInWindow) done() {
 	if !w.loaded.IsZero() {
-		w.loaded, w.shown = time.Time{}, time.Time{}
+		w.loaded, w.shown, w.parked = time.Time{}, time.Time{}, time.Now()
 		w.park()
 	}
 }

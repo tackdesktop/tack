@@ -485,5 +485,5 @@ func (a *App) rawUserName(id string) string {
 // up: Slack sets it false when calls fail and true again at api.test;
 // Clack's nearest is a session that wasn't ended).
 func (a *App) membersOnline() bool {
-	return a.ClientOnline() && !a.C.SignedOut()
+	return a.ClientOnline() && !a.C.SignedOut() && !a.serviceDown()
 }

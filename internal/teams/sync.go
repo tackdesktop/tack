@@ -365,6 +365,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 	b.focused = true
 	b.mu.Unlock()
 	failed := time.Duration(0)
+	var out outage
 	var openAt, seenAt, beatAt time.Time
 	listedAt := time.Now()
 	for {
@@ -391,6 +392,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 			openAt = now
 		}
 		err := b.poll(ctx, refresh)
+		if out.tell(now, err) && ctx.Err() == nil {
+			b.reached(out)
+		}
 		if err == nil && focused && (now.Sub(seenAt) > time.Minute && !up || now.Sub(seenAt) > 15*time.Minute) {
 			seenAt = now
 			if e := b.presences(ctx); e != nil {
@@ -421,7 +425,11 @@ func (b *Bridge) Follow(ctx context.Context) {
 		case ctx.Err() != nil:
 			return
 		default:
-			failed = min(max(failed*2, 8*time.Second), 2*time.Minute)
+			longest := 2 * time.Minute
+			if focused && unanswered(err) { // the network may be back at any time, and they are waiting
+				longest = 20 * time.Second
+			}
+			failed = min(max(failed*2, 8*time.Second), longest)
 			log.Printf("teams: %v (nova tentativa em %s)", err, failed)
 			// once Teams web moved to the sign-in, there is no page of Teams
 			if (errors.Is(err, errSignIn) || errors.Is(err, errNoPage)) && b.onSignIn != nil {
@@ -429,6 +437,89 @@ func (b *Bridge) Follow(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// unanswered reports whether err is Teams not being reached at all, rather than
+// what it answered.
+func unanswered(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errOffline) || errors.Is(err, errNoLoad) || errors.Is(err, errClosed) || isStatus(err, 0)
+}
+
+// outageAfter is how long Teams has to be silent to be said to be: what a
+// network takes to be back after a sleep is nothing to tell.
+const outageAfter = 20 * time.Second
+
+// outage is what the viewer was told about Teams not answering. The app's own
+// connection, to this process, never drops: without it what is on screen gets
+// old with nothing said.
+type outage struct {
+	since        time.Time // the first try, in a row, that didn't work
+	down, signIn bool      // as told
+}
+
+// outageListener is who is told of an outage, and what they were last told.
+type outageListener struct {
+	mu   sync.Mutex
+	last outage
+	to   func(down bool, signIn func())
+}
+
+// Reach has to told when Teams stops answering and when it answers again, and
+// now if it isn't. signIn, when only the viewer can change that, brings Teams'
+// sign-in up.
+func (b *Bridge) Reach(to func(down bool, signIn func())) {
+	b.outages.mu.Lock()
+	b.outages.to = to
+	last := b.outages.last
+	b.outages.mu.Unlock()
+	if last.down {
+		b.reached(last)
+	}
+}
+
+func (b *Bridge) reached(o outage) {
+	b.outages.mu.Lock()
+	b.outages.last = o
+	to := b.outages.to
+	b.outages.mu.Unlock()
+	if to == nil {
+		return
+	}
+	if o.signIn {
+		to(o.down, b.askSignIn)
+	} else {
+		to(o.down, nil)
+	}
+}
+
+// Arriving tells how a try to connect at the start ended, while what is on
+// screen is what was kept.
+func (b *Bridge) Arriving(err error) {
+	if err == nil {
+		b.reached(outage{})
+		return
+	}
+	b.reached(outage{down: true, signIn: errors.Is(err, ErrShut) || errors.Is(err, errSignIn)})
+}
+
+// tell takes how a try begun at begun ended, and reports whether what the
+// viewer was told changes.
+func (o *outage) tell(begun time.Time, err error) bool {
+	was := *o
+	signIn := errors.Is(err, errSignIn) || errors.Is(err, errNoPage)
+	switch {
+	case err == nil:
+		*o = outage{}
+	case !signIn && !unanswered(err): // it did answer
+		o.since, o.down, o.signIn = time.Time{}, false, false
+	default:
+		if o.since.IsZero() {
+			o.since = begun
+		}
+		o.down = o.down || time.Since(o.since) >= outageAfter
+		o.signIn = o.down && signIn
+	}
+	return o.down != was.down || o.signIn != was.signIn
 }
 
 // presences refreshes who is available, among the people of the DMs.

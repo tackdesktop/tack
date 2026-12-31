@@ -266,6 +266,9 @@ func (t *tackRun) open() error {
 			if err = b.Arrive(t.ctx, t.browser); err == nil {
 				t.start.report.Took("connect", begun, time.Since(begun))
 			}
+			if t.ctx.Err() == nil {
+				b.Arriving(err)
+			}
 			if err == nil || errors.Is(err, teams.ErrOtherAccount) || try > 2 && teams.Moved(err) {
 				break
 			}
@@ -413,6 +416,7 @@ func (t *tackRun) session(cacheDir string) session {
 	svc.SetExperimentGroup("huddles_missed_notification", "off") // the bridge tells of every missed call
 	svc.NotSlack = true
 	svc.NetworkChanged = t.bridge.Woke
+	t.bridge.Reach(svc.SetServiceDown)
 	svc.Site = func(path string) string {
 		if strings.HasPrefix(strings.TrimPrefix(path, "/"), "account") {
 			return "https://myaccount.microsoft.com/"

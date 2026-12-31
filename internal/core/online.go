@@ -59,6 +59,10 @@ type onlineState struct {
 	mu     sync.Mutex
 	on     bool
 	pinned bool // PinNetwork: the host's network is none of this App's business
+	// down: the service itself doesn't answer (SetServiceDown); signIn, when
+	// that is because it asks the viewer to sign in, takes them there
+	down   bool
+	signIn func()
 	// changed is the connectivity store's lastClientConnection: set at
 	// start and whenever clientOnline changes
 	changed time.Time
@@ -77,6 +81,44 @@ func (a *App) PinNetwork() {
 	o.mu.Lock()
 	o.pinned, o.on = true, true
 	o.mu.Unlock()
+}
+
+// SetServiceDown tells that the service behind the API stopped answering, or
+// answers again (isServiceOnline). For an API on this computer, whose own
+// socket stays up whatever happens to the service behind it. signIn, when it
+// only waits for the viewer to sign in again, takes them there.
+func (a *App) SetServiceDown(down bool, signIn func()) {
+	o := &a.online
+	o.once.Do(func() { // as ClientOnline's
+		o.on, o.changed = clientOnlineProbe(), time.Now()
+		go a.watchOnline()
+	})
+	o.mu.Lock()
+	was := o.down
+	o.down, o.signIn = down, signIn
+	if was != down {
+		o.changed = time.Now()
+	}
+	on := o.on
+	o.mu.Unlock()
+	a.emit(Event{Type: "client_online", Connected: on})
+	if was && !down && on {
+		a.refetchOnline()
+	}
+}
+
+// SignInAgain is what takes the viewer to the service's sign-in, while that
+// is what it waits for; nil otherwise.
+func (a *App) SignInAgain() func() {
+	a.online.mu.Lock()
+	defer a.online.mu.Unlock()
+	return a.online.signIn
+}
+
+func (a *App) serviceDown() bool {
+	a.online.mu.Lock()
+	defer a.online.mu.Unlock()
+	return a.online.down
 }
 
 // recentlyOnlineGrace is how long wasRecentlyOnline outlasts a lost

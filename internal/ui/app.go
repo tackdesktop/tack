@@ -1569,11 +1569,15 @@ func (a *App) layoutConnBanner(gtx layout.Context, primary image.Rectangle) {
 	if !show {
 		return
 	}
-	if a.connRetryBtn.Clicked(gtx) {
-		a.data.core.RetryConnection("user_banner")
-	}
+	signIn := a.data.core.SignInAgain()
 	msg := "Trouble connecting to Slack — reconnecting…"
 	btnLabel := "Try now"
+	if a.data.core.NotSlack {
+		msg = "Trouble connecting to Teams — reconnecting…"
+	}
+	if signIn != nil {
+		msg, btnLabel = "Teams asks you to sign in again", "Sign in"
+	}
 	bg := color.NRGBA{R: 0x9a, G: 0x55, B: 0x00, A: 0xff}
 	border := color.NRGBA{R: 0xc8, G: 0x7a, B: 0x18, A: 0xff}
 	if offline {
@@ -1582,7 +1586,14 @@ func (a *App) layoutConnBanner(gtx layout.Context, primary image.Rectangle) {
 		bg = color.NRGBA{R: 0x9e, G: 0x1c, B: 0x36, A: 0xff}
 		border = color.NRGBA{R: 0xc9, G: 0x3b, B: 0x56, A: 0xff}
 	}
-	a.drawConnBanner(gtx, primary, msg, btnLabel, bg, border)
+	if a.connRetryBtn.Clicked(gtx) {
+		if signIn != nil && !offline {
+			signIn()
+		} else {
+			a.data.core.RetryConnection("user_banner")
+		}
+	}
+	a.drawConnBanner(gtx, primary, i18n.L(msg), i18n.L(btnLabel), bg, border)
 }
 
 // drawConnBanner is the banner itself: msg and the retry button, both
