@@ -53,6 +53,74 @@ func TestNewChatIsBornWithItsFirstMessage(t *testing.T) {
 	}
 }
 
+// A group somebody was added to isn't the one of those who were in it before:
+// a message meant for them would be read by who came.
+func TestGroupThatGrewIsAnother(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	const conv = "19:g@thread.v2"
+	ana, bia, carla, dan := "8:orgid:ana", "8:orgid:bia", "8:orgid:carla", "8:orgid:dan"
+	b.umu.Lock()
+	for _, m := range []string{ana, bia, carla, dan} {
+		id := slackID("U", m)
+		b.users[id] = User{MRI: m, Name: strings.TrimPrefix(m, "8:orgid:")}
+	}
+	b.umu.Unlock()
+	c := b.conversation(Chat{ID: conv, Members: []string{b.tenant.Self, ana, bia}, Open: true})
+	b.sess.World.AddConv(c, "")
+	p.set("PUT threads/"+conv+"/members", "null")
+	p.set("DELETE threads/"+conv+"/members/8:orgid:", "null")
+	in := func(who ...string) {
+		var ms []string
+		for _, m := range append(who, b.tenant.Self, "28:bot") {
+			ms = append(ms, `{"id":"`+m+`"}`)
+		}
+		p.set("threads/"+conv+"/members?", `{"members":[`+strings.Join(ms, ",")+`]}`)
+	}
+	open := func(who ...string) string {
+		t.Helper()
+		var ids []string
+		for _, m := range who {
+			ids = append(ids, b.userID(m))
+		}
+		ch, _ := call("conversations.open", "users", strings.Join(ids, ","))["channel"].(map[string]any)
+		id, _ := ch["id"].(string)
+		return id
+	}
+	in(ana, bia)
+	if got := open(ana, bia); got != c.ID {
+		t.Fatalf("their group is %s, not %s", c.ID, got)
+	}
+	// added here
+	if r := call("conversations.invite", "channel", c.ID, "users", b.userID(carla)); r["ok"] != true {
+		t.Fatalf("%v", r)
+	}
+	p.set("threads/"+conv+"/members?", `{"members":[]}`) // Teams doesn't say who is in it: what was done here is known
+	if got := open(ana, bia); got == c.ID || got == "" {
+		t.Errorf("a message for two goes to the group of three: %q", got)
+	}
+	in(ana, bia, carla)
+	if got := open(ana, bia); got == c.ID || got == "" {
+		t.Errorf("a message for two goes to the group of three: %q", got)
+	}
+	if got := open(ana, bia, carla); got != c.ID {
+		t.Errorf("the three have a group: %q", got)
+	}
+	// taken out here
+	if r := call("conversations.kick", "channel", c.ID, "user", b.userID(carla)); r["ok"] != true {
+		t.Fatalf("%v", r)
+	}
+	in(ana, bia)
+	if got := open(ana, bia, carla); got == c.ID {
+		t.Error("who left is still in it")
+	}
+	// added by somebody else, and nobody said it here
+	b.regroup(c.ID, []string{b.userID(carla)}, "")
+	in(ana, bia, carla, dan)
+	if got := open(ana, bia, carla); got == c.ID {
+		t.Error("a message for three goes to the group of four")
+	}
+}
+
 func TestDocument(t *testing.T) {
 	d := document{Name: "Plano Q3.DOCX", URL: "https://contoso-my.sharepoint.com/personal/ann_contoso_com/Documents/Plano.DOCX", UID: "u"}
 	p := d.property()

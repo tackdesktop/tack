@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/io/key"
+
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/views"
@@ -69,6 +71,13 @@ func TestTackAddPeople(t *testing.T) {
 	who = person(direct.User)
 	if m = asked(direct.ID, who.ID); len(m.Picked()) != 1 {
 		t.Fatalf("picked: %v", m.Picked())
+	}
+	e.settle(100 * time.Millisecond)
+	at := e.a.router.Current()
+	e.press(key.NameReturn, 0) // the second Enter of the command: the note wasn't read yet
+	e.settle(300 * time.Millisecond)
+	if m.Dismissed() || e.a.router.Current() != at {
+		t.Fatal("Enter added them before anybody could read what it means")
 	}
 	m.Add()
 	e.until("a new conversation with everybody", 5*time.Second, func() bool {

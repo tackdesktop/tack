@@ -53,6 +53,21 @@ func TestInviteePickersDiscardPreviousMatches(t *testing.T) {
 	}
 }
 
+// The dialog left open while another workspace came up adds nobody there: its
+// people and its channel are the first one's.
+func TestAddPeopleStaysInItsWorkspace(t *testing.T) {
+	h, _ := ccEnv(t)
+	other, fs := ccEnv(t)
+	add := NewAddPeopleModal(h, core.Conv{ID: "C1"})
+	add.Pick(core.User{ID: "UPICKED"})
+	h.a = other.a
+	add.Add()
+	settleAsync(10 * time.Second)
+	if n := fs.CallCount("conversations.invite"); n != 0 || !add.Dismissed() {
+		t.Errorf("%d invitations to the other workspace, dismissed %v", n, add.Dismissed())
+	}
+}
+
 func ccEnv(t *testing.T) (*tzHost, *fakeslack.Server) {
 	t.Helper()
 	oldD, oldR := ccDebounce, ccRevealErr

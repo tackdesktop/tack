@@ -216,7 +216,8 @@ func attach(t Tenant, r *Remote, br *Browser) *Bridge {
 	b.onSignIn, b.onSignedIn = w.wanted, w.done
 	b.askSignIn = func() {
 		go func() {
-			if br.Show(b.ctx) != nil {
+			if err := br.Show(b.ctx); err != nil {
+				log.Printf("teams: mostrar o login: %v", err)
 				return
 			}
 			select {

@@ -281,6 +281,9 @@ func (b *Browser) launch() error {
 	b.mu.Lock()
 	b.cmd, b.in, b.dead, b.ended, b.openedAt = cmd, in, nil, make(chan struct{}), time.Now()
 	b.session, b.target, b.callWin, b.boundTo, b.replacing = "", "", "", "", false
+	if b.signing { // the one before ended with the sign-in up: they closed it, and are asked again
+		b.signing, b.shut = false, true
+	}
 	b.making, b.made = 0, map[string]bool{}
 	ended, closing := b.ended, b.closing
 	b.mu.Unlock()

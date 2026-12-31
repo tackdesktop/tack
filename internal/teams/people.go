@@ -75,15 +75,18 @@ func (b *Bridge) Start(users []string) (string, bool) {
 	want := append([]string{demo.SelfID}, users...)
 	slices.Sort(want)
 	want = slices.Compact(want)
+	var found []string
 	for ch, who := range b.members {
-		have := slices.Clone(who)
-		slices.Sort(have)
-		if !strings.HasPrefix(ch, "C") && b.joins[ch] == "" && slices.Equal(slices.Compact(have), want) && (len(want) == 2) == strings.HasPrefix(ch, "D") {
-			b.umu.RUnlock()
-			return ch, true
+		if !strings.HasPrefix(ch, "C") && b.joins[ch] == "" && samePeople(who, want) && (len(want) == 2) == strings.HasPrefix(ch, "D") {
+			found = append(found, ch)
 		}
 	}
 	b.umu.RUnlock()
+	for _, ch := range found {
+		if b.stillOnly(ch, want) {
+			return ch, true
+		}
+	}
 	if len(mris) == 0 || len(mris) != len(want)-1 {
 		return "", false
 	}
@@ -103,6 +106,44 @@ func (b *Bridge) Start(users []string) (string, bool) {
 	b.mu.Unlock()
 	b.sess.World.AddConv(conv, "")
 	return conv.ID, true
+}
+
+func samePeople(x, y []string) bool {
+	x, y = slices.Clone(x), slices.Clone(y)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(slices.Compact(x), slices.Compact(y))
+}
+
+// stillOnly asks Teams who is in a group before a message for want goes there:
+// somebody may have added people to it since the list of chats was read. No
+// answer is no news.
+func (b *Bridge) stillOnly(ch string, want []string) bool {
+	conv, ok := b.convOf(ch)
+	b.mu.Lock()
+	_, unborn := b.unborn[ch]
+	b.mu.Unlock()
+	if !ok || unborn || b.remote == nil || !strings.HasPrefix(ch, "G") {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, 6*time.Second)
+	defer cancel()
+	mris, err := b.remote.members(ctx, conv)
+	if err != nil {
+		log.Printf("teams: %v", err)
+	}
+	mris = slices.DeleteFunc(mris, func(m string) bool { return !strings.HasPrefix(m, "8:") }) // a bot is nobody's reader
+	if err != nil || len(mris) == 0 {
+		return true
+	}
+	b.introduce(mris)
+	ids := b.userIDs(mris)
+	if samePeople(ids, want) {
+		return true
+	}
+	b.link(ch, conv, ids)
+	b.sess.World.SetMembers(ch, ids)
+	return false
 }
 
 // directID is the id Teams gives a one-to-one chat.

@@ -93,9 +93,15 @@ func (b *Bridge) Woke() {
 // and of who connects before Follow starts.
 func (b *Bridge) Awake() <-chan struct{} { return b.wake }
 
-// SignInAsked has something once the viewer asked for the sign-in window and
-// it is up.
-func (b *Bridge) SignInAsked() <-chan struct{} { return b.signInUp }
+// SignInAsked has something once the viewer asks, from now on, for the sign-in
+// window and it is up.
+func (b *Bridge) SignInAsked() <-chan struct{} {
+	select {
+	case <-b.signInUp: // the second of two clicks, for the window they closed since
+	default:
+	}
+	return b.signInUp
+}
 
 // proveLive asks the page's sockets for a sign of life after a sleep: one that
 // gives none in seconds is dropped, and opened again.

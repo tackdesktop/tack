@@ -9,6 +9,7 @@ import (
 	"image"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -251,7 +252,26 @@ func (b *Bridge) Kick(ch, user string) error {
 	if !ok {
 		return logged(errNotHere)
 	}
-	return b.drop(ch, u.MRI, "remover do grupo")
+	if err := b.drop(ch, u.MRI, "remover do grupo"); err != nil {
+		return err
+	}
+	b.regroup(ch, nil, user)
+	return nil
+}
+
+// regroup is who is in a group after some came or one went. Start looks for a
+// chat by its people: with the ones from before, a message meant for them would
+// go to a group somebody else has joined.
+func (b *Bridge) regroup(ch string, came []string, gone string) {
+	b.umu.Lock()
+	defer b.umu.Unlock()
+	now := slices.DeleteFunc(slices.Clone(b.members[ch]), func(id string) bool { return id == gone })
+	for _, id := range came {
+		if !slices.Contains(now, id) {
+			now = append(now, id)
+		}
+	}
+	b.members[ch] = now
 }
 
 func (b *Bridge) drop(ch, mri, what string) error {
@@ -284,7 +304,11 @@ func (b *Bridge) Invite(ch string, users []string) error {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
-	return logged(b.remote.thread(ctx, "convidar", "PUT", conv, "/members", obj{"members": members}))
+	if err := logged(b.remote.thread(ctx, "convidar", "PUT", conv, "/members", obj{"members": members})); err != nil {
+		return err
+	}
+	b.regroup(ch, users, "")
+	return nil
 }
 
 func (b *Bridge) Rename(ch, name string) error {

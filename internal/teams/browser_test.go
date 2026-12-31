@@ -569,11 +569,18 @@ func TestSignInAsked(t *testing.T) {
 		t.Fatal("nobody asked")
 	default:
 	}
+	asked := b.SignInAsked()
 	b.askSignIn()
 	select {
-	case <-b.SignInAsked():
+	case <-asked:
 	case <-time.After(5 * time.Second):
 		t.Fatal("asked for, and nobody knows")
+	}
+	b.signInUp <- struct{}{} // a second click, before they closed the window
+	select {
+	case <-b.SignInAsked():
+		t.Error("the click for the window they closed brings it back")
+	default:
 	}
 	if !br.Signing() {
 		t.Error("the window isn't up")
@@ -583,6 +590,36 @@ func TestSignInAsked(t *testing.T) {
 	case <-b.Awake():
 	default:
 		t.Error("another network wakes nobody")
+	}
+}
+
+// The whole browser quit with the sign-in up: it is closed, not up, or who waits
+// for it waits for ever.
+func TestQuitWhileSigningIn(t *testing.T) {
+	b, back, _ := fakeBrowser(t)
+	whoAnswers(t, b)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := b.Reveal(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !b.Signing() || b.Shut() {
+		t.Fatal("it isn't up")
+	}
+	for len(back) > 0 {
+		<-back
+	}
+	b.mu.Lock()
+	cmd := b.cmd
+	b.mu.Unlock()
+	_ = cmd.Process.Kill()
+	select {
+	case <-back:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the browser didn't come back")
+	}
+	if b.Signing() || !b.Shut() {
+		t.Error("the sign-in is taken for one still on the screen")
 	}
 }
 

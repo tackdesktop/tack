@@ -92,6 +92,7 @@
 | Start a chat with someone new | 🧪 |
 | Pin a message in a chat, or a post in a channel; see what is pinned | ✅ not a reply in a channel, which Teams doesn't pin |
 | Rename a group, add and remove people, leave | 🧪 |
+| Add people to a conversation between two, which starts a new one with everybody | 🧪 |
 | Browse the channels you hide in Teams | ✅ |
 | Join and leave a channel (shows and hides it in Teams) | ✅ |
 | Who manages a channel, in its details | ✅ the team's owners, or a private channel's own |

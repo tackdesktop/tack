@@ -611,6 +611,7 @@ func (c *CreateChannelModal) layoutPlace(gtx layout.Context, th *theme.Theme, cl
 // AddPeopleModal is "Add people to #channel" after a create.
 type AddPeopleModal struct {
 	h       Host
+	of      *core.App // the workspace it was opened in
 	ch      core.Conv
 	modal   *Modal
 	ed      widget.Editor
@@ -670,7 +671,7 @@ func (p *AddPeopleModal) note() string {
 
 // NewAddPeopleModal builds the invite step for a channel just created.
 func NewAddPeopleModal(h Host, ch core.Conv) *AddPeopleModal {
-	p := &AddPeopleModal{h: h, ch: ch}
+	p := &AddPeopleModal{h: h, ch: ch, of: h.Core()}
 	p.ed.SingleLine = true
 	p.ed.Submit = true
 	ic := "hash"
@@ -757,7 +758,15 @@ func (p *AddPeopleModal) Add() {
 		ids[i] = u.ID
 	}
 	a := p.h.Core()
-	run(p.h, func(ctx context.Context) (core.Conv, error) {
+	if a != p.of { // another workspace came up under the dialog: its people are others
+		p.modal.Dismiss()
+		return
+	}
+	wait := asyncTimeout
+	if a != nil && a.NotSlack {
+		wait = 40 * time.Second // the service takes up to 30: "couldn't" would be said of what then happens
+	}
+	runFor(p.h, wait, func(ctx context.Context) (core.Conv, error) {
 		if a == nil {
 			return core.Conv{}, context.Canceled
 		}
@@ -835,8 +844,8 @@ func (p *AddPeopleModal) events(gtx layout.Context) {
 		case widget.SubmitEvent:
 			if len(p.results) > 0 {
 				p.Pick(p.results[0])
-			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" {
-				p.Add()
+			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" && p.note() == "" {
+				p.Add() // with something to read first, only the button adds
 			}
 		}
 	}
