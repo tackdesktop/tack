@@ -33,6 +33,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -638,12 +639,12 @@ func (p *SearchPopover) acFooter(gtx layout.Context, th *theme.Theme, cl *Colors
 	}
 	glyph("arrow-up", 10)
 	glyph("arrow-down", 10)
-	word(theme.Regular, "to navigate")
+	word(theme.Regular, i18n.L("to navigate"))
 	x += dp(gtx, 16)
 	glyph("enter", 12)
-	word(theme.Regular, "to select")
+	word(theme.Regular, i18n.L("to select"))
 	x += dp(gtx, 16)
 	word(theme.Bold, "esc")
 	x += dp(gtx, 3)
-	word(theme.Regular, "to dismiss")
+	word(theme.Regular, i18n.L("to dismiss"))
 }

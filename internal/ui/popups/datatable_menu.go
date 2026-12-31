@@ -36,6 +36,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/chart"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -116,7 +117,7 @@ func DownloadDataTable(h Host, t *richtext.DataTable) {
 			h.Toast(nsFiles.T("Error downloading CSV, please try again")) // the file CSV download's failure toast
 			return
 		}
-		h.Toast("Saved to " + p)
+		h.Toast(i18n.F("Saved to {path}", "path", p))
 	})
 }
 

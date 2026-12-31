@@ -30,11 +30,11 @@ import (
 	"image"
 	"image/color"
 	"sort"
-	"strconv"
 	"strings"
 
 	"gioui.org/layout"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -98,11 +98,7 @@ func mpdmMemberList(names []string) string {
 	case len(names) <= 3:
 		return strings.Join(names, ", ")
 	}
-	n := len(names) - 2
-	if n == 1 {
-		return names[0] + ", " + names[1] + ", 1 other"
-	}
-	return names[0] + ", " + names[1] + ", " + strconv.Itoa(n) + " others"
+	return i18n.F("{names}, {count, plural, =1 {# other} other {# others}}", "names", names[0]+", "+names[1], "count", len(names)-2)
 }
 
 // mpdmHeaderTitle is MPDMTitle's text and whether it is a custom name.

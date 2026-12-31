@@ -373,11 +373,12 @@ func actToggleStar(h Host, ch, noun string) {
 			return
 		}
 		cxNoteStar(ch, star)
-		msg := strings.ToUpper(noun[:1]) + noun[1:] + " unstarred"
+		what := i18n.L(strings.ToUpper(noun[:1]) + noun[1:])
 		if star {
-			msg = strings.ToUpper(noun[:1]) + noun[1:] + " starred"
+			h.Toast(i18n.F("{what} starred", "what", what))
+		} else {
+			h.Toast(i18n.F("{what} unstarred", "what", what))
 		}
-		h.Toast(msg)
 	})
 }
 
@@ -394,11 +395,12 @@ func actToggleMute(h Host, ch, noun string) {
 			return
 		}
 		actMuteSet[ch] = mute
-		msg := strings.ToUpper(noun[:1]) + noun[1:] + " unmuted"
+		what := i18n.L(strings.ToUpper(noun[:1]) + noun[1:])
 		if mute {
-			msg = strings.ToUpper(noun[:1]) + noun[1:] + " muted"
+			h.Toast(i18n.F("{what} muted", "what", what))
+		} else {
+			h.Toast(i18n.F("{what} unmuted", "what", what))
 		}
-		h.Toast(msg)
 	})
 }
 
@@ -429,9 +431,9 @@ func actLabelRow(h Host, label func() string) func(gtx layout.Context, hl bool) 
 // alert, OK only); a public channel is left at once; a private one asks
 // first with LeaveChannel ("Leave <name>", Cancel / Leave Channel).
 func leaveChannel(h Host, convID, kind, name string, general bool) {
-	msg := "You left #" + name
+	msg := i18n.F("You left {name}", "name", "#"+name)
 	if kind == "private" {
-		msg = "You left " + name
+		msg = i18n.F("You left {name}", "name", name)
 	}
 	MaybeLeaveChannel(h, name, kind, general, func() { actLeave(h, convID, name, msg) })
 }
@@ -641,7 +643,7 @@ func NewTeamMenu(h Host, anchor image.Point, switcher ...MenuItem) *Menu {
 	// doesn't have, so the row is left out. Join or leave workspaces is a
 	// link to the team's site, on Grid for anyone but frontline members.
 	// open-desktop-app ("Open the Slack App") is web-only (!isDesktop).
-	if snap.EnterpriseID != "" && !actSelf(h).Frontline {
+	if c := h.Core(); snap.EnterpriseID != "" && !actSelf(h).Frontline && (c == nil || !c.NotSlack) {
 		items = append(items, MenuItem{Key: "join-leave-workspaces", Label: nsIa4.T("Join or leave workspaces"), External: true,
 			Do: func() { menuOpenTeamPage(h, "") }})
 	}
@@ -653,6 +655,9 @@ func NewTeamMenu(h Host, anchor image.Point, switcher ...MenuItem) *Menu {
 // the workspace name in the team menu header (e.g. mercor.enterprise.slack.com
 // rather than a sub-workspace subdomain on Enterprise Grid).
 func workspaceMenuDomain(h Host, snap core.Snapshot) string {
+	if c := h.Core(); c != nil && c.NotSlack {
+		return "Microsoft Teams"
+	}
 	if c := h.Core(); c != nil && c.C != nil {
 		if snap.EnterpriseID != "" {
 			if host := hostOfURL(c.C.Creds.EnterpriseURL); host != "" {

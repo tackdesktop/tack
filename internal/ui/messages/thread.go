@@ -8,7 +8,6 @@ import (
 	"image/draw"
 	"image/gif"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -507,7 +506,7 @@ func (v *ThreadView) subtitle() (HeaderSubtitle, bool) {
 			return HeaderSubtitle{Text: n}, true
 		}
 		n, names := mpimMembers(app, cv) // members it misses are asked for
-		return HeaderSubtitle{Text: "Direct message with " + strconv.Itoa(n-1) + " others", Tip: names}, true
+		return HeaderSubtitle{Text: i18n.F("Direct message with {count} others", "count", n-1), Tip: names}, true
 	}
 	// a canvas's or list's conversation names its file (thread_file.go)
 	if cv.File {
@@ -523,9 +522,9 @@ func (v *ThreadView) subtitle() (HeaderSubtitle, bool) {
 	private := cv.Kind == "private"
 	switch {
 	case cv.IsArchived && private:
-		sub.Icon, sub.Text = "archive-filled", cv.Name+" (archived)"
+		sub.Icon, sub.Text = "archive-filled", i18n.F("{name} (archived)", "name", cv.Name)
 	case cv.IsArchived:
-		sub.Icon, sub.Text = "archive", cv.Name+" (archived)"
+		sub.Icon, sub.Text = "archive", i18n.F("{name} (archived)", "name", cv.Name)
 	case private:
 		sub.Icon = "lock-filled"
 	}
@@ -705,7 +704,7 @@ func (v *ThreadView) toggleFollow(m core.Message) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := app.SubscribeThread(ctx, ch, ts, on); err != nil {
-			msg := "Couldn't do that: " + err.Error()
+			msg := i18n.F("Couldn’t do that: {error}", "error", err.Error())
 			v.failed.Store(&msg)
 		}
 		h.Invalidate()

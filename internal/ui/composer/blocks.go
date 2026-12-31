@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 )
 
@@ -1410,6 +1411,9 @@ func rtDateText(e *rtIn) string {
 	}
 	if sec <= 0 {
 		return ""
+	}
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return i18n.CalendarDate(l, time.Unix(sec, 0), i18n.CalendarOpts{})
 	}
 	return time.Unix(sec, 0).Format("January 2, 2006")
 }

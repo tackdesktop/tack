@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // VIPs on the profile surfaces: MemberProfileButtons' renderVipButton
@@ -72,9 +73,9 @@ func pfToggleVIP(h Host, u core.User) {
 		h.Invalidate()
 		switch {
 		case err == nil && was:
-			h.Toast("Removed " + name + " from VIPs")
+			h.Toast(i18n.F("Removed {name} from VIPs", "name", name))
 		case err == nil:
-			h.Toast("Added " + name + " to VIPs")
+			h.Toast(i18n.F("Added {name} to VIPs", "name", name))
 		case !was:
 			if s := core.VIPError(err, name); s != "" {
 				h.Toast(s)

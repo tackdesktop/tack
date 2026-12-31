@@ -330,7 +330,7 @@ func (v *ProfileView) addLink(e core.ProfileElement) layout.Widget {
 				OpenEditProfileSection(v.h, sec, e.ID, v.refetchSections)
 			}
 		}
-		return pfLinkRow(gtx, th, cl, c, "Add "+e.Label, dp(gtx, 22))
+		return pfLinkRow(gtx, th, cl, c, i18n.F("Add {field}", "field", i18n.L(e.Label)), dp(gtx, 22))
 	}
 }
 
@@ -597,7 +597,13 @@ func pfProfileDate(date string, now time.Time) string {
 	if err != nil {
 		return date
 	}
-	out := d.Format("Jan 2, 2006")
+	out := i18n.MediumDate(d, true)
+	if l := i18n.Locale(); l != i18n.EnUS {
+		if now.Sub(d) < 24*time.Hour {
+			return out
+		}
+		return out + " (" + i18n.TimeAgo(l, d, now, false, true) + ")"
+	}
 	if d.After(now) {
 		return out
 	}

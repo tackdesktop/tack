@@ -678,7 +678,7 @@ func clearTodoWithUndo(h Host, ch, ts string) {
 		ctx, cancel := context.WithTimeout(context.Background(), asyncTimeout)
 		defer cancel()
 		if err := app.Unsave(ctx, ch, ts); err != nil {
-			msg := "Couldn't do that: " + errText(err)
+			msg := i18n.F("Couldn’t do that: {error}", "error", errText(err))
 			if p, ok := h.(interface{ Post(func()) }); ok {
 				p.Post(func() { h.Toast(msg) })
 			}

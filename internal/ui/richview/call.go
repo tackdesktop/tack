@@ -6,6 +6,7 @@ import (
 
 	"gioui.org/font"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 )
 
@@ -119,7 +120,7 @@ func (l *lay) callCard(c *richtext.CallCard, x, y, w int) int {
 	ds.col = descCol
 	if c.MeetingID != "" {
 		bp := l.dp(10)
-		mt := "Meeting ID: " + c.MeetingID
+		mt := i18n.F("Meeting ID: {id}", "id", c.MeetingID)
 		textW := cw - 2*bw - 2*pad
 		mh := l.textWidthH(mt, textW, &ds)
 		section(bp+mh+bp, c.NoFooter) // the card's last part when there's no footer

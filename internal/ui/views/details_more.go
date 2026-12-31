@@ -1219,7 +1219,7 @@ func (d *ChannelDetails) layoutDialog(gtx C, full image.Point, inf core.ChannelD
 	case cdDlgLeave:
 		// LeaveChannel: the private-channel text (record channels and
 		// connected channels have their own)
-		d.skModal(gtx, full, "Leave "+name, true, []W{
+		d.skModal(gtx, full, i18n.F("Leave {name}", "name", name), true, []W{
 			d.cdPara("leave", "When you leave a private channel, you’ll no longer be able to see any of its messages. To rejoin this channel later, you’ll need to be invited."),
 		}, []W{cancel, d.cdDlgButton(&dl.ok, btnDanger, "Leave Channel", dl.pending)})
 	case cdDlgLeaveArchive:
@@ -1230,12 +1230,12 @@ func (d *ChannelDetails) layoutDialog(gtx C, full image.Point, inf core.ChannelD
 			cdSpace(16),
 			d.cdPara("arch2", "Messages from archived channels will still show up in search and archives, the same way they do today. You can always unarchive an archived channel later, if you need it again."),
 			cdSpace(16),
-			d.cdPara("arch3", "Are you sure you want to archive "+name+"?"),
+			d.cdPara("arch3", i18n.F("Are you sure you want to archive {name}?", "name", name)),
 		}
 		if dl.err != "" {
 			body = append(body, cdSpace(16), d.cdAlert(dl.err, false))
 		}
-		d.skModal(gtx, full, "Leave and archive "+name, true, body,
+		d.skModal(gtx, full, i18n.F("Leave and archive {name}", "name", name), true, body,
 			[]W{cancel, d.cdDlgButton(&dl.ok, btnPrimary, "Yes, Leave & Archive the Channel", dl.pending || dl.err != "")})
 	case cdDlgAIUse:
 		excluded := inf.Props.ExcludeFromAI
@@ -1296,7 +1296,7 @@ func (d *ChannelDetails) layoutDialog(gtx C, full image.Point, inf core.ChannelD
 	case cdDlgPerms:
 		d.permsDialog(gtx, full, cancel)
 	case cdDlgHide:
-		d.skModal(gtx, full, "Hide "+dl.userName+"?", true, []W{
+		d.skModal(gtx, full, i18n.F("Hide {name}?", "name", dl.userName), true, []W{
 			d.hideLine("user-hide", "Their messages in channels will be hidden from you, and you won’t be notified when they mention or DM you."),
 			cdSpace(12),
 			d.hideLinkLine(),
@@ -1682,7 +1682,7 @@ func cdArchiveError(err error) string {
 	case has("cant_archive_general"):
 		return "This channel cannot be archived."
 	}
-	return "Archiving failed with error: " + cdErrCode(err)
+	return i18n.F("Archiving failed with error: {error}", "error", cdErrCode(err))
 }
 
 // cdErrCode is the Slack error code in err (or its text).
@@ -1797,15 +1797,15 @@ func (d *ChannelDetails) updateHeaderDM(gtx C, inf core.ChannelDetails) {
 			d.x.vipPending = false
 			switch {
 			case err != nil && strings.Contains(err.Error(), "too_many_vips"):
-				d.h.Toast(d.x.vipName + " could not be added to VIP. You’ve reached the maximum number of VIPs.")
+				d.h.Toast(i18n.F("{name} could not be added to VIP. You’ve reached the maximum number of VIPs.", "name", d.x.vipName))
 			case err != nil && strings.Contains(err.Error(), "user_not_found"):
 				d.h.Toast("User is not eligible to be added as VIP.")
 			case err != nil:
 				d.h.Toast("Hmm, something went wrong. Try again?")
 			case d.x.vipOv:
-				d.h.Toast("Added " + d.x.vipName + " to VIPs")
+				d.h.Toast(i18n.F("Added {name} to VIPs", "name", d.x.vipName))
 			default:
-				d.h.Toast("Removed " + d.x.vipName + " from VIPs")
+				d.h.Toast(i18n.F("Removed {name} from VIPs", "name", d.x.vipName))
 			}
 		}
 	}
@@ -1889,7 +1889,7 @@ type cdAddPeople struct {
 
 func (d *ChannelDetails) openAddPeople(inf core.ChannelDetails) {
 	d.openDialog(cdDlgAddPeople)
-	a := &cdAddPeople{q: newSearch("ex. Matt or @mbrewer"), tokClk: map[string]*widget.Clickable{}, resClk: map[string]*widget.Clickable{}, members: map[string]bool{}}
+	a := &cdAddPeople{q: newSearch(i18n.L("ex. Matt or @mbrewer")), tokClk: map[string]*widget.Clickable{}, resClk: map[string]*widget.Clickable{}, members: map[string]bool{}}
 	for _, u := range d.dmMembers(d.conv(inf, true)) {
 		a.members[u.ID] = true
 	}
@@ -2038,7 +2038,7 @@ func (d *ChannelDetails) addPeopleDialog(gtx C, full image.Point, inf core.Chann
 	who := cdJoinNames(names)
 	ns := nsMpdmAudience
 	body := []W{
-		d.cdPara("hist", "Choose whether "+who+" can see past messages and files once they’re added to the conversation."),
+		d.cdPara("hist", i18n.F("Choose whether {names} can see past messages and files once they’re added to the conversation.", "names", who)),
 		cdSpace(16),
 		func(gtx C) D { // SelectHistoryOptionForm spans the modal (its own 24px padding)
 			return layout.Inset{Left: -28, Right: -28}.Layout(gtx, func(gtx C) D {
@@ -2088,11 +2088,11 @@ func cdJoinNames(ns []string) string {
 	case 1:
 		return ns[0]
 	case 2:
-		return ns[0] + " and " + ns[1]
+		return i18n.F("{names} and {last}", "names", ns[0], "last", ns[1])
 	case 3:
-		return ns[0] + ", " + ns[1] + ", and " + ns[2]
+		return i18n.F("{names}, and {last}", "names", ns[0]+", "+ns[1], "last", ns[2])
 	}
-	return ns[0] + ", " + ns[1] + ", and " + humanCount(len(ns)-2) + " others"
+	return i18n.F("{names}, and {count} others", "names", ns[0]+", "+ns[1], "count", humanCount(len(ns)-2))
 }
 
 // cdRadio is a 16px radio: a 1px ring, or #1264a3 with a white dot.

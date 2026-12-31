@@ -13,6 +13,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/localimg"
 	"github.com/some-du6e/clack/internal/richtext"
@@ -668,7 +669,7 @@ func saveDownload(h Host, src, name string, viaCore bool, done func()) {
 			applog.Debugf("popups: image download: %v", err)
 			return
 		}
-		h.Toast("Saved to " + p)
+		h.Toast(i18n.F("Saved to {path}", "path", p))
 	})
 }
 

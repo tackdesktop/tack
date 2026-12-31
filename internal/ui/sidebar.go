@@ -167,14 +167,11 @@ func outboxCount(n int) string {
 // "{numScheduled} Scheduled".
 func outboxTip(drafts, sched int) string {
 	var lines []string
-	switch {
-	case drafts == 1:
-		lines = append(lines, "1 Draft")
-	case drafts > 1:
-		lines = append(lines, strconv.Itoa(drafts)+" Drafts")
+	if drafts > 0 {
+		lines = append(lines, i18n.F("{numDrafts, plural, =1 {# Draft} other {# Drafts}}", "numDrafts", drafts))
 	}
 	if sched > 0 {
-		lines = append(lines, strconv.Itoa(sched)+" Scheduled")
+		lines = append(lines, i18n.F("{numScheduled} Scheduled", "numScheduled", sched))
 	}
 	return strings.Join(lines, "\n")
 }

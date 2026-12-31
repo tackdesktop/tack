@@ -13,7 +13,7 @@ var AddWorkflow func(h Host, convID string)
 // addWorkflowItems is the row, left out where Slack leaves it out: DMs
 // and group DMs, and private channels the viewer isn't in.
 func addWorkflowItems(h Host, convID string, dm, private, preview bool) []MenuItem {
-	if dm || private && preview || AddWorkflow == nil {
+	if c := h.Core(); dm || private && preview || AddWorkflow == nil || c != nil && c.NotSlack {
 		return nil
 	}
 	return []MenuItem{MenuItem{Label: "Add a workflow", Do: func() { AddWorkflow(h, convID) }}.In(nsMenu)} // getWorkflowTemplate

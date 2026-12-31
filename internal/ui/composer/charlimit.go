@@ -1,6 +1,10 @@
 package composer
 
-import "unicode/utf16"
+import (
+	"unicode/utf16"
+
+	"github.com/some-du6e/clack/internal/i18n"
+)
 
 // The composer's character limit, as Slack's TextyInput enforces it.
 //
@@ -120,8 +124,5 @@ func lengthWarningText(over int) string { return "-" + groupDigits(over) }
 
 // lengthWarningTip is its tooltip.
 func lengthWarningTip(over int) string {
-	if over == 1 {
-		return "Your message is 1 character too long"
-	}
-	return "Your message is " + groupDigits(over) + " characters too long"
+	return i18n.F("Your message is {count, plural, =1 {1 character} other {{n} characters}} too long", "count", over, "n", groupDigits(over))
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Files dropped on a pane from the OS (Gio patch 11's FileDropEvent; the
@@ -42,7 +43,7 @@ func (c *Composer) SharePaths(paths []string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		if _, err := c.api.upload(ctx, core.UploadOpts{Channel: ch, ThreadTS: ts, Files: files}); err != nil {
-			c.att.toast("Couldn't upload: " + err.Error())
+			c.att.toast(i18n.F("Couldn’t upload: {error}", "error", err.Error()))
 		}
 	}()
 }
@@ -56,11 +57,11 @@ func dropReadFiles(paths []string, toast func(string)) []core.UploadFile {
 		name := filepath.Base(p)
 		st, err := os.Stat(p)
 		if err != nil {
-			toast("Couldn't read " + name + ": " + err.Error())
+			toast(i18n.F("Couldn’t read {name}: {error}", "name", name, "error", err.Error()))
 			continue
 		}
 		if st.IsDir() {
-			toast(name + " is a folder. Only files can be uploaded.")
+			toast(i18n.F("{name} is a folder. Only files can be uploaded.", "name", name))
 			continue
 		}
 		if err := attCheckAdd(len(files), total, st.Size()); err != nil {
@@ -69,7 +70,7 @@ func dropReadFiles(paths []string, toast func(string)) []core.UploadFile {
 		}
 		data, err := os.ReadFile(p)
 		if err != nil {
-			toast("Couldn't read " + name + ": " + err.Error())
+			toast(i18n.F("Couldn’t read {name}: {error}", "name", name, "error", err.Error()))
 			continue
 		}
 		name = attCleanName(name)

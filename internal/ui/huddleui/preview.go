@@ -15,6 +15,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/huddle/avperm"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -216,7 +217,7 @@ func (w *previewWindow) close() {
 
 func (w *previewWindow) run() {
 	ww := new(app.Window)
-	ww.Option(app.Title(AppName+" - Huddle Preview"), app.Size(unit.Dp(previewW), unit.Dp(previewH)),
+	ww.Option(app.Title(AppName+" - "+i18n.L("Huddle Preview")), app.Size(unit.Dp(previewW), unit.Dp(previewH)),
 		app.MinSize(unit.Dp(previewW), unit.Dp(480)))
 	main := w.c.h.Theme()
 	dark := main != nil && main.Dark

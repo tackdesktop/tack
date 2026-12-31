@@ -16,6 +16,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -761,7 +762,7 @@ func (w *ew) layoutDateTime(gtx C, sz image.Point) {
 	}
 	dtxt, dph := "Select a date", !hasDay
 	if hasDay {
-		dtxt = day.Format("Jan 2, 2006")
+		dtxt = i18n.MediumDate(day, true)
 	}
 	ttxt, tph := "Time", !hasTime
 	if hasTime {
@@ -779,7 +780,7 @@ func (w *ew) layoutDateTime(gtx C, sz image.Point) {
 	})
 	at(gtx, image.Pt(fw+gap, fh+dp(gtx, 4)), func(gtx C) D {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(fw, dp(gtx, 16))}
-		return label(gtx, th, 13, theme.Regular, cl.Text2, "Time zone: "+tzLabel(h))
+		return label(gtx, th, 13, theme.Regular, cl.Text2, i18n.F("Time zone: {zone}", "zone", tzLabel(h)))
 	})
 }
 
@@ -1169,7 +1170,7 @@ func (w *ew) multiPlaceholder() string {
 // placeholder (Slack's MultiSelectInput, maxCharacters 30).
 func (w *ew) multiButtonText() string {
 	if n := len(w.chips()); n > 0 {
-		return itoa(n) + " selected"
+		return i18n.F("{count} selected", "count", n)
 	}
 	s := []rune(w.multiPlaceholder())
 	if len(s) > 30 {
@@ -1189,13 +1190,13 @@ func (w *ew) maxAlert() string {
 	n := itoa(w.e.MaxSelectedItems)
 	switch w.e.Type {
 	case "multi_conversations_select":
-		return "You can select up to " + n + " conversations."
+		return i18n.F("You can select up to {n} conversations.", "n", n)
 	case "multi_users_select":
-		return "You can select up to " + n + " people."
+		return i18n.F("You can select up to {n} people.", "n", n)
 	case "multi_channels_select":
-		return "You can select up to " + n + " channels."
+		return i18n.F("You can select up to {n} channels.", "n", n)
 	}
-	return "You can select up to " + n + " items."
+	return i18n.F("You can select up to {n} items.", "n", n)
 }
 
 func (w *ew) maxAlertHeight(gtx C) int {

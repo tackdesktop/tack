@@ -25,7 +25,6 @@ package views
 import (
 	"image"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -69,11 +68,7 @@ func cdMpdmList(names []string) string {
 	case len(names) <= 3:
 		return strings.Join(names, ", ")
 	}
-	n := len(names) - 2
-	if n == 1 {
-		return names[0] + ", " + names[1] + ", 1 other"
-	}
-	return names[0] + ", " + names[1] + ", " + strconv.Itoa(n) + " others"
+	return i18n.F("{names}, {count, plural, =1 {# other} other {# others}}", "names", names[0]+", "+names[1], "count", len(names)-2)
 }
 
 // mpdmTitle is MPDMInfo's title: the text, whether it is a custom name,

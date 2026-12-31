@@ -35,6 +35,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -201,7 +202,7 @@ func (w *ew) layoutSplit(gtx C, sz image.Point) {
 }
 
 // splitMoreLabel is the chevron's label and tooltip.
-func splitMoreLabel(primary string) string { return "More options for " + primary }
+func splitMoreLabel(primary string) string { return i18n.F("More options for {name}", "name", primary) }
 
 // splitAct sends action a (its confirm first), then opens its url.
 func (w *ew) splitAct(a *SplitAction) {

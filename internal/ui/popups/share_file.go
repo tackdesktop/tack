@@ -151,9 +151,9 @@ func fileAccessText(ov core.FileOverview) string {
 	case 1:
 		info = parts[0]
 	case 2:
-		info = parts[0] + " and " + parts[1]
+		info = i18n.F("{names} and {last}", "names", parts[0], "last", parts[1])
 	default:
-		info = strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+		info = i18n.F("{names} and {last}", "names", strings.Join(parts[:len(parts)-1], ", "), "last", parts[len(parts)-1])
 	}
 	n := users + ov.Channels + ov.Files
 	if n == 1 {

@@ -888,7 +888,7 @@ func (v *Threads) sendRead(t *thrItem) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		if err := c.MarkThread(ctx, ch, root, ts); err != nil {
-			v.notes.add(v.h, "Couldn’t mark the thread as read: "+friendlyErr(err))
+			v.notes.add(v.h, i18n.F("Couldn’t mark the thread as read: {error}", "error", friendlyErr(err)))
 		}
 	}()
 }
@@ -1430,7 +1430,13 @@ func (v *Threads) thread(gtx C, t *thrItem, convs map[string]core.ConvRef, y0 in
 								if len(c.spans) > 0 {
 									return v.canvasTitle(gtx, c.spans, 15, nameW, v.p.Text)
 								}
-								return v.para(gtx, 15, 22, nameW, v.p.Text, 1, c.name)
+								if c.icon != "lock-filled" {
+									return v.para(gtx, 15, 22, nameW, v.p.Text, 1, c.name)
+								}
+								return row(gtx, layout.Middle, // a public one's # is in its name
+									layout.Rigid(func(gtx C) D { return v.icon(gtx, "lock", 15, v.p.Text) }),
+									hgap(3),
+									layout.Rigid(func(gtx C) D { return v.para(gtx, 15, 22, nameW, v.p.Text, 1, c.name) }))
 							}
 							var d D
 							if nst.Active() {
@@ -1740,14 +1746,20 @@ func (v *Threads) messageMenu(gtx C, m core.Message) {
 
 // replyPicture draws Slack's unfocused inline thread composer (h 144,
 // radius 8, 1px #1d1c1d@.13): formatting toolbar with icons at 30% alpha,
-// "Reply…", the "Also send to" checkbox row and the footer with
+// "Reply…", the "Also send to" checkbox row (as the real one has it) and the footer with
 // the send button disabled. It costs nothing per card; a click swaps in
 // the real composer (or opens the thread pane when the Host can't host
 // one).
 func (v *Threads) replyPicture(gtx C, c *thrCard) D {
 	return c.reply.Layout(gtx, func(gtx C) D {
 		pointer.CursorText.Add(gtx.Ops)
+		app := v.h.Core()
+		ch, _, _ := strings.Cut(c.itemKey, "-")
+		also := app == nil || !app.NotSlack // a reply is only in its thread elsewhere
 		w, h := gtx.Constraints.Max.X, gtx.Dp(thrComposerH)
+		if !also {
+			h -= gtx.Dp(26)
+		}
 		r := image.Rect(0, 0, w, h)
 		rad := gtx.Dp(8)
 		edge, faint, soft := argb(0x211d1c1d), argb(0x4d1d1c1d), argb(0xb31d1c1d)
@@ -1775,6 +1787,9 @@ func (v *Threads) replyPicture(gtx C, c *thrCard) D {
 
 		// "Also send to #channel": 13px checkbox (12px right margin), 12px/18px label.
 		func() {
+			if !also {
+				return
+			}
 			y := gtx.Dp(38 + 38)
 			cb := gtx.Dp(13)
 			func() {
@@ -1799,7 +1814,7 @@ func (v *Threads) replyPicture(gtx C, c *thrCard) D {
 				defer op.Offset(image.Pt(gtx.Dp(2)+(s-gtx.Dp(16))/2, cy-gtx.Dp(8))).Push(gtx.Ops).Pop()
 				v.icon(gtx, "plus", 16, v.p.Sec)
 			}()
-			v.thrIcons(gtx, image.Pt(gtx.Dp(32), 0), gtx.Dp(40), thrFooter, v.p.Sec)
+			v.thrIcons(gtx, image.Pt(gtx.Dp(32), 0), gtx.Dp(40), thrFooterFor(app, ch), v.p.Sec)
 		}()
 		func() {
 			sw := gtx.Dp(28)
@@ -1849,6 +1864,18 @@ func (v *Threads) thrFmtIcons(gtx C, x, bandH int, col color.NRGBA) {
 // thrIcons draws a row of 18px icons in 32px cells (≈14px apart) starting
 // at at, vertically centered in a band of height bandH; "|" draws a 1px
 // separator.
+// thrFooterFor is the footer of the composer a click puts in the picture's
+// place: without the recorders it hasn't.
+func thrFooterFor(app *core.App, ch string) []string {
+	if app == nil || !app.NotSlack {
+		return thrFooter
+	}
+	if composer.RecordsAudio(app, ch) {
+		return []string{"text-format", "emoji", "at", "|", "mic", "|", "slash"}
+	}
+	return []string{"text-format", "emoji", "at", "|", "slash"}
+}
+
 func (v *Threads) thrIcons(gtx C, at image.Point, bandH int, names []string, col color.NRGBA) {
 	cell, is := gtx.Dp(32), gtx.Dp(18)
 	x := at.X

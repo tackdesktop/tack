@@ -17,6 +17,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -917,7 +918,7 @@ func (me *Message) run(gtx C, bs []richtext.Button, maxW int, draw bool) image.P
 		place(sz, func(gtx C) { w.slot = image.Pt(x, y); button(sz); w.layout(gtx, sz) })
 	}
 	if hidden > 0 {
-		txt := "+ " + itoa(hidden) + " more"
+		txt := i18n.F("+ {count} more", "count", hidden)
 		sz := image.Pt(measure(gtx, th, 13, theme.Bold, txt)+2*dp(gtx, 12), dp(gtx, 28))
 		mw := ws[0]
 		place(sz, func(gtx C) {

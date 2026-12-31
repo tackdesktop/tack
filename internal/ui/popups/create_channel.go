@@ -816,7 +816,7 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 		if team, _ := a.InviteTeam(p.ch.ID); team != "" {
 			at(gtx, image.Point{}, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Constraints{Max: image.Pt(w, 1<<20)}
-				d := para(gtx, th, 13, 18, theme.Regular, cl.Muted, "Everyone in "+team+" is already in it. Who you add joins the whole team, with all its open channels.", 3)
+				d := para(gtx, th, 13, 18, theme.Regular, cl.Muted, i18n.F("Everyone in {team} is already in it. Who you add joins the whole team, with all its open channels.", "team", team), 3)
 				y = d.Size.Y + dp(gtx, 12)
 				return d
 			})

@@ -80,6 +80,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
@@ -264,7 +265,7 @@ func (d *ChannelDetails) filteredImproved(us []core.User, q string, kind int) []
 		return d.filt
 	}
 	managers := d.managerIDs()
-	lq := strings.ToLower(q)
+	lq := acrank.Fold(q)
 	out := make([]core.User, 0, 16)
 	for _, u := range us {
 		mgr := slices.Contains(managers, u.ID)
@@ -296,8 +297,8 @@ func (d *ChannelDetails) filteredImproved(us []core.User, q string, kind int) []
 }
 
 func cdUserMatches(u core.User, lq string) bool {
-	return strings.Contains(strings.ToLower(u.Name), lq) || strings.Contains(strings.ToLower(u.RealName), lq) ||
-		strings.Contains(strings.ToLower(u.Handle), lq) || strings.Contains(strings.ToLower(u.Title), lq)
+	return strings.Contains(acrank.Fold(u.Name), lq) || strings.Contains(acrank.Fold(u.RealName), lq) ||
+		strings.Contains(acrank.Fold(u.Handle), lq) || strings.Contains(acrank.Fold(u.Title), lq)
 }
 
 // membersEmptyImproved is renderEntirelyEmptyState's nN for the filter.

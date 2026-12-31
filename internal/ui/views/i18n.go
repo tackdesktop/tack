@@ -224,15 +224,14 @@ func tagSegs(s string) []tagSeg {
 
 // shortPrettyAt is formatDate(t, "{date_short_pretty} at {time}") (tNjd):
 // Today or Tomorrow (FpaR), else the short calendar date, then the time.
-// formatDate substitutes its tokens and leaves the template as it is, so
-// " at " stays English in every locale, as in Slack.
+// It stands inside a sentence ("Reminder set for today at…").
 func shortPrettyAt(l string, t, now time.Time) string {
-	d := i18n.RelativeDay(l, t, now, false)
+	d := i18n.RelativeDay(l, t, now, true)
 	if d == "" {
 		excl := t.Sub(now) < 182*24*time.Hour && now.Sub(t) < 182*24*time.Hour
 		d = i18n.CalendarDate(l, t, i18n.CalendarOpts{ShortenMonth: true, ShortenDay: true, ExcludeYear: excl})
 	}
-	return d + " at " + clock(t)
+	return i18n.DateAt(d, clock(t))
 }
 
 // dueTodayText is a to-do stamped due "now": "Due today" (en-US), else

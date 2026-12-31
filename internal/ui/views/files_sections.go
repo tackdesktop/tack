@@ -140,8 +140,8 @@ func (f *Files) sbCol() sbColors {
 func (f *Files) sidebarRows() []sbRow {
 	a := f.h.Core()
 	rows := []sbRow{{kind: sbNav, key: "all", nav: 0}, {kind: sbNav, key: "canvases", nav: 1}, {kind: sbNav, key: "lists", nav: 2}}
-	if f.notSlack() {
-		rows = rows[:1]
+	if f.notSlack() { // the sections are of canvases and lists
+		return rows[:1]
 	}
 	if f.deletedNavShown() {
 		rows = append(rows, sbRow{kind: sbDivider, key: "horizontal-divider"}, sbRow{kind: sbNav, key: "deleted", nav: 3})

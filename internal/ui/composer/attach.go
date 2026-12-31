@@ -1050,11 +1050,11 @@ func (a *attachments) addPaths(paths []string) {
 		name := filepath.Base(p)
 		st, err := os.Stat(p)
 		if err != nil {
-			a.toast("Couldn't read " + name + ": " + err.Error())
+			a.toast(i18n.F("Couldn’t read {name}: {error}", "name", name, "error", err.Error()))
 			continue
 		}
 		if st.IsDir() {
-			a.toast(name + " is a folder. Only files can be uploaded.")
+			a.toast(i18n.F("{name} is a folder. Only files can be uploaded.", "name", name))
 			continue
 		}
 		if !a.precheck(name, st.Size()) {
@@ -1062,7 +1062,7 @@ func (a *attachments) addPaths(paths []string) {
 		}
 		data, err := os.ReadFile(p)
 		if err != nil {
-			a.toast("Couldn't read " + name + ": " + err.Error())
+			a.toast(i18n.F("Couldn’t read {name}: {error}", "name", name, "error", err.Error()))
 			continue
 		}
 		a.add(name, data)
@@ -1085,7 +1085,7 @@ func (a *attachments) addReaders(rcs []io.ReadCloser) {
 		data, err := io.ReadAll(io.LimitReader(rc, attMaxFileSize+1))
 		rc.Close()
 		if err != nil {
-			a.toast("Couldn't read " + name + ": " + err.Error())
+			a.toast(i18n.F("Couldn’t read {name}: {error}", "name", name, "error", err.Error()))
 			continue
 		}
 		a.add(name, data) // rejects > 1 GB

@@ -35,12 +35,13 @@ func (a *App) ToggleKeyboardShortcuts() { a.toggleKeyboardShortcuts() }
 
 // shortcutListOpts are shortcutsData's inputs.
 func (a *App) shortcutListOpts() shortcut.ListOpts {
+	slacks := a.Core() == nil || !a.Core().NotSlack // canvases are Slack's
 	o := shortcut.ListOpts{
 		GOOS: shortcut.GOOS, KeyboardLocale: "us",
 		ActivityTab: func(t string) bool {
 			return t == core.TabActivity || t == core.TabActivityInbox || t == core.TabActivityProto
 		},
-		Huddles: true, CanvasAccess: true, CanvasCreate: true, // Hack Club has both (ed.pl, zK7j, u+51)
+		Huddles: true, CanvasAccess: slacks, CanvasCreate: slacks, // Hack Club has both (ed.pl, zK7j, u+51)
 		UndoSend: true, // UnsendLast (unsend.go)
 		UpToEdit: a.prefs.ComposerUpArrow == 3,
 	}

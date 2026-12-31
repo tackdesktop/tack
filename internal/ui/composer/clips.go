@@ -101,8 +101,11 @@ func (c *Composer) clipHide() uint32 {
 // canPostAudioMessage (the edit composer and Block Kit's rich_text_input
 // have no clip buttons).
 func (c *Composer) audioClipOn() bool {
-	return c.edit == nil && c.field == nil && c.api.a != nil && clipRecorder() && c.api.a.AudioClipsAllowed(c.ch)
+	return c.edit == nil && c.field == nil && c.api.a != nil && RecordsAudio(c.api.a, c.ch)
 }
+
+// RecordsAudio is whether ch's composer has the audio clip's button.
+func RecordsAudio(app *core.App, ch string) bool { return clipRecorder() && app.AudioClipsAllowed(ch) }
 
 // audioPopover is AudioPopover with its recorder (useAudioWaveformRecorder).
 type audioPopover struct {

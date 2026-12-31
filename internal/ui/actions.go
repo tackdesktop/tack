@@ -7,6 +7,7 @@ import (
 	"log"
 	"strings"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/taut"
 	"github.com/some-du6e/clack/internal/ui/composer"
@@ -38,7 +39,7 @@ func (a *App) openTeamMenu(anchor image.Point) {
 		{Label: "Browse channels", Icon: "hash", Do: func() { a.Navigate("directories?tab=channels") }},
 		{Label: "Directories", Icon: "directories", Do: func() { a.Navigate("directories") }},
 		{Divider: true},
-		{Label: "Sign out of " + a.teamName() + " on this device", Danger: true, Do: a.signOut},
+		{Label: i18n.F("Sign out of {team} on this device", "team", a.teamName()), Danger: true, Do: a.signOut},
 	}...))
 }
 

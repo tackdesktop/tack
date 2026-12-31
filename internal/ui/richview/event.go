@@ -199,6 +199,9 @@ func eventDate(ev *richtext.Event, now time.Time) string {
 	} else {
 		tm = i18n.FormatDayjs(loc, s, "h:mm") + " – " + end("h:mm A")
 	}
+	if loc != i18n.EnUS {
+		return i18n.DateAt(i18n.FormatDayjs(loc, s, "ddd")+" "+date, tm)
+	}
 	return i18n.FormatDayjs(loc, s, "ddd") + " " + date + " at " + tm
 }
 

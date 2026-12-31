@@ -47,6 +47,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -403,10 +404,7 @@ func ffDateShow(s string, year bool, loc *time.Location) string {
 	if err != nil {
 		return ""
 	}
-	if year {
-		return t.Format("Jan 2, 2006")
-	}
-	return t.Format("Jan 2")
+	return i18n.MediumDate(t, year)
 }
 
 // FilesDateLabel is the Date trigger's label (+hyT S, "Any time" with no

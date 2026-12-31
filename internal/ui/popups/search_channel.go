@@ -379,7 +379,7 @@ func (v *SearchInChannel) body(gtx layout.Context, th *theme.Theme, cl *Colors, 
 	if v.err != "" {
 		at(gtx, image.Pt(pad, 0), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(inner, dp(gtx, 20))}
-			return text(gtx, th, 13, theme.Regular, cl.Fg3, "Search failed: "+v.err)
+			return text(gtx, th, 13, theme.Regular, cl.Fg3, i18n.F("Search failed: {error}", "error", v.err))
 		})
 		return layout.Dimensions{Size: gtx.Constraints.Max}
 	}

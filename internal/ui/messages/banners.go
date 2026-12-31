@@ -91,7 +91,7 @@ func bannerText(n int, known bool) string {
 	case n == 1:
 		return i18n.L("1 new message")
 	}
-	return strconv.Itoa(n) + certainty + " new messages"
+	return i18n.F("{count} new messages", "count", strconv.Itoa(n)+certainty)
 }
 
 // unreadPlacement is the list's getUnreadLinePlacement: 1 above the view,

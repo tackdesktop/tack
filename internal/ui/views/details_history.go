@@ -193,6 +193,9 @@ func histBeginningLabel(old, now time.Time) string {
 	case sameDay(old, now):
 		return ns.T("From the beginning (Today)")
 	}
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return ns.T("From the beginning ({date})", "date", i18n.CalendarDate(l, old, i18n.CalendarOpts{ExcludeYear: old.Year() == now.Year()}))
+	}
 	date := old.Format("January 2") + ordinal(old.Day()) // toCalendarDate MMMMDo
 	if old.Year() != now.Year() {
 		date += old.Format(", 2006") // MMMMDoYYYY
@@ -411,7 +414,7 @@ func (d *ChannelDetails) historyRow(gtx C, rows []core.HistoryRow, i int) D {
 							layout.Rigid(func(gtx C) D { return d.label(gtx, 15, wBlack, d.p.Text, name) }),
 							hgap(8),
 							layout.Rigid(func(gtx C) D {
-								return d.label(gtx, 12, wReg, d.p.Muted, tsTime(m.TS).Format("3:04 PM"))
+								return d.label(gtx, 12, wReg, d.p.Muted, clock(tsTime(m.TS)))
 							}),
 						)
 					}),

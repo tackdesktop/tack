@@ -566,7 +566,7 @@ func (p *prefsModal) addVIP(id, name string) {
 				a.Toast("Hmm, something went wrong. Try again?")
 				return
 			}
-			a.Toast("Added " + name + " to VIPs")
+			a.Toast(i18n.F("Added {name} to VIPs", "name", name))
 			a.Invalidate()
 		})
 	}()

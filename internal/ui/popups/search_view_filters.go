@@ -30,6 +30,7 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -532,7 +533,7 @@ func (v *SearchView) peopleMenu(gtx layout.Context, key, anyone string, slot int
 		}
 		if self != "" {
 			val := "<@" + self + ">"
-			items = append(items, MenuItem{Label: userName(snap.Self) + " (you)", Icon: "user",
+			items = append(items, MenuItem{Label: i18n.F("{name} (you)", "name", userName(snap.Self)), Icon: "user",
 				Checked: cur == val || strings.EqualFold(cur, "me"), Do: func() { v.setQuery(v.q.Set(key, val)) }})
 		}
 		for _, p := range ps {
@@ -634,7 +635,7 @@ func (v *SearchView) moreMenu(gtx layout.Context) {
 			return nil
 		}
 		val := "<@" + snap.Self.ID + ">"
-		out = append(out, check(userName(snap.Self)+" (you)", has(key, val), toggle(key, val)))
+		out = append(out, check(i18n.F("{name} (you)", "name", userName(snap.Self)), has(key, val), toggle(key, val)))
 		for _, f := range v.fromSugg {
 			if f.ID == snap.Self.ID || len(out) == 8 {
 				continue
@@ -941,5 +942,5 @@ func srDefaultLabel(label string) string {
 	if label == "Most relevant" {
 		return nsSearch.T("Most relevant (default)")
 	}
-	return nsSearch.T(label) + " (default)"
+	return i18n.F("{name} (default)", "name", nsSearch.T(label))
 }

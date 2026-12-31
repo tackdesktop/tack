@@ -259,6 +259,9 @@ func dayTime(t time.Time, now time.Time) string {
 
 // ago formats "1 hour ago", "3 minutes ago", "just now".
 func ago(t, now time.Time) string {
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return i18n.TimeAgo(l, t, now, false, true)
+	}
 	d := now.Sub(t)
 	switch {
 	case d < time.Minute:

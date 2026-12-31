@@ -49,7 +49,7 @@ const (
 func pfPreviewLabels(h Host) (teammate, external string) {
 	teammate = "A coworker"
 	if org := pfOrgName(h); org != "" {
-		teammate = "A coworker at " + org
+		teammate = i18n.F("A coworker at {org}", "org", org)
 	}
 	return teammate, "A contact from other organizations"
 }

@@ -354,9 +354,16 @@ func (d *Directories) tabHidden(i int) bool {
 		on, known := c.FeatureState(core.FeatureUserGroupsManage)
 		return known && !on
 	case dirTabExternal, dirTabInvites:
-		return c.ViewerRestricted()
+		return c.NotSlack || c.ViewerRestricted()
 	}
 	return false
+}
+
+// slackOnlyFilter is whether f is by workspace or organization, which there
+// are none of elsewhere.
+func (d *Directories) slackOnlyFilter(f dirFilter) bool {
+	c := d.h.Core()
+	return c != nil && c.NotSlack && (f.label == "Workspaces" || f.label == "Organizations")
 }
 
 // cur is the tab whose content shows: the selected one, or People when
@@ -1210,6 +1217,9 @@ func (d *Directories) filterBar(gtx C, t int) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		ch := make([]layout.FlexChild, 0, 2*len(dirFilters[t])+2)
 		for i, f := range dirFilters[t] {
+			if d.slackOnlyFilter(f) {
+				continue
+			}
 			if dd := d.filterMenu(t, i); dd != nil {
 				ch = append(ch,
 					layout.Rigid(func(gtx C) D {
@@ -1454,7 +1464,7 @@ func (d *Directories) peopleGrid(gtx C, p slackc.Props) D {
 		case len(us) == 0:
 			if d.peopleQ == "" {
 				return dirListState(gtx, func(gtx C) D {
-					return d.emptyState(gtx, "people", i18n.T("channel_details", "Find people"), "Search by name or title to find anyone in "+d.teamName()+".", nil, "")
+					return d.emptyState(gtx, "people", i18n.T("channel_details", "Find people"), i18n.F("Search by name or title to find anyone in {team}.", "team", d.teamName()), nil, "")
 				})
 			}
 			return dirListState(gtx, func(gtx C) D {

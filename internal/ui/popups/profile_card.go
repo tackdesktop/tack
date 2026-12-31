@@ -836,13 +836,13 @@ func pfLocalTimeLabel(h Host, u core.User, now time.Time) string {
 			b := time.Date(my, mm, md, 0, 0, 0, 0, time.UTC)
 			switch {
 			case a.After(b):
-				return s + " (tomorrow) local time"
+				return nsProfile.T("{time} (tomorrow) local time", "time", s)
 			case a.Before(b):
-				return s + " (yesterday) local time"
+				return nsProfile.T("{time} (yesterday) local time", "time", s)
 			}
 		}
 	}
-	return s + " local time"
+	return nsProfile.T("{time} local time", "time", s)
 }
 
 // pfInZone is now in u's time zone (tz, else its offset).
@@ -1656,10 +1656,23 @@ func pfBtnRow(gtx layout.Context, th *theme.Theme, size BtnSize, specs []pfBtnSp
 	if kebab == nil {
 		avail = w - gap*(n-1)
 	}
-	sum := 0
+	sum, widest := 0, 0
 	for i := 0; i < n; i++ {
 		widths[i] = pfBtnNatural(gtx, th, m, specs[i])
-		sum += widths[i]
+		sum, widest = sum+widths[i], max(widest, widths[i])
+	}
+	// a language with longer words: the icons go before a word is cut, the
+	// last button's first
+	for i := n - 1; i >= 0 && sum > avail; i-- {
+		if specs[i].lead != "" && specs[i].label != "" {
+			specs[i].lead = ""
+			sum -= widths[i]
+			widths[i] = pfBtnNatural(gtx, th, m, specs[i])
+			sum += widths[i]
+		}
+	}
+	if equal && widest > avail/max(n, 1) && sum <= avail {
+		equal = false // each its own width shows every word
 	}
 	if n > 0 {
 		if equal {

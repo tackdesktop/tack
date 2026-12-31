@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -107,7 +108,7 @@ func WorkspaceSwitcherItems(h Host, entries []WorkspaceEntry, add func()) []Menu
 			})
 		}
 		if entry.More > 0 {
-			c := WorkspaceConv{Name: strconv.Itoa(entry.More) + " more unread", Do: entry.Do}
+			c := WorkspaceConv{Name: i18n.F("{count} more unread", "count", entry.More), Do: entry.Do}
 			items = append(items, MenuItem{
 				Key:      "workspace-" + entry.ID + "-more",
 				Label:    c.Name,

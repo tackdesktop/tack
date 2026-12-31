@@ -424,12 +424,13 @@ func (c *Composer) paneProps() slackc.Props {
 // dontShowBroadcastControls (OwlMode, SlimMessageBox).
 func (c *Composer) layoutPane(gtx layout.Context, p slackc.Props) layout.Dimensions {
 	c.sendJS = slackc.JSFunc{}
-	c.cs.NoBroadcast = false
+	a := c.h.Core()
+	c.cs.NoBroadcast = a != nil && a.NotSlack // a reply elsewhere stays in its thread
 	if p != nil {
 		if f, ok := p["prepareAndSendMessage"].(slackc.JSFunc); ok {
 			c.sendJS = f
 		}
-		c.cs.NoBroadcast = p.Bool("dontShowBroadcastControls")
+		c.cs.NoBroadcast = c.cs.NoBroadcast || p.Bool("dontShowBroadcastControls")
 	}
 	def := crPaneClass
 	if c.ts != "" {

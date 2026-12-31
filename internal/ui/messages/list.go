@@ -2146,6 +2146,7 @@ func (s *listState) intro(gtx layout.Context, h Host, c *colors, w int) layout.D
 	name := s.ch
 	kind := ""
 	agent := "" // a code channel's agent (CodeChannelForewordDescription)
+	var others []string
 	if app := h.Core(); app != nil {
 		if cv, ok := app.Conv(s.ch); ok {
 			name, kind = cv.Name, cv.Kind
@@ -2158,18 +2159,15 @@ func (s *listState) intro(gtx layout.Context, h Host, c *colors, w int) layout.D
 				}
 			}
 			if kind == "mpim" { // never the server's "mpdm-ana--bruno-1"
+				for _, id := range cv.Members {
+					if u, ok := app.User(id); ok && u.Name != "" && id != app.S.SelfID() {
+						others = append(others, u.Name)
+					}
+				}
 				if n, ok := app.MpdmCustomName(cv.ID); ok {
 					name = n
-				} else {
-					var others []string
-					for _, id := range cv.Members {
-						if u, ok := app.User(id); ok && u.Name != "" && id != app.S.SelfID() {
-							others = append(others, u.Name)
-						}
-					}
-					if len(others) > 0 {
-						name = strings.Join(others, ", ")
-					}
+				} else if len(others) > 0 {
+					name = strings.Join(others, ", ")
 				}
 			}
 		}
@@ -2189,7 +2187,14 @@ func (s *listState) intro(gtx layout.Context, h Host, c *colors, w int) layout.D
 	}
 	if kind == "im" || kind == "mpim" {
 		title = name
-		sub = "This conversation is just between you and " + name + "."
+		if len(others) == 0 {
+			others = []string{name}
+		}
+		if more := len(others) - 8; more > 1 { // a crowd: the header counts them
+			sub = i18n.T("messages", "This conversation is between you, {names} and {count} others.", "names", strings.Join(others[:8], ", "), "count", more)
+		} else {
+			sub = i18n.T("messages", "This conversation is just between you and {names}.", "names", strings.Join(others, ", "))
+		}
 	}
 	px := dp(gtx, mt.padX)
 	y := dp(gtx, 24)
@@ -2829,11 +2834,11 @@ func typingText(names []string) string {
 	case 0:
 		return ""
 	case 1:
-		return names[0] + " is typing"
+		return i18n.F("{name} is typing", "name", names[0])
 	case 2:
-		return names[0] + " and " + names[1] + " are typing"
+		return i18n.F("{name} and {other} are typing", "name", names[0], "other", names[1])
 	}
-	return "Several people are typing"
+	return i18n.L("Several people are typing")
 }
 
 // startEdit replaces the body of message ts with the inline edit composer.
@@ -3096,7 +3101,7 @@ func (s *listState) groupEntry(h Host, idx []int) entry {
 		user(id)
 	}
 	if rest := len(users) - len(shown); rest > 0 {
-		txt(" and " + itoa(rest) + " others")
+		txt(i18n.F(" and {count} others", "count", rest))
 	}
 	verb := " have joined the channel"
 	if joinKind(&last.m) == 2 {

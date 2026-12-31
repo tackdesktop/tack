@@ -87,7 +87,7 @@ func editedTip(ts string, now time.Time) string {
 	if !ok {
 		return ""
 	}
-	return date + " at " + uipref.Clock(t)
+	return i18n.DateAt(date, uipref.Clock(t))
 }
 
 // editedByTip is EditedLabel's tooltip when the element has an
@@ -115,7 +115,7 @@ func fullTimestamp(ts string, now time.Time) string {
 		return ""
 	}
 	if l := i18n.Locale(); l != i18n.EnUS {
-		return date + " at " + i18n.Time(l, t, uipref.Get().Time24, true)
+		return i18n.DateAt(date, i18n.Time(l, t, uipref.Get().Time24, true))
 	}
 	return date + " at " + t.Format(uipref.Layout("3:04:05 PM"))
 }
@@ -130,6 +130,13 @@ func calendarDay(ts string, now time.Time) (time.Time, string, bool) {
 		return time.Time{}, "", false
 	}
 	t := time.Unix(n, 0).In(now.Location())
+	exclude := t.Year() == now.Year() || (t.Year() < now.Year() && now.Sub(t) <= 31*24*time.Hour)
+	if l := i18n.Locale(); l != i18n.EnUS {
+		if d := i18n.RelativeDay(l, t, now, false); d != "" {
+			return t, d, true
+		}
+		return t, i18n.CalendarDate(l, t, i18n.CalendarOpts{ShortenMonth: true, ExcludeYear: exclude}), true
+	}
 	day := func(x time.Time) time.Time { y, m, d := x.Date(); return time.Date(y, m, d, 0, 0, 0, 0, x.Location()) }
 	var date string
 	switch day(t).Sub(day(now)).Round(time.Hour) {
@@ -141,7 +148,6 @@ func calendarDay(ts string, now time.Time) (time.Time, string, bool) {
 		date = "Tomorrow"
 	default:
 		date = t.Format("Jan 2") + ordinal(t.Day())
-		exclude := t.Year() == now.Year() || (t.Year() < now.Year() && now.Sub(t) <= 31*24*time.Hour)
 		if !exclude {
 			date += t.Format(", 2006")
 		}

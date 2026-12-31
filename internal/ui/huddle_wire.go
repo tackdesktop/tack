@@ -124,6 +124,28 @@ func (a *App) JoinHuddleFrom(ch, entry string) { a.huddles().Begin(ch, entry) }
 // (through Slack's startHuddle thunk, like the header button).
 func (a *App) SlashHuddle(ch string) { a.huddles().Begin(ch, "") }
 
+// huddleConvs are the conversations one can huddle in, the latest first:
+// not the one with yourself, nor an app's.
+func (a *App) huddleConvs() []popups.SectionConv {
+	m := a.model()
+	out := slices.DeleteFunc(a.sidebarConvs(), func(s popups.SectionConv) bool {
+		c := m.conv(s.ID)
+		return c == nil || c.Self || c.Bot || c.BotDM || c.Kind == "app" || c.Doc != ""
+	})
+	for i := range out {
+		switch c := m.conv(out[i].ID); c.Kind {
+		case "im":
+			out[i].Avatar = c.Avatar
+		case "mpim":
+			out[i].Members = c.Members
+		}
+	}
+	slices.SortStableFunc(out, func(x, y popups.SectionConv) int {
+		return strings.Compare(m.conv(y.ID).Latest, m.conv(x.ID).Latest)
+	})
+	return out
+}
+
 // OpenHuddleStart opens Slack's HuddleInviteStartModal ("Start a Huddle":
 // pick who to huddle with); entry is startHuddle's entry point (the
 // Create menu, the Huddles page's New huddle).
@@ -133,7 +155,7 @@ func (a *App) OpenHuddleStart(entry string) {
 		return
 	}
 	a.showOnce(singleHuddleStart, func() Overlay {
-		return popups.NewHuddleStartModal(a, a.sidebarConvs(), func(ch string) { a.huddles().Begin(ch, entry) })
+		return popups.NewHuddleStartModal(a, a.huddleConvs(), func(ch string) { a.huddles().Begin(ch, entry) })
 	})
 }
 
@@ -145,7 +167,7 @@ func (a *App) OpenHuddleStartWith(entry, channel, member string) {
 		a.Toast("Sign in to start a huddle")
 		return
 	}
-	cands := a.sidebarConvs()
+	cands := a.huddleConvs()
 	pick := channel
 	if member != "" {
 		for _, c := range a.Core().RecentSnapshot().Convs { // UI goroutine: never waits for boot

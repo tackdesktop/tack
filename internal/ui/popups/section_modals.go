@@ -4,6 +4,7 @@ import (
 	"context"
 	"gioui.org/io/event"
 	"image"
+	"slices"
 	"sort"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -52,6 +54,10 @@ type SectionConv struct {
 	ID, Name string
 	Icon     string // hash | lock | dms
 	DM       bool
+	// Avatar is the person's picture, Members a group's people: their rows
+	// show them as the other pickers do ("" and none: Icon).
+	Avatar  string
+	Members []string
 }
 
 func emojiButton(gtx layout.Context, h Host, cl *Colors, btn *widget.Clickable, emoji string, sz int) layout.Dimensions {
@@ -498,7 +504,7 @@ func (m *CreateSectionModal) sync() {
 
 // Visible is step 2's rows after the tab, filter and Selected Only.
 func (m *CreateSectionModal) Visible() []SectionConv {
-	q := strings.ToLower(strings.TrimSpace(m.filter.Text()))
+	q := acrank.Fold(strings.TrimSpace(m.filter.Text()))
 	var out []SectionConv
 	for _, c := range m.o.Candidates {
 		if m.tab == 1 && c.DM || m.tab == 2 && !c.DM {
@@ -507,7 +513,7 @@ func (m *CreateSectionModal) Visible() []SectionConv {
 		if m.selOnly && !m.picked[c.ID] {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(c.Name), q) {
+		if q != "" && !strings.Contains(acrank.Fold(c.Name), q) {
 			continue
 		}
 		out = append(out, c)
@@ -755,12 +761,21 @@ type HuddleStartModal struct {
 	list   layout.List
 	focus  bool
 	start  func(ch string)
+
+	// the people the directory found for found's text: those there is no
+	// conversation with yet, their id huddlePerson before the member's
+	found  string
+	people []SectionConv
+	seq    int
 }
+
+// huddlePerson starts the id of a person there is no conversation with yet.
+const huddlePerson = "user:"
 
 // NewHuddleStartModal offers cands; start runs with the picked one.
 func NewHuddleStartModal(h Host, cands []SectionConv, start func(ch string)) *HuddleStartModal {
 	m := &HuddleStartModal{h: h, cands: cands, start: start, rowBtn: map[string]*widget.Clickable{}}
-	m.ed.SingleLine = true
+	m.ed.SingleLine, m.ed.Submit = true, true
 	m.list.Axis = layout.Vertical
 	sort.SliceStable(m.cands, func(i, j int) bool { return m.cands[i].DM && !m.cands[j].DM })
 	m.modal = NewModal(h, ModalOpts{Title: "Start a Huddle", Body: m.layout, FocusStops: func() []event.Tag { return []event.Tag{&m.ed} }, Buttons: []*ModalButton{
@@ -774,25 +789,133 @@ func (m *HuddleStartModal) Layout(gtx layout.Context) layout.Dimensions { return
 func (m *HuddleStartModal) Dismissed() bool                             { return m.modal.Dismissed() }
 func (m *HuddleStartModal) Dismiss()                                    { m.modal.Dismiss() }
 
-// Pick selects a conversation; Start starts the huddle there.
+// Pick selects a conversation; Start starts the huddle there, opening the
+// conversation first with somebody there was none with.
 func (m *HuddleStartModal) Pick(id string) { m.pick = id }
 func (m *HuddleStartModal) Start() {
-	if m.pick != "" && m.start != nil {
-		m.start(m.pick)
-	}
+	h, start, pick := m.h, m.start, m.pick
 	m.modal.Dismiss()
+	if pick == "" || start == nil {
+		return
+	}
+	uid, person := strings.CutPrefix(pick, huddlePerson)
+	c := h.Core()
+	if !person || c == nil {
+		start(pick)
+		return
+	}
+	run(h, func(ctx context.Context) (core.Conv, error) { return c.OpenDM(ctx, uid) }, func(cv core.Conv, err error) {
+		if err != nil {
+			pfOpenFull(h, uid) // as picking such a person in the search does
+			return
+		}
+		start(cv.ID)
+	})
 }
 
 // Matches is the list under the search.
 func (m *HuddleStartModal) Matches() []SectionConv {
-	q := strings.ToLower(strings.TrimSpace(m.ed.Text()))
-	var out []SectionConv
+	q := m.query()
+	var first, out []SectionConv
 	for _, c := range m.cands {
-		if q == "" || strings.Contains(strings.ToLower(c.Name), q) {
+		n := acrank.Fold(c.Name)
+		switch i := strings.Index(n, q); {
+		case q == "" || i > 0 && !strings.ContainsRune(" -_.,(", rune(n[i-1])):
 			out = append(out, c)
+		case i >= 0:
+			first = append(first, c) // a word starts with it
+		}
+	}
+	out = append(first, out...)
+	if q != "" && m.found != "" && strings.HasPrefix(q, m.found) {
+		for _, c := range m.people {
+			if strings.Contains(acrank.Fold(c.Name), q) {
+				out = append(out, c)
+			}
 		}
 	}
 	return out
+}
+
+func (m *HuddleStartModal) query() string { return acrank.Fold(strings.TrimSpace(m.ed.Text())) }
+
+// lookUp asks the directory for the people named q.
+func (m *HuddleStartModal) lookUp(q string) {
+	c := m.h.Core()
+	m.seq++
+	if c == nil || len([]rune(q)) < 2 {
+		return
+	}
+	seq, self := m.seq, c.Self().ID
+	run(m.h, func(ctx context.Context) ([]core.User, error) { return c.SearchUsers(ctx, q, 20) }, func(us []core.User, err error) {
+		if err != nil || seq != m.seq {
+			return
+		}
+		have := map[string]bool{self: true}
+		for _, cv := range c.RecentSnapshot().Convs {
+			if cv.Kind == "im" {
+				have[cv.User] = true
+			}
+		}
+		m.found, m.people = q, nil
+		for _, u := range us {
+			if !u.IsBot && !have[u.ID] {
+				m.people = append(m.people, SectionConv{ID: huddlePerson + u.ID, Name: userName(u), Avatar: u.Avatar, Icon: "dms", DM: true})
+			}
+		}
+		m.h.Invalidate()
+	})
+}
+
+// keys moves the pick with the arrows; Return starts the huddle with it,
+// or with the first match.
+func (m *HuddleStartModal) keys(gtx layout.Context) {
+	ms := m.Matches()
+	at := slices.IndexFunc(ms, func(c SectionConv) bool { return c.ID == m.pick })
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &m.ed, Name: key.NameDownArrow}, key.Filter{Focus: &m.ed, Name: key.NameUpArrow})
+		if !ok {
+			break
+		}
+		if k, ok := ev.(key.Event); !ok || k.State != key.Press || len(ms) == 0 {
+			continue
+		} else if k.Name == key.NameDownArrow {
+			at = min(at+1, len(ms)-1)
+		} else {
+			at = max(at-1, 0)
+		}
+		m.pick = ms[at].ID
+		if vis := m.list.Position.Count - 1; at < m.list.Position.First || at >= m.list.Position.First+vis {
+			first := at
+			if at > m.list.Position.First {
+				first = max(0, at-max(0, vis-1))
+			}
+			m.list.Position = layout.Position{First: first}
+		}
+	}
+	for {
+		ev, ok := m.ed.Update(gtx)
+		if !ok {
+			break
+		}
+		switch ev.(type) {
+		case widget.ChangeEvent:
+			m.list.Position = layout.Position{}
+			m.lookUp(m.query())
+		case widget.SubmitEvent:
+			if ms := m.Matches(); at < 0 && len(ms) > 0 && m.query() != "" {
+				m.pick = ms[0].ID
+			}
+			if m.pick != "" {
+				m.Start()
+				return
+			}
+		}
+	}
+	// what was picked and no longer shows isn't what the button starts
+	if m.pick != "" && m.query() != "" && !slices.ContainsFunc(m.Matches(), func(c SectionConv) bool { return c.ID == m.pick }) {
+		m.pick = ""
+	}
 }
 
 func (m *HuddleStartModal) layout(gtx layout.Context) layout.Dimensions {
@@ -800,11 +923,7 @@ func (m *HuddleStartModal) layout(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(key.FocusCmd{Tag: &m.ed})
 		m.focus = true
 	}
-	for {
-		if _, ok := m.ed.Update(gtx); !ok {
-			break
-		}
-	}
+	m.keys(gtx)
 	for id, b := range m.rowBtn {
 		if b.Clicked(gtx) {
 			m.pick = id
@@ -849,9 +968,21 @@ func (m *HuddleStartModal) layout(gtx layout.Context) layout.Dimensions {
 				if sel {
 					fg = rgb(0xffffff)
 				}
-				at(gtx, image.Pt(dp(gtx, 10), (rh-dp(gtx, 16))/2), func(gtx layout.Context) layout.Dimensions { return icon(gtx, c.Icon, 16, fg) })
-				at(gtx, image.Pt(dp(gtx, 34), 0), func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints = layout.Constraints{Max: image.Pt(w-dp(gtx, 40), rh)}
+				at(gtx, image.Pt(dp(gtx, 10), (rh-dp(gtx, 20))/2), func(gtx layout.Context) layout.Dimensions {
+					bg := cl.Bg
+					if sel {
+						bg = cl.Highlight
+					}
+					switch {
+					case len(c.Members) > 0:
+						return mpimTile(gtx, m.h, c.Members, 20, bg, sel)
+					case c.DM && c.Avatar != "":
+						return avatar(gtx, m.h, c.Avatar, 20)
+					}
+					return at(gtx, image.Pt(dp(gtx, 2), dp(gtx, 2)), func(gtx layout.Context) layout.Dimensions { return icon(gtx, c.Icon, 16, fg) })
+				})
+				at(gtx, image.Pt(dp(gtx, 38), 0), func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints = layout.Constraints{Max: image.Pt(w-dp(gtx, 44), rh)}
 					return vcenter(gtx, rh, func(gtx layout.Context) layout.Dimensions { return text(gtx, th, 15, theme.Regular, fg, c.Name) })
 				})
 				return layout.Dimensions{Size: image.Pt(w, rh)}

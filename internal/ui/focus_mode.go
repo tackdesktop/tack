@@ -152,6 +152,9 @@ func focusTimeOptions(date, chosen string, now time.Time, label func(time.Time) 
 // focusDateLabel is toCalendarDate(ts, {shortenMonth: true}) for en-US:
 // "MMM Do, YYYY".
 func focusDateLabel(t time.Time) string {
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return i18n.CalendarDate(l, t, i18n.CalendarOpts{ShortenMonth: true})
+	}
 	return t.Format("Jan ") + strconv.Itoa(t.Day()) + ordinalSuffix(t.Day()) + t.Format(", 2006")
 }
 
@@ -385,6 +388,13 @@ func focusSubLabel(exp int64, now time.Time) string {
 	y1, m1, d1 := t.Date()
 	y2, m2, d2 := now.Date()
 	ty, tm, td := now.AddDate(0, 0, 1).Date()
+	if l := i18n.Locale(); l != i18n.EnUS {
+		at := uipref.Clock(t)
+		if y1 != y2 || m1 != m2 || d1 != d2 {
+			at = i18n.DateAt(i18n.ShortDatePretty(l, t, now, true), at)
+		}
+		return i18n.T("", "Notifications paused until {time}", "time", at)
+	}
 	switch {
 	case y1 == y2 && m1 == m2 && d1 == d2:
 		return "Notifications paused until " + uipref.Clock(t)

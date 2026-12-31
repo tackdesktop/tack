@@ -1009,7 +1009,7 @@ func (l *Later) cleanUp(i int) {
 			}
 		}
 		l.dirty = true
-		l.write("", "Completed "+plural(len(todo), "to-do"), true, func(ctx context.Context, c *core.App) error {
+		l.write("", i18n.F("Completed {count, plural, =1 {# to-do} other {# to-dos}}", "count", len(todo)), true, func(ctx context.Context, c *core.App) error {
 			return laterEach(ctx, todo, func(it core.SavedItem) error { return c.CompleteTodo(ctx, it.Channel, it.TS) })
 		})
 	case 2: // Clear to-dos: remove every to-do (asks first)
@@ -1133,7 +1133,7 @@ func (a *todoAdd) body(gtx C) D {
 	case !loaded:
 		return l.skeleton(gtx, 3, laterAvatar)
 	case err != nil:
-		return msg("Couldn’t load your saved items: " + friendlyErr(err))
+		return msg(i18n.F("Couldn’t load your saved items: {error}", "error", friendlyErr(err)))
 	case len(items) == 0:
 		return msg("Pick a saved message to turn into a to-do. Nothing is saved yet: save a message, or use Add to-do on any message.")
 	}

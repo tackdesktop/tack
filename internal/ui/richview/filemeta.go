@@ -2,7 +2,6 @@ package richview
 
 import (
 	"image"
-	"strconv"
 	"strings"
 
 	"gioui.org/font"
@@ -118,7 +117,7 @@ func fileMetaText(files []*richtext.File, expanded bool) string {
 // fileMetaTextFor is fileMetaText with new_email_rendering off (emailV1).
 func fileMetaTextFor(files []*richtext.File, expanded, emailV1 bool) string {
 	if len(files) != 1 {
-		return strconv.Itoa(len(files)) + " files"
+		return i18n.F("{count} files", "count", len(files))
 	}
 	f := files[0]
 	if f.IsImage || f.IsSnippet || f.IsVideo || !expanded {

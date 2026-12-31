@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/listview"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -370,7 +371,7 @@ func (p *prefsModal) homePage(f *prefsForm) {
 	f.radio("sidebar_behavior", "show_mentions_only", "Mentions", "")
 	f.radio("sidebar_behavior", "", "All", "")
 	if n := custom("sidebar"); n > 0 {
-		f.muted("You have a custom filter for "+plural(n, "1 section", "sections")+" in your channel list", false)
+		f.muted(i18n.F("You have a custom filter for {count, plural, =1 {# section} other {# sections}} in your channel list", "count", n), false)
 	}
 	f.hr()
 	f.subheading("Sort conversations by:")
@@ -380,7 +381,7 @@ func (p *prefsModal) homePage(f *prefsForm) {
 	f.radio("channel_sort", "recent", "Most recent", "")
 	f.radio("channel_sort", "priority", "Priority", "")
 	if n := custom("sort"); n > 0 {
-		f.muted("You have a custom sort setting for "+plural(n, "1 section", "sections")+" in your sidebar.", false)
+		f.muted(i18n.F("You have a custom sort setting for {count, plural, =1 {# section} other {# sections}} in your sidebar.", "count", n), false)
 	}
 	f.hr()
 	f.subheading("Sidebar Organization")
@@ -608,7 +609,7 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 		v := o.v
 		f.option("up."+strconv.Itoa(v), o.label, o.hint, up == v, true, func() { p.a.setComposerUpArrow(v) })
 	}
-	f.muted("Note: You can always press "+shortcut.Format("Mod+Up")+" to edit your last message.", false)
+	f.muted(i18n.F("Note: You can always press {keys} to edit your last message.", "keys", shortcut.Format("Mod+Up")), false)
 	// ListsTabbingPref (prefs-dialog chunk): shown only with the
 	// lists_tabbing_navigation experiment; Data entry is checked while the
 	// pref is unset; a pick writes the pref with setUserPrefByApi. The
@@ -670,10 +671,10 @@ func (p *prefsModal) markReadPage(f *prefsForm) {
 	f.check("confirm_clear_all_unreads", "Prompt to confirm", "", true, false)
 	f.hr()
 	f.subheading("Keyboard shortcuts")
-	f.para("Mark all messages in current channel as read   " + shortcut.Format("Escape"))
-	f.para("Mark all messages as read   " + shortcut.Format("Shift+Escape"))
-	f.para("Mark a message as unread   " + shortcut.Format("Alt") + " and click message")
-	f.para("And that’s just the beginning. To view the full list of keyboard shortcuts, just press " + shortcut.Format("Mod+/"))
+	f.para(i18n.L("Mark all messages in current channel as read") + "   " + shortcut.Format("Escape"))
+	f.para(i18n.L("Mark all messages as read") + "   " + shortcut.Format("Shift+Escape"))
+	f.para(i18n.L("Mark a message as unread") + "   " + i18n.F("{key} and click message", "key", shortcut.Format("Alt")))
+	f.para(i18n.F("And that’s just the beginning. To view the full list of keyboard shortcuts, just press {keys}", "keys", shortcut.Format("Mod+/")))
 }
 
 // ---- Audio & video ----

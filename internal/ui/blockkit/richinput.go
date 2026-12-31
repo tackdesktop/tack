@@ -11,6 +11,7 @@ import (
 	"gioui.org/op"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -170,7 +171,7 @@ func (w *ew) pickFiles() {
 		post(h, func() {
 			for _, f := range fs {
 				if len(w.files) >= w.maxFiles() {
-					h.Toast("You can upload up to " + itoa(w.maxFiles()) + " files")
+					h.Toast(i18n.F("You can upload up to {count} files", "count", w.maxFiles()))
 					break
 				}
 				w.upload(f)
@@ -247,7 +248,7 @@ func (w *ew) layoutFile(gtx C, sz image.Point) {
 	})
 	w.main.add(gtx, zone)
 	y := zone.Y + dp(gtx, 4)
-	hint := "Up to " + itoa(w.maxFiles()) + " files"
+	hint := i18n.F("Up to {count} files", "count", w.maxFiles())
 	if len(w.e.FileTypes) > 0 {
 		hint = strings.ToUpper(strings.Join(w.e.FileTypes, ", ")) + " · " + hint
 	}

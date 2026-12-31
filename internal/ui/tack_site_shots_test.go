@@ -20,6 +20,7 @@ import (
 	"gioui.org/io/key"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/store"
@@ -64,56 +65,8 @@ func TestTackSiteShots(t *testing.T) {
 	}
 	for _, mode := range modes {
 		t.Run(mode, func(t *testing.T) {
-			b := teams.New(teams.Fixture(time.Now()), nil)
-			ln, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := b.Serve(ln); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(b.Close)
-			s, home := b.Session(), t.TempDir()
-			if lang != "" {
-				s.World.SetPrefs(map[string]any{"locale": lang})
-				i18n.SetLocale(lang, nil)
-				i18n.SetBrand("Tack")
-			}
-			if err := os.WriteFile(filepath.Join(home, "ui.json"), []byte(`{"realtime":true}`), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			e := &perfEnv{tb: t, fs: s.FS, home: home, size: image.Pt(2560, 1600), scale: 2, now: time.Now(), start: time.Now()}
-			images := imgcache.New(s.Fetch, "", nil)
-			e.a = New(Options{ConfigDir: home, Started: e.start, Service: shotService{b}}, images)
-			c, err := s.NewClient()
-			if err != nil {
-				t.Fatal(err)
-			}
-			cache := filepath.Join(home, "cache")
-			svc := core.New(c, store.New(cache))
-			svc.NotSlack = lang != ""
-			e.a.Attach(svc, cache)
-			images.SetInvalidate(func() {})
-			e.a.th.Images = images
-			if installHooks != nil {
-				installHooks(e.a)
-			}
-			e.a.data.start(e.a)
-			if e.gpu, err = headless.NewWindow(e.size.X, e.size.Y); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(e.shutdown)
-			e.waitReady()
+			e, s, ids := tackWindow(t, lang, image.Pt(2560, 1600), 2)
 			e.setDark(mode == "dark")
-			ids := map[string]string{}
-			e.until("the sidebar", 20*time.Second, func() bool {
-				for _, id := range e.a.data.core.S.ConvIDs() {
-					if c, ok := e.a.data.core.S.Conv(id); ok {
-						ids[c.Name] = id
-					}
-				}
-				return ids["engenharia-geral"] != "" && e.sidebarHas(ids["engenharia-geral"])
-			})
 			shot := func(name string) {
 				e.movePtr(image.Pt(2300, 40))
 				e.settle(1500 * time.Millisecond)
@@ -177,6 +130,77 @@ func TestTackSiteShots(t *testing.T) {
 			}
 		})
 	}
+}
+
+// tackWindow is Tack's window on the made-up company, with its conversations
+// by name.
+func tackWindow(t *testing.T, lang string, size image.Point, scale float32) (e *perfEnv, s *demo.Session, ids map[string]string) {
+	t.Helper()
+	t.Cleanup(func() { i18n.SetLocale(i18n.EnUS, nil); i18n.SetBrand("") })
+	if lang == "" {
+		lang = i18n.EnUS
+	}
+	i18n.SetLocale(lang, nil) // first: the bridge writes some of the names
+	i18n.SetBrand("Tack")
+	b := teams.New(teams.Fixture(time.Now()), nil)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Serve(ln); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+	home := t.TempDir()
+	s = b.Session()
+	s.World.SetPrefs(map[string]any{"locale": lang})
+	if err := os.WriteFile(filepath.Join(home, "ui.json"), []byte(`{"realtime":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e = &perfEnv{tb: t, fs: s.FS, home: home, size: size, scale: scale, now: time.Now(), start: time.Now()}
+	images := imgcache.New(s.Fetch, "", nil)
+	e.a = New(Options{ConfigDir: home, Started: e.start, Service: shotService{b}, Agenda: b.MadeUpAgenda(time.Now())}, images)
+	c, err := s.NewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(home, "cache")
+	svc := core.New(c, store.New(cache))
+	// as cmd/clack's tackRun.session has it
+	svc.SetExperimentGroup("mpdm_naming", "on")
+	svc.SetExperimentGroup("session_channels", "off")
+	svc.NotSlack = true
+	svc.TeamOf = b.TeamOf
+	svc.Standing = func() core.Standing { return core.Standing(b.Standing()) }
+	svc.Stand, svc.WorkFrom = b.Stand, b.WorkFrom
+	svc.Places = func() (out []core.ChannelPlace) {
+		for _, p := range b.Places() {
+			out = append(out, core.ChannelPlace(p))
+		}
+		return out
+	}
+	e.a.Attach(svc, cache)
+	images.SetInvalidate(func() {})
+	e.a.th.Images = images
+	if installHooks != nil {
+		installHooks(e.a)
+	}
+	e.a.data.start(e.a)
+	if e.gpu, err = headless.NewWindow(e.size.X, e.size.Y); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(e.shutdown)
+	e.waitReady()
+	ids = map[string]string{}
+	e.until("the sidebar", 20*time.Second, func() bool {
+		for _, id := range e.a.data.core.S.ConvIDs() {
+			if c, ok := e.a.data.core.S.Conv(id); ok {
+				ids[c.Name] = id
+			}
+		}
+		return ids["engenharia-geral"] != "" && e.sidebarHas(ids["engenharia-geral"])
+	})
+	return e, s, ids
 }
 
 // shotService has what Preferences shows of Teams, all of it on.

@@ -33,6 +33,7 @@ import (
 
 	"github.com/go-text/typesetting/segmenter"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
@@ -1064,7 +1065,8 @@ func (d *ChannelDetails) editModal(gtx C, full image.Point) {
 	}()
 	w := min(gtx.Dp(520), full.X-gtx.Dp(32))
 	title, hint := i18n.L("Edit topic"), i18n.L("Let people know what this channel is for.")
-	if d.editKind == cdEditTopic {
+	topic := d.editKind == cdEditTopic && !d.h.Core().NotSlack // elsewhere it is the channel's description
+	if topic {
 		inf, _, _ := d.info.get()
 		hint = "Let people know what #" + inf.Conv.Name + " is focused on right now (ex. a project milestone). Topics are always visible in the header."
 	} else {
@@ -1096,7 +1098,7 @@ func (d *ChannelDetails) editModal(gtx C, full image.Point) {
 			layout.Rigid(d.topicInput),
 			vgap(6),
 			layout.Rigid(func(gtx C) D {
-				if d.editKind == cdEditTopic && d.editErr == "" {
+				if topic && d.editErr == "" {
 					// "#name" is bold in Slack's hint
 					inf, _, _ := d.info.get()
 					pre := "Let people know what "
@@ -1638,7 +1640,14 @@ func (d *ChannelDetails) aboutItems(inf core.ChannelDetails) []W {
 		items = append(items, d.emailsItems()...)
 	default:
 		rows := []W{topic, func(gtx C) D { return d.purposeField(gtx, cv) }}
-		if d.showOrgAccess(inf) {
+		if d.h.Core().NotSlack { // a channel there has a description and a team
+			rows = []W{func(gtx C) D { return d.descriptionField(gtx, cv) }}
+			if team, _ := d.h.Core().InviteTeam(d.id); team != "" {
+				rows = append(rows, func(gtx C) D {
+					return d.cdFieldDisabled(gtx, "Team", func(gtx C) D { return d.para(gtx, 15, 22, wReg, d.p.Text, 0, team) })
+				})
+			}
+		} else if d.showOrgAccess(inf) {
 			rows = append(rows, func(gtx C) D { return d.workspacesField(gtx, inf) })
 		}
 		if mgr := d.managerIDs(); len(mgr) > 0 {
@@ -1653,7 +1662,23 @@ func (d *ChannelDetails) aboutItems(inf core.ChannelDetails) []W {
 		items = []W{cdGap(16), d.cdCard(rows...)}
 		items = append(items, d.emailsItems()...)
 	}
+	if d.h.Core().NotSlack { // an id nobody can use
+		return append(items, cdGap(20))
+	}
 	return append(items, d.idLine)
+}
+
+// descriptionField is the one text a channel has where it isn't Slack's.
+func (d *ChannelDetails) descriptionField(gtx C, cv core.Conv) D {
+	may, empty := d.h.Core().CanSetTopic(d.id), i18n.Own("No description", "Sem descrição")
+	if may {
+		empty = "Add a description"
+	}
+	value := func(gtx C) D { return d.richText(gtx, "topic/"+d.id, cv.Topic, empty) }
+	if !may {
+		return d.cdFieldDisabled(gtx, "Description", value)
+	}
+	return d.cdField(gtx, "Description", &d.editTopic, value)
 }
 
 // topicField is ChannelTopicField: an EditableField, disabled without
@@ -1709,7 +1734,9 @@ func (d *ChannelDetails) createdField(gtx C, cv core.Conv) D {
 	}
 	date := ""
 	if t := unixTime(cv.Created); !t.IsZero() {
-		date = t.Format("January 2, 2006")
+		if date = t.Format("January 2, 2006"); i18n.Locale() != i18n.EnUS {
+			date = i18n.CalendarDate(i18n.Locale(), t, i18n.CalendarOpts{})
+		}
 	}
 	return d.cdButtonField(gtx, &d.createdBy, func(gtx C) D {
 		return d.cdField(gtx, "Created by", nil, func(gtx C) D {
@@ -1723,7 +1750,7 @@ func (d *ChannelDetails) createdField(gtx C, cv core.Conv) D {
 				layout.Flexed(1, func(gtx C) D {
 					s := date
 					if name != "" && date != "" {
-						s = " on " + date
+						s = " " + i18n.T("", "on {date}", "date", date)
 					}
 					return dirFill(gtx, func(gtx C) D { return d.para(gtx, 15, 22, wReg, d.p.Text, 1, s) })
 				}),
@@ -1815,7 +1842,9 @@ func (d *ChannelDetails) localTimeField(gtx C, inf core.ChannelDetails) D {
 					return row(gtx, layout.Middle,
 						layout.Rigid(func(gtx C) D { return d.icon(gtx, "clock", 20, d.p.Sec) }),
 						hgap(8),
-						layout.Rigid(func(gtx C) D { return d.label(gtx, 15, wReg, d.p.Text, clock(local)+" local time") }),
+						layout.Rigid(func(gtx C) D {
+							return d.label(gtx, 15, wReg, d.p.Text, i18n.T("member_profile", "{time} local time", "time", clock(local)))
+						}),
 					)
 				})
 			}),
@@ -2036,7 +2065,7 @@ func cdMemberNamesPref(u core.User, self string, realNames bool) (primary, secon
 		}
 	}
 	if u.ID == self {
-		primary += " (you)"
+		primary = i18n.T("channel_details", "{name} (you)", "name", primary)
 	}
 	return primary, secondary
 }
@@ -2051,14 +2080,14 @@ func (d *ChannelDetails) filtered(us []core.User, q string, sel int) []core.User
 	if k == d.filtKey && d.filt != nil {
 		return d.filt
 	}
-	lq := strings.ToLower(q)
+	lq := acrank.Fold(q)
 	out := make([]core.User, 0, 16)
 	for _, u := range us {
 		if (sel == 1 && u.IsBot) || (sel == 2 && !u.IsBot) {
 			continue
 		}
-		if lq != "" && !strings.Contains(strings.ToLower(u.Name), lq) && !strings.Contains(strings.ToLower(u.RealName), lq) &&
-			!strings.Contains(strings.ToLower(u.Handle), lq) && !strings.Contains(strings.ToLower(u.Title), lq) {
+		if lq != "" && !strings.Contains(acrank.Fold(u.Name), lq) && !strings.Contains(acrank.Fold(u.RealName), lq) &&
+			!strings.Contains(acrank.Fold(u.Handle), lq) && !strings.Contains(acrank.Fold(u.Title), lq) {
 			continue
 		}
 		out = append(out, u)
@@ -2239,7 +2268,7 @@ func (d *ChannelDetails) membersFooter(gtx C, q string, filtering, loaded bool, 
 	case busy:
 		return msg("Loading members…")
 	case err != nil && shown == 0:
-		return msg("Couldn’t load members: " + friendlyErr(err))
+		return msg(i18n.F("Couldn’t load members: {error}", "error", friendlyErr(err)))
 	case next != "" && (filtering || err != nil):
 		return layout.Inset{Top: 8, Bottom: 16, Left: cdPadX, Right: cdPadX}.Layout(gtx, func(gtx C) D {
 			return d.button(gtx, &d.moreMembers, btnOutline, true, "Load more members")
@@ -2290,7 +2319,7 @@ func (d *ChannelDetails) appsItems() []W {
 	if err != nil {
 		rows = append(rows, func(gtx C) D {
 			return layout.Inset{Top: 8, Bottom: 16, Left: 20, Right: 20}.Layout(gtx, func(gtx C) D {
-				return d.para(gtx, 13, 18, wReg, d.p.Muted, 0, "Couldn’t load agents and apps: "+friendlyErr(err))
+				return d.para(gtx, 13, 18, wReg, d.p.Muted, 0, i18n.F("Couldn’t load agents and apps: {error}", "error", friendlyErr(err)))
 			})
 		})
 	}
@@ -2785,7 +2814,7 @@ func (d *ChannelDetails) updateWrites(gtx C, inf core.ChannelDetails, loaded boo
 				d.h.Toast(i18n.T("channel_invite", "Couldn’t add {erroredCount, plural, =1 {# person} other {# people}} to the channel. Please try again.", "erroredCount", 1))
 			} else {
 				d.added[uid] = true
-				d.h.Toast("Added " + d.userName(uid) + " to #" + inf.Conv.Name)
+				d.h.Toast(i18n.F("Added {name} to #{channel}", "name", d.userName(uid), "channel", inf.Conv.Name))
 				d.loadMembers("")
 				d.counts.load(d.h, true, func(ctx context.Context) (core.MemberCounts, error) { return c.MemberCounts(ctx, id) })
 			}
@@ -2933,11 +2962,11 @@ func (d *ChannelDetails) invitePanel(gtx C, members []core.User) D {
 	}
 	switch {
 	case !may && team != "":
-		hint = "Only an owner of " + team + " can add people to it."
+		hint = i18n.F("Only an owner of {team} can add people to it.", "team", team)
 	case !may:
 		hint = "People can’t be added to this channel from here."
 	case team != "":
-		hint, lines = "This channel is open to everyone in "+team+". Who you add joins the whole team, with all its open channels.", 3
+		hint, lines = i18n.F("This channel is open to everyone in {team}. Who you add joins the whole team, with all its open channels.", "team", team), 3
 	}
 	return layout.Inset{Top: 4, Bottom: 8, Left: cdPadX, Right: cdPadX}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -2956,7 +2985,7 @@ func (d *ChannelDetails) invitePanel(gtx C, members []core.User) D {
 		case err != nil:
 			ch = append(ch, layout.Rigid(func(gtx C) D {
 				return layout.Inset{Top: 8}.Layout(gtx, func(gtx C) D {
-					return d.para(gtx, 13, 18, wReg, d.p.Muted, 2, "Couldn’t search: "+friendlyErr(err))
+					return d.para(gtx, 13, 18, wReg, d.p.Muted, 2, i18n.F("Couldn’t search: {error}", "error", friendlyErr(err)))
 				})
 			}))
 		case loaded && len(res) == 0 && !d.inviteRes.busy():

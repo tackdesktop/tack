@@ -138,7 +138,7 @@ func (v *ThreadView) toggleResolved(root core.Message) {
 		v.cmt.busy = false
 		v.cmt.mu.Unlock()
 		if err != nil {
-			msg := "Couldn't do that: " + err.Error()
+			msg := i18n.F("Couldn’t do that: {error}", "error", err.Error())
 			v.failed.Store(&msg)
 		}
 		h.Invalidate()

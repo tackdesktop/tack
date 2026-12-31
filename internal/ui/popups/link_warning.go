@@ -8,6 +8,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -117,7 +118,7 @@ func ConfirmLink(h Host, text, href string, setSuppress func()) *Modal {
 			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return para(gtx, th, 15, 22, theme.Regular, cl.Fg, "The link "+short(text, 25)+" is taking you to another site: "+short(href, 50)+". Are you sure you want to continue?", 0)
+					return para(gtx, th, 15, 22, theme.Regular, cl.Fg, i18n.F("The link {text} is taking you to another site: {url}. Are you sure you want to continue?", "text", short(text, 25), "url", short(href, 50)), 0)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 16}.Layout(gtx, prefCheckRow(h, &box, "Don’t show this again", func() bool { return dontShow }))

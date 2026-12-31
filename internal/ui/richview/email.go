@@ -264,6 +264,9 @@ func fullEmailTime(ts int64, now time.Time) string {
 		return ""
 	}
 	t := time.Unix(ts, 0).In(now.Location())
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return i18n.DateAt(i18n.LongDate(l, t, now), uipref.Clock(t))
+	}
 	d := t.Format("Monday, January 2") + ordinal(t.Day())
 	if t.Year() != now.Year() {
 		d += t.Format(", 2006")

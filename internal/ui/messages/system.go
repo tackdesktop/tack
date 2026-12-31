@@ -2,6 +2,7 @@ package messages
 
 import (
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/icons"
 )
@@ -194,7 +195,7 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			if isConversation {
 				txt(" was added to the conversation by ")
 			} else {
-				txt(" was added to #" + conv.Name + " by ")
+				txt(i18n.F(" was added to #{channel} by ", "channel", conv.Name))
 			}
 			member(m.Inviter)
 		case join && isConversation:
@@ -202,13 +203,13 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			txt(" joined the conversation")
 		case join:
 			actor()
-			txt(" joined #" + conv.Name)
+			txt(i18n.F(" joined #{channel}", "channel", conv.Name))
 		case isConversation:
 			actor()
 			txt(" left the conversation")
 		default:
 			actor()
-			txt(" left #" + conv.Name)
+			txt(i18n.F(" left #{channel}", "channel", conv.Name))
 		}
 	case "channel_topic", "group_topic":
 		where := "channel"

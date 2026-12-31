@@ -19,6 +19,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/text"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
@@ -532,7 +533,7 @@ func limitLine(gtx layout.Context, limit, count int) layout.Dimensions {
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return para(gtx, th, 13, 18, theme.Regular, cl.Error, strconv.Itoa(limit)+" characters maximum", 0)
+				return para(gtx, th, 13, 18, theme.Regular, cl.Error, i18n.F("{count} characters maximum", "count", limit), 0)
 			}),
 		)
 	})

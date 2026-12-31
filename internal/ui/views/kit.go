@@ -1522,6 +1522,9 @@ func longDate(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return i18n.CalendarDate(l, t, i18n.CalendarOpts{ExcludeYear: t.Year() == time.Now().Year()})
+	}
 	s := t.Format("January 2") + ordinal(t.Day())
 	if t.Year() != time.Now().Year() {
 		s += ", " + strconv.Itoa(t.Year())

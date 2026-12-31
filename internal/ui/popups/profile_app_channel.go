@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -162,10 +163,10 @@ type pfInviteDialog struct {
 // filter is the SearchSelect's matching: options whose name holds the
 // typed text (without a leading #), at most eight.
 func (d *pfInviteDialog) filter() {
-	q := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d.field.Text()), "#"))
+	q := acrank.Fold(strings.TrimPrefix(strings.TrimSpace(d.field.Text()), "#"))
 	d.matches = d.matches[:0]
 	for i, cv := range d.chans {
-		if q == "" || strings.Contains(strings.ToLower(cv.Name), q) {
+		if q == "" || strings.Contains(acrank.Fold(cv.Name), q) {
 			d.matches = append(d.matches, i)
 			if len(d.matches) == 8 {
 				break

@@ -385,7 +385,9 @@ func opRecordKeys(gtx C, v *KeyboardShortcuts, keys []string) recordedKeys {
 	g.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
 	var ch []layout.FlexChild
 	for _, k := range keys {
-		k := k
+		if t := strings.TrimSpace(k); t != k { // "  or  ": the spaces are the gap
+			k = strings.Replace(k, t, i18n.L(t), 1)
+		}
 		if name, ok := strings.CutPrefix(k, "key_"); ok {
 			ch = append(ch, layout.Rigid(func(gtx C) D { return v.keyChip(gtx, name, false) }))
 			continue

@@ -1261,7 +1261,7 @@ func (d *Drafts) scheduleDraft(dr *core.Draft, at time.Time) {
 		}
 	}
 	d.place(l)
-	d.run(draftsDone{okMsg: "Scheduled for " + laterWhen(at), errMsg: "Couldn’t schedule your message"},
+	d.run(draftsDone{okMsg: i18n.F("Scheduled for {when}", "when", laterWhen(at)), errMsg: "Couldn’t schedule your message"},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			_, err := c.RescheduleMessage(ctx, id, ts)
 			return nil, err
@@ -1463,7 +1463,7 @@ func (d *Drafts) deleteSelected() {
 	d.remove(ids...)
 	d.endSelect()
 	tt := d.tt
-	d.run(draftsDone{okMsg: "Deleted " + plural(len(ids), "draft"), errMsg: "Couldn’t delete every draft", unhide: ids},
+	d.run(draftsDone{okMsg: i18n.F("Deleted {count, plural, =1 {# draft} other {# drafts}}", "count", len(ids)), errMsg: "Couldn’t delete every draft", unhide: ids},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			return nil, clearDraftsThunk(ctx, tt, c, ids)
 		})

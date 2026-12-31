@@ -4,6 +4,8 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"slices"
+	"strings"
 	"time"
 
 	"gioui.org/layout"
@@ -67,7 +69,14 @@ func (v *Huddles) convs() []core.Conv {
 	now := time.Now()
 	if v.convsAt.IsZero() || now.Sub(v.convsAt) > 30*time.Second || len(v.convList) == 0 && now.Sub(v.convsAt) > time.Second {
 		v.convsAt = now
-		v.convList = v.h.Core().SnapshotNow().Convs
+		s := v.h.Core().SnapshotNow()
+		v.convList = s.Convs
+		if v.h.Core().NotSlack { // the latest first: the order by name says nothing
+			v.convList = slices.Clone(s.Convs)
+			slices.SortStableFunc(v.convList, func(x, y core.Conv) int {
+				return strings.Compare(s.Counts[y.ID].Latest, s.Counts[x.ID].Latest)
+			})
+		}
 	}
 	return v.convList
 }
@@ -127,8 +136,18 @@ func (v *Huddles) layoutDMSuggestions(gtx C) D {
 	}
 	self := v.selfID()
 	var ids []string
+	if v.h.Core().NotSlack { // who you talk with, before the directory's first names
+		for _, c := range v.convs() {
+			if c.Kind != "im" || c.User == self || c.User == "" || len(ids) >= 3 {
+				continue
+			}
+			if u, ok := v.h.Core().User(c.User); ok && !u.IsBot && !u.Deleted {
+				ids = append(ids, u.ID)
+			}
+		}
+	}
 	for _, u := range all {
-		if u.ID != self && len(ids) < 3 {
+		if u.ID != self && len(ids) < 3 && !slices.Contains(ids, u.ID) && !(u.IsBot && v.h.Core().NotSlack) {
 			ids = append(ids, u.ID)
 		}
 	}
@@ -345,6 +364,9 @@ func (v *Huddles) channelSuggestions() []core.Conv {
 		if len(out) >= 3 {
 			break
 		}
+		if v.h.Core().NotSlack && (c.Kind == "im" || c.Kind == "mpim") { // the people have their own suggestions
+			continue
+		}
 		in := c.Kind == "im" || c.Kind == "mpim" || (!c.Preview && !c.IsArchived && !c.File && (c.Kind == "channel" || c.Kind == "private"))
 		if !in {
 			continue
@@ -400,6 +422,10 @@ func (v *Huddles) channelSuggestion(gtx C, c core.Conv, first, last bool) D {
 		v.openStart("huddles_page_nux_channel_suggestion", c.ID, "")
 	}
 	hov := cl.Hovered()
+	icon := "channel"
+	if v.h.Core().NotSlack && c.Kind == "private" {
+		icon = "lock"
+	}
 	return cl.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		bg := v.tok("dt_color-base-pry")
@@ -433,7 +459,7 @@ func (v *Huddles) channelSuggestion(gtx C, c core.Conv, first, last bool) D {
 					rrect(gtx, image.Rect(0, 0, s, s), gtx.Dp(8), v.sk("sk_foreground_soft", 0x0f, bg))
 					gg := gtx
 					gg.Constraints = layout.Exact(image.Pt(s, s))
-					layout.Center.Layout(gg, func(gtx C) D { return v.icon(gtx, "channel", 20, v.tok("dt_color-content-pry")) })
+					layout.Center.Layout(gg, func(gtx C) D { return v.icon(gtx, icon, 20, v.tok("dt_color-content-pry")) })
 					return D{Size: image.Pt(s, s)}
 				}),
 				hgap(8),

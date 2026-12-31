@@ -16,6 +16,7 @@ import (
 	"gioui.org/text"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/blockkit"
@@ -594,7 +595,7 @@ func (r *richHandler) FileAction(a richview.FileAction, f *richtext.File, btn im
 		}
 		go func() {
 			if err := app.StarFile(context.Background(), f.ID, on); err == nil && on {
-				r.h.Toast("Added " + title + " to Starred.")
+				r.h.Toast(i18n.F("Added {name} to Starred.", "name", title))
 			}
 			r.h.Invalidate()
 		}()

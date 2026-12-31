@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/openurl"
@@ -98,12 +99,12 @@ func (a *App) openAddChannelsMenu(anchor image.Point) {
 // screen yet, so that row says so in a toast instead of doing nothing.
 func (a *App) openCreateMenu(anchor image.Rectangle) {
 	unavailable := func(what string) func() {
-		return func() { a.Toast(what + " in " + AppName + " yet") }
+		return func() { a.Toast(i18n.F("{what} in {app} yet", "what", i18n.L(what), "app", AppName)) }
 	}
 	items := []MenuItem{
 		{Label: "Create", Header: true},
 		{Key: "compose", Label: "Message", Icon: "compose", Subtitle: "Start a conversation in a DM or channel", Hint: shortcut.Format("Mod+N"), Do: a.compose},
-		{Key: "create-channel", Label: "Channel", Icon: "channel", Subtitle: "Start a group conversation by topic", Do: a.OpenCreateChannel},
+		{Key: "create-channel", Label: i18n.L("Channel"), Icon: "channel", Subtitle: "Start a group conversation by topic", Do: a.OpenCreateChannel},
 		{Key: "start_huddle", Label: "Huddle", Icon: "headphones", Subtitle: "Start a video or audio chat", Do: a.openHuddleStart},
 	}
 	c := a.Core()

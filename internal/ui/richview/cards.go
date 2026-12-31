@@ -72,6 +72,9 @@ func slackDate(ts int64) string {
 	}
 	t := time.Unix(ts, 0).Local()
 	now := time.Now()
+	if l := i18n.Locale(); l != i18n.EnUS {
+		return i18n.CalendarDate(l, t, i18n.CalendarOpts{ShortenMonth: true, ExcludeYear: t.Year() == now.Year()})
+	}
 	if t.Year() == now.Year() {
 		return t.Format("Jan 2") + ordinal(t.Day())
 	}

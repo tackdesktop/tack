@@ -1414,7 +1414,7 @@ func (v *SearchView) Layout(gtx layout.Context) layout.Dimensions {
 	case v.loading && v.total == 0:
 		count = nsSearch.T("Searching…")
 	case v.err != "":
-		count = "Search failed: " + v.err
+		count = i18n.F("Search failed: {error}", "error", v.err)
 	default:
 		count = srResultsLabel(v.total)
 	}

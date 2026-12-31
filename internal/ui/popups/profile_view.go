@@ -464,7 +464,7 @@ func (v *ProfileView) localTime(gtx layout.Context, th *theme.Theme, cl *Colors,
 	}
 	native := func(gtx layout.Context, _ slackc.Props) layout.Dimensions {
 		return vcenter(gtx, rowH, func(gtx layout.Context) layout.Dimensions {
-			return pfIconLine(gtx, th, cl, "clock", localTime(u, gtx.Now)+" local time", 15, 22)
+			return pfIconLine(gtx, th, cl, "clock", nsProfile.T("{time} local time", "time", localTime(u, gtx.Now)), 15, 22)
 		})
 	}
 	return slackc.RenderLazy(gtx, "LocalTimeRow", func() slackc.Props {

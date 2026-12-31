@@ -12,6 +12,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -478,6 +479,9 @@ func (c *pkCal) layout(gtx layout.Context) layout.Dimensions {
 		month := pkMonthStart(c.month).AddDate(0, mi, 0)
 		gx := x0 + mi*(gridW+gapM)
 		title := month.Format("January 2006")
+		if l := i18n.Locale(); l != i18n.EnUS {
+			title = i18n.CalendarDate(l, month, i18n.CalendarOpts{ExcludeDay: true})
+		}
 		tw := textW(gtx, th, 15, theme.Bold, title)
 		at(gtx, image.Pt(gx+(gridW-tw)/2, pad), func(gtx layout.Context) layout.Dimensions {
 			return vcenter(gtx, headH, func(gtx layout.Context) layout.Dimensions {
@@ -486,6 +490,9 @@ func (c *pkCal) layout(gtx layout.Context) layout.Dimensions {
 		})
 		wy := pad + headH
 		for i, wd := range [...]string{"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"} {
+			if l := i18n.Locale(); l != i18n.EnUS {
+				wd = i18n.WeekdayMin(l, time.Weekday(i))
+			}
 			ww := textW(gtx, th, 13, theme.Bold, wd)
 			at(gtx, image.Pt(gx+i*cw+(cw-ww)/2, wy), func(gtx layout.Context) layout.Dimensions {
 				return vcenter(gtx, wkH, func(gtx layout.Context) layout.Dimensions {

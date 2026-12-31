@@ -145,7 +145,7 @@ func DownloadChartData(h Host, dv *richtext.DataViz) {
 			h.Toast(nsFiles.T("Error downloading CSV, please try again")) // the file CSV download's failure toast
 			return
 		}
-		h.Toast("Saved to " + p)
+		h.Toast(i18n.F("Saved to {path}", "path", p))
 	})
 }
 

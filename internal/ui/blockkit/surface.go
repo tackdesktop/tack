@@ -533,7 +533,7 @@ func (s *Surface) validate() bool {
 		case !b.Optional && v.empty() && stateful(e.Type):
 			msg = "Please complete this required field."
 		case v != nil && !v.empty() && e.MinLength > 0 && len([]rune(v.Text)) < e.MinLength && isTextInput(e.Type) && e.Type != "rich_text_input":
-			msg = "Please enter at least " + strconv.Itoa(e.MinLength) + " characters."
+			msg = i18n.F("Please enter at least {count} characters.", "count", e.MinLength)
 		case v != nil && v.Text != "" && e.Type == "email_text_input":
 			if _, err := mail.ParseAddress(v.Text); err != nil {
 				msg = "Please enter a valid email address."
@@ -548,9 +548,9 @@ func (s *Surface) validate() bool {
 			case err != nil || (!e.IsDecimalAllowed && strings.ContainsAny(v.Text, ".,")):
 				msg = "Please enter a valid number."
 			case e.MinValue != "" && f < atof(e.MinValue):
-				msg = "Please enter a number greater than or equal to " + e.MinValue + "."
+				msg = i18n.F("Please enter a number greater than or equal to {n}.", "n", e.MinValue)
 			case e.MaxValue != "" && f > atof(e.MaxValue):
-				msg = "Please enter a number less than or equal to " + e.MaxValue + "."
+				msg = i18n.F("Please enter a number less than or equal to {n}.", "n", e.MaxValue)
 			}
 		}
 		if msg != "" {

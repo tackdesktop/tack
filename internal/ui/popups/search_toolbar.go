@@ -41,6 +41,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -188,7 +189,7 @@ func srMpimMembers(h Host, ids []string) string {
 	case 1:
 		return names[0]
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	return i18n.F("{names} and {last}", "names", strings.Join(names[:len(names)-1], ", "), "last", names[len(names)-1])
 }
 
 // searchInConv is Search in channel / conversation: the conversation

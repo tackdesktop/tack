@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // Value is one stateful element's current value, in Slack's
@@ -476,7 +478,7 @@ func dateLabel(s string) string {
 	if !ok {
 		return s
 	}
-	return t.Format("Jan 2, 2006")
+	return i18n.MediumDate(t, true)
 }
 
 // shortDateLabel is a message datepicker's value: moment's "L"
