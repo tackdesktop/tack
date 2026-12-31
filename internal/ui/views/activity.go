@@ -375,6 +375,8 @@ type Activity struct {
 	unread    toggle
 	filterBtn widget.Clickable
 	filterX   int
+	short     bool            // the filter bar has no room for the Unreads button's word
+	shortTip  popups.TipState // which its tooltip says then
 
 	// The filter menu (activity_filters.go): the mention sub-filters, the
 	// automation filters (filterExcludeAutomationsSelected /
@@ -1918,7 +1920,16 @@ func (v *Activity) filterBar(gtx C) D {
 		g.Constraints.Min = image.Point{}
 		d := v.layoutToggle(g)
 		call := m.Stop()
-		at := image.Pt(max(x, gtx.Constraints.Max.X-gtx.Dp(16)-d.Size.X), (gtx.Dp(actBarH)-d.Size.Y)/2)
+		w := gtx.Constraints.Max.X - gtx.Dp(16)
+		need := x + d.Size.X
+		if v.short {
+			need += v.th.Measure(gtx, 13, wBold, nsActivity.T("Unreads")) + gtx.Dp(8)
+		}
+		if short := need > w; short != v.short { // a narrow list, or a language with longer words
+			v.short = short
+			v.h.Invalidate()
+		}
+		at := image.Pt(max(x, w-d.Size.X), (gtx.Dp(actBarH)-d.Size.Y)/2)
 		st := op.Offset(at).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		mk.End(gtx, d.Size)
@@ -1965,12 +1976,19 @@ func (v *Activity) layoutToggle(gtx C) D {
 // gets Slack's small lift shadow.
 func (v *Activity) unreadsBtn(gtx C) D {
 	m := op.Record(gtx.Ops)
-	d := v.filterButton(gtx, &v.unread, "mark-as-unread", nsActivity.T("Unreads")) // Slack's svg mark-as-unread
+	label := nsActivity.T("Unreads")
+	if v.short {
+		label = ""
+	}
+	d := v.filterButton(gtx, &v.unread, "mark-as-unread", label) // Slack's svg mark-as-unread
 	call := m.Stop()
 	if v.unread.Value {
 		theme.Shadow(gtx, image.Rectangle{Max: d.Size}.Add(image.Pt(0, gtx.Dp(1))), gtx.Dp(8), gtx.Dp(2), argb(0x19000000))
 	}
 	call.Add(gtx.Ops)
+	if v.short {
+		popups.Tooltip(gtx, v.th, &v.shortTip, v.unread.Hovered(), d.Size, popups.Below, nsActivity.T("Unreads"), "")
+	}
 	return d
 }
 

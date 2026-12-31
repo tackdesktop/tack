@@ -1104,7 +1104,9 @@ func (b *base) linkButton(gtx C, c *widget.Clickable, size unit.Sp, label string
 // border and text (plt-jade-10 / -80); hovered, base-hgl-1 with a
 // content-hgl-1 border and text in both.
 func (b *base) filterButton(gtx C, t *toggle, icon, label string) D {
-	label = i18n.L(label)
+	if label != "" {
+		label = i18n.L(label)
+	}
 	return t.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		on, hov := t.Value, t.Hovered()
@@ -1128,6 +1130,9 @@ func (b *base) filterButton(gtx C, t *toggle, icon, label string) D {
 						return layout.Inset{Left: 4, Right: 4}.Layout(gtx, func(gtx C) D { return b.icon(gtx, icon, 16, fg) })
 					}),
 					layout.Rigid(func(gtx C) D {
+						if label == "" {
+							return D{}
+						}
 						return layout.Inset{Left: 4, Right: 4}.Layout(gtx, func(gtx C) D { return b.label(gtx, 13, wBold, fg, label) })
 					}),
 				)
