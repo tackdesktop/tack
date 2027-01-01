@@ -160,6 +160,11 @@ type Linker interface {
 	Unpreview(ch, ts string) error
 }
 
+// FileTaker is a Remote that can take a file out of a message of the viewer's.
+type FileTaker interface {
+	TakeFile(ch, ts string, f slack.File) error
+}
+
 // remote is the service to ask before a write, nil when there is none.
 func (w *World) remote() Remote {
 	if w.custom == nil {
@@ -188,11 +193,33 @@ func (w *World) unpreview(l Linker, f url.Values) any {
 	return okMap()
 }
 
+// takeFile is chat.removeFile: a file leaves the viewer's message, and stays
+// where it is kept.
+func (w *World) takeFile(t FileTaker, f url.Values) any {
+	ch, ts := f.Get("channel"), f.Get("ts")
+	its := func(x slack.File) bool { return x.ID == f.Get("file") }
+	w.mu.Lock()
+	m, ok := w.findLocked(ch, ts)
+	w.mu.Unlock()
+	if !ok {
+		return failMap("message_not_found")
+	}
+	i := slices.IndexFunc(m.Files, its)
+	if i < 0 {
+		return failMap("no_file_data")
+	}
+	if m.User != SelfID || t.TakeFile(ch, ts, m.Files[i]) != nil {
+		return failMap("cant_update_message")
+	}
+	w.change(ch, ts, func(m *slack.Message) { m.Files = slices.DeleteFunc(slices.Clone(m.Files), its) })
+	return okMap()
+}
+
 // remoteDoes are the writes Remote has a method for.
 func remoteDoes(method string) bool {
 	switch method {
 	case "chat.postMessage", "chat.update", "chat.delete", "reactions.add", "reactions.remove", "pins.add", "pins.remove", "conversations.open",
-		"files.getUploadURL", "files.completeUpload", "files.share", "chat.deleteAttachment":
+		"files.getUploadURL", "files.completeUpload", "files.share", "chat.deleteAttachment", "chat.removeFile":
 		return true
 	}
 	return strings.HasPrefix(method, "upload/")
@@ -269,6 +296,13 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		case "chat.deleteAttachment":
 			return w.unpreview(l, f), true
 		}
+	}
+	if method == "chat.removeFile" {
+		t, ok := w.custom.Remote.(FileTaker)
+		if !ok {
+			return failMap("restricted_action"), true
+		}
+		return w.takeFile(t, f), true
 	}
 	if out, ok := w.laterAPI(method, f); ok {
 		return out, true

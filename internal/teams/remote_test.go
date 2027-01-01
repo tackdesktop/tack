@@ -116,7 +116,7 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 		raw, _ := json.Marshal([]byte(page))
 		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"contentType":"application/json"}}]}`), out)
 	}
-	if strings.Contains(expr, "fetch(") && strings.Contains(expr, "/v1/objects/") { // a picture's
+	if strings.Contains(expr, "'skype_token '") && strings.Contains(expr, "/v1/objects/") { // a picture's
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if p.copies != 0 {

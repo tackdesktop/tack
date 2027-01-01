@@ -597,14 +597,14 @@ func (r *row) fileRemovesOpt() string {
 		return ""
 	}
 	raw, set := app.TeamPref("disable_file_deleting")
-	deleting := !set || string(raw) != "true"
+	deleting := (!set || string(raw) != "true") && !app.NotSlack
 	k := fileRemovesKey{blocks: len(r.m.Doc.Blocks), ts: r.m.TS, edited: r.m.EditedTS, xfiles: len(r.m.XFiles), deleting: deleting}
 	if len(r.m.Doc.Blocks) > 0 {
 		k.first = &r.m.Doc.Blocks[0]
 	}
 	if r.frKey != k || !r.frSet {
 		r.frKey, r.frSet = k, true
-		r.frVal = richview.FileRemovesOf(fileRemoves(&r.m, r.rc.selfID, deleting))
+		r.frVal = richview.FileRemovesOf(fileRemoves(&r.m, r.rc.selfID, deleting, app.NotSlack))
 	}
 	return r.frVal
 }
@@ -625,8 +625,9 @@ type fileRemovesKey struct {
 // (isFileTheLastContent) is taken out of it (false); a file shared in
 // that the viewer owns is deleted (true: deletableFileIds,
 // DeleteFileDialog) unless the team turned file deleting off (deleting
-// false). nil when no file has an x.
-func fileRemoves(m *core.Message, self string, deleting bool) map[string]bool {
+// false). With a service that isn't Slack (elsewhere) a file is kept where it
+// is, and only leaves the message. nil when no file has an x.
+func fileRemoves(m *core.Message, self string, deleting, elsewhere bool) map[string]bool {
 	var files []*richtext.File
 	for i := range m.Doc.Blocks {
 		if b := &m.Doc.Blocks[i]; b.Kind == richtext.FileBlock && b.File != nil && b.File.ID != "" {
@@ -655,7 +656,7 @@ func fileRemoves(m *core.Message, self string, deleting bool) map[string]bool {
 	for _, f := range files {
 		shared := core.IsCanvasFile(f.Type, f.Mode, f.PrettyType) || core.IsListFile(f.Type, f.Mode, f.PrettyType)
 		switch {
-		case x[f.ID]:
+		case x[f.ID], elsewhere && m.User == self:
 			out[f.ID] = false
 		case shared && !last(f.ID):
 			out[f.ID] = false

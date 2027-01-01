@@ -251,12 +251,8 @@ func (b *Bridge) Unpreview(ch, ts string) error {
 	if len(cards(old)) > 0 || old.MessageType != "RichText/Html" {
 		return logged(errNotHere)
 	}
-	props := obj{"links": "[]"}
-	for _, k := range []string{"files", "importance", "subject", "title", "mentions", "qtdMsgs"} {
-		if raw := old.Properties[k]; len(raw) > 0 && string(raw) != "null" {
-			props[k] = asText(raw)
-		}
-	}
+	props := sameProps(old)
+	props["links"] = "[]"
 	return logged(b.remote.edit(ctx, conv, teamsID(ts), old.Content, nil, props))
 }
 

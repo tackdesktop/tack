@@ -25,7 +25,13 @@ func TestLinks(t *testing.T) {
 			t.Errorf("%s came back as %s", l, back)
 		}
 	}
-	for _, l := range []string{"texto", "https://outra.slack.com/archives/" + ch, own + "C0DESCONHECIDO", "https://example.com/l/message/x/1"} {
+	ana := b.userID("8:orgid:ana")
+	for id, want := range map[string]string{ch: "19:t@thread.tacv2", dm: chatID, ana: "ana"} { // an id of this app's means nothing elsewhere
+		if got := b.LinkOut(id); got != want {
+			t.Errorf("the id %s goes out as %s", id, got)
+		}
+	}
+	for _, l := range []string{"CHAMADO2027", "texto", "https://outra.slack.com/archives/" + ch, own + "C0DESCONHECIDO", "https://example.com/l/message/x/1"} {
 		if got := b.LinkOut(l); got != l {
 			t.Errorf("changed %s to %s", l, got)
 		}
@@ -49,7 +55,7 @@ func TestLinks(t *testing.T) {
 	if got, handled := b.LinkIn(tab); got != tab || handled {
 		t.Errorf("a tab opened as its channel: %s", got)
 	}
-	ana := b.userID("8:orgid:ana")
+	ana = b.userID("8:orgid:ana")
 	b.umu.Lock()
 	who := b.users[ana]
 	who.Email = "ana@contoso.example"

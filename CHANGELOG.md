@@ -9,6 +9,13 @@
 - **Remove preview**, on a message of yours, works in Teams. It was offered and always failed.
 - Editing a message keeps its link's preview. It was lost for everybody.
 
+- The **x** of a file of yours takes it out of the message, in Teams too, and the file stays in your OneDrive. It offered to delete the file, and always failed.
+- **Copy member ID**, **Copy channel ID** and **Copy conversation ID** give Teams' own. They gave one that meant nothing outside Tack.
+
+**Profile**
+
+- Your own profile no longer offers what Teams doesn't let you change: your name, pronouns, and how to say your name. They failed when you saved.
+
 **Channels**
 
 - **Add people** shows who is in the channel already, and in a private channel of Teams who isn't in its team, as Slack does: dimmed, with the reason beside the name. Before, you could pick them, and only heard no after Add.

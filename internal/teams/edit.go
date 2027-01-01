@@ -6,9 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // Editing replaces the whole message in Teams: text, title, files, all of it.
@@ -65,6 +68,81 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 		content += "<p>" + outer(p) + "</p>"
 	}
 	return content, props, nil
+}
+
+// sameProps are the properties to send again when the text stays as it is.
+func sameProps(old rawMessage) obj {
+	props := obj{}
+	for _, k := range []string{"files", "links", "importance", "subject", "title", "mentions", "qtdMsgs"} {
+		if raw := old.Properties[k]; len(raw) > 0 && string(raw) != "null" {
+			props[k] = asText(raw)
+		}
+	}
+	return props
+}
+
+// TakeFile takes a file out of a message of the viewer's. A document stays in
+// their OneDrive.
+func (b *Bridge) TakeFile(ch, ts string, f slack.File) error {
+	conv, ok := b.convOf(ch)
+	if !ok {
+		return logged(errNotHere)
+	}
+	ctx, cancel := b.writing()
+	defer cancel()
+	old, err := b.remote.one(ctx, conv, teamsID(ts))
+	if err != nil {
+		return logged(err)
+	}
+	if len(cards(old)) > 0 {
+		return logged(errNotHere)
+	}
+	content, props, err := without(old, f)
+	if err != nil {
+		return logged(err)
+	}
+	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, nil, props))
+}
+
+var errNoSuchFile = errors.New("teams: o arquivo não está mais na mensagem")
+
+// without is what to send so that old has no f. Its place in the list isn't f's
+// mark, as another may have left since: what it leads to is.
+func without(old rawMessage, f slack.File) (string, obj, error) {
+	props := sameProps(old)
+	var list []json.RawMessage
+	inner(old.Properties["files"], &list)
+	for i, one := range list {
+		raw, _ := json.Marshal([]json.RawMessage{one})
+		if at := filesOf(rawMessage{ID: old.ID, Properties: map[string]json.RawMessage{"files": raw}}); len(at) == 1 && at[0].URLPrivate == f.URLPrivate && at[0].Name == f.Name {
+			left, err := json.Marshal(slices.Delete(slices.Clone(list), i, i+1))
+			props["files"] = string(left)
+			return old.Content, props, err
+		}
+	}
+	if old.MessageType == "Text" {
+		return "", nil, errNoSuchFile
+	}
+	var out strings.Builder
+	found := false
+	for z := html.NewTokenizer(strings.NewReader(old.Content)); ; {
+		if z.Next() == html.ErrorToken {
+			break
+		}
+		raw := string(z.Raw())
+		if t := z.Token(); !found && t.Data == "img" {
+			for _, a := range t.Attr {
+				if src := pictureAt(a.Val); a.Key == "src" && src != "" && slackID("F", old.ID+src) == f.ID {
+					found, raw = true, ""
+				}
+			}
+		}
+		out.WriteString(raw)
+	}
+	if !found {
+		return "", nil, errNoSuchFile
+	}
+	return strings.ReplaceAll(out.String(), "<p></p>", ""), props, nil
 }
 
 // asText is a property as it is written: JSON goes inside a string.

@@ -12,9 +12,20 @@ import (
 
 var ownLink = regexp.MustCompile(`^/archives/([CDG][A-Z0-9]+)(?:/p([0-9]{10})([0-9]{6}))?/?$`)
 
-// LinkOut is an address of this app's as Teams has it; any other text is
-// itself.
+var ownID = regexp.MustCompile(`^[CDGU][A-Z0-9]{8,}$`)
+
+// LinkOut is an address of this app's as Teams has it, or one of its ids; any
+// other text is itself.
 func (b *Bridge) LinkOut(s string) string {
+	if ownID.MatchString(s) && b.remote != nil {
+		if who, ok := b.person(s); ok && who.MRI != "" {
+			return strings.TrimPrefix(who.MRI, "8:orgid:")
+		}
+		if conv, ok := b.convOf(s); ok && !strings.HasPrefix(conv, "new:") {
+			return conv
+		}
+		return s
+	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host != b.tenant.Domain+".slack.com" || b.remote == nil {
 		return s

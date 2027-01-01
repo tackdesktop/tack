@@ -346,25 +346,33 @@ func TestFileRemoves(t *testing.T) {
 	canvas := &richtext.File{ID: "F0CANVAS", Type: "quip", Mode: "quip", User: "USELF"}
 
 	m := core.Message{Doc: doc(exe, zip), XFiles: []string{"F0EXE", "F0ZIP"}}
-	if got := fileRemoves(&m, "USELF", true); len(got) != 2 || got["F0EXE"] || got["F0ZIP"] {
+	if got := fileRemoves(&m, "USELF", true, false); len(got) != 2 || got["F0EXE"] || got["F0ZIP"] {
 		t.Errorf("uploaded with the message: %v, want both removed (false)", got)
 	}
 	m = core.Message{Doc: doc(exe, zip), XFiles: []string{"F0EXE"}} // one shared in
-	if got := fileRemoves(&m, "USELF", true); len(got) != 2 || got["F0EXE"] || !got["F0ZIP"] {
+	if got := fileRemoves(&m, "USELF", true, false); len(got) != 2 || got["F0EXE"] || !got["F0ZIP"] {
 		t.Errorf("one shared in: %v, want F0EXE removed (false) and F0ZIP deleted (true)", got)
 	}
-	if got := fileRemoves(&m, "USELF", false); len(got) != 1 || got["F0EXE"] {
+	if got := fileRemoves(&m, "USELF", false, false); len(got) != 1 || got["F0EXE"] {
 		t.Errorf("file deleting off: %v, want F0EXE removed only", got)
 	}
 	m = core.Message{Doc: doc(theirs, canvas)}
-	if got := fileRemoves(&m, "USELF", true); len(got) != 1 || got["F0CANVAS"] {
+	if got := fileRemoves(&m, "USELF", true, false); len(got) != 1 || got["F0CANVAS"] {
 		t.Errorf("someone else's file and a canvas shared in: %v, want the canvas removed (false) only", got)
 	}
 	m = core.Message{Doc: doc(canvas)}
-	if got := fileRemoves(&m, "USELF", true); got != nil {
+	if got := fileRemoves(&m, "USELF", true, false); got != nil {
 		t.Errorf("a canvas that is all the message has: %v, want none", got)
 	}
-	if got := fileRemoves(&core.Message{}, "USELF", true); got != nil {
+	if got := fileRemoves(&core.Message{}, "USELF", true, false); got != nil {
 		t.Errorf("no files: %v", got)
+	}
+	m = core.Message{Doc: doc(zip), User: "USELF"} // with Teams
+	if got := fileRemoves(&m, "USELF", false, true); len(got) != 1 || got["F0ZIP"] {
+		t.Errorf("elsewhere: %v, want it removed (false)", got)
+	}
+	m.User = "UOTHER"
+	if got := fileRemoves(&m, "USELF", false, true); got != nil {
+		t.Errorf("somebody else's message elsewhere: %v", got)
 	}
 }

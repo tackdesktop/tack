@@ -239,7 +239,8 @@ func (v *ProfileView) body(gtx layout.Context, th *theme.Theme, cl *Colors, u co
 	y += pad
 	// edit: your own profile outside a preview (useIsProfilePreview hides
 	// every Edit and add link and gives you the buttons others see)
-	edit := self && v.preview == pfPreviewNone
+	own := self && v.preview == pfPreviewNone
+	edit := own && !elsewhere(v.h) // who one is there is the company's to change
 
 	// avatar
 	avDp := float32(256)
@@ -402,10 +403,10 @@ func (v *ProfileView) body(gtx layout.Context, th *theme.Theme, cl *Colors, u co
 	// buttons
 	y += maxInt(gap, bioGap)
 	var specs []pfBtnSpec
-	if edit {
-		specs = []pfBtnSpec{
-			{c: &v.btn1, label: "Set a status"},
-			{c: &v.btn2, label: i18n.L("View as"), caret: true, rect: &v.hudBox},
+	if own {
+		specs = []pfBtnSpec{{c: &v.btn1, label: "Set a status"}}
+		if edit {
+			specs = append(specs, pfBtnSpec{c: &v.btn2, label: i18n.L("View as"), caret: true, rect: &v.hudBox})
 		}
 	} else {
 		specs = []pfBtnSpec{
