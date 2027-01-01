@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.21
+
+**Video clips**
+
+- The camera in the message field records a video clip, as Slack's does: you, a screen or a window, or both at once, for up to five minutes. It counts down, can be paused, and you look at it before it goes, start over or download it. The blur and the backgrounds of the huddle are there. (On macOS.)
+- While a whole screen is recorded, Tack gets out of its way, and a small panel over it has the time, **Pause** and **Stop**. The panel isn't in the video.
+- In Teams it arrives as a clip that plays in the conversation, and in Tack it plays as soon as it is sent. Where the organization doesn't take clips, it goes as a video file.
+- The **+** of the message field has both clips, video and audio, where Slack has them.
+
+**Messages**
+
+- Messages that come in while a file goes up show at once. They waited for the file.
+- A file that takes more than a minute to go up is no longer given up on while it is still going, which put the message back in the field as if it had failed.
+- "+3" over somebody's picture can be read when that person has no photo: their initials were under the number.
+- A forwarded card whose first line has a link doesn't say that line twice, and two links with no space between them, in an agent's message, are two.
+
 ## 0.9.20
 
 **Huddles**
