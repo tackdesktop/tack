@@ -211,6 +211,12 @@ func (r *Row) MediaTile(f *richtext.File, files int, overflow bool) bool {
 	return r.c.Available() && f != nil && f.IsVideo && f.URL != "" && f.ID != "" && files == 1 && !overflow
 }
 
+func (r *Row) tileLocked(f *richtext.File) *tile {
+	t := r.c.tileLocked(r.key(f), f)
+	_, t.stays = r.h.(interface{ NoCorner() })
+	return t
+}
+
 func (r *Row) key(f *richtext.File) key { return key{r.pane, r.ch, r.ts, f.ID} }
 
 // MediaVisible is how much of f's tile its scrollers showed in the last
@@ -269,6 +275,7 @@ type tile struct {
 	// a new player's first frame
 	still    paint.ImageOp
 	stillOK  bool
+	stays    bool // its row has no corner to go to (NoCorner)
 	menuOpen bool // its More actions menu is open: the overlay stays active
 	// mini: the mini player's own tile (pip.go); inPip: an inline tile
 	// whose video the mini player shows (isThisPlayerInPip: only the pill)

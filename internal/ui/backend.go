@@ -204,10 +204,11 @@ func (a *App) Attach(c *core.App, cacheDir string) {
 
 // Core returns the core service (Host contract).
 func (a *App) Core() *core.App {
-	if a.data == nil {
+	d := a.data // once: the panels ask from goroutines of their own
+	if d == nil {
 		return nil
 	}
-	return a.data.core
+	return d.core
 }
 
 func (b *backend) start(a *App) {

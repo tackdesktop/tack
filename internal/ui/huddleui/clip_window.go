@@ -1,6 +1,7 @@
 package huddleui
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 	"log"
@@ -99,8 +100,12 @@ type clipWindow struct {
 	sources []*pickTile
 	denied  bool // the system keeps screens from us
 	panel   *miniPanel
-	hid     bool // the window got out of the way
-	busy    bool // a file is being read
+	hid     string // the screen the window is out of the way of, "" with none
+
+	stepping sync.Mutex
+	away     bool // it is
+
+	busy bool // a file is being read
 
 	took   *vclip.VideoFile // what is played back
 	seen   string           // took's address for the player
@@ -191,45 +196,75 @@ func (c *Controller) CloseClip() {
 	}
 }
 
+// LeaveClip closes the recorder as the window goes, and is whether the window may: with
+// something recorded it asks first.
+func (c *Controller) LeaveClip() bool {
+	w := c.clip.Load()
+	if w == nil {
+		return true
+	}
+	if !w.mayClose() {
+		return false
+	}
+	w.m.Close()
+	return true
+}
+
+// runPanel opens a panel, until it is closed (the tests have no screen).
+var runPanel = (*miniPanel).run
+
 // changed runs on any goroutine.
 func (w *clipWindow) changed() {
 	if !w.up.Load() { // it says so as it opens, before rec is there
 		return
 	}
+	var open, shut *miniPanel
+	w.mu.Lock() // what is read before it could be older than what another call did
 	st := w.rec.State()
 	scr := w.rec.Booth().Screen()
 	live := st == vclip.Counting || st == vclip.Filming || st == vclip.Paused
-	w.mu.Lock()
-	open, hide, show := (*miniPanel)(nil), false, false
-	shut := (*miniPanel)(nil)
 	switch on := live && scr.State.Sharing() && !w.c.NoWindow; {
 	case on && w.panel == nil:
 		w.panel = &miniPanel{c: w.c, src: scr.Source, own: w.drawPanel, wide: clipPanelW, tall: clipPanelH, light: w.lit.Load()}
 		open = w.panel
 		if scr.Source.Kind() == huddle.ShareScreen {
-			w.hid, hide = true, true
+			w.hid = cmp.Or(scr.Source.DisplayID, "?")
 		}
 	case !on && w.panel != nil:
-		shut, w.panel = w.panel, nil
-		show, w.hid = w.hid, false
+		shut, w.panel, w.hid = w.panel, nil, ""
 	}
 	p := w.panel
 	w.mu.Unlock()
 	if open != nil {
-		go open.run()
+		go runPanel(open)
 	} else if p != nil {
 		p.invalidate()
 	}
 	if shut != nil {
 		shut.close()
 	}
-	if v, ok := w.c.h.(interface{ StepAside(display string) }); ok && hide {
-		v.StepAside(scr.Source.DisplayID)
+	w.step()
+	w.h.Invalidate()
+}
+
+// step has the window out of the way, or back. Of the calls that come together, the last
+// one leaves it as it has to be.
+func (w *clipWindow) step() {
+	w.stepping.Lock()
+	defer w.stepping.Unlock()
+	w.mu.Lock()
+	hid := w.hid
+	w.mu.Unlock()
+	if w.away == (hid != "") {
+		return
 	}
-	if v, ok := w.c.h.(interface{ StepBack() }); ok && show {
+	w.away = hid != ""
+	if v, ok := w.c.h.(interface{ StepAside(display string) }); ok && w.away {
+		v.StepAside(strings.TrimPrefix(hid, "?"))
+	}
+	if v, ok := w.c.h.(interface{ StepBack() }); ok && !w.away {
 		v.StepBack()
 	}
-	w.h.Invalidate()
 }
 
 func (w *clipWindow) listSources() {
@@ -568,8 +603,9 @@ func (w *clipWindow) pickFile() {
 				log.Printf("clip: %v", err)
 			}
 			if err == nil && len(fs) > 0 && w.rec.State() == vclip.Framing && !w.m.Dismissed() {
-				w.rec.SetCamera(false)
-				w.review(vclip.FileOf(fs[0].Name, fs[0].Data))
+				if f := vclip.FileOf(fs[0].Name, fs[0].Data); w.rec.Put(f) {
+					w.review(f)
+				}
 			}
 			w.h.Invalidate()
 		})

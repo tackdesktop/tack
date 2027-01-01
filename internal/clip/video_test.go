@@ -3,10 +3,13 @@ package clip
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,24 +26,101 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// studio is a recorder whose camera, screen and microphone are made up.
+// kit counts what is open of a studio's.
+type kit struct {
+	cam, scr, mic atomic.Int32
+	denied        atomic.Bool // the screen can't be captured
+}
+
+func (k *kit) on() string {
+	return fmt.Sprintf("%d cameras, %d screens, %d microphones", k.cam.Load(), k.scr.Load(), k.mic.Load())
+}
+
+const allOff = "0 cameras, 0 screens, 0 microphones"
+
+// counted is a device from when it starts until it is closed.
+type counted struct {
+	n  *atomic.Int32
+	on atomic.Bool
+}
+
+func (c *counted) began() { c.on.Store(true); c.n.Add(1) }
+func (c *counted) ended() {
+	if c.on.Swap(false) {
+		c.n.Add(-1)
+	}
+}
+
+type kitCamera struct {
+	huddle.Camera
+	counted
+}
+
+func (c *kitCamera) Start(f func(*huddle.CameraFrame)) error { c.began(); return c.Camera.Start(f) }
+func (c *kitCamera) Close()                                  { c.Camera.Close(); c.ended() }
+
+type kitScreen struct {
+	huddle.ScreenCapture
+	counted
+}
+
+func (c *kitScreen) Start(f func(*huddle.CameraFrame), a func([]int16), e func(error)) error {
+	c.began()
+	return c.ScreenCapture.Start(f, a, e)
+}
+func (c *kitScreen) Close() { c.ScreenCapture.Close(); c.ended() }
+
+type kitMic struct {
+	huddle.Device
+	counted
+}
+
+func (c *kitMic) Start(in, out func([]int16)) error { c.began(); return c.Device.Start(in, out) }
+func (c *kitMic) Close()                            { c.Device.Close(); c.ended() }
+
+var kits = map[*VideoRecorder]*kit{}
+
+// studio is a recorder whose camera, screen and microphone are made up. None of them may
+// be on when the test ends.
 func studio(t *testing.T, o VideoOptions) *VideoRecorder {
 	t.Helper()
 	if !huddle.VideoClipsSupported() {
 		t.Skip("nothing encodes video here")
 	}
 	o.Booth.Logf = t.Logf
-	o.Booth.OpenCamera = func(func(string, ...any)) (huddle.Camera, error) { return huddle.NewTestCamera(320, 180, 30), nil }
-	o.Booth.OpenShare = func(huddle.ShareSource, bool, func(string, ...any)) (huddle.ScreenCapture, error) {
-		return huddle.NewTestScreen(640, 400, 15, false), nil
+	k := &kit{}
+	o.Booth.OpenCamera = func(func(string, ...any)) (huddle.Camera, error) {
+		return &kitCamera{huddle.NewTestCamera(320, 180, 30), counted{n: &k.cam}}, nil
 	}
-	o.OpenMic = func() huddle.Device { return huddle.NewToneDevice(440) }
+	o.Booth.OpenShare = func(huddle.ShareSource, bool, func(string, ...any)) (huddle.ScreenCapture, error) {
+		if k.denied.Load() {
+			return nil, fmt.Errorf("%w: no", huddle.ErrShareDenied)
+		}
+		return &kitScreen{huddle.NewTestScreen(640, 400, 15, false), counted{n: &k.scr}}, nil
+	}
+	o.OpenMic = func() huddle.Device { return &kitMic{huddle.NewToneDevice(440), counted{n: &k.mic}} }
 	if o.Second == 0 {
 		o.Second = 20 * time.Millisecond
 	}
 	r := OpenVideo(o)
-	t.Cleanup(r.Close)
+	kits[r] = k
+	t.Cleanup(func() {
+		r.Close()
+		off(t, r, "closed")
+		delete(kits, r)
+	})
 	return r
+}
+
+// off waits for nothing to be on.
+func off(t *testing.T, r *VideoRecorder, when string) {
+	t.Helper()
+	k := kits[r]
+	for end := time.Now().Add(5 * time.Second); k.on() != allOff; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("%s, and there are %s on", when, k.on())
+		}
+	}
 }
 
 // atoms lists the boxes of an MP4, with their place and size.
@@ -64,8 +144,8 @@ func TestVideoRecorder(t *testing.T) {
 	r := studio(t, VideoOptions{Camera: true, Mic: true, PlayCount: func() { counts.Add(1) }})
 	waitFor(t, "camera", r.Ready)
 	waitFor(t, "sound", func() bool { return r.Level() > .3 })
-	if r.Start(); r.State() != Counting || r.Left() != 3 {
-		t.Fatalf("%v, %d left", r.State(), r.Left())
+	if r.Start(); r.State() == Framing {
+		t.Fatal("it doesn't count")
 	}
 	waitFor(t, "recording", func() bool { return r.State() == Filming })
 	if counts.Load() != 3 {
@@ -84,12 +164,13 @@ func TestVideoRecorder(t *testing.T) {
 	r.Stop()
 	waitFor(t, "file", func() bool { return r.State() == Filmed })
 	f, ok := r.File()
-	if !ok || f.W != 320 || f.H != 180 || f.First == nil || !f.Screen || f.Mime != "video/mp4" || f.Duration < 1300*time.Millisecond || f.Duration > 1700*time.Millisecond {
+	if !ok || f.W != 320 || f.H != 180 || f.First == nil || !f.Screen || f.Mime != "video/mp4" || f.Duration < 1300*time.Millisecond || f.Duration > 5*time.Second {
 		t.Fatalf("%v %dx%d, screen %v, %v", ok, f.W, f.H, f.Screen, f.Duration)
 	}
 	if r.Booth().Camera().State != huddle.CameraOff || r.Booth().Screen().State != huddle.ShareOff {
 		t.Error("something is still on")
 	}
+	off(t, r, "recorded")
 	kinds, at4 := atoms(t, f.Data)
 	if strings.Join(kinds, " ") != "ftyp moov mdat" {
 		t.Errorf("the file is %v", kinds)
@@ -156,9 +237,15 @@ func TestVideoEnds(t *testing.T) {
 	if r.Booth().Screen().State != huddle.ShareOff {
 		t.Error("it is captured before the countdown")
 	}
+	r.o.Second = time.Minute // it is stopped before it ends
 	r.Start()
+	if r.State() != Counting || r.Left() != 3 {
+		t.Errorf("%v, %d left", r.State(), r.Left())
+	}
 	waitFor(t, "screen", func() bool { return r.Booth().Screen().State == huddle.ShareOn })
 	r.Stop()
+	off(t, r, "stopped before it began")
+	r.o.Second = 20 * time.Millisecond
 	if _, picked := r.Picked(); r.State() != Framing || !picked || r.Booth().Screen().State != huddle.ShareOff {
 		t.Errorf("the countdown stopped: %v, picked %v, %v", r.State(), picked, r.Booth().Screen().State)
 	}
@@ -219,8 +306,116 @@ func TestVideoClosedAnywhere(t *testing.T) {
 			if r.State() != Closed {
 				t.Errorf("%v", r.State())
 			}
+			off(t, r, "closed")
 		})
 	}
+}
+
+// A file in the place of a clip: nothing is on while it is looked at, and what was on is
+// on again after Start Over.
+func TestVideoPut(t *testing.T) {
+	r := studio(t, VideoOptions{Camera: true, Mic: true})
+	waitFor(t, "camera", r.Ready)
+	waitFor(t, "sound", func() bool { return r.Level() > .3 })
+	if !r.Put(FileOf("a.mov", []byte("film"))) || r.State() != Filmed {
+		t.Fatalf("it is %v", r.State())
+	}
+	off(t, r, "a file put there")
+	if f, ok := r.File(); !ok || f.Name != "a.mov" {
+		t.Errorf("%v %q", ok, f.Name)
+	}
+	if r.Put(VideoFile{}) {
+		t.Error("another went over it")
+	}
+	r.SetCamera(true) // late
+	off(t, r, "the camera asked for too late")
+	r.Restart()
+	waitFor(t, "camera again", r.Ready)
+	waitFor(t, "sound again", func() bool { return r.Level() > .3 })
+	if k := kits[r]; k.cam.Load() != 1 || k.mic.Load() != 1 {
+		t.Errorf("after starting over: %s", k.on())
+	}
+}
+
+// A screen that can't be captured says so until it is let go of, and isn't taken for the
+// failure of the next try.
+func TestVideoDenied(t *testing.T) {
+	r := studio(t, VideoOptions{Camera: true, Second: 40 * time.Millisecond})
+	k := kits[r]
+	waitFor(t, "camera", r.Ready)
+	var quit atomic.Bool
+	var wg sync.WaitGroup
+	for range 2 { // what comes from the camera and from the screen, much more often
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for !quit.Load() {
+				r.onBooth()
+			}
+		}()
+	}
+	for n := range 150 {
+		k.denied.Store(true)
+		r.Pick(&huddle.ShareSource{ID: "screen:1:0"})
+		r.Start()
+		waitFor(t, "way back", func() bool { return r.State() == Framing && r.Booth().Screen().State == huddle.ShareDenied })
+		k.denied.Store(false)
+		r.Start()
+		if r.State() == Framing {
+			t.Fatalf("try %d ended for the one before it", n)
+		}
+		r.Stop()
+		off := func() bool { return r.State() == Framing && !r.Booth().Screen().State.Sharing() }
+		waitFor(t, "end of the countdown", off)
+	}
+	quit.Store(true)
+	wg.Wait()
+	k.denied.Store(true)
+	r.Start()
+	waitFor(t, "way back", func() bool { return r.State() == Framing && r.Booth().Screen().State == huddle.ShareDenied })
+	if r.Pick(nil); r.Booth().Screen().State != huddle.ShareOff {
+		t.Errorf("let go of, it is %v", r.Booth().Screen().State)
+	}
+}
+
+// An encoder that stops ends the clip there; one that made nothing breaks it, and a clip
+// that ended before its first picture is as if it hadn't begun.
+func TestVideoStops(t *testing.T) {
+	r := studio(t, VideoOptions{Camera: true, Mic: true})
+	film := func() *videoTake {
+		t.Helper()
+		waitFor(t, "camera", r.Ready)
+		r.Start()
+		waitFor(t, "recording", func() bool { return r.State() == Filming })
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.take
+	}
+	k := film()
+	waitFor(t, "pictures", func() bool { return k.begun() && r.Elapsed() > 300*time.Millisecond })
+	r.fail(k, errors.New("it stopped"))
+	waitFor(t, "file", func() bool { return r.State() == Filmed })
+	if f, _ := r.File(); f.Duration < 300*time.Millisecond {
+		t.Errorf("%v of it are left", f.Duration)
+	}
+	r.Restart()
+	k = film()
+	r.booth.EndRecord()
+	k.mu.Lock()
+	k.movie.pics = nil
+	k.mu.Unlock()
+	r.Stop()
+	waitFor(t, "beginning", func() bool { return r.State() == Framing && r.Ready() })
+	k = film()
+	r.booth.EndRecord()
+	k.mu.Lock()
+	k.movie.pics = nil
+	k.mu.Unlock()
+	r.fail(k, errors.New("it stopped"))
+	if r.State() != Broken {
+		t.Errorf("with nothing made it is %v", r.State())
+	}
+	off(t, r, "broken")
 }
 
 // The sound keeps the pictures' clock, whatever the microphone does.

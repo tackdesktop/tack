@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -82,9 +83,9 @@ const (
 )
 
 // VideoClipsSupported is whether this build has what records one: an encoder, and a
-// camera or a screen.
+// camera or a screen. Only on macOS, the one where it was tried.
 func VideoClipsSupported() bool {
-	return len(newHWEncoders) > 0 && (CameraSupported() || ShareSupported())
+	return runtime.GOOS == "darwin" && len(newHWEncoders) > 0 && (CameraSupported() || ShareSupported())
 }
 
 // OpenBooth makes a booth with nothing on. Of o it uses what the cameras, the screens
@@ -234,7 +235,7 @@ func (b *Booth) StopScreen() { b.setScreen(nil) }
 
 func (b *Booth) setScreen(src *ShareSource) {
 	b.mu.Lock()
-	if b.closed || src == nil && !b.screenSt.State.Sharing() {
+	if b.closed || src == nil && b.screenSt.State == ShareOff {
 		b.mu.Unlock()
 		return
 	}

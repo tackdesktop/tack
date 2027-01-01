@@ -13,6 +13,7 @@ func TestPlayerDocking(t *testing.T) {
 	t.Run("PipObserverPerMount", testPipObserverPerMount)
 	t.Run("PipAutoDockOff", testPipAutoDockOff)
 	t.Run("PipDocksOnNavigate", testPipDocksOnNavigate)
+	t.Run("PipNoCorner", testPipNoCorner)
 	t.Run("PipCloseResumes", testPipCloseResumes)
 	t.Run("PipViewerDockGallery", testPipViewerDockGallery)
 	t.Run("PipPendingResume", testPipPendingResume)
@@ -217,6 +218,34 @@ func testPipDocksOnNavigate(t *testing.T) {
 	}
 	if !pipPlaying(c) {
 		t.Error("the mini player stopped while drawn")
+	}
+}
+
+type cornerless struct{ RowHost }
+
+func (cornerless) NoCorner() {}
+
+// A video that is of what one is making, and goes with it, ends there.
+func testPipNoCorner(t *testing.T) {
+	c, _ := fakeEnv(t)
+	r := c.Row("clip", "", "u", cornerless{})
+	f := videoFile("F1")
+	playThen(t, c, r, f)
+	frame(c)
+	if _, _, ok := c.Pip(); ok {
+		t.Fatal("it goes on in the corner")
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		c.mu.Lock()
+		o := c.tiles[r.key(f)]
+		on := o != nil && o.playing
+		c.mu.Unlock()
+		if !on {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("it plays on, unseen")
+		}
 	}
 }
 

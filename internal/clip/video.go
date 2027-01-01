@@ -213,6 +213,12 @@ func (r *VideoRecorder) SetCamera(on bool) {
 	r.camera = on
 	r.mu.Unlock()
 	r.booth.SetCamera(on)
+	r.mu.Lock()
+	over := r.state > Paused
+	r.mu.Unlock()
+	if on && over { // it ended meanwhile
+		r.booth.SetCamera(false)
+	}
 }
 
 // Mic is whether the microphone is wanted, and how that went.
@@ -317,20 +323,31 @@ func (r *VideoRecorder) Pick(src *huddle.ShareSource) {
 		r.mu.Unlock()
 		return
 	}
-	r.pick = nil
-	if src != nil {
+	if src != nil { // its own
 		s := *src
-		r.pick = &s
+		src = &s
 	}
 	live := r.state != Framing
-	r.mu.Unlock()
-	switch {
-	case src == nil: // its failure, if it had one, isn't shown any more
-		r.booth.StopScreen()
-	case live:
-		r.booth.SetScreen(*src)
+	if src == nil || !live {
+		r.pick = src
 	}
-	r.changed()
+	r.mu.Unlock()
+	if src == nil || !live { // the failure of the one before, if it had one, isn't shown any more
+		r.booth.StopScreen()
+		r.onBooth()
+		return
+	}
+	r.booth.SetScreen(*src)
+	r.mu.Lock()
+	over := r.state == Framing || r.state > Paused
+	if !over {
+		r.pick = src
+	}
+	r.mu.Unlock()
+	if over { // it ended meanwhile
+		r.booth.StopScreen()
+	}
+	r.onBooth()
 }
 
 // Ready is whether there is something to record.
@@ -341,23 +358,27 @@ func (r *VideoRecorder) Ready() bool {
 	return picked || r.booth.Camera().State == huddle.CameraOn
 }
 
-// onBooth is a camera or a screen that came or went.
+// onBooth is a camera or a screen that came or went. What they are is read after what is
+// being done: Start asks for the screen before it says that it counts, so that what is read
+// here is never of a try before it.
 func (r *VideoRecorder) onBooth() {
-	cam, scr := r.booth.Camera().State, r.booth.Screen().State
 	r.mu.Lock()
-	state, picked := r.state, r.pick != nil
-	if state == Filming || state == Paused {
-		if picked && !scr.Sharing() { // its window was closed
-			r.pick = nil
-		}
-	}
+	state, pick := r.state, r.pick
 	r.mu.Unlock()
+	cam, scr := r.booth.Camera().State, r.booth.Screen().State
 	switch state {
 	case Counting:
-		if picked && scr > huddle.ShareOn {
+		if pick != nil && scr > huddle.ShareOn {
 			r.Stop() // and the window says that it can't be recorded
 		}
 	case Filming, Paused:
+		if pick != nil && !scr.Sharing() { // its window was closed
+			r.mu.Lock()
+			if r.pick == pick {
+				r.pick = nil
+			}
+			r.mu.Unlock()
+		}
 		if cam != huddle.CameraOn && cam != huddle.CameraStarting && !scr.Sharing() {
 			r.Stop() // nothing is left to record
 		}
@@ -377,15 +398,43 @@ func (r *VideoRecorder) Start() {
 		r.mu.Unlock()
 		return
 	}
-	r.turn++
-	r.state, r.left, r.before = Counting, videoCount, 0
-	turn, pick := r.turn, r.pick
+	pick := r.pick
 	r.mu.Unlock()
 	if pick != nil {
 		r.booth.SetScreen(*pick)
 	}
-	r.changed()
+	r.mu.Lock()
+	if r.state != Framing { // closed meanwhile
+		over := r.state > Paused
+		r.mu.Unlock()
+		if over {
+			r.booth.StopScreen()
+		}
+		return
+	}
+	r.turn++
+	r.state, r.left, r.before = Counting, videoCount, 0
+	turn := r.turn
+	r.mu.Unlock()
+	r.onBooth() // it may have failed already
 	go r.count(turn)
+}
+
+// Put has f, a file, in the place of a clip: what was on is let go, as when one is done.
+func (r *VideoRecorder) Put(f VideoFile) bool {
+	r.mu.Lock()
+	if r.state != Framing {
+		r.mu.Unlock()
+		return false
+	}
+	r.turn++
+	r.state, r.file = Filmed, f
+	r.openMic(false)
+	r.mu.Unlock()
+	r.booth.SetCamera(false)
+	r.booth.StopScreen()
+	r.changed()
+	return true
 }
 
 func (r *VideoRecorder) count(turn uint64) {
@@ -520,9 +569,8 @@ func (r *VideoRecorder) Stop() {
 	case Counting:
 		r.turn++
 		r.state = Framing
-		sharing := r.pick != nil
 		r.mu.Unlock()
-		if sharing {
+		if r.booth.Screen().State.Sharing() { // a failure stays, for the window to say
 			r.booth.StopScreen()
 		}
 		r.changed()
@@ -545,6 +593,15 @@ func (r *VideoRecorder) Stop() {
 		r.booth.SetCamera(false)
 		r.booth.StopScreen()
 		f, err := take.wrap(long)
+		if errors.Is(err, errNoPictures) { // it ended before the first: as if it hadn't begun
+			r.mu.Lock()
+			still := r.turn == turn
+			r.mu.Unlock()
+			if still {
+				r.Restart()
+			}
+			return
+		}
 		if err != nil {
 			r.broke(turn, err)
 			return
@@ -562,12 +619,17 @@ func (r *VideoRecorder) Stop() {
 	}()
 }
 
-// fail is an encoder that stopped in the middle.
+// fail is an encoder that stopped in the middle: what it had made is the clip.
 func (r *VideoRecorder) fail(t *videoTake, err error) {
 	r.mu.Lock()
 	turn, now := r.turn, r.take == t
 	r.mu.Unlock()
-	if now {
+	switch {
+	case !now:
+	case t.begun():
+		log.Printf("clip: it ends here: %v", err)
+		r.Stop()
+	default:
 		r.broke(turn, err)
 	}
 }
@@ -675,6 +737,13 @@ func (t *videoTake) silence(n int) error {
 		t.heard += k
 	}
 	return nil
+}
+
+// begun is whether there is a picture.
+func (t *videoTake) begun() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.movie.pics) > 0
 }
 
 // wrap makes the file.

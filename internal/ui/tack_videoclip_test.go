@@ -133,4 +133,32 @@ func TestTackVideoClip(t *testing.T) {
 	}
 	e.settle(700 * time.Millisecond)
 	shot("videoclip-sent")
+
+	// the window's own close: nothing is recorded behind it, and a clip isn't lost for it
+	open := func() *vclip.VideoRecorder {
+		t.Helper()
+		e.settle(300 * time.Millisecond)
+		r := e.channelComposer(ch).VideoRect()
+		e.click(r.Min.Add(r.Size().Div(2)))
+		e.frame()
+		rec := hud.ClipRecorder()
+		if rec == nil {
+			t.Fatal("it didn't open again")
+		}
+		e.until("the camera again", 10*time.Second, func() bool { e.frame(); return rec.Ready() })
+		return rec
+	}
+	rec = open()
+	if e.a.closeToTray(); hud.ClipOpen() || rec.State() != vclip.Closed {
+		t.Errorf("the window closed, and the recorder is %v", rec.State())
+	}
+	rec = open()
+	rec.Start()
+	e.until("a recording", 10*time.Second, func() bool { e.frame(); return rec.State() == vclip.Filming })
+	if !e.a.closeToTray() || !hud.ClipOpen() || rec.State() != vclip.Filming {
+		t.Errorf("closing the window while it records: open %v, %v", hud.ClipOpen(), rec.State())
+	}
+	e.settle(300 * time.Millisecond)
+	says("closing", "Excluir clipe")
+	hud.CloseClip()
 }

@@ -3,6 +3,7 @@ package huddleui
 import (
 	"image"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"gioui.org/op"
 
 	vclip "github.com/some-du6e/clack/internal/clip"
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
@@ -226,6 +228,102 @@ func TestClipWindowGoes(t *testing.T) {
 	h.frame()
 	if h.e.c.ClipOpen() || attached || w.rec.State() != vclip.Closed {
 		t.Errorf("after Delete Clip: open %v, attached %v, %v", h.e.c.ClipOpen(), attached, w.rec.State())
+	}
+}
+
+// openMic is a microphone that says whether it is on.
+type openMic struct {
+	huddle.Device
+	on *atomic.Int32
+}
+
+func (m openMic) Start(in, out func([]int16)) error { m.on.Add(1); return m.Device.Start(in, out) }
+func (m openMic) Close()                            { m.on.Add(-1); m.Device.Close() }
+
+// A video from the computer is looked at with nothing on, and Start Over has on what was.
+func TestClipWindowUpload(t *testing.T) {
+	old := popups.PickFiles
+	t.Cleanup(func() { popups.PickFiles = old })
+	popups.PickFiles = func(string, bool) ([]core.UploadFile, error) {
+		return []core.UploadFile{{Name: "férias.mov", Data: []byte("film")}}, nil
+	}
+	var on atomic.Int32
+	h, w := studio(t, 900, 760, ClipOptions{})
+	h.e.c.CloseClip()
+	h.e.c.RecordClip(winHost{h.e.w}, ClipOptions{OpenMic: func() huddle.Device { return openMic{huddle.NewToneDevice(440), &on} }})
+	w = h.e.c.clip.Load()
+	waitFor(t, "the camera and the sound", func() bool { h.frame(); return w.rec.Ready() && w.rec.Level() > .3 })
+	w.upload.Click()
+	waitFor(t, "the file", func() bool { h.frame(); return w.took != nil })
+	waitFor(t, "quiet", func() bool { return on.Load() == 0 && w.rec.Booth().Camera().State == huddle.CameraOff })
+	if w.took.Name != "férias.mov" {
+		t.Errorf("it is %q", w.took.Name)
+	}
+	w.again.Click()
+	waitFor(t, "the camera and the sound again", func() bool {
+		h.frame()
+		return w.took == nil && w.rec.Ready() && w.rec.Level() > .3
+	})
+	if on.Load() != 1 {
+		t.Errorf("%d microphones are on", on.Load())
+	}
+	// the window goes, and with nothing recorded it takes the recorder along
+	if !h.e.c.LeaveClip() || h.e.c.ClipOpen() {
+		t.Error("the recorder stays behind a window that isn't there")
+	}
+	waitFor(t, "quiet at the end", func() bool { return on.Load() == 0 })
+}
+
+// stepper is a host whose window is put away and brought back.
+type stepper struct {
+	Host
+	mu   sync.Mutex
+	away bool
+	n    int
+}
+
+func (s *stepper) StepAside(string) { s.mu.Lock(); s.away = true; s.n++; s.mu.Unlock() }
+func (s *stepper) StepBack()        { s.mu.Lock(); s.away = false; s.n++; s.mu.Unlock() }
+
+// Whatever comes together with the end of it, the panel goes and the window is back.
+func TestClipWindowBack(t *testing.T) {
+	old := runPanel
+	t.Cleanup(func() { runPanel = old })
+	runPanel = func(*miniPanel) {}
+	h, w := studio(t, 900, 760, ClipOptions{})
+	s := &stepper{Host: h.e.c.h}
+	h.e.c.h, h.e.c.NoWindow = s, false
+	for n := range 60 {
+		if n > 0 {
+			h.e.c.RecordClip(winHost{h.e.w}, ClipOptions{OpenMic: func() huddle.Device { return huddle.NewToneDevice(440) }})
+			w = h.e.c.clip.Load()
+		}
+		w.rec.Pick(&huddle.ShareSource{ID: "screen:1:0", DisplayID: "1"})
+		w.rec.Start()
+		waitFor(t, "the window out of the way", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.away })
+		var quit atomic.Bool
+		var all sync.WaitGroup
+		for range 8 {
+			all.Add(1)
+			go func() {
+				defer all.Done()
+				for !quit.Load() {
+					w.changed()
+				}
+			}()
+		}
+		w.m.Close()
+		quit.Store(true)
+		all.Wait()
+		w.mu.Lock()
+		panel := w.panel
+		w.mu.Unlock()
+		if panel != nil || s.away {
+			t.Fatalf("closed %d times: a panel %v, the window away %v", n+1, panel != nil, s.away)
+		}
+	}
+	if s.n != 120 {
+		t.Errorf("it moved %d times", s.n)
 	}
 }
 

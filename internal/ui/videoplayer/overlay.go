@@ -151,7 +151,7 @@ func (r *Row) LayoutMedia(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 		poster = image.Rectangle{Max: sz}
 	}
 	c.mu.Lock()
-	t := c.tileLocked(r.key(s.File), s.File)
+	t := r.tileLocked(s.File)
 	t.laid = c.frame
 	if t.unmount != nil {
 		t.unmount.Stop()

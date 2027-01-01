@@ -22,6 +22,10 @@ jobs:
       - run: test -z "$(gofmt -l cmd internal/agenda internal/teams internal/demo internal/desktop internal/huddle internal/i18n internal/listen internal/report packaging)"
       - run: go vet ./internal/agenda ./internal/teams ./internal/demo ./internal/desktop ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
       - run: go test ./internal/agenda ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
+      - run: | # the recorder of clips is only here
+          go test ./internal/clip
+          go test ./internal/ui/huddleui -run '^TestClip'
+          go test ./internal/ui -run '^TestTackVideoClip$'
       - run: ARCHS="arm64 amd64" packaging/macos/build-tack.sh 0.0.0
   # the window's own tests, which draw it without a screen, in software
   ui:
