@@ -195,6 +195,55 @@ func TestBrowserComesBack(t *testing.T) {
 	}
 }
 
+// A page that loads over and over, as a sign-in does, has its channels opened
+// again at the first time and once it holds still, not at each.
+func TestPageThatBounces(t *testing.T) {
+	was := pageSettles
+	pageSettles = 200 * time.Millisecond
+	t.Cleanup(func() { pageSettles = was })
+	b, back, _ := fakeBrowser(t)
+	ctx := context.Background()
+	if err := b.listen(ctx, "heard", func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := b.page(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounce := func() {
+		if err := b.call(ctx, s, "Page.navigate", obj{"url": teamsURL}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bounce()
+	waitBack(t, back)
+	for range 10 {
+		bounce()
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(back) != 0 {
+		t.Errorf("%d times while it still loads", len(back))
+	}
+	waitBack(t, back)
+	time.Sleep(3 * pageSettles)
+	if len(back) != 0 {
+		t.Errorf("%d times more once it held still", len(back))
+	}
+	bounce() // one much later is the first again
+	select {
+	case <-back:
+	case <-time.After(pageSettles / 2):
+		t.Error("a page that loads once has to wait")
+	}
+	// and one that never holds still isn't left without them
+	for start := time.Now(); time.Since(start) < 8*pageSettles; time.Sleep(20 * time.Millisecond) {
+		bounce()
+	}
+	if n := len(back); n < 1 || n > 3 {
+		t.Errorf("%d times for a page that never holds still", n)
+	}
+}
+
 // A browser that answers nothing gives way to another.
 func TestStuckBrowserIsReplaced(t *testing.T) {
 	b, back, _ := fakeBrowser(t)

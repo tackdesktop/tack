@@ -66,6 +66,9 @@ type Browser struct {
 
 	reloaded time.Time // when a page that didn't load was last asked to again
 	reloads  int       // how many times in a row
+
+	loadedAt time.Time   // when a page that loaded again was last acted on
+	settling *time.Timer // to act on those right after it
 }
 
 type cdpReply struct {
@@ -333,6 +336,8 @@ var (
 	pageAnswers = 5 * time.Second // a page that takes longer to say "1" has crashed
 
 	browserAnswers = 20 * time.Second // and so has a browser, on a machine that may be busy
+
+	pageSettles = 2 * time.Second // how long a page that loads over and over has to hold still
 )
 
 // KeepOpen has the browser opened again whenever it ends by itself: it
@@ -689,13 +694,36 @@ func (b *Browser) listen(ctx context.Context, binding string, fn func(string)) e
 // other side, who answers to nobody and is left with a call that never starts.
 func (b *Browser) loaded(session string) {
 	b.mu.Lock()
-	back := b.back
-	ours := session != "" && session == b.boundTo && len(b.bound) > 0
-	b.mu.Unlock()
-	if ours && back != nil {
-		log.Print("teams: a página do Teams recarregou, reabrindo os canais")
-		go back()
+	defer b.mu.Unlock()
+	if b.back == nil || session == "" || session != b.boundTo || len(b.bound) == 0 {
+		return
 	}
+	// a sign-in bounces between Teams and Microsoft several times a second, for
+	// some seconds: the first time is acted on, and then the last one
+	since := time.Since(b.loadedAt)
+	switch {
+	case b.settling != nil && since < 5*pageSettles:
+		b.settling.Reset(pageSettles)
+	case b.settling != nil: // it never holds still: as often as that, then
+	case since < pageSettles:
+		b.settling = time.AfterFunc(pageSettles, func() {
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			b.settling = nil
+			if b.dead == nil && !b.closing {
+				b.reopenChannels()
+			}
+		})
+	default:
+		b.reopenChannels()
+	}
+}
+
+// reopenChannels has what listened to the page do it again. Callers hold b.mu.
+func (b *Browser) reopenChannels() {
+	log.Print("teams: a página do Teams recarregou, reabrindo os canais")
+	b.loadedAt = time.Now()
+	go b.back()
 }
 
 // Close closes the browser and waits for it to save its profile.

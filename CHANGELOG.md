@@ -32,6 +32,10 @@
 - A profile photo that somebody changes shows within some hours, with Tack open. It took a restart. One that couldn't be read at first takes the initials' place a minute later; they stayed.
 - A bot's profile and card have no **Add to channel**: Teams doesn't take it from here, and it failed.
 
+**Connection**
+
+- While Teams signs you in again, which takes its page through dozens of others in a few seconds, Tack opens its channels at the first and at the last one, and not at each.
+
 ## 0.9.28
 
 **Your availability**
