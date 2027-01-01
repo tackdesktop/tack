@@ -1,14 +1,12 @@
 package ui
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"image"
 	"io"
 	"log"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -247,13 +245,6 @@ func (a *App) OpenVideoViewer(f *richtext.File, m core.Message, at time.Duration
 func openVideo(ctx context.Context, c *core.App, rawURL string, off int64) (io.ReadCloser, media.Info, error) {
 	if c == nil {
 		return nil, media.Info{Total: -1}, errors.New("video: signed out")
-	}
-	if u, err := url.Parse(rawURL); err == nil && c.NotSlack && popups.Document != nil && strings.HasSuffix(u.Hostname(), ".sharepoint.com") {
-		data, err := popups.Document(ctx, rawURL) // it is a link: the service reads it, whole
-		if err != nil {
-			return nil, media.Info{Total: -1}, err
-		}
-		return io.NopCloser(bytes.NewReader(data)), media.Info{Status: 200, Total: int64(len(data))}, nil
 	}
 	rc, info, err := c.OpenRange(ctx, rawURL, off)
 	return rc, media.Info{Status: info.Status, Total: info.Total, Seekable: info.Seekable, ETag: info.ETag, LastModified: info.LastModified}, err

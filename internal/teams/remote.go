@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -671,6 +672,11 @@ func filesOf(m rawMessage) []slack.File {
 			FileURL  string `json:"fileUrl"`
 			ShareURL string `json:"shareUrl"`
 		} `json:"fileInfo"`
+		Look struct {
+			URL    string  `json:"previewUrl"`
+			Width  flexInt `json:"previewWidth"`
+			Height flexInt `json:"previewHeight"`
+		} `json:"filePreview"`
 	}
 	inner(m.Properties["files"], &list)
 	var out []slack.File
@@ -684,11 +690,19 @@ func filesOf(m rawMessage) []slack.File {
 		if f.FileName == "" || !safeURL(link) {
 			continue
 		}
-		kind := strings.ToLower(f.Type)
+		kind := strings.ToLower(orDefault(f.Type, strings.TrimPrefix(path.Ext(f.FileName), ".")))
 		file := slack.File{ID: slackID("F", m.ID+strconv.Itoa(i)+f.ID), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: strings.ToUpper(kind),
 			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link}
 		playable(&file)
+		if at := f.Look.URL; allowedMedia(at) || strings.HasPrefix(at, "data:image/") && len(at) < 1<<20 { // Teams' copy, for inline
+			file.Thumb360, file.Thumb360W, file.Thumb360H = at, int(f.Look.Width), int(f.Look.Height)
+		}
 		out = append(out, file)
+	}
+	if link, ok := recordingOf(m); ok && InStorage(link) {
+		name := say("Meeting recording", "Gravação da reunião")
+		out = append(out, slack.File{ID: slackID("F", m.ID+"recording"), Name: name + ".mp4", Title: name, Filetype: "mp4", PrettyType: "MP4",
+			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link})
 	}
 	return out
 }

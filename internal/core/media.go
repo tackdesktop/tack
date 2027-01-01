@@ -16,10 +16,10 @@ import (
 // memory (media.RangeSource), never to disk. Only a URL Download would
 // fetch with credentials is opened: Slack's file hosts and paths.
 func (a *App) OpenRange(ctx context.Context, rawURL string, off int64) (io.ReadCloser, slack.RangeInfo, error) {
-	if !a.C.CredentialsOK(rawURL) {
+	if !a.InStorage(rawURL) && !a.C.CredentialsOK(rawURL) {
 		return nil, slack.RangeInfo{Total: -1}, fmt.Errorf("core: OpenRange refuses %q", slack.Redact(rawURL))
 	}
-	resp, info, err := a.C.DownloadRange(ctx, rawURL, off, -1)
+	resp, info, err := a.openRange(ctx, rawURL, off)
 	if err != nil {
 		return nil, info, err
 	}

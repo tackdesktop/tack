@@ -1188,3 +1188,27 @@ func TestSnippetExpanded(t *testing.T) {
 
 // spinFills is spinPrim.noMargin (red branches stub it: false).
 func spinFills(s spinPrim) bool { return s.noMargin }
+
+// A file the app reads from the company's storage downloads from its bar as
+// Slack's own; any other outside one only opens.
+func TestStoredFileActions(t *testing.T) {
+	was := InStorage
+	InStorage = func(link string) bool { return link == "https://acme.sharepoint.com/a" }
+	t.Cleanup(func() { InStorage = was })
+	f := &richtext.File{ID: "F1", Name: "plano.docx", Type: "docx", Mode: "external", IsExternal: true, ExternalType: "onedrive", URL: "https://acme.sharepoint.com/a"}
+	has := func() bool {
+		for _, b := range fileActions(f, false, false) {
+			if b.act == FileDownload {
+				return true
+			}
+		}
+		return false
+	}
+	if !has() {
+		t.Error("no Download")
+	}
+	f.URL = "https://drive.example/a"
+	if has() {
+		t.Error("Download on a file only a browser opens")
+	}
+}

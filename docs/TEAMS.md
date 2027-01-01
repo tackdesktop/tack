@@ -59,6 +59,19 @@ De reunião gravada, quem transcreve é o próprio Teams. O botão na mensagem d
 gravação (`internal/teams/recordings.go`) lê esse texto no SharePoint da
 organização, com o acesso da pessoa, e o guarda junto das ligações.
 
+## Foto, vídeo e documento anexados
+
+O Teams guarda o anexo no SharePoint e manda só o link. `internal/teams/inline.go`
+o põe na conversa como arquivo do Slack: foto e vídeo aparecem ali, e o vídeo
+toca lendo só as partes de que precisa. Dimensões, duração, miniatura e o
+endereço do conteúdo vêm de uma consulta só (`driveItem`), feita quando o arquivo
+aparece na tela. Esse endereço dispensa login, vale cerca de uma hora e fica só na
+memória. Quem não tem acesso ao arquivo vê o cartão de sempre, que abre no
+navegador.
+
+`core.App.Stored` é por onde o tocador e o gerenciador de downloads leem esses
+arquivos. Nos espaços do Slack ele não existe.
+
 ## Slack ao lado do Teams
 
 O Teams é uma conta a mais do Clack (`cmd/clack/tack.go`): refeita a cada

@@ -353,6 +353,7 @@ func (a *App) installAppCardHooks() {
 		c := a.Core()
 		return c != nil && c.URLHoverCardExperiment() && urlHoverCardLink(u)
 	}
+	richview.InStorage = func(link string) bool { return a.Core().InStorage(link) }
 	richview.FileSectionFace = a.fileSectionFace // custom_file_sections on message file cards
 	// a canvas card laid out without its preview asks for the canvas's Block
 	// Kit thumbnail (core's resolve loop reads it through Quip): only cards

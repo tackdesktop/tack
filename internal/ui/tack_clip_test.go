@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"context"
 	"image"
 	"io"
@@ -16,7 +17,6 @@ import (
 	"github.com/some-du6e/clack/internal/media/mediatest"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/composer"
-	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // Sound kept in the company's storage plays in the conversation, read by the
@@ -33,8 +33,11 @@ func TestTackAudio(t *testing.T) {
 	}
 	e, s, _ := tackWindow(t, "pt-BR", size, scale)
 	asked := ""
-	popups.Document = func(_ context.Context, link string) ([]byte, error) { asked = link; return mediatest.TonesWAV, nil }
 	c := e.a.Core()
+	c.Stored = func(_ context.Context, link string, off int64) (io.ReadCloser, slack.RangeInfo, error) {
+		asked = link
+		return io.NopCloser(bytes.NewReader(mediatest.TonesWAV[off:])), slack.RangeInfo{Status: 206, Total: int64(len(mediatest.TonesWAV)), Seekable: true}, nil
+	}
 	dm := ""
 	for _, id := range c.S.ConvIDs() {
 		cv, _ := c.Conv(id)

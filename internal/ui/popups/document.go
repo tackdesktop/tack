@@ -44,6 +44,11 @@ func previews() string { return filepath.Join(os.TempDir(), "tack-preview") }
 // ForgetPreviews deletes the file looked at last.
 func ForgetPreviews() { _ = os.RemoveAll(previews()) }
 
+// stored reports an address only Document can read.
+func stored(h Host, link string) bool {
+	return Document != nil && h.Core().InStorage(link)
+}
+
 func documentBytes(ctx context.Context, h Host, f *richtext.File) ([]byte, error) {
 	if linked(h, f) {
 		return Document(ctx, f.URL)

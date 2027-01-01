@@ -810,24 +810,23 @@ func (lb *Lightbox) subLine(gtx layout.Context) string {
 		if c, ok := lb.h.Core().Conv(ch); ok {
 			switch c.Kind {
 			case "im", "mpim":
-				where = "a direct message"
+				where = i18n.L("in a direct message")
 			default:
-				where = "# " + c.Name
+				where = i18n.F("in # {channel}", "channel", c.Name)
 			}
 		} else {
 			r := lb.h.Core().ConvRef(ch)
 			switch {
 			case r.Kind == "im" || r.Kind == "mpim":
-				where = "a direct message"
+				where = i18n.L("in a direct message")
 			case r.Name != "":
-				where = "# " + r.Name
+				where = i18n.F("in # {channel}", "channel", r.Name)
 			}
 		}
 		if where != "" {
 			if b.Len() > 0 {
 				b.WriteString(" ")
 			}
-			b.WriteString("in ")
 			b.WriteString(where)
 		}
 	}
@@ -975,7 +974,7 @@ func (lb *Lightbox) download() {
 	}
 	h := lb.h
 	it := lb.cur()
-	if f := it.file; f != nil && f.ID != "" && f.Download != "" {
+	if f := it.file; f != nil && f.ID != "" && (f.Download != "" || h.Core().InStorage(f.URL)) {
 		DownloadFile(h, f)
 		return
 	}

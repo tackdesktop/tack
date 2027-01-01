@@ -77,10 +77,12 @@ type Bridge struct {
 	starting   sync.Mutex    // Start
 	onSignedIn func()        // and answers once more
 
-	media1 sync.Mutex        // guards pics, photos and org
-	pics   map[string]string // the pictures messages showed: key -> URL
-	photos map[string]*photoSlot
-	org    map[string]string // the organisation's emoji: name -> Teams' key
+	media1  sync.Mutex             // guards pics, photos and org
+	pics    map[string]string      // the pictures messages showed: key -> URL
+	inlined map[string]inlineFile  // and those kept in SharePoint (inline.go)
+	storage map[string]*storedSlot // what it says of them, by their link
+	photos  map[string]*photoSlot
+	org     map[string]string // the organisation's emoji: name -> Teams' key
 
 	bookMu   sync.Mutex // one syncScheduled at a time
 	mu       sync.Mutex
@@ -508,7 +510,8 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 			content = "<p><b>" + html.EscapeString(m.Properties.Subject) + "</b></p>" + content
 		}
 		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed)
-		out.Files = append(b.pictures(m.ID, content), m.Files...)
+		ch, _ := b.idOf(convIn(m.ConversationLink))
+		out.Files = append(b.pictures(m.ID, content), b.inline(ch, out.TS, m.Files)...)
 	case "ThreadActivity/CallStarted":
 		if m.call != nil {
 			b.noted(&out, m)

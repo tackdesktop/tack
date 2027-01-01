@@ -4996,6 +4996,8 @@
  "handy keyboard shortcuts": "práticos atalhos de teclado",
  "here": "aqui",
  "in": "em",
+ "in # {channel}": "em # {channel}",
+ "in a direct message": "em uma mensagem direta",
  "in the split view": "na tela dividida",
  "invited you to <#{channelId}|{channelName}>": "convidou você para <#{channelId}|{channelName}>",
  "invited you to direct message": "convidou você para uma mensagem direta",

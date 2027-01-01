@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"slices"
 	"sort"
@@ -53,6 +54,9 @@ type App struct {
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.
 	TeamOf func(ch string) (team string, whole, may bool)
+	// Stored reads a file kept in the company's storage from its byte off on
+	// (InStorage). nil: there is none.
+	Stored func(ctx context.Context, link string, off int64) (io.ReadCloser, slack.RangeInfo, error)
 
 	usersAsked usersAsked // ids users/info was asked for (lazy_users.go)
 	usersOut   usersOut   // the members users/info has out (members.go)

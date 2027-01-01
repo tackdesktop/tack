@@ -440,7 +440,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 			ts, err := slackTS(id)
 			var stored []slack.File
 			if raw, err := b.remote.one(ctx, conv, id); logged(err) == nil {
-				stored = append(b.pictures(id, raw.Content), filesOf(raw)...)
+				stored = append(b.pictures(id, raw.Content), b.inline(ch, ts, filesOf(raw))...)
 			}
 			return ts, stored, err
 		}
@@ -475,7 +475,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	stored := b.pictures(id, content)
 	if attached != "" {
 		raw, _ := json.Marshal(attached)
-		stored = append(stored, filesOf(rawMessage{ID: id, Properties: map[string]json.RawMessage{"files": raw}})...)
+		stored = append(stored, b.inline(ch, ts, filesOf(rawMessage{ID: id, Properties: map[string]json.RawMessage{"files": raw}}))...)
 	}
 	return ts, stored, err
 }

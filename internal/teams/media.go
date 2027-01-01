@@ -201,7 +201,17 @@ func (b *Bridge) media(key string) ([]byte, string, bool) {
 	key, full := strings.CutSuffix(key, wholeSize)
 	b.media1.Lock()
 	src := b.pics[key]
+	in, inlined := b.inlined[key]
 	b.media1.Unlock()
+	if inlined {
+		ctx := context.Background()
+		if b.ctx != nil {
+			ctx = b.ctx
+		}
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		return b.poster(ctx, in)
+	}
 	if src == "" || b.remote == nil {
 		return nil, "", false
 	}

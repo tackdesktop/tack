@@ -541,7 +541,7 @@ func (ds *Downloads) attempt(ctx context.Context, it *dlItem, off int64) (again 
 	ds.mu.Unlock()
 	dir := ""
 	if !started {
-		if !a.C.CredentialsOK(req.URL) {
+		if !a.InStorage(req.URL) && !a.C.CredentialsOK(req.URL) {
 			ds.remove(it) // "Blocked download URL"
 			return false, errors.New("core: download URL refused")
 		}
@@ -562,7 +562,7 @@ func (ds *Downloads) attempt(ctx context.Context, it *dlItem, off int64) (again 
 			return false, err
 		}
 	}
-	resp, info, err := a.C.DownloadRange(ctx, req.URL, off, -1)
+	resp, info, err := a.openRange(ctx, req.URL, off)
 	if err != nil {
 		if !started {
 			ds.remove(it) // "Loaded a page instead of a file", "loadURL failed"

@@ -200,6 +200,10 @@ func fileActions(f *richtext.File, gallery, noAnim bool) []barBtn {
 	return fileActionsFor(f, gallery, noAnim, false)
 }
 
+// InStorage, set by the ui root, reports the address of a file the workspace
+// keeps outside Slack and the app reads as its own (core.App.InStorage).
+var InStorage func(link string) bool
+
 // fileActionsFor is fileActions with new_email_rendering off (emailV1):
 // renderCollapse and renderEmailExpand draw nothing for an email then.
 func fileActionsFor(f *richtext.File, gallery, noAnim, emailV1 bool) []barBtn {
@@ -232,7 +236,7 @@ func fileActionsFor(f *richtext.File, gallery, noAnim, emailV1 bool) []barBtn {
 		add(barBtn{act: FileShowMore, icon: "expand", tip: i18n.T("file", "Expand")})
 	}
 	// fileActions.download (QjaE): a hosted or snippet file
-	if !ext && !remote && !post && (f.Mode == "hosted" || f.Mode == "snippet") {
+	if !ext && !remote && !post && (f.Mode == "hosted" || f.Mode == "snippet") || ext && InStorage != nil && InStorage(f.URL) {
 		if gallery {
 			add(barBtn{act: FileDownload, w: 28, h: 28, gal: true, mr: 2, icon: "download", tip: i18n.T("file", "Download")})
 		} else {

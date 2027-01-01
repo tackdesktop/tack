@@ -425,6 +425,7 @@ func (t *tackRun) session(cacheDir string) session {
 		return "https://teams.microsoft.com/"
 	}
 	svc.TeamOf = t.bridge.TeamOf
+	svc.Stored = t.bridge.DocumentFrom
 	t.bridge.OnRights(svc.ForgetGrants)
 	if !t.start.made && !t.start.readOnly {
 		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
@@ -455,6 +456,9 @@ func pictures(s session) imgcache.Fetcher {
 func (t *tackRun) fetch(ctx context.Context, raw string) ([]byte, error) {
 	if b, ok := teams.Emoji(raw); ok {
 		return b, nil
+	}
+	if teams.InStorage(raw) { // a picture attached as a document, whole
+		return t.bridge.Picture(ctx, raw)
 	}
 	return t.bridge.Session().Fetch(ctx, raw)
 }

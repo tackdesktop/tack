@@ -386,6 +386,9 @@ func fetchBytes(ctx context.Context, h Host, src string, viaCore bool) ([]byte, 
 		}
 		return nil, errors.New("the image is gone")
 	}
+	if stored(h, src) { // a picture attached as a document
+		return Document(ctx, src)
+	}
 	if c := h.Core(); c != nil && (viaCore || lbSlackHost(src)) {
 		data, _, err := c.Fetch(ctx, src)
 		return data, err
@@ -639,7 +642,7 @@ func ConfirmDeleteFile(h Host, f *richtext.File) {
 // rendition (richtext.File.MediaURL); a file without one downloads
 // nothing ("No download URL").
 func DownloadFile(h Host, f *richtext.File) {
-	if linked(h, f) {
+	if linked(h, f) && !h.Core().InStorage(f.URL) {
 		saveLinked(h, f)
 		return
 	}

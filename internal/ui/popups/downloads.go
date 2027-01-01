@@ -91,6 +91,9 @@ func StartDownload(h Host, f *richtext.File) bool {
 		return false
 	}
 	src := c.FileDownloadURL(f.Download)
+	if c.InStorage(f.URL) {
+		src = f.URL
+	}
 	if src == "" || strings.HasPrefix(src, "blob:") {
 		return false
 	}
