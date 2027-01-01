@@ -573,7 +573,7 @@ func (l *lay) block1(b *richtext.Block, x, y, w int, edited bool) int {
 		fs.col = p.Text2
 		spans := b.Spans
 		if len(spans) == 0 {
-			spans = []richtext.Span{{Text: "This message was deleted."}}
+			spans = []richtext.Span{{Text: i18n.L("This message was deleted.")}}
 		}
 		l.addSpans(spans, &fs)
 		h, _ := l.flow(x, y, w, &fs)

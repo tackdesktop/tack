@@ -154,9 +154,10 @@ func scaled(data []byte, px int) ([]byte, error) {
 	return buf.Bytes(), err
 }
 
-// pictures are the pictures pasted in a message, as Slack files.
+// pictures are the pictures pasted in a message, and the clips recorded in it, as
+// Slack files.
 func (b *Bridge) pictures(msg, content string) []slack.File {
-	if !strings.Contains(content, "<img") {
+	if !strings.Contains(content, "<img") && !strings.Contains(content, "<video") {
 		return nil
 	}
 	root, err := html.Parse(strings.NewReader(content))
@@ -167,6 +168,12 @@ func (b *Bridge) pictures(msg, content string) []slack.File {
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Data == "blockquote" { // what is quoted was shown already
+			return
+		}
+		if n.Data == "video" {
+			if f, ok := b.clip(msg, n); ok {
+				out = append(out, f)
+			}
 			return
 		}
 		if src := pictureAt(attr(n, "src")); n.Data == "img" && src != "" && attr(n, "itemtype") != emojiType && attr(n, "itemtype") != orgEmojiType {

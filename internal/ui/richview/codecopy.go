@@ -15,6 +15,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -205,9 +206,9 @@ func (v *View) drawCopyButtons(gtx layout.Context, st *Style) {
 			col = p.Text // :hover: content-pry on base-ter
 			paint.FillShape(gtx.Ops, p.Placeholder, clip.UniformRRect(br, v.px(copyRadius)).Op(gtx.Ops))
 		}
-		name, tip := "copy", "Copy"
+		name, tip := "copy", i18n.L("Copy")
 		if v.copiedNow(i, gtx.Now) {
-			name, tip = "check", "Copied!"
+			name, tip = "check", i18n.L("Copied!")
 			// the revert's frame, asked again every frame it shows: a
 			// frame in between that asks for an earlier wakeup of its own
 			// (the tooltip's delay) replaces the window's timer

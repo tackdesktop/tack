@@ -26,6 +26,11 @@ func otherMedia(m rawMessage) (content string, open slack.Attachment) {
 	if _, told := mediaTold.LoadOrStore(m.MessageType, true); !told {
 		log.Printf("teams: %s is made of %s", m.MessageType, skeleton(m.Content))
 	}
+	return openInstead(m, what)
+}
+
+// openInstead says what is in m, and opens it where it can be seen.
+func openInstead(m rawMessage, what string) (content string, open slack.Attachment) {
 	label := say("Open in Teams", "Abrir no Teams")
 	raw, _ := json.Marshal([]any{obj{"type": "actions", "block_id": "o" + m.ID, "elements": []any{
 		obj{"type": "button", "action_id": openCard, "value": m.ID, "text": obj{"type": "plain_text", "text": label}}}}})

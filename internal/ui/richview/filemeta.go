@@ -125,7 +125,7 @@ func fileMetaTextFor(files []*richtext.File, expanded, emailV1 bool) string {
 	}
 	switch {
 	case f.IsAudio:
-		return "Audio"
+		return i18n.L("Audio")
 	case f.Email != nil && f.Email.AppID != "":
 		// renderEmailMetaText: "Email" with new_email_rendering on and no
 		// app_name, else "Email from {appName}", the app named or
@@ -145,7 +145,7 @@ func fileMetaTextFor(files []*richtext.File, expanded, emailV1 bool) string {
 	case f.PrettyType != "":
 		return f.PrettyType
 	}
-	return "file"
+	return i18n.L("file")
 }
 
 func firstNonEmptyStr(s ...string) string {

@@ -12,6 +12,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/uipref"
@@ -227,9 +228,9 @@ func cardTime(ts string) string {
 	case 0:
 		return t.Format(uipref.Layout("3:04 PM"))
 	case -24 * time.Hour:
-		return "Yesterday"
+		return i18n.L("Yesterday")
 	case 24 * time.Hour:
-		return "Tomorrow"
+		return i18n.L("Tomorrow")
 	}
 	return slackDate(sec)
 }

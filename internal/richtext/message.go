@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/expandable"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/localimg"
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -209,7 +210,7 @@ func FromMessageIn(r Resolver, m *slack.Message, ch string) Doc {
 		return Doc{}
 	}
 	if m.Subtype == "message_deleted" || m.Subtype == "tombstone" {
-		return Doc{Blocks: []Block{tombstone("This message was deleted.")}}
+		return Doc{Blocks: []Block{tombstone(i18n.L("This message was deleted."))}}
 	}
 	c := newBuilder(r, m, ch)
 	var d Doc

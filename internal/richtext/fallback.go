@@ -19,6 +19,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 // messageRenderables is every type SUIRendererItem has a renderable for in
@@ -64,7 +66,7 @@ const maxFallbackDepth = 8
 
 // unknownCard is UnsupportedBlockFallback.
 func unknownCard() Block {
-	return Block{Kind: UnknownBlock, Spans: []Span{{Kind: Text, Text: "This message can’t be fully displayed."}}}
+	return Block{Kind: UnknownBlock, Spans: []Span{{Kind: Text, Text: i18n.L("This message can’t be fully displayed.")}}}
 }
 
 // isPayloadItem is Q5CE's isPayloadItem: an object whose type is a string.

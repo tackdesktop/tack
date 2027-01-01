@@ -5,6 +5,7 @@ import (
 
 	"gioui.org/font"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 )
 
@@ -57,7 +58,7 @@ func (l *lay) huddleMsg(b *richtext.Block, x, y, w int) int {
 	}
 	size := l.sp(15)
 	k := faceKey{f: font.Font{Typeface: l.st.Face, Weight: font.Bold}, size: fixedPx(size)}
-	label := "Join Huddle"
+	label := i18n.L("Join Huddle")
 	tw := int(l.measure(label, k) + 0.999)
 	bw := min(pad+facesW+tw+pad, w)
 	r := image.Rect(x, y, x+bw, y+bh)

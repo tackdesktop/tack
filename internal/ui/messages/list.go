@@ -3085,7 +3085,7 @@ func (s *listState) groupEntry(h Host, idx []int) entry {
 		}
 		spans = append(spans, richtext.Span{Kind: richtext.User, ID: id, Text: "@" + name(id)})
 	}
-	txt := func(t string) { spans = append(spans, richtext.Span{Kind: richtext.Text, Text: t}) }
+	txt := func(t string) { spans = append(spans, richtext.Span{Kind: richtext.Text, Text: i18n.L(t)}) }
 	shown := users
 	if len(users) > 3 {
 		shown = users[:2]
@@ -3109,6 +3109,11 @@ func (s *listState) groupEntry(h Host, idx []int) entry {
 	}
 	if len(users) == 1 {
 		verb = strings.Replace(verb, "have", "has", 1)
+	}
+	if app != nil { // as the line of one of them says it (systemText)
+		if c, ok := app.Conv(first.m.Channel); ok && c.Kind == "mpim" {
+			verb = strings.Replace(verb, "channel", "conversation", 1)
+		}
 	}
 	txt(verb)
 	m := first.m

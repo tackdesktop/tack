@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -178,7 +179,7 @@ func Fixture(now time.Time) Tenant {
 	msg(c, carla, 30*h, `<p>Batem, pode publicar</p>`, reage("like", fabio))
 	// what apps, files and links look like: read the way the real ones are
 	raw := func(conv, from string, ago time.Duration, kind, content string, props map[string]any) {
-		b, err := json.Marshal(map[string]any{"id": strconv.FormatInt(now.Add(-ago).UnixMilli(), 10), "from": from, "messagetype": kind, "content": content, "properties": props})
+		b, err := json.Marshal(map[string]any{"id": strconv.FormatInt(now.Add(-ago).UnixMilli(), 10), "from": from, "conversationLink": "https://contoso.example/v1/users/ME/conversations/" + conv, "messagetype": kind, "content": content, "properties": props})
 		if err != nil {
 			panic(err)
 		}
@@ -210,6 +211,15 @@ func Fixture(now time.Time) Tenant {
 	raw(dm(elisa), mri(elisa), 49*h, "RichText/Html", "", map[string]any{
 		"files": `[{"id":"2","fileName":"audio_message_0m12s.m4a","fileType":"m4a","objectUrl":"https://contoso-my.sharepoint.com/personal/elisa/Documents/audio_message_0m12s.m4a"},
 			{"id":"3","fileName":"Entrevista com cliente.mp3","fileType":"mp3","objectUrl":"https://contoso-my.sharepoint.com/personal/elisa/Documents/Entrevista.mp3"}]`})
+	const object = "https://eu-api.asm.skype.com/v1/objects/0-amostra-"
+	raw(dm(elisa), mri(elisa), 48*h, "RichText/Html", `<p>Gravei a tela nova</p><video src="`+object+`clipe/views/video" itemscope="" itemtype="`+clipType+`" data-duration="PT42S" width="1280" height="720">Video-Clip</video>`, nil)
+	raw(dm(elisa), mri(elisa), 47*h, "RichText/Html", "", card(audioCard, `{"duration":"PT9S","media":[{"url":"`+object+`voz/views/audio"}]}`))
+	raw(thread(engDeploy), mri(diego), 2*h, "RichText/Html", `<h2>Tempo de resposta</h2><p>Antes e depois da 2.14.1:</p><table><tr><td><strong>Rota</strong></td><td><strong>Antes</strong></td><td><strong>Depois</strong></td></tr><tr><td>/busca</td><td>2,8 s</td><td>340 ms</td></tr><tr><td>/pedidos</td><td>900 ms</td><td>210 ms</td></tr></table><hr><p>Medido por 30 minutos.</p>`, nil)
+	raw(thread(venRegras), mri(carla), 20*h, "RichText/Html", "<p>Vale a partir de segunda, em todas as lojas.</p>", map[string]any{"title": "Nova regra de cupom", "subject": "O que muda na troca",
+		"cards": `[{"contentType":"` + bannerCard + `","content":"{\"colorTheme\":\"blue\"}"}]`})
+	raw(dm(bruno), mri(bruno), 20*h, "RichText/Html", `<p>Você viu isto?</p>`+forwardStart+`><p>Vi conexão esgotada no banco, bate com o horário</p></blockquote>`, map[string]any{
+		"originalMessageContext": map[string]any{"originalSender": mri(diego), "originalSentTime": now.Add(-85 * time.Minute).UTC().Format(time.RFC3339), "messageId": strconv.FormatInt(now.Add(-85*time.Minute).UnixMilli(), 10), "originalThreadId": thread(engInc)}})
+	raw(grupo, mri(ana), 8*h, "ThreadActivity/AddMember", "<addmember><initiator>"+mri(ana)+"</initiator><target>"+mri(elisa)+"</target><target>"+mri(bruno)+"</target></addmember>", nil)
 	c = robot
 	raw(c, robo, 90*time.Minute, "RichText/Html", "<p>Você entrou no plantão desta semana</p>", nil)
 	c = "19:meeting_plan@thread.v2"
@@ -217,5 +227,6 @@ func Fixture(now time.Time) Tenant {
 	raw(c, mri(ana), 25*h, "Event/Call", `<ended/><partlist><part identity="a"><duration>2710</duration></part></partlist>`, nil)
 	raw(c, mri(ana), 24*h, "RichText/Media_CallRecording", `<URIObject><RecordingStatus status="Success"></RecordingStatus><a href="https://contoso.example/gravacao">Play</a></URIObject>`, nil)
 	raw(notesID, mri(eu), 4*h, "RichText/Html", "<p>Lembrar de revisar o PR do Bruno</p>", nil)
+	slices.SortStableFunc(t.Messages[grupo], func(a, b Message) int { return strings.Compare(a.ID, b.ID) })
 	return t
 }

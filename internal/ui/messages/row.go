@@ -657,7 +657,7 @@ func fileRemoves(m *core.Message, self string, deleting, elsewhere bool) map[str
 	for _, f := range files {
 		shared := core.IsCanvasFile(f.Type, f.Mode, f.PrettyType) || core.IsListFile(f.Type, f.Mode, f.PrettyType)
 		switch {
-		case elsewhere && carded: // the app's, and the service changes it whole or not at all
+		case elsewhere && (carded || f.Subtype == "slack_audio" && f.Mode == "hosted"): // the app's, or a voice message: the service changes it whole or not at all
 		case x[f.ID], elsewhere && m.User == self:
 			out[f.ID] = false
 		case shared && !last(f.ID):

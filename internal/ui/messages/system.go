@@ -147,7 +147,12 @@ func hiddenKey(h Host) string {
 func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans []richtext.Span, missing, ok bool) {
 	conv, _ := app.Conv(m.Channel)
 	isConversation := conv.Kind == "im" || conv.Kind == "mpim" // aK5v JM
-	txt := func(t string) { spans = append(spans, richtext.Span{Kind: richtext.Text, Text: t}) }
+	raw := func(t string) {                                    // a name, or what has one
+		if t != "" {
+			spans = append(spans, richtext.Span{Kind: richtext.Text, Text: t})
+		}
+	}
+	txt := func(t string) { raw(i18n.L(t)) }
 	member := func(id string) {
 		if app.UserHidden(id) {
 			// RollupMemberButton's RollupName (quVX) for someone the
@@ -195,7 +200,7 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			if isConversation {
 				txt(" was added to the conversation by ")
 			} else {
-				txt(i18n.F(" was added to #{channel} by ", "channel", conv.Name))
+				raw(i18n.F(" was added to #{channel} by ", "channel", conv.Name))
 			}
 			member(m.Inviter)
 		case join && isConversation:
@@ -203,13 +208,13 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			txt(" joined the conversation")
 		case join:
 			actor()
-			txt(i18n.F(" joined #{channel}", "channel", conv.Name))
+			raw(i18n.F(" joined #{channel}", "channel", conv.Name))
 		case isConversation:
 			actor()
 			txt(" left the conversation")
 		default:
 			actor()
-			txt(i18n.F(" left #{channel}", "channel", conv.Name))
+			raw(i18n.F(" left #{channel}", "channel", conv.Name))
 		}
 	case "channel_topic", "group_topic":
 		where := "channel"
@@ -222,10 +227,12 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			pre = ""
 		}
 		if m.Topic == "" {
-			txt(pre + "cleared the " + where + " topic")
+			raw(pre)
+			txt("cleared the " + where + " topic")
 			break
 		}
-		txt(pre + "set the " + where + " topic: ")
+		raw(pre)
+		txt("set the " + where + " topic: ")
 		mrkdwn(m.Topic)
 	case "channel_purpose", "group_purpose":
 		actor()
@@ -234,10 +241,12 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			pre = ""
 		}
 		if m.Purpose == "" {
-			txt(pre + "cleared the channel description")
+			raw(pre)
+			txt("cleared the channel description")
 			break
 		}
-		txt(pre + "set the channel description: ")
+		raw(pre)
+		txt("set the channel description: ")
 		mrkdwn(m.Purpose)
 	case "channel_name", "group_name":
 		actor()
@@ -252,13 +261,25 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 		named := app.Experiment("mpdm_naming") == "on"
 		switch {
 		case conv.Kind == "mpim" && m.OldName == "" && m.NewName != "":
-			txt(pre + "named the conversation “" + m.NewName + "”" + dot)
+			raw(pre)
+			txt("named the conversation “")
+			raw(m.NewName + "”" + dot)
 		case conv.Kind == "mpim" && m.OldName != "" && m.NewName == "":
-			txt(pre + "removed the conversation name “" + m.OldName + "”" + dot)
+			raw(pre)
+			txt("removed the conversation name “")
+			raw(m.OldName + "”" + dot)
 		case conv.Kind == "mpim" && named:
-			txt(pre + "renamed the conversation from “" + m.OldName + "” to “" + m.NewName + "”" + dot)
+			raw(pre)
+			txt("renamed the conversation from “")
+			raw(m.OldName)
+			txt("” to “")
+			raw(m.NewName + "”" + dot)
 		default:
-			txt(pre + "renamed the channel from “" + m.OldName + "” to “" + m.NewName + "”" + dot)
+			raw(pre)
+			txt("renamed the channel from “")
+			raw(m.OldName)
+			txt("” to “")
+			raw(m.NewName + "”" + dot)
 		}
 	case "channel_archive", "group_archive":
 		self := m.User != "" && m.User == app.Self().ID
@@ -276,9 +297,15 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 			pre = ""
 		}
 		if self {
-			txt(pre + "archived " + name + ". The messages and files in this channel are still browsable and available in search. You can unarchive this channel anytime from Channel Details.")
+			raw(pre)
+			txt("archived ")
+			raw(name)
+			txt(". The messages and files in this channel are still browsable and available in search. You can unarchive this channel anytime from Channel Details.")
 		} else {
-			txt(pre + "archived " + name + ". The contents will still be browsable and available in search.")
+			raw(pre)
+			txt("archived ")
+			raw(name)
+			txt(". The contents will still be browsable and available in search.")
 		}
 	case "channel_unarchive", "group_unarchive":
 		name := hashName()
@@ -294,7 +321,9 @@ func systemText(h Host, app *core.App, m *core.Message, redesigned bool) (spans 
 		if !redesigned {
 			pre = ""
 		}
-		txt(pre + "unarchived " + name)
+		raw(pre)
+		txt("unarchived ")
+		raw(name)
 	default:
 		return nil, false, false
 	}

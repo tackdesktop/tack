@@ -34,12 +34,16 @@ type Message struct {
 	pinnedBy    string             // MRI
 	call        *callNote          // a call that ended, in a group
 	forwards    []forward
+	by          string   // who brought somebody in, or changed the name; MRI
+	was         string   // the name there was
+	with        []string // the others of the same event, MRIs, before From
 }
 
 // Properties are the message properties the bridge reads. Mentions is a
 // JSON array inside a string, as Teams sends it.
 type Properties struct {
 	Subject  string    `json:"subject,omitempty"`
+	Title    string    `json:"title,omitempty"` // an announcement's, over the subject
 	Mentions string    `json:"mentions,omitempty"`
 	Emotions []Emotion `json:"emotions,omitempty"`
 	EditTime int64     `json:"edittime,omitempty"`

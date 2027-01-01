@@ -3,6 +3,7 @@ package richtext
 import (
 	"strings"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -234,7 +235,7 @@ func (c *builder) msgCard(a *slack.Attachment, att *Attachment) {
 func (c *builder) cardContext(a *slack.Attachment, name string) (spans []Span, lock, linked bool) {
 	ch := a.ChannelID
 	if ch == "" {
-		return []Span{{Kind: Text, Text: "From another organization"}}, false, false
+		return []Span{{Kind: Text, Text: i18n.L("From another organization")}}, false, false
 	}
 	kind, known := "public", true
 	if ck, ok := c.r.(ConvKinder); ok {
@@ -242,19 +243,19 @@ func (c *builder) cardContext(a *slack.Attachment, name string) (spans []Span, l
 	}
 	switch {
 	case known && (kind == "im" || kind == "mpim"):
-		return []Span{{Kind: Text, Text: "Direct Message"}}, false, true
+		return []Span{{Kind: Text, Text: i18n.L("Direct Message")}}, false, true
 	case !known && name == "":
 		// the channel isn't one the viewer can see: Slack's
 		// messageIsProbablyForwarded
-		return []Span{{Kind: Text, Text: "From a private conversation"}}, false, false
+		return []Span{{Kind: Text, Text: i18n.L("From a private conversation")}}, false, false
 	}
 	chSpan := Span{Kind: Channel, Text: firstNonEmpty(name, ch), ID: ch}
 	lock = kind == "private"
 	switch {
 	case a.IsReplyUnfurl:
-		return []Span{{Kind: Text, Text: "From a thread in "}, chSpan}, lock, true
+		return []Span{{Kind: Text, Text: i18n.L("From a thread in ")}, chSpan}, lock, true
 	case a.IsThreadRootUnfurl:
-		return []Span{{Kind: Text, Text: "Thread in "}, chSpan}, lock, true
+		return []Span{{Kind: Text, Text: i18n.L("Thread in ")}, chSpan}, lock, true
 	}
-	return []Span{{Kind: Text, Text: "Posted in "}, chSpan}, lock, true
+	return []Span{{Kind: Text, Text: i18n.L("Posted in ")}, chSpan}, lock, true
 }

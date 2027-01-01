@@ -193,7 +193,7 @@ func (b *Bridge) catchUp(t Tenant) {
 		latest := ""
 		for _, tm := range ms {
 			if m, ok, err := b.message(tm); err == nil && ok {
-				posts, latest = append(posts, m), max(latest, m.TS)
+				posts, latest = append(append(posts, b.alongside(m, tm.with)...), m), max(latest, m.TS)
 			}
 		}
 		read := latest

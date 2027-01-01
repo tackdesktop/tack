@@ -229,6 +229,12 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 	case "td", "th":
 		w.children(n, st, link)
 		w.cur = append(w.cur, textEl("  ", style{}, ""))
+	case "video":
+		switch src := attr(n, "src"); {
+		case attr(n, "itemtype") == clipType && isClip(src) && !quoted(n): // shown as a file (videoclip.go)
+		default: // its text is for who can't play it
+			w.cur = append(w.cur, textEl("🎬 "+say("Video clip", "Clipe de vídeo"), st, link))
+		}
 	case "img", "emoji":
 		if key := attr(n, "itemid"); attr(n, "itemtype") == orgEmojiType && w.org != nil {
 			if name, _, ok := w.org(key); ok {

@@ -40,7 +40,7 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	default: // a kind of its own, which an edit would undo
 		return "", nil, errNotHere
 	}
-	if len(cards(old)) > 0 {
+	if carded(old) {
 		return "", nil, errors.New("teams: mensagem com cartão não pode ser editada aqui")
 	}
 	if strings.Contains(old.Content, "<table") && old.MessageType != "Text" { // shown as lines, and would be saved as them
@@ -87,6 +87,13 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	return content, props, nil
 }
 
+// carded reports whether m has a card, shown as one here or not.
+func carded(m rawMessage) bool {
+	var list []json.RawMessage
+	inner(m.Properties["cards"], &list)
+	return len(list) > 0 || len(cards(m)) > 0
+}
+
 // sameProps are the properties to send again when the text stays as it is.
 func sameProps(old rawMessage) obj {
 	props := obj{}
@@ -121,7 +128,7 @@ func (b *Bridge) TakeFile(ch, ts string, f slack.File) error {
 	if err != nil {
 		return logged(err)
 	}
-	if len(cards(old)) > 0 {
+	if carded(old) {
 		return logged(errNotHere)
 	}
 	content, props, err := without(old, f)
@@ -159,16 +166,25 @@ func without(old rawMessage, f slack.File) (string, obj, error) {
 		return "", nil, errNoSuchFile
 	}
 	var out strings.Builder
-	found := false
+	found, clip := false, false // clip: in the one that leaves
 	for z := html.NewTokenizer(strings.NewReader(old.Content)); ; {
 		if z.Next() == html.ErrorToken {
 			break
 		}
 		raw := string(z.Raw())
-		if t := z.Token(); !found && t.Data == "img" {
+		t := z.Token()
+		if clip {
+			clip = t.Type != html.EndTagToken || t.Data != "video"
+			continue
+		}
+		if !found && (t.Data == "img" || t.Data == "video" && t.Type == html.StartTagToken) {
 			for _, a := range t.Attr {
-				if src := pictureAt(a.Val); a.Key == "src" && src != "" && slackID("F", old.ID+src) == f.ID {
-					found, raw = true, ""
+				src := a.Val
+				if t.Data == "img" {
+					src = pictureAt(src)
+				}
+				if a.Key == "src" && src != "" && slackID("F", old.ID+src) == f.ID {
+					found, clip, raw = true, t.Data == "video", ""
 				}
 			}
 		}
@@ -210,6 +226,9 @@ func partsOf(m rawMessage) (quotes, pictures []*html.Node) {
 			return
 		case n.Data == "img" && kind != emojiType && kind != orgEmojiType && (strings.Contains(kind, "AMS") || pictureAt(attr(n, "src")) != ""):
 			pictures = append(pictures, n)
+		case n.Data == "video":
+			pictures = append(pictures, n)
+			return
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walk(c)

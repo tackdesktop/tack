@@ -669,13 +669,29 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		return out, false, false
 	}
 	out.Files = filesOf(m)
+	said, all := voices(m)
+	out.Files = append(out.Files, said...)
+	switch {
+	case !all && other.Blocks == nil:
+		var content string
+		content, other = openInstead(m, say("🎤 Voice message", "🎤 Mensagem de voz"))
+		out.Content += content
+	case all && len(said) > 0 && other.Blocks != nil: // it plays here
+		out.Content, other = "", slack.Attachment{}
+	}
 	at, by := m.pinned()
 	out.pinned, out.pinnedBy = at/1000, by
-	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0) {
+	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0 && other.Blocks == nil) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
 	if out.pics == nil {
 		out.pics = map[string]string{}
+	}
+	if title, picture, ok := m.banner(out.pics); ok {
+		p.Title = title
+		if picture.ImageURL != "" {
+			out.Attachments = append(out.Attachments, picture)
+		}
 	}
 	out.Attachments = append(out.Attachments, previews(m, out.pics)...)
 	if other.Blocks != nil {
@@ -745,29 +761,56 @@ func filesOf(m rawMessage) []slack.File {
 var target = regexp.MustCompile(`<target>([^<]+)</target>`)
 var value = regexp.MustCompile(`(?s)<value>(.*?)</value>`)
 
-// activity reads the events Slack also shows: who came, who left, a new name.
+var initiator = regexp.MustCompile(`<initiator>([^<]+)</initiator>`)
+
+// activity reads the events Slack also shows: who came, who left, a new name or
+// description.
 func (m rawMessage) activity(out *Message) bool {
-	who := func() string {
-		if t := target.FindStringSubmatch(m.Content); t != nil {
-			return strings.TrimSpace(t[1])
-		}
-		return ""
+	if i := initiator.FindStringSubmatch(m.Content); i != nil {
+		out.by = strings.TrimSpace(i[1])
 	}
+	people := func() {
+		out.From = ""
+		for _, t := range target.FindAllStringSubmatch(m.Content, -1) {
+			if who := strings.TrimSpace(t[1]); strings.HasPrefix(who, "8:") && who != out.From && !slices.Contains(out.with, who) {
+				if out.From != "" {
+					out.with = append(out.with, out.From)
+				}
+				out.From = who
+			}
+		}
+	}
+	var change struct{ User, OldValue, NewValue string } // of a channel
 	switch strings.TrimPrefix(m.MessageType, "ThreadActivity/") {
 	case "AddMember":
-		out.Event, out.From = "channel_join", who()
+		out.Event = "channel_join"
+		people()
 	case "DeleteMember":
-		out.Event, out.From = "channel_leave", who()
+		out.Event = "channel_leave"
+		people()
 	case "TopicUpdate":
 		v := value.FindStringSubmatch(m.Content)
-		if v == nil {
+		if v == nil || strings.TrimSpace(v[1]) == "" {
 			return false
 		}
 		out.Event, out.Content = "channel_name", html.UnescapeString(v[1])
+		if out.by != "" {
+			out.From = out.by
+		}
+	case "TopicTopicUpdated":
+		if json.Unmarshal([]byte(m.Content), &change) != nil || change.NewValue == "" {
+			return false
+		}
+		out.Event, out.From, out.was, out.Content = "channel_name", change.User, change.OldValue, change.NewValue
+	case "TopicDescriptionUpdated":
+		if json.Unmarshal([]byte(m.Content), &change) != nil {
+			return false
+		}
+		out.Event, out.From, out.Content = "channel_purpose", change.User, change.NewValue
 	default:
 		return false
 	}
-	return strings.HasPrefix(out.From, "8:") || out.Event == "channel_name"
+	return strings.HasPrefix(out.From, "8:") || m.MessageType == "ThreadActivity/TopicUpdate"
 }
 
 const (

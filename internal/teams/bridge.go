@@ -489,9 +489,16 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		switch m.Event {
 		case "channel_join":
 			out.Text = "<@" + out.User + tr("> entrou")
+			if _, known := b.person(b.userID(m.by)); known && m.by != m.From && strings.HasPrefix(m.by, "8:") {
+				out.Inviter = b.userID(m.by)
+			}
 		case "channel_leave":
 			out.Text = "<@" + out.User + tr("> saiu")
+		case "channel_purpose":
+			out.Purpose = escape(m.Content)
+			out.Text = say("set the channel description: ", "definiu a descrição do canal: ") + out.Purpose
 		default:
+			out.OldName, out.NewName = m.was, m.Content
 			out.Text = tr("mudou o nome para “") + escape(m.Content) + "”"
 		}
 		return out, true, nil
@@ -514,6 +521,9 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		}
 		if m.Properties.Subject != "" { // a channel post's title
 			content = "<p><b>" + html.EscapeString(m.Properties.Subject) + "</b></p>" + content
+		}
+		if m.Properties.Title != "" {
+			content = "<h1>" + html.EscapeString(m.Properties.Title) + "</h1>" + content
 		}
 		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed)
 		ch, _ := b.idOf(convIn(m.ConversationLink))
@@ -587,6 +597,7 @@ func (b *Bridge) history(ws *demo.Workspace, id, conv string) error {
 		}
 		root := rootOf(tm)
 		if root == "" {
+			posts = append(posts, b.alongside(m, tm.with)...)
 			at[m.TS] = len(posts)
 			posts = append(posts, m)
 			continue

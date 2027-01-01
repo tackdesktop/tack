@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -552,7 +553,7 @@ func kitLayout(t string) bool {
 
 // unsupported is Slack's per-block error fallback.
 func unsupported() Block {
-	return Block{Kind: Unsupported, Spans: []Span{{Kind: Text, Text: "This content could not be displayed."}}}
+	return Block{Kind: Unsupported, Spans: []Span{{Kind: Text, Text: i18n.L("This content could not be displayed.")}}}
 }
 
 func (c *builder) block(out []Block, b *bk) []Block {
@@ -935,14 +936,14 @@ func (c *builder) element(e *bk, blockID string) (Button, bool) {
 	case "static_select", "external_select", "users_select", "conversations_select", "channels_select",
 		"multi_static_select", "multi_external_select", "multi_users_select", "multi_conversations_select", "multi_channels_select":
 		btn.Kind = "select"
-		btn.Text = "Select an item"
+		btn.Text = i18n.L("Select an item")
 		if e.InitialOption != nil && e.InitialOption.Text.Text != "" {
 			btn.Text = e.InitialOption.Text.Text
 		} else if e.Placeholder != nil && e.Placeholder.Text != "" {
 			btn.Text = e.Placeholder.Text
 		}
 	case "datepicker", "timepicker", "datetimepicker":
-		btn.Text = map[string]string{"datepicker": "Select a date", "timepicker": "Select time", "datetimepicker": "Select date and time"}[e.Type]
+		btn.Text = i18n.L(map[string]string{"datepicker": "Select a date", "timepicker": "Select time", "datetimepicker": "Select date and time"}[e.Type])
 		if e.Placeholder != nil && e.Placeholder.Text != "" {
 			btn.Text = e.Placeholder.Text
 		}

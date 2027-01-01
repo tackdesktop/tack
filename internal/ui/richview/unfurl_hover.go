@@ -12,6 +12,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
 )
@@ -460,10 +461,10 @@ func (l *lay) footerRow(a *richtext.Attachment, icon, text string, x, y, w int, 
 // c-link that opens the bot's profile card (renderAttributionMaybe's
 // ProfileCardTrigger).
 func (l *lay) addAttribution(a *richtext.Attachment, fs *flowStyle, k faceKey, linkCol color.NRGBA, v2 bool) {
-	l.addText("Added by ", fs, k, fs.col, 0, -1, -1)
+	l.addText(i18n.L("Added by "), fs, k, fs.col, 0, -1, -1)
 	name := a.BotName
 	if name == "" {
-		name = "a bot"
+		name = i18n.L("a bot")
 	}
 	var tg int16 = -1
 	switch {

@@ -403,6 +403,9 @@ func (b *Bridge) DocumentFrom(ctx context.Context, link string, off int64) (io.R
 	if b.remote == nil {
 		return nil, none, errFile
 	}
+	if isClip(link) {
+		return b.remote.clipFrom(ctx, link, off)
+	}
 	for again := false; ; again = true {
 		s, err := b.stored(ctx, link, again)
 		if err != nil {

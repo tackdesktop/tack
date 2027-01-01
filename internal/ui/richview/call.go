@@ -45,7 +45,7 @@ func (l *lay) callCard(c *richtext.CallCard, x, y, w int) int {
 	if l.opts.Muted {
 		fs.col = p.Text3
 	}
-	lh, tw := l.plainFlow("Call", x, y, w, &fs, -1)
+	lh, tw := l.plainFlow(i18n.L("Call"), x, y, w, &fs, -1)
 	// ExpandableTrigger
 	var key any = c // a call without an id: this Doc's card
 	if c.ID != "" {

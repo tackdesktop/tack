@@ -20,6 +20,10 @@
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Translate a message, with Teams' own translation | ✅ |
 | GIFs: find one with `/giphy`, see it before sending; the ones that arrive move | ✅ |
+| A message forwarded in Teams, as a card with who wrote it, its pictures and files, and the way to it | 🧪 |
+| Tables, titles and dividers written in Teams | 🧪 shown as Slack's; a message with a table can't be edited here |
+| Video clips and voice messages recorded in Teams, played in the conversation | 🧪 |
+| Announcements in channels, with their title and picture; Loop components, as a link | 🧪 |
 | Forward, with a note, pictures and documents | ✅ text and pictures; 🧪 documents, which go as a link with the access they already have |
 | Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |

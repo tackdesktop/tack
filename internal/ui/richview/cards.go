@@ -342,7 +342,7 @@ func (l *lay) attachment(b *richtext.Block, x, y, w int) int {
 		}
 		footer := a.Footer
 		if a.IsShare && a.ShareChannel != "" && len(footer) == 0 {
-			footer = []richtext.Span{{Text: "Posted in "}, {Kind: richtext.Channel, Text: "#" + strings.TrimPrefix(a.ShareChannel, "#")}}
+			footer = []richtext.Span{{Text: i18n.L("Posted in ")}, {Kind: richtext.Channel, Text: "#" + strings.TrimPrefix(a.ShareChannel, "#")}}
 		}
 		l.addSpansPlain(footer, &fs)
 		k := l.faceFor(fs.face, fs.size, 0)
@@ -1044,9 +1044,9 @@ func (l *lay) galleryTile(f *richtext.File, r image.Rectangle, dim [2]float64, n
 // with no duration). Tiles ≤154px wide use the x-small pill (64 wide, 4px
 // gap).
 func (l *lay) videoPill(f *richtext.File, r image.Rectangle) {
-	txt := "Video"
+	txt := i18n.L("Video")
 	if f.IsAudio {
-		txt = "Audio"
+		txt = i18n.L("Audio")
 	}
 	if f.DurationMS > 0 {
 		txt = durationText(f.DurationMS)

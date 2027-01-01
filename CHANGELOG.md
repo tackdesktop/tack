@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.19
+
+**Messages**
+
+- A message forwarded in Teams is a card with who wrote it, when and where, its pictures and its files, and a click goes to it. It was a quote that said none of that.
+- Tables, titles and dividers that come from Teams are Slack's own. A table was lines with its cells side by side.
+- A video clip recorded in Teams plays in the conversation. It was only the words "Video-Clip".
+- A voice message sent from the phone plays as Slack's audio clips do, when it is where Tack can read it.
+- An announcement in a channel has its title and its picture, which were missing. A piece of code of the former Teams says its name, its language and how many lines it has, and a Loop component has its link.
+- Who brought somebody into a group or a channel is said, and when several people come at once each of them is. Only the first was. A channel's new name and new description are in the conversation too.
+- Editing or taking a file out of a message that has one of these leaves the rest of it as it was, or is refused when that can't be.
+- More of the messages' own words are in your language: where a shared message is from, **Show more**, **Copied!**, who joined and left, a renamed channel.
+
 ## 0.9.18
 
 **Messages**

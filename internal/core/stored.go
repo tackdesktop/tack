@@ -16,7 +16,12 @@ func (a *App) InStorage(link string) bool {
 		return false
 	}
 	u, err := url.Parse(link)
-	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(strings.ToLower(u.Hostname()), ".sharepoint.com")
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return strings.HasSuffix(host, ".sharepoint.com") ||
+		(strings.HasSuffix(host, ".asm.skype.com") || strings.HasSuffix(host, ".asyncgw.teams.microsoft.com")) && strings.HasPrefix(u.Path, "/v1/objects/") // a clip or a voice message of Teams
 }
 
 // openRange is what the file at rawURL answers from its byte off on.

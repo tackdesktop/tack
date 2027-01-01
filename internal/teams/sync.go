@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"slices"
@@ -200,6 +201,35 @@ func (b *Bridge) translate(raw rawMessage) (m slack.Message, root string, delete
 	return m, root, false, true
 }
 
+// alongside are the messages for the others of an event: Teams tells of several
+// people at once, and Slack has a message for each, which it shows as one line.
+// They come right before m, so that the last message stays the one Teams has.
+func (b *Bridge) alongside(m slack.Message, mris []string) []slack.Message {
+	secs, micros, _ := strings.Cut(m.TS, ".")
+	at, err := strconv.ParseInt(secs+micros, 10, 64)
+	if err != nil || len(micros) != 6 {
+		return nil
+	}
+	out := make([]slack.Message, len(mris))
+	for i, mri := range mris {
+		b.meet(mri, "")
+		t, was := at-int64(len(mris)-i), m.User
+		out[i] = m
+		out[i].User, out[i].TS = b.userID(mri), fmt.Sprintf("%d.%06d", t/1e6, t%1e6)
+		out[i].Text = strings.Replace(m.Text, "<@"+was+">", "<@"+out[i].User+">", 1)
+	}
+	return out
+}
+
+// alongsideIn is alongside for a message as it came.
+func (b *Bridge) alongsideIn(raw rawMessage, m slack.Message) []slack.Message {
+	if m.Subtype != "channel_join" && m.Subtype != "channel_leave" {
+		return nil
+	}
+	tm, _, _ := raw.message()
+	return b.alongside(m, tm.with)
+}
+
 // merge stores a page and returns the thread roots it lacks.
 func (b *Bridge) merge(ch string, raws []rawMessage) (missing []string) {
 	var posts []slack.Message
@@ -218,7 +248,7 @@ func (b *Bridge) merge(ch string, raws []rawMessage) (missing []string) {
 			replies[root] = append(replies[root], m)
 			continue
 		}
-		posts = append(posts, m)
+		posts = append(append(posts, b.alongsideIn(raw, m)...), m)
 		have[m.TS] = true
 	}
 	w := b.sess.World
@@ -829,6 +859,9 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			}
 			m.ThreadTS = root
 			ms = append(ms, m)
+			with := b.alongsideIn(raw, m)
+			slices.Reverse(with) // oldest first is from the end
+			ms = append(ms, with...)
 		}
 	}
 	for i := len(ms) - 1; i >= 0; i-- { // oldest first

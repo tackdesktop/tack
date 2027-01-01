@@ -90,7 +90,12 @@ type fakePage struct {
 	// pages is what the service of previews tells of a link, after about
 	pages map[string]string
 	about time.Duration
+	// clip is a clip's bytes, as ranges or whole
+	clip      []byte
+	clipWhole bool
 }
+
+var rangeRe = regexp.MustCompile(`Range: 'bytes=(\d+)-'`)
 
 var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
 
@@ -118,6 +123,21 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 		}
 		raw, _ := json.Marshal([]byte(page))
 		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"contentType":"application/json"}}]}`), out)
+	}
+	if at := rangeRe.FindStringSubmatch(expr); at != nil { // a clip's
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.asked = append(p.asked, "CLIP "+at[1])
+		off, _ := strconv.Atoi(at[1])
+		if p.clip == nil || off >= len(p.clip) && !p.clipWhole {
+			return json.Unmarshal([]byte(`{"results":[{"status":`+map[bool]string{true: "404", false: "416"}[p.clip == nil]+`,"body":null}]}`), out)
+		}
+		part, left := p.clip, len(p.clip)
+		if !p.clipWhole {
+			part, left = p.clip[off:min(off+1000, len(p.clip))], len(p.clip)-off
+		}
+		raw, _ := json.Marshal(part)
+		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"whole":`+strconv.FormatBool(p.clipWhole)+`,"left":`+strconv.Itoa(left)+`}}]}`), out)
 	}
 	if strings.Contains(expr, "'skype_token '") && strings.Contains(expr, "/v1/objects/") { // a picture's
 		p.mu.Lock()

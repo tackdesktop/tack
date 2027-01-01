@@ -3,6 +3,7 @@ package teams
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/net/html"
 
 	"github.com/some-du6e/clack/internal/emoji"
 	"github.com/some-du6e/clack/internal/slack"
@@ -64,6 +67,14 @@ func cardsAndActs(m rawMessage) ([]slack.Attachment, map[string]cardAct, map[str
 		}
 		w := cardWriter{from: from, acts: acts, pics: pics}
 		switch {
+		case strings.EqualFold(c.ContentType, audioCard), c.ContentType == bannerCard: // in the message itself
+			continue
+		case c.ContentType == snippetCard:
+			w.snippet(body)
+		case strings.EqualFold(c.ContentType, loopCard):
+			if at := str(body, "componentUrl"); !strings.Contains(m.Content, html.EscapeString(at)) {
+				w.link(say("Open the Loop component", "Abrir o componente do Loop"), at)
+			}
 		case strings.Contains(c.ContentType, "o365connector"), body["@type"] == "MessageCard", body["sections"] != nil:
 			w.connector(body)
 		case strings.Contains(c.ContentType, "adaptive"), body["type"] == "AdaptiveCard":
@@ -87,6 +98,69 @@ func cardsAndActs(m rawMessage) ([]slack.Attachment, map[string]cardAct, map[str
 		}
 	}
 	return out, acts, pics
+}
+
+const (
+	bannerCard  = "application/vnd.microsoft.teams.messaging-announcementBanner"
+	snippetCard = "application/vnd.microsoft.card.codesnippet"
+	loopCard    = "application/vnd.microsoft.card.fluidEmbedCard"
+)
+
+// snippet is a piece of code of the former Teams, which has it elsewhere: what
+// it is, and where it can be read.
+func (w *cardWriter) snippet(c map[string]any) {
+	about := []string{say("Code snippet", "Trecho de código")}
+	if l := str(c, "language"); l != "" {
+		about = append(about, l)
+	}
+	if n, err := strconv.Atoi(fmt.Sprint(c["lines"])); err == nil && n == 1 {
+		about = append(about, say("1 line", "1 linha"))
+	} else if n > 1 {
+		about = append(about, fmt.Sprintf(say("%d lines", "%d linhas"), n))
+	}
+	w.title(or(str(c, "name"), about[0]))
+	w.say(strings.Join(about, " · "))
+	w.buttons = append(w.buttons, obj{"type": "button", "action_id": openCard, "value": openCard, "text": obj{"type": "plain_text", "text": say("Open in Teams", "Abrir no Teams"), "emoji": true}})
+}
+
+// banner is an announcement's in a channel: its title, and its picture as a card
+// that is only that, when it has one. ok is false for any other message.
+func (m rawMessage) banner(pics map[string]string) (title string, picture slack.Attachment, ok bool) {
+	var list []struct {
+		ContentType string          `json:"contentType"`
+		Content     json.RawMessage `json:"content"`
+	}
+	inner(m.Properties["cards"], &list)
+	for _, c := range list {
+		if c.ContentType != bannerCard {
+			continue
+		}
+		type image struct {
+			Src    string  `json:"src"`
+			Alt    string  `json:"imageAltText"`
+			Width  flexInt `json:"imageWidth"`
+			Height flexInt `json:"imageHeight"`
+		}
+		var v struct {
+			Images struct {
+				Whole image `json:"origImage"`
+				Shown image `json:"croppedImage"`
+			} `json:"imageData"`
+		}
+		inner(c.Content, &v)
+		_ = json.Unmarshal(m.Properties["title"], &title)
+		i := v.Images.Shown
+		if i.Src == "" {
+			i = v.Images.Whole
+		}
+		if at := pictureAt(i.Src); at != "" {
+			k := slackID("", at)
+			pics[k] = at
+			picture = slack.Attachment{Fallback: or(i.Alt, say("Picture of the announcement", "Imagem do comunicado")), ImageURL: cardPic + k, ImageWidth: int(i.Width), ImageHeight: int(i.Height)}
+		}
+		return strings.TrimSpace(title), picture, true
+	}
+	return "", picture, false
 }
 
 var swift = regexp.MustCompile(`<Swift[^>]*\sb64="([A-Za-z0-9+/=]+)"`)

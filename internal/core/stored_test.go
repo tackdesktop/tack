@@ -52,7 +52,13 @@ func TestStoredDownload(t *testing.T) {
 	start("F0")
 	dlWait(t, a, "F0", 5*time.Second, func(_ Download, ok bool) bool { return !ok })
 	a.NotSlack = true
-	for _, other := range []string{"http://acme.sharepoint.com/x", "https://acme.sharepoint.com.evil.example/x", "https://a@acme.sharepoint.com/x", "https://files.slack.com/x", ""} {
+	for _, clip := range []string{"https://eu-api.asm.skype.com/v1/objects/0-a/views/video", "https://br-prod.asyncgw.teams.microsoft.com/v1/objects/0-a/views/audio"} {
+		if !a.InStorage(clip) {
+			t.Errorf("%s isn't read", clip)
+		}
+	}
+	for _, other := range []string{"http://acme.sharepoint.com/x", "https://acme.sharepoint.com.evil.example/x", "https://a@acme.sharepoint.com/x", "https://files.slack.com/x", "",
+		"https://eu-api.asm.skype.com/v1/users/x", "https://asm.skype.com.evil.example/v1/objects/0-a/views/video", "http://eu-api.asm.skype.com/v1/objects/0-a/views/video"} {
 		if a.InStorage(other) {
 			t.Errorf("%s is in the storage", other)
 		}

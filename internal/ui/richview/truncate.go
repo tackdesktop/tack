@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/some-du6e/clack/internal/expandable"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 )
 
@@ -118,9 +119,9 @@ func truncateBlocks(bs []richtext.Block, maxChars, maxNewlines int) (out []richt
 
 // withExpander adds the " Show more" / "Show less" link to text blocks.
 func withExpander(bs []richtext.Block, more bool) []richtext.Block {
-	label := "Show less"
+	label := i18n.L("Show less")
 	if more {
-		label = "Show more"
+		label = i18n.L("Show more")
 	}
 	link := richtext.Span{Kind: richtext.Link, Text: label, URL: expandURL}
 	if more && len(bs) > 0 {
