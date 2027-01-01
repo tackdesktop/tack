@@ -640,6 +640,7 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	c.ed.plainText = PlainTextMode(c.api.a)
 	c.ed.smart = SmartSymbols(c.api.a)
+	c.ed.shorten = c.api.a != nil && c.api.a.NotSlack && !c.api.a.PrefBool("disable_link_truncation", false)
 	syncShowFormatting(c.api)
 	c.ed.upMode, c.ed.upBrowse = UpArrowShortcut(), c.edit == nil && c.api.a != nil && c.api.upToBrowse()
 	c.syncEmojiSet()

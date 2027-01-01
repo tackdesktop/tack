@@ -10,6 +10,10 @@
 - A mention in a group counted twice on **Activity**: as a mention and as a message.
 - An answer to a post of yours that came together with the post was lost until the thread was opened.
 
+**Messages**
+
+- A long link that you paste on its own shows its two ends, with […] between them, as in Slack, and opens the whole address. **Shorten external links**, in Preferences, **Advanced**, turns it off. The box was there and did nothing.
+
 **Focus mode**
 
 - The moon pauses notifications, as it says: Teams is asked not to disturb you, on every device, until the time you chose. It only changed how Tack looks. Ended on the phone or in Teams, it is over here too.

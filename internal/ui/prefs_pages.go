@@ -841,7 +841,8 @@ func (p *prefsModal) advancedPage(f *prefsForm) {
 	f.option("plaintext", "Format messages with markup", "The text formatting toolbar won’t show in the composer.", a.plainTextOn(), false, a.togglePlainText)
 	// Slack's InputOptionsPref: the box is !disable_link_truncation,
 	// written with setUserPrefByApi; nothing else in the web client reads
-	// it (the prefs-dialog chunks are its only readers)
+	// it (the prefs-dialog chunks are its only readers). Outside Slack the
+	// box decides (composer/link_url.go shortenPasted)
 	f.check("disable_link_truncation", "Shorten external links", "When pasting links to places outside Slack, URLs will be shortened.", false, true)
 	f.subheading("When writing a message, press Enter to…")
 	// msg_input_send_btn: the composer sends on Mod+Enter (editor_keys.go)

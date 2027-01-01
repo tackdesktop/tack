@@ -550,3 +550,30 @@ func linkTrimLength(rs []rune, trailing bool) int {
 	}
 	return a
 }
+
+// shortenPasted is the end of Slack's prepareDeltaForPaste: when all that is
+// pasted is one address, the link says truncateUrl of it. In Slack every such
+// address is a slug first (notePastedLinks), and so this is for other services
+// alone, where Preferences' "Shorten external links" turns it off. rich is what came with the address u, nil for text alone; style is
+// the caret's. It is nil when the paste goes in as it came.
+func shortenPasted(u string, rich *Doc, style Style) *Doc {
+	if rich != nil {
+		if rich.Text() != u || rich.Len() == 0 || rich.Lines[0].Kind != Para {
+			return nil
+		}
+		for _, a := range rich.Attrs {
+			if a.Atom != nil || a.Style&Code != 0 || a.Link != "" && a.Link != u {
+				return nil
+			}
+		}
+		style = rich.Attrs[0].Style
+	}
+	to := transformLink(u)
+	short := truncateURL(to)
+	if short == to {
+		return nil
+	}
+	d := NewDoc()
+	d.Insert(0, short, Attr{Style: style, Link: to})
+	return d
+}

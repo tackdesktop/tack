@@ -306,6 +306,9 @@ type Editor struct {
 	refused  string // the last paste over the limit
 	// smart is "Enable smart quotes and symbols" (smart_symbols.go).
 	smart bool
+	// shorten has a long link that is all of a paste show less than its
+	// address (link_url.go shortenPasted)
+	shorten bool
 	// upMode is UpArrowShortcut's value and upBrowse
 	// up_to_browse_kb_shortcut, for upArrow.
 	upMode   int
@@ -1148,6 +1151,11 @@ func (e *Editor) pasteClip(s, html string, texty *Doc) {
 		}
 		if rich == nil {
 			rich = docFromPlainText(s, lo == d.LineStart(line))
+		}
+		if e.shorten && edIsURL(s) {
+			if short := shortenPasted(s, rich, a.Style); short != nil {
+				rich = short
+			}
 		}
 	}
 	ownDoc := e.clipDoc
