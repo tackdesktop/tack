@@ -559,6 +559,9 @@ func (a *App) sbMenuInfo(c *convInfo, move bool) popups.ChannelMenuInfo {
 		// getChannelSectionsTemplate's guard: a member, not archived
 		NoSections:    c.Archived || c.Preview,
 		MoveToSection: a.exp("channel_ia_header_refinements") == "on"}
+	if c.Kind == "im" {
+		i.Await = popups.AwaitLabel(a, c.User)
+	}
 	secs := a.model().Sections
 	for k := range secs {
 		i.Custom = i.Custom || custom(&secs[k])

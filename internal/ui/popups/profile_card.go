@@ -1347,6 +1347,10 @@ func pfMoreItemsFor(h Host, u core.User, withFull bool, closeCard func(), previe
 		sep()
 		items = append(items, files("View files"))
 	}
+	if l := AwaitLabel(h, id); l != "" {
+		sep()
+		items = append(items, MenuItem{Key: "await", Label: l, Do: func() { await(h, id) }})
+	}
 	sep()
 	items = append(items,
 		MenuItem{Label: "Copy member ID", DoCtx: func(gtx layout.Context) {

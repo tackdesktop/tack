@@ -174,6 +174,9 @@ func newChannelMenu(h Host, anchor image.Point, convID string, alignRight bool) 
 			}
 			return nsMenuMute.T(muteLabel)
 		}), Do: func() { actToggleMute(h, convID, noun) }})
+		if l := AwaitLabel(h, c.User); l != "" {
+			items = append(items, MenuItem{Key: "await", Label: l, Do: func() { await(h, c.User) }})
+		}
 	}
 	switch {
 	case c.Preview:
@@ -220,6 +223,8 @@ func ChannelMenuAction(h Host, convID, key string) func() {
 		return func() { actToggleStar(h, convID, noun) }
 	case "toggle_mute":
 		return func() { actToggleMute(h, convID, noun) }
+	case "await":
+		return func() { await(h, c.User) }
 	case "close":
 		return func() { actClose(h, convID) }
 	case "leave":
@@ -238,6 +243,7 @@ func ChannelMenuAction(h Host, convID, key string) func() {
 type ChannelMenuInfo struct {
 	ID, Kind       string // Kind: core's ("channel", "private", "im", "mpim", "app")
 	Muted, Starred bool
+	Await          string // the row about the person of a conversation between two (AwaitLabel)
 
 	// The section rows (Slack's getChannelSectionsTemplate, sidebar):
 	// NoSections drops them (archived, or not a member); Custom is
@@ -318,8 +324,11 @@ func ChannelMenuItems(c ChannelMenuInfo, do func(key string) func()) []MenuItem 
 	items = append(items,
 		MenuItem{Key: "toggle_mute", Label: nsMenuMute.T(mute)},
 		MenuItem{Key: "mark_read", Label: t("Mark as read")},
-		MenuItem{Key: "separator_2", Separator: true},
 	)
+	if c.Await != "" {
+		items = append(items, MenuItem{Key: "await", Label: c.Await})
+	}
+	items = append(items, MenuItem{Key: "separator_2", Separator: true})
 	if c.dm() {
 		items = append(items, MenuItem{Key: "close", Label: t("Close conversation")})
 	} else {

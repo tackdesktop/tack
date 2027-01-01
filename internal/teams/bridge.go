@@ -103,6 +103,7 @@ type Bridge struct {
 	rewrites    sync.Map               // conversation and ts -> *sync.Mutex (edit.go)
 	rolls       map[string]roll        // who is in a channel or a team, for a minute (rolls.go)
 	tagging     tagging                // the changes of groups (tag_edit.go)
+	states      heard                  // how people are (await.go)
 	shelves     map[string]*shelf      // channel -> its folder's files (shelf.go)
 	roots       map[string]channelRoot // channel -> its folder (in_folder.go)
 	docs        map[string]*docsFound  // what was asked -> the documents (mydocs.go)

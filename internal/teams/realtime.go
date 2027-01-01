@@ -556,6 +556,7 @@ func (b *Bridge) setPresence(mri, p string, quiet bool) {
 	out, reply := b.awayOf(mri)
 	b.sess.World.SetPresence(b.userID(mri), presence, demo.StatusLine{Text: text, Emoji: emoji, Until: b.noteUntil(mri),
 		Away: out, Reply: reply, Paused: quiet && mri != b.tenant.Self})
+	b.cameBack(mri, p)
 }
 
 // Touched is the viewer using the app.

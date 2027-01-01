@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.25
+
+**People**
+
+- **Notify me when available**, in somebody's menu and in that of your conversation with them: Tack tells you, once, when they can talk. It is offered while they are busy, away or in a meeting. It is kept here, in Tack, and waits while your own notifications are paused.
+
 ## 0.9.24
 
 **Groups**

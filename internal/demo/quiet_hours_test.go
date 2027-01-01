@@ -45,3 +45,27 @@ func TestQuietHours(t *testing.T) {
 		}
 	}
 }
+
+// The viewer's notifications are paused by their hand or within their hours, and not by
+// hours that come later.
+func TestPaused(t *testing.T) {
+	w := newTestWorld(t).w
+	now := time.Now()
+	hours := func(from, to time.Time) {
+		w.fs.SetPrefs(map[string]any{"dnd_enabled": "true", "dnd_days": "every_day", "dnd_start_hour": from.Format("15:04"), "dnd_end_hour": to.Format("15:04")})
+	}
+	if hours(now.Add(-time.Hour), now.Add(time.Hour)); !w.Paused() {
+		t.Error("within the hours, and not paused")
+	}
+	if hours(now.Add(2*time.Hour), now.Add(3*time.Hour)); w.Paused() {
+		t.Error("the hours are later, and paused")
+	}
+	w.Stand(false, now.Add(time.Hour))
+	if !w.Paused() {
+		t.Error("paused by hand, and not paused")
+	}
+	w.Stand(false, now.Add(-time.Minute))
+	if w.Paused() {
+		t.Error("the pause is over, and paused")
+	}
+}

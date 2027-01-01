@@ -79,6 +79,7 @@ type World struct {
 	lastMicro int64
 	convs     []slack.Conversation
 	users     map[string]*slack.User
+	awaited   map[string]bool                       // who the viewer is to be told about (custom_await.go)
 	hist      map[string][]slack.Message            // newest first
 	replies   map[string]map[string][]slack.Message // channel -> parent ts -> oldest first
 	pins      map[string][]livePin

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/url"
 	"reflect"
@@ -1269,6 +1270,7 @@ type state struct {
 	Activity map[string]int64     `json:"activity,omitempty"`
 	Cleared  map[string]int64     `json:"cleared,omitempty"`
 	Statuses []plannedStatus      `json:"statuses,omitempty"`
+	Awaited  []string             `json:"awaited,omitempty"`
 }
 
 type savedState struct {
@@ -1292,7 +1294,7 @@ func (w *World) State(owner string) ([]byte, error) {
 		}
 	}
 	st.Threads, st.Activity, st.Cleared = w.keptSubsLocked(), latest(w.actDone), latest(w.cleared)
-	st.Statuses = slices.Clone(w.planned)
+	st.Statuses, st.Awaited = slices.Clone(w.planned), slices.Sorted(maps.Keys(w.awaited))
 	w.mu.Unlock()
 	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
 	return json.Marshal(st)
@@ -1310,7 +1312,10 @@ func (w *World) Restore(raw []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.planned = st.Statuses
+	w.planned, w.awaited = st.Statuses, map[string]bool{}
+	for _, id := range st.Awaited {
+		w.awaited[id] = true
+	}
 	for id, at := range st.Activity {
 		w.actDone[id] = at
 	}

@@ -87,6 +87,7 @@
 | | |
 |---|---|
 | Who is available, busy, in a call | ✅ |
+| Be told once when somebody is available | 🧪 only in Tack; the list Teams keeps for that isn't read nor changed |
 | Status messages of other people | ✅ |
 | Who is out of office or has their notifications paused, over the message field and in the sidebar; their automatic reply in the card and in the profile | 🧪 |
 | Set a status message, with an end time | ✅ |
