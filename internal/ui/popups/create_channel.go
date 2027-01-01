@@ -15,6 +15,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 	"github.com/some-du6e/clack/internal/i18n"
 
@@ -620,6 +621,7 @@ type AddPeopleModal struct {
 	query   string
 	gen     int
 	results []core.User
+	cant    map[string]string // of results, who can't be added, and why
 	rowBtn  []widget.Clickable
 	picked  []core.User
 	chipBtn []widget.Clickable
@@ -737,6 +739,7 @@ func NewAddPeopleModal(h Host, ch core.Conv) *AddPeopleModal {
 			pre += part.Text
 		}
 	}
+	p.whoCant(p.gen)
 	p.modal = NewModal(h, ModalOpts{Title: pre, TitleIcon: ic, TitleAfter: ch.Name + post, Body: p.layout,
 		Buttons: []*ModalButton{p.skip}, FocusStops: func() []event.Tag { return []event.Tag{&p.ed} }})
 	return p
@@ -868,7 +871,7 @@ func (p *AddPeopleModal) search(q string) {
 	p.query = q
 	p.gen++
 	gen := p.gen
-	p.results = nil // Enter must never accept a match for the previous query
+	p.results, p.cant = nil, nil // Enter must never accept a match for the previous query
 	if strings.TrimSpace(q) == "" {
 		return
 	}
@@ -888,7 +891,7 @@ func (p *AddPeopleModal) search(q string) {
 		}
 		out := us[:0:0]
 		for _, u := range us {
-			if u.ID == self || u.IsBot || p.in[u.ID] {
+			if u.ID == self || u.IsBot || p.huddle != nil && p.in[u.ID] {
 				continue
 			}
 			out = append(out, u)
@@ -896,8 +899,42 @@ func (p *AddPeopleModal) search(q string) {
 				break
 			}
 		}
-		p.results = out
+		p.results, p.cant = out, map[string]string{}
+		for _, u := range out {
+			if p.in[u.ID] {
+				p.cant[u.ID] = i18n.T("channel_invite", "Already in this conversation")
+			}
+		}
+		p.whoCant(gen)
 	})
+}
+
+// whoCant asks which of the results can't be added (inviteExceptionReason).
+// With none, it only has the answer at hand for the first search.
+func (p *AddPeopleModal) whoCant(gen int) {
+	a := p.h.Core()
+	if p.huddle != nil || a == nil || a.CantJoin == nil || p.ch.Kind == "im" || p.ch.Kind == "mpim" {
+		return
+	}
+	ids := make([]string, len(p.results))
+	for i, u := range p.results {
+		ids[i] = u.ID
+	}
+	run(p.h, func(ctx context.Context) (map[string]string, error) { return a.CantJoin(ctx, p.ch.ID, ids), nil }, func(codes map[string]string, _ error) {
+		if gen != p.gen || p.h.Core() != a {
+			return
+		}
+		for id, code := range codes {
+			if why := a.WhyNotJoin(code, p.ch.ID); why != "" && p.cant != nil {
+				p.cant[id] = why
+			}
+		}
+	})
+}
+
+// first is who Enter picks.
+func (p *AddPeopleModal) first() int {
+	return slices.IndexFunc(p.results, func(u core.User) bool { return p.cant[u.ID] == "" })
 }
 
 func (p *AddPeopleModal) events(gtx layout.Context) {
@@ -916,15 +953,15 @@ func (p *AddPeopleModal) events(gtx layout.Context) {
 				p.search(t)
 			}
 		case widget.SubmitEvent:
-			if len(p.results) > 0 {
-				p.Pick(p.results[0])
+			if i := p.first(); i >= 0 {
+				p.Pick(p.results[i])
 			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" && !p.warns() {
 				p.Add() // with something to read first, only the button adds
 			}
 		}
 	}
 	for i := range p.rowBtn {
-		if i < len(p.results) && p.rowBtn[i].Clicked(gtx) {
+		if i < len(p.results) && p.rowBtn[i].Clicked(gtx) && p.cant[p.results[i].ID] == "" {
 			p.Pick(p.results[i])
 			break
 		}
@@ -1015,19 +1052,27 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 		box := image.Rect(0, y, w, y+rh*len(p.results)+dp(gtx, 12))
 		card(gtx, cl, box, dp(gtx, 8))
 		ry := y + dp(gtx, 6)
+		first := p.first()
 		for i, u := range p.results {
+			cant := p.cant[u.ID]
 			at(gtx, image.Pt(0, ry), func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Exact(image.Pt(w, rh))
 				return clickBox(gtx, &p.rowBtn[i], func(gtx layout.Context, sz image.Point, hovered bool) {
-					if hovered || i == 0 {
+					if cant == "" && (hovered || i == first) {
 						fill(gtx, image.Rectangle{Max: sz}, cl.Highlight)
 					}
 				}, func(gtx layout.Context) layout.Dimensions {
-					fg, fg2 := cl.Fg, cl.Fg3
-					if p.rowBtn[i].Hovered() || i == 0 {
+					fg, fg2, more := cl.Fg, cl.Fg3, u.RealName
+					switch {
+					case cant != "": // isDisabled: dimmed, with its reason beside the name
+						fg, fg2, more = cl.Muted, cl.Muted, cant
+					case p.rowBtn[i].Hovered() || i == first:
 						fg, fg2 = cl.HighText, cl.HighText
 					}
 					at(gtx, image.Pt(dp(gtx, 16), (rh-dp(gtx, 20))/2), func(gtx layout.Context) layout.Dimensions {
+						if cant != "" {
+							defer paint.PushOpacity(gtx.Ops, .5).Pop()
+						}
 						return avatar(gtx, p.h, u.Avatar, 20)
 					})
 					name := userName(u)
@@ -1039,12 +1084,12 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 							return text(gtx, th, 15, theme.Bold, fg, name)
 						})
 					})
-					if u.RealName != "" && u.RealName != name {
+					if more != "" && more != name {
 						rx := nx + nw + dp(gtx, 8)
 						at(gtx, image.Pt(rx, 0), func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, w-rx-dp(gtx, 16)), rh)}
 							return vcenter(gtx, rh, func(gtx layout.Context) layout.Dimensions {
-								return text(gtx, th, 15, theme.Regular, fg2, u.RealName)
+								return text(gtx, th, 15, theme.Regular, fg2, more)
 							})
 						})
 					}

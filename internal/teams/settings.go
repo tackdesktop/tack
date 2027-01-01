@@ -283,6 +283,7 @@ func (b *Bridge) Leave(ch string) error {
 }
 
 func (b *Bridge) Kick(ch, user string) error {
+	defer b.forgetRolls()
 	u, ok := b.person(user)
 	if !ok {
 		return logged(errNotHere)
@@ -331,6 +332,7 @@ func (b *Bridge) drop(ch, mri, what string) error {
 // Invite adds people to a group chat. They don't get what was said before:
 // sharing the past is a choice the interface doesn't offer.
 func (b *Bridge) Invite(ch string, users []string) error {
+	defer b.forgetRolls()
 	if strings.HasPrefix(ch, "C") {
 		if _, _, private := b.private(ch); private {
 			return b.addToChannel(ch, users)

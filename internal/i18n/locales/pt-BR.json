@@ -2660,6 +2660,7 @@
  "Not in channel": "Fora do canal",
  "Not in the plugin Library": "Não está na biblioteca de plugins",
  "Not in this channel": "Não está neste canal",
+ "Not in {team}": "Não está em {team}",
  "Not on Slack": "Fora do Slack",
  "Not saved: expected a JSON object": "Não salvo: era esperado um objeto JSON",
  "Not searching in this channel?": "Não quer buscar neste canal?",

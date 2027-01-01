@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.18
+
+**Channels**
+
+- **Add people** shows who is in the channel already, and in a private channel of Teams who isn't in its team, as Slack does: dimmed, with the reason beside the name. Before, you could pick them, and only heard no after Add.
+
 ## 0.9.17
 
 **Status**

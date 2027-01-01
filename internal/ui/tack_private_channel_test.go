@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"image"
 	"net/url"
 	"slices"
@@ -140,6 +141,39 @@ func TestTackPrivateChannel(t *testing.T) {
 	set(func() { owner = true })
 	c.ForgetGrants(ch)
 	e.until("the new rights", 5*time.Second, func() bool { e.frame(); return c.ChannelGrant(ch, core.PermAssignChannelManager) })
+
+	// the list says who can't be added and why, and Enter passes them over
+	name := func(u core.User) string { return firstNonEmptyStr(u.DisplayName, u.RealName) }
+	c.CantJoin = func(_ context.Context, _ string, ids []string) map[string]string {
+		cant := map[string]string{}
+		for _, id := range ids {
+			switch {
+			case slices.ContainsFunc(in, func(u core.User) bool { return u.ID == id }):
+				cant[id] = "already_in_channel"
+			case id == out[1].ID:
+				cant[id] = "not_in_team"
+			}
+		}
+		return cant
+	}
+	for _, c := range []struct {
+		who  core.User
+		says string
+	}{{in[0], "Já está neste canal"}, {out[1], "Não está em Engenharia"}} {
+		m = add()
+		e.typeText(name(c.who))
+		e.until("why not "+name(c.who), 5*time.Second, func() bool { e.frame(); return strings.Contains(words(), c.says) })
+		e.darkShot("private-channel-cant-" + c.who.ID)
+		e.press(key.NameReturn, 0)
+		e.settle(50 * time.Millisecond)
+		if slices.ContainsFunc(m.Picked(), func(u core.User) bool { return u.ID == c.who.ID }) {
+			t.Errorf("%s was picked", name(c.who))
+		}
+	}
+	m = add()
+	e.typeText(name(out[0]))
+	e.until("who can", 5*time.Second, func() bool { e.frame(); e.press(key.NameReturn, 0); return len(m.Picked()) == 1 })
+	c.CantJoin = nil
 
 	// one of two isn't in the team: the other came in, and the dialog keeps them
 	set(func() { refuse["conversations.invite"] = no("not_in_team", out[1].ID) })

@@ -54,6 +54,9 @@ type App struct {
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.
 	TeamOf func(ch string) (team string, whole, may bool)
+	// CantJoin says of users which can't be added to ch, each with its reason's
+	// code (WhyNotJoin). nil: nothing is known before they are.
+	CantJoin func(ctx context.Context, ch string, users []string) map[string]string
 	// Stored reads a file kept in the company's storage from its byte off on
 	// (InStorage). nil: there is none.
 	Stored func(ctx context.Context, link string, off int64) (io.ReadCloser, slack.RangeInfo, error)

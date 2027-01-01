@@ -96,3 +96,17 @@ func (a *App) ForgetGrants(ch string) {
 		a.emit(Event{Type: "permissions", Channel: ch})
 	}
 }
+
+// WhyNotJoin is a CantJoin code beside the person's name, in the list of who
+// can be added to ch (getChannelInviteExceptionReason's).
+func (a *App) WhyNotJoin(code, ch string) string {
+	switch code {
+	case "already_in_channel":
+		return i18n.T("channel_invite", "Already in this channel")
+	case "not_in_team":
+		if team := a.ChannelTeam(ch); team != "" {
+			return i18n.F("Not in {team}", "team", team)
+		}
+	}
+	return ""
+}

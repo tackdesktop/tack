@@ -97,6 +97,7 @@ type Bridge struct {
 	cal      calendar
 	muted    map[string]bool       // conversation -> as Teams last said
 	offers   []*gifOffer           // GIFs being chosen (gif.go)
+	rolls    map[string]roll       // who is in a channel or a team, for a minute (rolls.go)
 	shelves  map[string]*shelf     // channel -> its folder's files (shelf.go)
 	docs     map[string]*docsFound // what was asked -> the documents (mydocs.go)
 	loads    map[string]*loaded
