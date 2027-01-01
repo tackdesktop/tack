@@ -55,7 +55,7 @@ func TestUpdateWhileIdle(t *testing.T) {
 		t.Fatal("the preference doesn't turn it on")
 	}
 	a.prefs.UpdateIdle = false // the watch that turning it on began stays out of what follows
-	e.settle(50 * time.Millisecond)
+	e.until("the end of that watch", 10*time.Second, func() bool { return !u.idling })
 	a.prefs.UpdateIdle, did, quits = true, nil, 0
 	ready("v9.0.0")
 	a.prefs.UpdateIdleTried = ""
