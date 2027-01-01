@@ -445,6 +445,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 	b.mu.Unlock()
 	failed := time.Duration(0)
 	var out outage
+	var cut marooned
 	var openAt, seenAt, beatAt, looseAt, cardsAt, unsentAt time.Time
 	listedAt := time.Now()
 	for {
@@ -480,6 +481,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 		}
 		if out.tell(now, reached) && ctx.Err() == nil {
 			b.reached(out)
+		}
+		if cut.tell(now, reached) && !b.lines.any() {
+			go b.rescue(ctx)
 		}
 		if reached == nil {
 			changed, refused := b.sess.World.StartStatus(now)

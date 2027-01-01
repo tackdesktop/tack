@@ -534,10 +534,46 @@ func (b *Browser) withWindows(ctx context.Context) (turned bool, err error) {
 		return false, nil
 	}
 	b.windowed, b.reviving = true, true // nobody else opens it
-	in, ended, back, cmd := b.in, b.ended, b.back, b.cmd
+	back := b.back
 	b.mu.Unlock()
 	log.Print("teams: abro o navegador do Teams com janela, para o login")
 	b.askedToSignIn()
+	if err = b.cycle(ctx); err != nil {
+		return true, err
+	}
+	err = b.ready(ctx)
+	if back != nil {
+		back()
+	}
+	return true, err
+}
+
+// Again ends the browser and opens another as it was, and reports whether it did: not while
+// somebody signs in in it, nor when it is on its way up already.
+func (b *Browser) Again(ctx context.Context) bool {
+	b.turning.Lock()
+	defer b.turning.Unlock()
+	b.mu.Lock()
+	if b.reviving || b.closing || b.signing || b.cmd == nil || b.dead != nil || b.back == nil {
+		b.mu.Unlock()
+		return false
+	}
+	b.reviving = true
+	back := b.back
+	b.mu.Unlock()
+	if b.cycle(ctx) != nil {
+		return true // revive goes on
+	}
+	_ = b.ready(ctx)
+	back()
+	return true
+}
+
+// cycle closes the browser and opens it. b.reviving is set, for nobody else to do it.
+func (b *Browser) cycle(ctx context.Context) error {
+	b.mu.Lock()
+	in, ended, cmd := b.in, b.ended, b.cmd
+	b.mu.Unlock()
 	began := time.Now()
 	bye, cancel := context.WithTimeout(ctx, 2*time.Second)
 	_ = b.call(bye, "", "Browser.close", nil, nil)
@@ -550,22 +586,15 @@ func (b *Browser) withWindows(ctx context.Context) (turned bool, err error) {
 		<-ended
 	}
 	closed := time.Since(began)
-	if err == nil {
-		err = b.reopen()
-	}
-	log.Printf("teams: navegador fechado em %s, aberto com janela em %s: %v", closed.Round(time.Millisecond), time.Since(began).Round(time.Millisecond), err)
+	err := b.reopen()
+	log.Printf("teams: navegador fechado em %s, aberto de novo em %s: %v", closed.Round(time.Millisecond), time.Since(began).Round(time.Millisecond), err)
 	b.mu.Lock()
 	b.reviving = false
 	b.mu.Unlock()
 	if err != nil {
 		go b.revive()
-		return true, err
 	}
-	err = b.ready(ctx)
-	if back != nil {
-		back()
-	}
-	return true, err
+	return err
 }
 
 func (b *Browser) read(out *os.File, cmd *exec.Cmd, ended chan struct{}) {
