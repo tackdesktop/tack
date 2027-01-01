@@ -502,7 +502,9 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	}
 	ctx = context.WithValue(ctx, linksKey{}, b.links(ctx, content))
 	defer b.hold(conv)() // not before: what comes in the meantime is shown while the files go
+	b.doubting(try, m.ClientMsgID, true)
 	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached, try)
+	b.doubting(try, m.ClientMsgID, unsure(err))
 	if unsure(err) {
 		b.keepTry(key, try)
 	} else {

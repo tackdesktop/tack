@@ -94,6 +94,7 @@ func (b *backend) desktopNotificationAfter(a *App, ev core.Event, resolved bool)
 		IsChannelInvite bool    `json:"is_channel_invite"`
 		User            string  `json:"user"`
 		Text            *string `json:"text"`
+		Content         *string `json:"content"`
 	}
 	if json.Unmarshal(ev.Raw, &e) != nil || e.Channel == "" {
 		noteDecided(ev.Channel, "", noteSkipNoModel) // no channel (3)
@@ -164,6 +165,19 @@ func (b *backend) desktopNotificationAfter(a *App, ev core.Event, resolved bool)
 		skip(noteSkipNotMember) // a channel the viewer isn't in (isMemberOfChannel: 2)
 		return
 	}
+	raw := ev.Raw
+	if b.core.NotSlack && !e.IsChannelInvite {
+		reply := b.followedReply(e.Channel, at, e.ThreadTS, e.User, e.Content, c)
+		if why := b.followedReason(reply, c); why != noteShow {
+			skip(why)
+			return
+		}
+		if people := b.noteMembers(reply.Msg); !resolved && len(people) > 0 {
+			b.noteResolve(a, e.Channel, nil, people, b.noteSlugs(reply.Msg.Doc), func() { b.desktopNotificationAfter(a, ev, true) })
+			return
+		}
+		raw = withContent(raw, b.notifyBody(reply, c))
+	}
 	title := nsGrowl.T("New message in {channel}", "channel", notifyChannelName(c))
 	if c.Kind == "im" || c.Kind == "app" { // isIm (an app's DM too)
 		title = nsGrowl.T("New message from {name}", "name", c.Name)
@@ -187,7 +201,7 @@ func (b *backend) desktopNotificationAfter(a *App, ev core.Event, resolved bool)
 	// none when a plugin took the message away (StreamerMode); in order
 	// with the other notifications (backend.go showNotification)
 	shown := false
-	a.showNotificationDone(b.desktopNotificationArgs(ev.Raw, e.Channel), func(ctx context.Context, args map[string]any) (any, error) {
+	a.showNotificationDone(b.desktopNotificationArgs(raw, e.Channel), func(ctx context.Context, args map[string]any) (any, error) {
 		m, _ := args["message"].(map[string]any)
 		if m == nil {
 			return nil, nil

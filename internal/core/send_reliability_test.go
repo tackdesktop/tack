@@ -191,6 +191,22 @@ func TestSend(t *testing.T) {
 		})
 	}
 
+	t.Run("FailedAndReadInAPage", func(t *testing.T) {
+		a, f := testApp(t)
+		a.S.SetLatest("C1", nil, false)
+		f.reply["chat.postMessage"] = `{"ok":false,"error":"restricted_action"}`
+		if _, err := a.Send(context.Background(), SendOpts{Channel: "C1", Text: "hi", ClientMsgID: "same-id"}); err == nil || len(a.Queued()) != 1 {
+			t.Fatalf("err=%v, %d didn't arrive", err, len(a.Queued()))
+		}
+		a.S.SetLatest("C1", []slack.Message{{TS: "200.000001", User: "USELF", Text: "hi", ClientMsgID: "same-id"}}, false)
+		if q := a.Queued(); len(q) != 0 {
+			t.Errorf("it is here, and didn't arrive: %+v", q)
+		}
+		if in := a.S.Timeline("C1").Msgs; len(in) != 1 || in[0].TS != "200.000001" {
+			t.Errorf("there are %d: %+v", len(in), in)
+		}
+	})
+
 	t.Run("MissingPostTimestampKeepsFailedMessage", func(t *testing.T) {
 		a, f := testApp(t)
 		a.S.SetLatest("C1", nil, false)

@@ -50,6 +50,7 @@ func (n *BGNotifier) threadRun(ev core.Event, resolved bool) {
 		IsChannelInvite bool    `json:"is_channel_invite"`
 		User            string  `json:"user"`
 		Text            *string `json:"text"`
+		Content         *string `json:"content"`
 	}
 	if json.Unmarshal(ev.Raw, &e) != nil || e.Channel == "" {
 		noteDecided(ev.Channel, "", noteSkipNoModel)
@@ -115,8 +116,20 @@ func (n *BGNotifier) threadRun(ev core.Event, resolved bool) {
 	}
 	// the body is the server's text, hidden under no_text_in_notifications
 	// (the core's pref, this account's own)
-	body := b.notifyBody(core.Event{Type: "message", Channel: e.Channel, TS: at, UserID: e.User, ConvKind: c.Kind,
-		Msg: &core.Message{TS: at, Channel: e.Channel, User: e.User, Text: text, ThreadTS: e.ThreadTS}}, c)
+	reply := core.Event{Type: "message", Channel: e.Channel, TS: at, UserID: e.User, ConvKind: c.Kind,
+		Msg: &core.Message{TS: at, Channel: e.Channel, User: e.User, Text: text, ThreadTS: e.ThreadTS}}
+	if b.core.NotSlack && !e.IsChannelInvite { // notify_followed.go
+		reply = b.followedReply(e.Channel, at, e.ThreadTS, e.User, e.Content, c)
+		if why := b.followedReason(reply, c); why != noteShow {
+			skip(why)
+			return
+		}
+		if people := b.noteMembers(reply.Msg); !resolved && len(people) > 0 {
+			b.noteResolveVia(n.post, e.Channel, nil, people, b.noteSlugs(reply.Msg.Doc), func() { n.threadRun(ev, true) })
+			return
+		}
+	}
+	body := b.notifyBody(reply, c)
 	b.noteMarkShown(key)
 	skip(noteShow)
 	team, ws := n.team()

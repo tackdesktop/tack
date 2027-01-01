@@ -445,6 +445,7 @@ type QueuedSend struct {
 // Queued are the messages that were sent here and didn't arrive, as far as is known,
 // oldest first: one goes at a time in a conversation, and the others wait for it.
 func (a *App) Queued() []QueuedSend {
+	a.settleFailed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	type sent struct {
@@ -470,6 +471,24 @@ func (a *App) Queued() []QueuedSend {
 		out[i] = s.q
 	}
 	return out
+}
+
+// settleFailed confirms the messages that failed and are here all the same: their answer was
+// lost, and they came in a page that was read, not as news.
+func (a *App) settleFailed() {
+	var failed [][2]string
+	a.mu.Lock()
+	for cid, p := range a.pending {
+		if p.failed && !p.confirmed {
+			failed = append(failed, [2]string{p.opts.Channel, cid})
+		}
+	}
+	a.mu.Unlock()
+	for _, f := range failed {
+		if got, ok := a.S.FindSent(f[0], f[1]); ok {
+			a.confirmPending(f[0], &got)
+		}
+	}
 }
 
 // PutBack says that a message that failed is in the field again, as it was written there.

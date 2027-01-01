@@ -119,7 +119,7 @@ type Bridge struct {
 	focused, polled bool
 	behind          bool              // the last poll left something out
 	polledAt        time.Time         // the last one that didn't, by the wall clock
-	doubt           map[string]bool   // sends that may have arrived, or are on their way, by the client's id
+	doubt           map[string]string // the client's id of the sends that may have arrived, or are on their way, by the try
 	retry           map[string]string // and those the client doesn't name, by what they say
 	bornAt          string            // when this started, as a message id
 	wake            chan struct{}
@@ -157,7 +157,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 		b.users[b.userID(u.MRI)] = u
 	}
 	b.tagging.ended = map[string][]Tag{}
-	b.doubt, b.retry = map[string]bool{}, map[string]string{}
+	b.doubt, b.retry = map[string]string{}, map[string]string{}
 	b.bornAt = strconv.FormatInt(time.Now().UnixMilli(), 10)
 	b.notes, b.muted, b.own.marks = map[string]presence{}, map[string]bool{}, map[string]string{}
 	for _, e := range emoji.StandardList() {

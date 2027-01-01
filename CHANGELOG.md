@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.28
+
+**Notifications**
+
+- A reply in a thread that you follow notifies you: one under a post of yours, or where you answered or were mentioned. Only a reply that mentioned you did. **Thread replies**, in Preferences, **Notifications**, turns it off.
+- What was written while the computer slept, and what you read on the phone before Tack heard of it, doesn't make a sound. It counts, as in Slack. Each of those messages rang when the computer woke up, also with nothing left to read.
+
+**Messages**
+
+- A file that got to Teams though its answer was lost on the way is one message, as a text is.
+
 ## 0.9.27
 
 **What is unread**

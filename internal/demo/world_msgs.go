@@ -56,6 +56,10 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 		m.Type = "message"
 	}
 	w.botFields(&m)
+	quiet := m.NoNotifications // it is for when the message comes, not of the message
+	if w.custom != nil {
+		m.NoNotifications = false
+	}
 	var evs []any
 	var parent *slack.Message
 	w.mu.Lock()
@@ -116,6 +120,9 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 	}
 	stored := copyMsg(m)
 	echo := msgEvent(ch, m)
+	if quiet {
+		echo["no_notifications"] = true
+	}
 	evs = append(evs, echo)
 	if parent != nil {
 		pm := copyMsg(*parent)
@@ -123,6 +130,9 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 		evs = append(evs, map[string]any{"type": "message", "subtype": "message_replied", "channel": ch, "hidden": true,
 			"message": pm, "ts": m.TS, "event_ts": m.TS})
 		evs = append(evs, w.repliedLocked(ch, parent)...)
+		if !quiet {
+			evs = append(evs, w.answeredLocked(ch, m, parent)...)
+		}
 	}
 	var refs []string
 	if w.custom != nil && m.User == SelfID { // answering reads what came before

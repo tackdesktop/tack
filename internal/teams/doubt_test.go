@@ -59,6 +59,14 @@ func TestResendAfterAGatewayError(t *testing.T) {
 			if err := send(); err == nil {
 				t.Fatalf("%s, %d: the first try passed", kind, status)
 			}
+			if status == 504 && kind != "urgent" { // what comes meanwhile is the client's own, which it shows as failed
+				if err := b.bring(context.Background(), ch, chatID, nil); err != nil {
+					t.Fatal(err)
+				}
+				if m, ok := b.Session().World.Message(ch, "1700000009.000000"); !ok || m.ClientMsgID != "one" {
+					t.Errorf("%s: it came (%v) as %q", kind, ok, m.ClientMsgID)
+				}
+			}
 			if err := send(); err != nil {
 				t.Errorf("%s, %d: %v", kind, status, err)
 			}

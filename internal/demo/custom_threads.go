@@ -146,6 +146,17 @@ func (w *World) repliedLocked(ch string, root *slack.Message) []any {
 	return []any{threadEvent("thread_subscribed", ch, root.TS, w.threadReadLocked(ch, root.TS)), w.threadStateLocked()}
 }
 
+// answeredLocked is the notification Slack's server sends of an answer in a thread the
+// viewer follows: the client makes none of a reply that doesn't mention them. The client
+// decides the rest here (ui/notify_followed.go), and writes it.
+func (w *World) answeredLocked(ch string, m slack.Message, root *slack.Message) []any {
+	if w.custom == nil || m.User == SelfID || !w.followsLocked(ch, root) {
+		return nil
+	}
+	return []any{map[string]any{"type": "desktop_notification", "title": w.custom.TeamName, "subtitle": "", "content": m.Text, "channel": ch,
+		"msg": m.TS, "ts": m.TS, "thread_ts": root.TS, "user": m.User, "is_shared": false, "is_channel_invite": false, "event_ts": m.TS}}
+}
+
 // keptSubsLocked are the marks that stay for the next start.
 func (w *World) keptSubsLocked() map[string]threadSub {
 	keys := make([]string, 0, len(w.subs))

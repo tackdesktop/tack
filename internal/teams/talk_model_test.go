@@ -36,9 +36,10 @@ type chatLine struct {
 }
 
 type room struct {
-	id, ch  string
-	channel bool
-	said    []*chatLine
+	id, ch     string
+	channel    bool
+	said       []*chatLine
+	read, mark string // how far the viewer read in Teams
 }
 
 func (p *room) find(id string) *chatLine {
@@ -142,7 +143,7 @@ func (w *writtenTeams) answer(method, u, body string, _ bool) (int, string) {
 		last := func(p *room) *chatLine { return p.said[len(p.said)-1] }
 		slices.SortFunc(ps, func(x, y *room) int { return int(last(y).id - last(x).id) })
 		for _, p := range ps {
-			list = append(list, obj{"id": p.id, "lastMessage": w.raw(p, last(p)), "properties": obj{}})
+			list = append(list, obj{"id": p.id, "lastMessage": w.raw(p, last(p)), "properties": obj{"consumptionhorizon": p.read, "consumptionHorizonBookmark": p.mark}})
 		}
 		return out(obj{"conversations": list})
 	}
@@ -317,6 +318,26 @@ func talkModel(t *testing.T, r *rand.Rand, turns int) {
 	}
 	svc.NotSlack = true
 	svc.SetRealtime(true)
+	evs, stop := svc.Subscribe()
+	defer stop()
+	var heardMu sync.Mutex
+	heard := map[string]int{} // what the window was told of as news, by its time
+	go func() {
+		for ev := range evs {
+			heardMu.Lock()
+			switch {
+			case ev.Type == "message" && ev.Msg != nil && ev.ClientMsgID == "":
+				heard[ev.Channel+" "+ev.TS]++
+			case ev.Type == "desktop_notification":
+				var e struct {
+					TS string `json:"ts"`
+				}
+				_ = json.Unmarshal(ev.Raw, &e)
+				heard["answer "+ev.Channel+" "+e.TS]++
+			}
+			heardMu.Unlock()
+		}
+	}()
 	eventually(t, "no socket", func() bool { return b.Session().FS.Sockets() > 0 })
 	go b.drain(ctx)
 	if err := b.poll(ctx, false); err != nil {
@@ -477,7 +498,12 @@ func talkModel(t *testing.T, r *rand.Rand, turns int) {
 				if err := b.poll(ctx, true); err != nil {
 					t.Fatal(err)
 				}
-				if why = w.differs(k, svc, self, call); why == "" || time.Now().After(end) {
+				if why = w.differs(k, svc, self, call); why == "" {
+					heardMu.Lock()
+					why = w.untold(k, heard)
+					heardMu.Unlock()
+				}
+				if why == "" || time.Now().After(end) {
 					break
 				}
 			}
@@ -491,6 +517,27 @@ func talkModel(t *testing.T, r *rand.Rand, turns int) {
 		}
 		peace(false)
 	}
+}
+
+// untold is what somebody else said in k that the window wasn't told of as news once: that
+// is what notifies.
+func (w *writtenTeams) untold(k *room, heard map[string]int) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, l := range k.said[1:] { // the first was there before
+		ts, _ := slackTS(strconv.FormatInt(l.id, 10))
+		if n := heard[k.ch+" "+ts]; l.by != me && (n > 1 || n == 0 && !l.gone) {
+			return fmt.Sprintf("%s: %s (in %d, gone %v) was news %d times", k.id, l.text, l.root, l.gone, n)
+		}
+		if l.by == me || l.root == 0 {
+			continue
+		}
+		n, root := heard["answer "+k.ch+" "+ts], k.find(strconv.FormatInt(l.root, 10))
+		if mine := root != nil && root.by == me && !root.gone; n > 1 || mine && n == 0 && !l.gone {
+			return fmt.Sprintf("%s: %s, in the thread %d (the viewer's: %v), notified %d times", k.id, l.text, l.root, mine, n)
+		}
+	}
+	return ""
 }
 
 // differs is what of k's last messages isn't here as it is in Teams.

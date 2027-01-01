@@ -894,7 +894,7 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 		}
 		st.mu.Unlock()
 		if fresh {
-			if err := b.bring(ctx, ch, c.ID, &c.Last); err != nil {
+			if err := b.bring(ctx, ch, c.ID, &c); err != nil {
 				if ctx.Err() != nil {
 					return err
 				}
@@ -925,7 +925,42 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 	return failed
 }
 
+// oldNews is how long ago a message was written for it not to ring, when it comes after
+// that long without Teams.
+const oldNews = 10 * time.Minute
+
+// bygone is up to where a conversation's messages are old news as they come: they count,
+// and don't ring, as what comes in Slack while the computer sleeps.
+type bygone struct {
+	read string // the viewer read up to here on another device; an answer has its thread's own
+	old  string // written up to here, long ago
+}
+
+// heardOf is that for what comes now. c is the conversation in Teams' list, when it is known.
+func (b *Bridge) heardOf(c *rawConversation) (h bygone) {
+	b.mu.Lock()
+	away := time.Now().Round(0).Sub(b.polledAt) > oldNews
+	b.mu.Unlock()
+	if away {
+		h.old = strconv.FormatInt(time.Now().Add(-oldNews).UnixMilli(), 10)
+	}
+	if c != nil {
+		var back bool
+		if h.read, back = marked(c.Properties.Bookmark); !back {
+			h.read, _, _ = strings.Cut(c.Properties.Horizon, ";")
+		}
+	}
+	return h
+}
+
+func (h bygone) before(id string, reply bool) bool { return id <= h.old || !reply && id <= h.read }
+
 func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
+	return b.syncHeard(ch, raws, bygone{})
+}
+
+// syncHeard is sync, without a sound for what is old news by h.
+func (b *Bridge) syncHeard(ch string, raws []rawMessage, h bygone) (failed error) {
 	st := b.state(ch)
 	st.mu.Lock()
 	since := st.newest
@@ -961,6 +996,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 				lost[root] = true
 			}
 			m.ThreadTS = root
+			m.NoNotifications = h.before(raw.ID, root != "")
 			ms = append(ms, m)
 			with := b.alongsideIn(raw, m)
 			slices.Reverse(with) // oldest first is from the end
@@ -999,10 +1035,14 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 }
 
 // bring stores what is new in a conversation, however much came since the
-// last message stored. last is its last message, when that is known. What
+// last message stored. c is the conversation in Teams' list, when that is known. What
 // was seen moves on only once everything is stored: after a failure the same
 // messages are asked for again, and storing one twice changes nothing.
-func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) error {
+func (b *Bridge) bring(ctx context.Context, ch, conv string, c *rawConversation) error {
+	var last *rawMessage
+	if c != nil {
+		last = &c.Last
+	}
 	st := b.state(ch)
 	st.turn.Lock()
 	defer st.turn.Unlock()
@@ -1042,7 +1082,7 @@ func (b *Bridge) bring(ctx context.Context, ch, conv string, last *rawMessage) e
 	if newest > since {
 		b.sess.World.OpenConv(ch)
 	}
-	if err := b.sync(ch, raws); err != nil {
+	if err := b.syncHeard(ch, raws, b.heardOf(c)); err != nil {
 		return err
 	}
 	if done {

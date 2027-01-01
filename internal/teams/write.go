@@ -238,9 +238,9 @@ func unsure(err error) bool {
 func (b *Bridge) doubted(number string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for try := range b.doubt {
+	for try, id := range b.doubt {
 		if n, err := clientID(try); err == nil && n == number {
-			return try
+			return id
 		}
 	}
 	return ""
@@ -306,7 +306,7 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 	defer b.hold(conv)()
 	try := m.ClientMsgID
 	b.mu.Lock()
-	again := try != "" && b.doubt[try]
+	_, again := b.doubt[try]
 	b.mu.Unlock()
 	if again { // the last try may have arrived with only its answer lost
 		id, err := b.remote.arrived(ctx, conv, thread, try, time.Time{})
@@ -318,8 +318,8 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 		}
 	}
 	id := ""
-	b.doubting(try, true) // a read that comes meanwhile may have it before the answer does
-	defer func() { b.doubting(try, unsure(err)) }()
+	b.doubting(try, try, true) // a read that comes meanwhile may have it before the answer does
+	defer func() { b.doubting(try, try, unsure(err)) }()
 	from, msg, note, whole := b.forwardOf(content)
 	if whole = whole && m.ThreadTS == "" && !again; whole { // what went wrong once goes as a text
 		ctx := context.WithValue(ctx, linksKey{}, b.links(ctx, note))
@@ -343,12 +343,12 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 	return slackTS(id)
 }
 
-// doubting notes whether the send that the client knows by try may have arrived.
-func (b *Bridge) doubting(try string, may bool) {
+// doubting notes whether the send try, which the client knows by id, may have arrived.
+func (b *Bridge) doubting(try, id string, may bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if delete(b.doubt, try); may && try != "" {
-		b.doubt[try] = true
+	if delete(b.doubt, try); may && try != "" && id != "" {
+		b.doubt[try] = id
 	}
 }
 

@@ -87,7 +87,7 @@ func (b *Bridge) command(name string, ch string, m slack.Message) error {
 	m.ClientMsgID = try
 	_, err := b.send(ch, m, level)
 	b.mu.Lock()
-	doubt := b.doubt[try]
+	_, doubt := b.doubt[try]
 	b.mu.Unlock()
 	if !doubt {
 		try = ""
