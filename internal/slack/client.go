@@ -885,7 +885,7 @@ func (c *Client) do(req *http.Request, method string, body []byte) (*http.Respon
 	var reused bool
 	trace := &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { reused = i.Reused }}
 	ctx := req.Context()
-	resp, err := c.HTTP.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	resp, err := c.client(ctx).Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	if err == nil || !reused || !connReset(err) || !(readOnlyMethod(method) || slackRetrying(ctx)) || ctx.Err() != nil || c.SignedOut() {
 		return resp, err
 	}
@@ -894,7 +894,7 @@ func (c *Client) do(req *http.Request, method string, body []byte) (*http.Respon
 	retry.Body = io.NopCloser(bytes.NewReader(body))
 	retry.ContentLength = int64(len(body))
 	retry.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
-	return c.HTTP.Do(retry)
+	return c.client(ctx).Do(retry)
 }
 
 // Download fetches an authenticated URL (files.slack.com etc) with the session

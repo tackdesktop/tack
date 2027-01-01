@@ -98,6 +98,12 @@ func TestVideoRecorder(t *testing.T) {
 		t.Error("no picture in it")
 	}
 	played(t, f.Data, f.Duration, true)
+	if d, w, h, ok := Shape(f.Data); !ok || w != f.W || h != f.H || (d-f.Duration).Abs() > 60*time.Millisecond {
+		t.Errorf("its index says %v, %dx%d; it is %v, %dx%d", d, w, h, f.Duration, f.W, f.H)
+	}
+	if Poster(f.Data) == nil || Poster(f.Data[1:]) != nil {
+		t.Error("its first picture isn't kept, or is another's too")
+	}
 
 	// and another in its place
 	r.Restart()

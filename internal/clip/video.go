@@ -699,6 +699,9 @@ func (t *videoTake) wrap(long time.Duration) (VideoFile, error) {
 	if err != nil {
 		return VideoFile{}, err
 	}
+	if t.first != nil {
+		KeepPoster(data, t.first)
+	}
 	return VideoFile{Mime: VideoMime, Subtype: VideoSubtype, Data: data, Duration: long, W: t.movie.W, H: t.movie.H, First: t.first}, nil
 }
 

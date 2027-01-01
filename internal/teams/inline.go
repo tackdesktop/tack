@@ -404,6 +404,9 @@ func (b *Bridge) DocumentFrom(ctx context.Context, link string, off int64) (io.R
 		return nil, none, errFile
 	}
 	if isClip(link) {
+		if data := b.clipKept(link); data != nil && off >= 0 && off <= int64(len(data)) {
+			return io.NopCloser(bytes.NewReader(data[off:])), slack.RangeInfo{Status: 206, Total: int64(len(data)), Seekable: true}, nil
+		}
 		return b.remote.clipFrom(ctx, link, off)
 	}
 	for again := false; ; again = true {

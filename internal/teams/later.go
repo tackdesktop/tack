@@ -171,7 +171,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 		props["links"] = links
 	}
 	msg := obj{"clientmessageid": client, "content": content, "messagetype": "RichText/Html", "contenttype": "text",
-		"imdisplayname": b.nameOf(b.userID(b.tenant.Self)), "amsreferences": []string{}, "properties": props}
+		"imdisplayname": b.nameOf(b.userID(b.tenant.Self)), "amsreferences": clipRefs(content), "properties": props}
 	body := obj{"draftDetails": obj{"sendAt": strconv.FormatInt(at.UnixMilli(), 10)}, "draftType": "ScheduledDraft", "innerThreadId": conv, "message": msg}
 	base := b.remote.chat + "/v1/users/ME/drafts"
 	if again {

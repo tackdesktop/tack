@@ -2,6 +2,7 @@ package teams
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -93,6 +94,43 @@ type fakePage struct {
 	// clip is a clip's bytes, as ranges or whole
 	clip      []byte
 	clipWhole bool
+	// media is the service that takes clips
+	media func(method, at string, headers map[string]string, body []byte) (status int, answer string)
+}
+
+var mediaArgs = regexp.MustCompile(`const args = (\{"at":.*\});`)
+
+// takes answers what is sent to the service of media.
+func (p *fakePage) takes(expr string, out any) (error, bool) {
+	p.mu.Lock()
+	media := p.media
+	p.mu.Unlock()
+	m := mediaArgs.FindStringSubmatch(expr)
+	if media == nil || m == nil {
+		return nil, false
+	}
+	var a struct {
+		At, Method string
+		Headers    map[string]string
+	}
+	if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
+		return err, true
+	}
+	_, rest, _ := strings.Cut(expr, "method: args.method, body: ")
+	var body []byte
+	if b64, ok := strings.CutPrefix(rest, "Uint8Array.from(atob('"); ok {
+		b64, _, _ = strings.Cut(b64, "'")
+		body, _ = base64.StdEncoding.DecodeString(b64)
+	} else {
+		s := ""
+		_ = json.NewDecoder(strings.NewReader(rest)).Decode(&s)
+		body = []byte(s)
+	}
+	status, answer := media(a.Method, a.At, a.Headers, body)
+	if answer == "" {
+		answer = "null"
+	}
+	return json.Unmarshal([]byte(`{"results":[{"status":`+strconv.Itoa(status)+`,"body":`+answer+`}]}`), out), true
 }
 
 var rangeRe = regexp.MustCompile(`from = (\d+), stop`)
@@ -105,6 +143,9 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 	p.mu.Unlock()
 	if drive != nil && strings.Contains(expr, "/driveItem") {
 		return drive(ctx, out)
+	}
+	if err, ok := p.takes(expr, out); ok {
+		return err
 	}
 	m := argsRe.FindStringSubmatch(expr)
 	if _, link, ok := strings.Cut(expr, "asyncgw.teams.microsoft.com/urlp/v1/url/info?url="); ok {

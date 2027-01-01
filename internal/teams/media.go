@@ -242,6 +242,9 @@ func (b *Bridge) media(key string) ([]byte, string, bool) {
 			return data, kind, true
 		}
 	}
+	if p := b.posterKept(src); p != nil {
+		return p, "image/jpeg", true
+	}
 	data, kind, err := b.remote.object(ctx, src)
 	return data, kind, err == nil
 }

@@ -156,7 +156,7 @@ func newMessage(ctx context.Context, content, name string, mentions []Mention, f
 	}
 	id, err := clientID(try)
 	return obj{"clientmessageid": id, "content": content, "messagetype": "RichText/Html", "contenttype": "text",
-		"imdisplayname": name, "amsreferences": []string{}, "properties": props}, err
+		"imdisplayname": name, "amsreferences": clipRefs(content), "properties": props}, err
 }
 
 // edit replaces a message, its properties too: props are the ones it keeps.

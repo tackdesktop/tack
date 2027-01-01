@@ -5,11 +5,11 @@ import (
 	"sync"
 
 	"gioui.org/op/paint"
+	"golang.org/x/image/draw"
 
 	vclip "github.com/some-du6e/clack/internal/clip"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
-	"github.com/some-du6e/clack/internal/imgcache"
 )
 
 // Video clips: the composer's camera button (VideoComposerButton) opens the recorder
@@ -112,6 +112,6 @@ func clipThumb(img *image.RGBA, px int) paint.ImageOp {
 	s := min(b.Dx(), b.Dy())
 	at := b.Min.Add(image.Pt((b.Dx()-s)/2, (b.Dy()-s)/2))
 	dst := image.NewRGBA(image.Rect(0, 0, px, px))
-	_ = imgcache.ScaleInto(dst, img, image.Rectangle{Min: at, Max: at.Add(image.Pt(s, s))}, nil)
+	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, image.Rectangle{Min: at, Max: at.Add(image.Pt(s, s))}, draw.Src, nil)
 	return paint.NewImageOp(dst)
 }

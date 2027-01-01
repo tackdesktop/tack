@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
@@ -34,13 +33,13 @@ func (c *Composer) SharePaths(paths []string) {
 	if len(paths) == 0 || c.api.a == nil {
 		return
 	}
-	ch, ts := c.ch, c.ts
+	ch, ts, limit := c.ch, c.ts, c.api.a.ShareLimit()
 	go func() {
 		files := dropReadFiles(paths, c.att.toast)
 		if len(files) == 0 {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		if _, err := c.api.upload(ctx, core.UploadOpts{Channel: ch, ThreadTS: ts, Files: files}); err != nil {
 			c.att.toast(i18n.F("Couldn’t upload: {error}", "error", err.Error()))

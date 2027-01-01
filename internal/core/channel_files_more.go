@@ -104,7 +104,7 @@ func (a *App) ShareFileTo(ctx context.Context, id, ch, note string) (ts string, 
 		TS        string `json:"ts"`
 		FileMsgTS string `json:"file_msg_ts"`
 	}
-	if err := a.C.Call(ctx, "files.share", p, &r); err != nil {
+	if err := a.C.Call(a.sharing(ctx), "files.share", p, &r); err != nil {
 		return "", err
 	}
 	if r.TS != "" {

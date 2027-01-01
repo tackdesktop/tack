@@ -696,7 +696,7 @@ func (w *clipWindow) picture(gtx C, th *theme.Theme, cl *popups.Colors, width, t
 			w.overPicture(gtx, th, sz, image.Pt(r.Min.X, top+dp(clipBar)), f.Img != nil)
 		case vclip.Counting:
 			theme.RRect(gtx, box, rad, clipShroud)
-			centerLabel(gtx, th, sz, 22, theme.Black, hudWhite, nsClips.T("Recording begins in {seconds}…", "seconds", w.rec.Left()))
+			centerLabel(gtx, th, sz, 22, theme.Black, hudWhite, nsClips.T("Recording begins in {seconds}…", "seconds", max(1, w.rec.Left())))
 		case vclip.Paused, vclip.Wrapping:
 			theme.RRect(gtx, box, rad, clipShroud)
 			if st == vclip.Wrapping {

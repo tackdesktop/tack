@@ -65,7 +65,7 @@ func (w *clipWindow) drawPanel(gtx C, th *theme.Theme, sz image.Point) {
 	right := sz.X - dp(16)
 	if st == vclip.Counting {
 		right -= rightButton(gtx, th, &k.stop, popups.BtnDanger, nsClips.T("Stop Recording"), right, top) + dp(12)
-		txt := ellipsize(gtx, th, 18, theme.Black, nsClips.T("Recording begins in {seconds}…", "seconds", w.rec.Left()), right-x)
+		txt := ellipsize(gtx, th, 18, theme.Black, nsClips.T("Recording begins in {seconds}…", "seconds", max(1, w.rec.Left())), right-x)
 		ls := labelSize(gtx, th, 18, theme.Black, txt)
 		at(gtx, image.Pt(x, (sz.Y-ls.Y)/2), ls, func(gtx C) D { return th.Label(gtx, 18, theme.Black, cl.Fg, txt) })
 		return

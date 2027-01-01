@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	vclip "github.com/some-du6e/clack/internal/clip"
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -366,7 +367,7 @@ func (r *Remote) upload(ctx context.Context, conv, name string, data []byte) (st
 	return src, nil
 }
 
-// enclose uploads files for a message in conv: the pictures as what its text
+// enclose uploads files for a message in conv: the pictures and the clips as what its text
 // ends with, the documents as sendDocuments returns them.
 func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Upload) (pictures, documents string, err error) {
 	var docs, pics []demo.Upload
@@ -374,6 +375,17 @@ func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Uplo
 		switch {
 		case len(f.Data) == 0:
 			return "", "", errNotHere
+		case f.Subtype == vclip.VideoSubtype:
+			tag, err := b.sendClip(ctx, conv, f)
+			if err != nil {
+				if ctx.Err() != nil {
+					return "", "", err
+				}
+				log.Printf("teams: clip: it goes as a document: %v", err)
+				docs = append(docs, f)
+				continue
+			}
+			pictures += tag
 		case f.Width == 0 || len(f.Data) > 20<<20: // these live in OneDrive
 			docs = append(docs, audioClip(ctx, f))
 		default:
@@ -413,13 +425,17 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	if !ok {
 		return "", nil, logged(errNotHere)
 	}
-	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Minute)
+	size := 0
+	for _, f := range files {
+		size += len(f.Data)
+	}
+	// ten minutes, and what the files take on a slow connection
+	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Minute+time.Duration(size>>16)*time.Second)
 	defer cancel()
 	conv, err := b.born(ctx, ch, conv)
 	if err != nil {
 		return "", nil, logged(err)
 	}
-	defer b.hold(conv)()
 	thread := ""
 	if m.ThreadTS != "" && strings.HasPrefix(ch, "C") {
 		thread = teamsID(m.ThreadTS)
@@ -431,11 +447,16 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	}
 	key, try, again := b.tryOf(said...)
 	if again { // the last try may have arrived with only its answer lost
+		release := b.hold(conv)
 		id, err := b.remote.arrived(ctx, conv, thread, try)
+		if err != nil || id == "" {
+			release()
+		}
 		if err != nil {
 			return "", nil, logged(err)
 		}
 		if id != "" {
+			defer release()
 			b.keepTry(key, "")
 			ts, err := slackTS(id)
 			var stored []slack.File
@@ -463,6 +484,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 		content = b.quoted(ch, m.ThreadTS) + content
 	}
 	ctx = context.WithValue(ctx, linksKey{}, b.links(ctx, content))
+	defer b.hold(conv)() // not before: what comes in the meantime is shown while the files go
 	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached, try)
 	if unsure(err) {
 		b.keepTry(key, try)

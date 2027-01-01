@@ -2607,6 +2607,7 @@ func (c *Composer) Edits() uint64 { return c.userEdits }
 // window coordinates as of the last frame, empty when not drawn (tests
 // click them like a user).
 func (c *Composer) SendRect() image.Rectangle     { return c.winRect(crSend) }
+func (c *Composer) VideoRect() image.Rectangle    { return c.winRect(crVideo) }
 func (c *Composer) ScheduleRect() image.Rectangle { return c.winRect(crSchedule) }
 
 // QuoteRect is the formatting bar's Blockquote button in window

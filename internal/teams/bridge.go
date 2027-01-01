@@ -77,14 +77,15 @@ type Bridge struct {
 	starting   sync.Mutex    // Start
 	onSignedIn func()        // and answers once more
 
-	media1  sync.Mutex             // guards pics, inlined, storage, sites, photos and org
-	pics    map[string]string      // the pictures messages showed: key -> URL
-	inlined map[string]inlineFile  // and those kept in SharePoint (inline.go)
-	storage map[string]*storedSlot // what it says of them, by their link
-	sites   map[string]*siteState  // those the sign-in gave no way into
-	looking sync.Mutex             // reconsider
-	photos  map[string]*photoSlot
-	org     map[string]string // the organisation's emoji: name -> Teams' key
+	media1    sync.Mutex             // guards pics, inlined, storage, sites, photos and org
+	pics      map[string]string      // the pictures messages showed: key -> URL
+	inlined   map[string]inlineFile  // and those kept in SharePoint (inline.go)
+	storage   map[string]*storedSlot // what it says of them, by their link
+	sites     map[string]*siteState  // those the sign-in gave no way into
+	sentClips map[string]*sentClip   // a clip just sent, until it can be had (videoclip.go)
+	looking   sync.Mutex             // reconsider
+	photos    map[string]*photoSlot
+	org       map[string]string // the organisation's emoji: name -> Teams' key
 
 	bookMu      sync.Mutex // one syncScheduled at a time
 	mu          sync.Mutex

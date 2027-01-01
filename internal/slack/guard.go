@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,6 +59,25 @@ type noBackoffKey struct{}
 // backoff window (the signed-out state still applies).
 func NoBackoff(ctx context.Context) context.Context {
 	return context.WithValue(ctx, noBackoffKey{}, true)
+}
+
+type patienceKey struct{}
+
+// Patient has ctx's requests wait as long as d for their answer, in RequestTimeout's place:
+// a service on this computer answers a share when what it passes on has arrived.
+func Patient(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, patienceKey{}, d)
+}
+
+// client is c.HTTP, or one that waits as ctx says.
+func (c *Client) client(ctx context.Context) *http.Client {
+	d, _ := ctx.Value(patienceKey{}).(time.Duration)
+	if d <= 0 {
+		return c.HTTP
+	}
+	h := *c.HTTP
+	h.Timeout = d
+	return &h
 }
 
 func skipBackoff(ctx context.Context) bool {

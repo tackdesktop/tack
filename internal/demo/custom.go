@@ -133,7 +133,7 @@ type Found struct {
 
 // Upload is a file the viewer attached. Width is 0 when it isn't a picture.
 type Upload struct {
-	Name          string
+	Name, Subtype string
 	Data          []byte
 	Width, Height int
 }
@@ -251,7 +251,7 @@ func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
 	}
 	fs.OnTyping, fs.OnTickle = c.OnTyping, c.OnTickle
 	if !c.ReadOnly {
-		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "warn_before_at_channel": "always"}
+		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "allow_video_clips": true, "warn_before_at_channel": "always"}
 	}
 	w := newWorldWith(fs, ws, opts, &c)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1078,7 +1078,7 @@ func (w *World) uploads(ids []string) (files []Upload, ok bool) {
 		if !ok {
 			return nil, false
 		}
-		files = append(files, Upload{Name: orStr(up.Title, up.Name), Data: up.Data(), Width: up.W, Height: up.H})
+		files = append(files, Upload{Name: orStr(up.Title, up.Name), Subtype: orStr(up.CompleteSubtype, up.Subtype), Data: up.Data(), Width: up.W, Height: up.H})
 	}
 	return files, true
 }

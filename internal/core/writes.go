@@ -387,7 +387,7 @@ func (a *App) Upload(ctx context.Context, o UploadOpts) ([]UploadedFile, error) 
 		n++
 	}
 	log.Printf("upload: sharing %d file(s) as %s", len(ids), cid[:8])
-	err := a.C.ShareFiles(ctx, slack.ShareOpts{Files: ids, Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast,
+	err := a.C.ShareFiles(a.sharing(ctx), slack.ShareOpts{Files: ids, Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast,
 		Blocks: o.Blocks, Comment: o.Comment, ClientMsgID: cid})
 	if err != nil {
 		var se *slack.Error
@@ -405,6 +405,22 @@ func (a *App) Upload(ctx context.Context, o UploadOpts) ([]UploadedFile, error) 
 	}
 	log.Printf("upload: %d file(s), %d new bytes in %s", len(ids), all, time.Since(t0).Round(time.Millisecond))
 	return out, nil
+}
+
+// ShareLimit is the longest sharing files may take. Slack has them by then; another
+// service gets them while the share is waited for, over whatever connection there is.
+func (a *App) ShareLimit() time.Duration {
+	if a.NotSlack {
+		return time.Hour
+	}
+	return 10 * time.Minute
+}
+
+func (a *App) sharing(ctx context.Context) context.Context {
+	if a.NotSlack {
+		return slack.Patient(ctx, a.ShareLimit())
+	}
+	return ctx
 }
 
 // PrepareUpload uploads a file's bytes as soon as it is attached
