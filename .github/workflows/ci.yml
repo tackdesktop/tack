@@ -24,6 +24,8 @@ jobs:
       - run: go test ./internal/agenda ./internal/teams ./internal/demo ./internal/fakeslack ./internal/desktop ./internal/huddle ./internal/i18n ./internal/listen ./internal/report ./cmd/clack
       - run: | # the recorder of clips is only here
           go test ./internal/clip
+          go test ./internal/media -run '^TestNative'
+          go test ./internal/media/avf -run '^TestStills'
           go test ./internal/ui/huddleui -run '^TestClip'
           go test ./internal/ui -run '^TestTackVideoClip$'
       - run: ARCHS="arm64 amd64" packaging/macos/build-tack.sh 0.0.0

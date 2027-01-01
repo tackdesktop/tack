@@ -90,12 +90,16 @@ static void *pixels(CGImageRef img, int *w, int *h) {
 int clack_stills(const void *data, int64_t n, const char *uti, const double *at, int count, int most, int exact, void **out, int *w, int *h) {
 	int got = 0;
 	@autoreleasepool {
+		NSURL *u = [NSURL URLWithString:@"clack-media://clip/video"];
+		if (![u.scheme isEqualToString:@"clack-media"]) {
+			return 0; // AVFoundation is never given a URL it would fetch itself
+		}
 		ClackStills *s = [ClackStills new];
 		s->_data = data;
 		s->_size = n;
 		s->_uti = [NSString stringWithUTF8String:uti];
 		s->_q = dispatch_queue_create("clack.stills", DISPATCH_QUEUE_SERIAL);
-		AVURLAsset *a = [AVURLAsset URLAssetWithURL:[NSURL URLWithString:@"clack-still://clip/video"] options:nil];
+		AVURLAsset *a = [AVURLAsset URLAssetWithURL:u options:nil];
 		[a.resourceLoader setDelegate:s queue:s->_q];
 		AVAssetImageGenerator *g = [AVAssetImageGenerator assetImageGeneratorWithAsset:a];
 		g.appliesPreferredTrackTransform = YES;
