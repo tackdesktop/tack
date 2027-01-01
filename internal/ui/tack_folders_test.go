@@ -1,12 +1,16 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"image"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	tcore "github.com/some-du6e/clack/internal/core"
 )
 
 // A channel's folders are in its files tab, and open there.
@@ -60,6 +64,20 @@ func TestTackChannelFolders(t *testing.T) {
 		t.Fatal("no such folder")
 	}
 	shows("the last one", "Atas", "2026", "Planejamento.docx")
+
+	// one that doesn't open says so, with a way to try again
+	core := a.data.core
+	read := core.Folder
+	core.Folder = func(context.Context, tcore.FolderAsk) ([]tcore.FolderEntry, string, string, error) {
+		return nil, "", "", errors.New("no")
+	}
+	v.ShowFolders()
+	v.Refresh() // what is shown stays
+	shows("read again and failed", "Planejamento.docx")
+	e.a.Invalidate()
+	v.BackInFolders()
+	shows("one that failed", "Não foi possível abrir esta pasta", "Tentar novamente")
+	core.Folder = read
 	for _, im := range []string{"D", "G"} {
 		for name, id := range ids {
 			if strings.HasPrefix(id, im) && a.data.core.HasFolder(id) {

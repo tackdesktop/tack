@@ -25,7 +25,8 @@ func TestInFolder(t *testing.T) {
 		case strings.Contains(u, "skiptoken"):
 			return 200, `{"value":[{"id":"9","name":"z.txt","webUrl":"https://contoso.sharepoint.com/z.txt"}]}`
 		case strings.Contains(u, "/search("):
-			return 200, `{"value":[{"id":"7","name":"ata d'água.docx","webUrl":"https://contoso.sharepoint.com/a.docx"},{"id":"3","name":"Atas","webUrl":"https://contoso.sharepoint.com/Atas","folder":{"childCount":2}}]}`
+			return 200, `{"value":[{"id":"7","name":"ata d'água.docx","webUrl":"https://contoso.sharepoint.com/a.docx"},{"id":"3","name":"Atas","webUrl":"https://contoso.sharepoint.com/Atas","folder":{"childCount":2},"parentReference":{"id":"01ROOT"}},
+				{"id":"5","name":"2026","webUrl":"https://contoso.sharepoint.com/Atas/2026","folder":{"childCount":1},"parentReference":{"id":"3"}}]}`
 		case strings.Contains(u, "/items/3/"):
 			return 200, `{"value":[]}`
 		}
@@ -69,11 +70,14 @@ func TestInFolder(t *testing.T) {
 	if names, _, web = read("3", "", ""); names != "" || web != "" {
 		t.Errorf("inside: %q at %q", names, web)
 	}
-	if names, _, _ = read("", "ata d'água / x", ""); names != "ata d'água.docx Atas/" {
+	if names, _, _ = read("", "ata d'água / x", ""); names != "ata d'água.docx Atas/ 2026/" {
 		t.Errorf("found %q", names)
 	}
 	if last := asked[len(asked)-1]; !strings.Contains(last, "GET https://graph.microsoft.com/v1.0/drives/b!dr/items/01ROOT/search(q='ata d''água x')?") {
 		t.Errorf("searched at %s", last)
+	}
+	if l, _, _, _ = b.InFolder(ctx, ch, "", "2026", ""); l[0].Below || l[1].Below || !l[2].Below {
+		t.Errorf("where they were found: %+v", l)
 	}
 	if n := p.count("/filesFolder"); n != 1 {
 		t.Errorf("the channel's folder was asked for %d times", n)

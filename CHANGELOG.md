@@ -5,8 +5,9 @@
 **Files**
 
 - **Files & links** of a channel has **Folders**: the folders of the team's site, as they are there. You go into one, see where you are and go back, search from there down, and download or copy the link of what is in it. The tab had only the files that changed last.
+- When the files or the links of a channel can't be read, the tab says so and has **Try again**. It said that there were none.
 - A recorded clip can have another picture: **Select Thumbnail**, before you send it, as in Slack. It is what shows in Teams until the clip is played. (On macOS.)
-- What you attached to a message and didn't send is there again after Tack is closed, as what you wrote already was: files, pictures, and a clip you recorded. They are kept encrypted, up to 500 MB in all, and only while **Keep recent messages on this computer** is on.
+- What you attached to a message and didn't send is there again after Tack is closed, as what you wrote already was: files, pictures, and a clip you recorded. They are kept encrypted, up to 1 GB in all, and only while **Keep recent messages on this computer** is on.
 
 ## 0.9.21
 

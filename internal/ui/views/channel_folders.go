@@ -28,6 +28,8 @@ const cfInFolder = "in:"
 type cfPlace struct {
 	id, name, web string
 	at            layout.Position // where its list was left
+	had           int             // and how much of it there was
+	gap           bool            // the ones between, that a search doesn't tell
 	crumb         widget.Clickable
 }
 
@@ -68,11 +70,28 @@ func (v *ChannelFiles) loadFolder(next string) {
 		b.way = []*cfPlace{{name: name}}
 	}
 	ask := core.FolderAsk{Channel: v.ch, ID: b.here().id, Words: v.query, Next: next}
+	again := 0                                                // as far as it was read before
 	if what := ask.ID + "\x00" + ask.Words; what != b.shown { // else it is read again under what is shown
 		b.shown, b.items, b.of, b.next = what, nil, nil, ""
+		if b.back {
+			again = b.here().had
+		}
+	} else if next == "" {
+		again = len(b.items)
 	}
 	b.asked, b.taken = next, false
-	b.data.load(v.h, next != "", func(ctx context.Context) (core.FolderPage, error) { return a.InFolder(ctx, ask) })
+	b.data.load(v.h, next != "", func(ctx context.Context) (core.FolderPage, error) {
+		p, err := a.InFolder(ctx, ask)
+		for err == nil && p.Next != "" && len(p.Items) < again {
+			ask.Next = p.Next
+			more, err := a.InFolder(ctx, ask)
+			if err != nil {
+				break // the rest is there to ask for
+			}
+			p.Items, p.Next = append(p.Items, more.Items...), more.Next
+		}
+		return p, err
+	})
 }
 
 func (b *cfFolderBrowser) apply() {
@@ -105,7 +124,14 @@ func (b *cfFolderBrowser) apply() {
 // enter goes into a folder; what was found in a search is left behind.
 func (v *ChannelFiles) enter(it core.FolderItem) {
 	b := &v.folders
-	b.here().at = v.list.Position
+	if v.query == "" {
+		b.here().at, b.here().had = v.list.Position, len(b.items)
+	} else {
+		b.here().at, b.here().had = layout.Position{}, 0
+	}
+	if it.Below {
+		b.way = append(b.way, &cfPlace{name: "…", gap: true})
+	}
 	b.way = append(b.way, &cfPlace{id: it.ID, name: it.Name, web: it.Permalink})
 	v.list.Position = layout.Position{}
 	v.goThere()
@@ -114,11 +140,11 @@ func (v *ChannelFiles) enter(it core.FolderItem) {
 // backTo goes back to the i-th folder of the way.
 func (v *ChannelFiles) backTo(i int) {
 	b := &v.folders
-	if i < 0 || i >= len(b.way)-1 && v.query == "" {
+	if i < 0 || i >= len(b.way)-1 && v.query == "" || b.way[i].gap {
 		return
 	}
+	b.back = i < len(b.way)-1
 	b.way = b.way[:i+1]
-	b.back = v.query == ""
 	v.goThere()
 }
 
@@ -227,7 +253,7 @@ func (v *ChannelFiles) folderRows() []cfRow {
 	case b.loading() || !b.taken:
 		rows = append(rows, cfRow{key: "list-loading", kind: cfrLoading})
 	case err != nil:
-		rows = append(rows, cfRow{key: "list-empty", kind: cfrEmpty, empty: i18n.Own("This folder couldn’t be opened.", "Não foi possível abrir esta pasta.")})
+		rows = append(rows, cfRow{key: "list-failed", kind: cfrFailed, title: i18n.Own("This folder couldn’t be opened", "Não foi possível abrir esta pasta")})
 	case v.query != "":
 		rows = append(rows, cfRow{key: "list-empty", kind: cfrEmpty, empty: i18n.Own("Nothing in this folder for “", "Nada nesta pasta para “") + v.query + "”."})
 	default:
@@ -295,6 +321,10 @@ func (v *ChannelFiles) wayRow(gtx C) D {
 			}))
 			return
 		}
+		if p.gap {
+			ch = append(ch, layout.Rigid(func(gtx C) D { return v.label(gtx, 15, wReg, v.p.Muted, label) }))
+			return
+		}
 		ch = append(ch, layout.Rigid(func(gtx C) D { return link(gtx, &p.crumb, 15, label) }))
 	}
 	for i, p := range b.way {
@@ -341,4 +371,11 @@ func (v *ChannelFiles) OpenInFolder(name string) bool {
 		}
 	}
 	return false
+}
+
+// BackInFolders is a click on the folder that the one shown is in.
+func (v *ChannelFiles) BackInFolders() {
+	if b := &v.folders; len(b.way) > 1 {
+		b.way[len(b.way)-2].crumb.Click()
+	}
 }

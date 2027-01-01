@@ -54,6 +54,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -129,6 +130,8 @@ type ChannelFiles struct {
 	seeAll     widget.Clickable
 	moreType   [3]widget.Clickable // Files, Media, Links cards
 	loadMore   widget.Clickable
+	retry      widget.Clickable
+	asked      bool // by a click, which doesn't wait for what failed just now
 
 	media, files cfFileBrowser
 	links        cfLinkBrowser
@@ -192,7 +195,17 @@ func (v *ChannelFiles) loadFiles(b *cfFileBrowser, media bool, page int) {
 	if page == 1 {
 		b.page, b.pages = 0, 0
 	}
-	b.data.load(v.h, page > 1, func(ctx context.Context) (core.FilePage, error) { return a.ChannelFiles(ctx, o) })
+	asked := v.asked || page > 1
+	b.data.load(v.h, page > 1, func(ctx context.Context) (core.FilePage, error) { return a.ChannelFiles(clicked(ctx, asked), o) })
+}
+
+// clicked has a request that somebody asked for be made, even if the same one failed a
+// moment ago (slack.Client makes that one wait).
+func clicked(ctx context.Context, asked bool) context.Context {
+	if asked {
+		return slack.NoBackoff(ctx)
+	}
+	return ctx
 }
 
 func (v *ChannelFiles) loadLinks(page int) {
@@ -204,8 +217,9 @@ func (v *ChannelFiles) loadLinks(page int) {
 	if page == 1 {
 		v.links.page, v.links.pages = 0, 0
 	}
+	asked := v.asked || page > 1
 	v.links.data.load(v.h, page > 1, func(ctx context.Context) (core.ChannelLinkPage, error) {
-		return a.ChannelLinks(ctx, ch, q, s, page)
+		return a.ChannelLinks(clicked(ctx, asked), ch, q, s, page)
 	})
 }
 
@@ -375,6 +389,11 @@ func (v *ChannelFiles) update(gtx C) {
 	}
 	if v.loadMore.Clicked(gtx) {
 		v.more()
+	}
+	if v.retry.Clicked(gtx) {
+		v.asked = true
+		v.Refresh()
+		v.asked = false
 	}
 	if !v.starsOnce {
 		// the stars the hover group shows (FileStarred / FileCollectionOf)
@@ -601,7 +620,8 @@ const (
 	cfrMoreTypes
 	cfrPagination
 	cfrEmpty
-	cfrWay // the folders one is in (channel_folders.go)
+	cfrWay    // the folders one is in (channel_folders.go)
+	cfrFailed // what didn't load, and Try again
 )
 
 // cfMixed is one of getChannelAttachmentsMixedRows' entries.
@@ -627,6 +647,7 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 	rows := []cfRow{{key: "controls", kind: cfrControls}}
 	loadingRow := cfRow{key: "list-loading", kind: cfrLoading}
 	empty := func(s string) cfRow { return cfRow{key: "list-empty", kind: cfrEmpty, empty: s} }
+	failedRow := cfRow{key: "list-failed", kind: cfrFailed, title: i18n.T("files", "Something went wrong")}
 	switch v.typ {
 	case cfFolders:
 		rows = append(rows, v.folderRows()...)
@@ -661,6 +682,9 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 			return mixed[i].ts > mixed[j].ts
 		})
 		if len(mixed) == 0 && (!exclude || len(media) == 0) {
+			if v.failed(cfFiles) || v.failed(cfLinks) || v.failed(cfMedia) {
+				return append(rows, failedRow)
+			}
 			if v.query != "" {
 				return append(rows, empty(nsTabbed.T(`No results for "{query}" in this channel.`, "query", v.query)))
 			}
@@ -697,6 +721,8 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 			if v.media.hasMore() {
 				rows = append(rows, cfRow{key: "pagination", kind: cfrPagination})
 			}
+		case v.failed(cfMedia):
+			rows = append(rows, failedRow)
 		case v.query != "":
 			rows = append(rows, empty(i18n.T("files", `No media results for "{query}" in this channel.`, "query", v.query)))
 		default:
@@ -714,6 +740,8 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 			if v.files.hasMore() {
 				rows = append(rows, cfRow{key: "pagination", kind: cfrPagination})
 			}
+		case v.failed(cfFiles):
+			rows = append(rows, failedRow)
 		case v.query != "":
 			rows = append(rows, empty(i18n.T("files", `No file results for "{query}" in this channel.`, "query", v.query)))
 		default:
@@ -731,6 +759,8 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 			if v.links.hasMore() {
 				rows = append(rows, cfRow{key: "pagination", kind: cfrPagination})
 			}
+		case v.failed(cfLinks):
+			rows = append(rows, failedRow)
 		case v.query != "":
 			rows = append(rows, empty(i18n.T("files", `No link results for "{query}" in this channel.`, "query", v.query)))
 		default:
@@ -873,6 +903,8 @@ func (v *ChannelFiles) row(gtx C, i int, r *cfRow) D {
 		return v.pagination(gtx)
 	case cfrEmpty:
 		return v.emptyRow(gtx, r.empty)
+	case cfrFailed:
+		return v.failedRow(gtx, r.title)
 	case cfrWay:
 		return v.wayRow(gtx)
 	}
@@ -1461,13 +1493,53 @@ func (v *ChannelFiles) typeCard(gtx C, c *widget.Clickable, icon, label string) 
 	})
 }
 
+// failed reports whether what was last asked of a browser didn't come.
+func (v *ChannelFiles) failed(typ string) bool {
+	var err error
+	var busy bool
+	switch typ {
+	case cfMedia:
+		_, _, err = v.media.data.get()
+		busy = v.media.data.busy()
+	case cfFiles:
+		_, _, err = v.files.data.get()
+		busy = v.files.data.busy()
+	case cfLinks:
+		_, _, err = v.links.data.get()
+		busy = v.links.data.busy()
+	case cfFolders:
+		_, _, err = v.folders.data.get()
+		busy = v.folders.data.busy()
+	}
+	return err != nil && !busy
+}
+
+// failedRow is in the place of the rows that didn't load: what has nothing and what
+// wasn't read don't look the same.
+func (v *ChannelFiles) failedRow(gtx C, title string) D {
+	sz := image.Pt(gtx.Constraints.Max.X, gtx.Dp(200))
+	gtx.Constraints = layout.Exact(sz)
+	v.emptyState(gtx, "", title, nsSearch.T("This could be a connection issue, or just a little blip."), &v.retry, nsSearch.T("Try again"))
+	return D{Size: sz}
+}
+
 // pagination is ExplorerLoadMoreButton: an outline medium "Load More",
 // centred, 8px down (p-explorer_pagination margin_top_50).
 func (v *ChannelFiles) pagination(gtx C) D {
+	label := i18n.T("files", "Load More")
+	if v.failed(v.typ) {
+		label = nsSearch.T("Try again")
+		return col(gtx, layout.Rigid(func(gtx C) D {
+			return layout.Inset{Top: 12}.Layout(gtx, func(gtx C) D { return v.centered(gtx, 13, wReg, v.p.Muted, i18n.T("files", "Something went wrong")) })
+		}), layout.Rigid(func(gtx C) D { return v.moreButton(gtx, label) }))
+	}
+	return v.moreButton(gtx, label)
+}
+
+func (v *ChannelFiles) moreButton(gtx C, label string) D {
 	return layout.Inset{Top: 8, Bottom: 16}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.N.Layout(gtx, func(gtx C) D {
-			label := i18n.T("files", "Load More")
 			kind := popups.BtnOutline
 			busy := v.media.data.busy() && v.typ == cfMedia || v.files.data.busy() && v.typ == cfFiles || v.links.data.busy() && v.typ == cfLinks || v.folders.data.busy() && v.typ == cfFolders
 			if busy {

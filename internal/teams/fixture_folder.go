@@ -32,7 +32,7 @@ func madeUpFolder(id, words string) (list []FolderEntry) {
 		}
 		f, _ := it.file()
 		f.User = demo.SelfID
-		list = append(list, FolderEntry{ID: at, Folder: x.inside > 0, Inside: x.inside, File: f})
+		list = append(list, FolderEntry{ID: at, Folder: x.inside > 0, Inside: x.inside, Below: x.in != id, File: f})
 	}
 	return list
 }

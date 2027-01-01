@@ -11,7 +11,8 @@ import (
 type FolderItem struct {
 	ID     string // the service's own, to go into it
 	Folder bool
-	Inside int // what a folder has in it
+	Inside int  // what a folder has in it
+	Below  bool // found further down than in the folder that was asked about
 	File
 }
 
@@ -31,6 +32,7 @@ type FolderEntry struct {
 	ID     string
 	Folder bool
 	Inside int
+	Below  bool
 	File   slack.File
 }
 
@@ -58,7 +60,7 @@ func (a *App) InFolder(ctx context.Context, ask FolderAsk) (FolderPage, error) {
 	}
 	p := FolderPage{Next: next, Web: web}
 	for i, f := range a.filePage(ctx, raws) {
-		p.Items = append(p.Items, FolderItem{ID: list[i].ID, Folder: list[i].Folder, Inside: list[i].Inside, File: f})
+		p.Items = append(p.Items, FolderItem{ID: list[i].ID, Folder: list[i].Folder, Inside: list[i].Inside, Below: list[i].Below, File: f})
 	}
 	return p, nil
 }
