@@ -119,8 +119,7 @@ type monkey struct {
 func (m *monkey) round() {
 	t := m.t
 	lang := "pt-BR"
-	sizes := []image.Point{{1440, 900}, {1200, 800}, {1000, 680}, {820, 600}}
-	size := sizes[m.rnd.IntN(len(sizes))]
+	size := monkeySizes[m.rnd.IntN(len(monkeySizes))]
 	e, s, ids := tackWindow(t, lang, size, 1)
 	m.e, m.s, m.drawn, m.told = e, s, map[string]bool{}, map[string]bool{}
 	m.chans = slices.Sorted(maps.Values(ids))
@@ -194,28 +193,42 @@ func (m *monkey) did(format string, args ...any) {
 	fmt.Fprintf(m.steps, "%d.%d %s\n", m.seed, m.step, s)
 }
 
+// target is something that can be clicked, and what it says.
+type target struct {
+	at   image.Rectangle
+	says string
+}
+
 // places are where the window says something can be clicked.
-func (m *monkey) places() (out []input.SemanticNode) {
-	var walk func([]input.SemanticNode)
-	walk = func(ns []input.SemanticNode) {
-		for _, n := range ns {
-			if n.Desc.Gestures&input.ClickGesture != 0 && !n.Desc.Disabled && n.Desc.Bounds.Dx()*n.Desc.Bounds.Dy() < m.e.size.X*m.e.size.Y/3 {
-				out = append(out, n)
+func (m *monkey) places() (out []target) {
+	var says func(n input.SemanticNode) string
+	says = func(n input.SemanticNode) string {
+		if s := strings.TrimSpace(n.Desc.Label + " " + n.Desc.Description); s != "" {
+			return s
+		}
+		for _, c := range n.Children {
+			if s := says(c); s != "" {
+				return s
 			}
-			walk(n.Children)
+		}
+		return ""
+	}
+	window := image.Rectangle{Max: m.e.size}
+	for _, n := range m.e.r.AppendSemantics(nil) {
+		r := n.Desc.Bounds.Intersect(window)
+		if n.Desc.Gestures&input.ClickGesture != 0 && !n.Desc.Disabled && !r.Empty() && r.Dx()*r.Dy() < m.e.size.X*m.e.size.Y/3 {
+			out = append(out, target{r, says(n)})
 		}
 	}
-	walk(m.e.r.AppendSemantics(nil)[:1])
 	return out
 }
 
+// point is somewhere to click: three times in four on something, each kind of thing as
+// often as another, whatever room it takes.
 func (m *monkey) point() (image.Point, string) {
 	if ps := m.places(); len(ps) > 0 && m.rnd.IntN(4) > 0 {
-		n := ps[m.rnd.IntN(len(ps))]
-		r := n.Desc.Bounds.Intersect(image.Rectangle{Max: m.e.size})
-		if !r.Empty() {
-			return r.Min.Add(image.Pt(m.rnd.IntN(r.Dx()), m.rnd.IntN(r.Dy()))), strings.TrimSpace(n.Desc.Label + " " + n.Desc.Description)
-		}
+		p := ps[m.rnd.IntN(len(ps))]
+		return p.at.Min.Add(image.Pt(m.rnd.IntN(p.at.Dx()), m.rnd.IntN(p.at.Dy()))), p.says
 	}
 	return image.Pt(m.rnd.IntN(m.e.size.X), m.rnd.IntN(m.e.size.Y)), ""
 }
@@ -224,6 +237,7 @@ var (
 	monkeyWords = []string{"olá, tudo bem?", "ação é já", ":tada:", "@", "@an", "#", "#eng", "/", "/st", "`código`", "*forte*", "- item", "> citação", "https://example.com/a", "```", "1. um", "👍", "x", " ", "\n", "uma frase bem mais comprida, que passa da largura do campo e precisa de outra linha para caber inteira na tela de quem escreve", ":", ":fes"}
 	monkeyKeys  = []key.Name{key.NameReturn, key.NameReturn, key.NameEscape, key.NameEscape, key.NameTab, key.NameTab, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameDeleteBackward, key.NameDeleteForward, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown, key.NameSpace}
 	monkeyMods  = "KGFBIUNTASJLEDZXCV1234567890,./[]"
+	monkeySizes = []image.Point{{1440, 900}, {1200, 800}, {1000, 680}, {820, 600}}
 	monkeyPages = []Route{"activity", "later", "files", "directories", "drafts", "threads", "dms", "huddles", "calendar", "search"}
 )
 
@@ -268,6 +282,8 @@ func (m *monkey) does() {
 		}
 		m.did("key %v%s", mods, k)
 		e.key(k, mods)
+	case n < 95:
+		m.turns()
 	case n < 96:
 		p := monkeyPages[m.rnd.IntN(len(monkeyPages))]
 		m.did("page %s", p)
@@ -293,6 +309,26 @@ func (m *monkey) does() {
 	}
 	if m.rnd.IntN(3) == 0 {
 		m.frames(time.Duration(m.rnd.IntN(400)) * time.Millisecond)
+	}
+}
+
+// turns changes how the window is: its size, its colours, what is beside.
+func (m *monkey) turns() {
+	a := m.e.a
+	switch m.rnd.IntN(4) {
+	case 0:
+		m.e.size = monkeySizes[m.rnd.IntN(len(monkeySizes))]
+		m.did("the window is %v", m.e.size)
+	case 1:
+		m.did("dark: %v", !a.th.Dark)
+		a.ToggleDark()
+	case 2:
+		ch := m.chans[m.rnd.IntN(len(m.chans))]
+		m.did("%s beside", ch)
+		a.OpenSplit("c/" + ch)
+	case 3:
+		m.did("nothing beside")
+		a.CloseSplit()
 	}
 }
 
