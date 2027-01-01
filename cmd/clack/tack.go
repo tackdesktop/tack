@@ -39,6 +39,7 @@ import (
 type tackRun struct {
 	archive *teams.Archive // nil: no messages stay on disk
 	sealed  []byte         // the key of what is kept
+	setKeep sync.Mutex     // one answer about keeping at a time
 	creds   slack.Creds
 	name    string // the company's
 	bridge  *teams.Bridge

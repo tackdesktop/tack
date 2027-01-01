@@ -135,6 +135,28 @@ func (s *Server) FileKept(id, at string) {
 	}
 }
 
+// KeptFiles is where the files that are kept are, by their ids.
+func (s *Server) KeptFiles() map[string]string {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	out := map[string]string{}
+	for id, f := range s.files {
+		if f.at != "" {
+			out[id] = f.at
+		}
+	}
+	return out
+}
+
+// FileGone says that a file isn't kept anymore: what this run has of it stays.
+func (s *Server) FileGone(id string) {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if f := s.files[id]; f != nil {
+		f.at, f.read, f.cover = "", nil, nil
+	}
+}
+
 // Note is what to note of a file that is kept.
 func (f UploadedFile) Note() KeptFile {
 	return KeptFile{Name: f.Name, Title: f.Title, Type: f.PartType, Snippet: f.URLArgs.Get("snippet_type"),

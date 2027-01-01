@@ -3,23 +3,37 @@ package teams
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	vclip "github.com/some-du6e/clack/internal/clip"
 )
 
 // draftStore keeps the files of drafts, sealed as the messages are (archive.go): what was
 // attached and not sent has no other copy.
-type draftStore struct{ a *Archive }
+type draftStore struct {
+	a *Archive
+
+	mu   sync.Mutex // what was read last, for a clip that plays asks for it bit by bit
+	at   string
+	last []byte
+	drop *time.Timer
+}
+
+// draftHeld is how long that stays.
+const draftHeld = 30 * time.Second
 
 var draftName = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-func (s draftStore) Put(data []byte) (string, error) {
+func (s *draftStore) Put(data []byte) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
@@ -36,7 +50,7 @@ func (s draftStore) Put(data []byte) (string, error) {
 // coverExt ends the name of a clip's picture, beside the clip.
 const coverExt = ".cover"
 
-func (s draftStore) read(name string) ([]byte, error) {
+func (s *draftStore) read(name string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(s.a.dir, name))
 	if err != nil {
 		return nil, err
@@ -44,22 +58,37 @@ func (s draftStore) read(name string) ([]byte, error) {
 	return s.a.unseal(b, name)
 }
 
-func (s draftStore) Get(at string) []byte {
+func (s *draftStore) Get(at string) []byte {
 	if !draftName.MatchString(at) {
 		return nil
 	}
-	b, err := s.read(at)
-	if err != nil {
-		log.Printf("teams: arquivo de rascunho: %v", err)
-		return nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.at != at {
+		b, err := s.read(at)
+		if err != nil {
+			log.Printf("teams: arquivo de rascunho: %v", err)
+			return nil
+		}
+		if jpeg := s.Cover(at); jpeg != nil {
+			vclip.KeepPosterJPEG(b, jpeg)
+		}
+		s.at, s.last = at, b
 	}
-	if jpeg := s.Cover(at); jpeg != nil {
-		vclip.KeepPosterJPEG(b, jpeg)
+	if s.drop == nil {
+		s.drop = time.AfterFunc(draftHeld, s.let)
 	}
-	return b
+	s.drop.Reset(draftHeld)
+	return s.last
 }
 
-func (s draftStore) Cover(at string) []byte {
+func (s *draftStore) let() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.at, s.last = "", nil
+}
+
+func (s *draftStore) Cover(at string) []byte {
 	if !draftName.MatchString(at) {
 		return nil
 	}
@@ -70,7 +99,7 @@ func (s draftStore) Cover(at string) []byte {
 	return b
 }
 
-func (s draftStore) Has(at string) bool {
+func (s *draftStore) Has(at string) bool {
 	if !draftName.MatchString(at) {
 		return false
 	}
@@ -78,20 +107,44 @@ func (s draftStore) Has(at string) bool {
 	return err == nil && i.Mode().IsRegular()
 }
 
-func (s draftStore) Only(at []string) {
+func (s *draftStore) Only(at []string) {
+	s.mu.Lock()
+	if !slices.Contains(at, s.at) {
+		s.at, s.last = "", nil
+	}
+	s.mu.Unlock()
 	es, err := os.ReadDir(s.a.dir)
 	if err != nil {
 		return
 	}
 	for _, e := range es {
-		if !slices.Contains(at, strings.TrimSuffix(e.Name(), coverExt)) {
+		if e.Name() != draftMark && !slices.Contains(at, strings.TrimSuffix(e.Name(), coverExt)) {
 			_ = os.Remove(filepath.Join(s.a.dir, e.Name()))
 		}
 	}
 }
 
+// draftMark is sealed with the key that the others are.
+const draftMark = "mark"
+
+// own has the folder be of this key. What another sealed nobody reads again: the
+// keychain has one, and it was made because there was none.
+func (s *draftStore) own() error {
+	_, err := s.read(draftMark)
+	if err == nil {
+		return nil
+	}
+	if at := new(fs.PathError); errors.As(err, &at) && !errors.Is(err, fs.ErrNotExist) {
+		return err // not now
+	}
+	s.Only(nil)
+	return s.a.seal(draftMark, []byte("Tack"))
+}
+
 // KeepDraftFiles has the files of drafts stay in dir for the next start, with the key of
-// the messages. Without a key they last until the app closes, and dir goes.
+// the messages. Without a key they last until the app closes, and dir goes: that is for
+// who wants none kept. When there is no key for now, don't call it: dir stays as it is,
+// and the drafts go on saying what they have there.
 func (b *Bridge) KeepDraftFiles(dir string, key []byte) error {
 	b.saveMu.Lock()
 	defer b.saveMu.Unlock()
@@ -103,9 +156,12 @@ func (b *Bridge) KeepDraftFiles(dir string, key []byte) error {
 	}
 	a, err := openArchive(dir, key, 0)
 	if err != nil {
-		w.KeepFiles(nil)
 		return err
 	}
-	w.KeepFiles(draftStore{a})
+	s := &draftStore{a: a}
+	if err := s.own(); err != nil {
+		return err
+	}
+	w.KeepFiles(s)
 	return nil
 }

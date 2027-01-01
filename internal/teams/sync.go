@@ -400,7 +400,11 @@ func (b *Bridge) save() {
 		}
 	}
 	raw, err := b.sess.World.State(b.tenant.Self)
-	if b.statePath == "" || err != nil || bytes.Equal(raw, b.saved) {
+	if b.statePath == "" || err != nil {
+		return
+	}
+	if bytes.Equal(raw, b.saved) {
+		b.sess.World.TidyFiles()
 		return
 	}
 	tmp := b.statePath + ".tmp"

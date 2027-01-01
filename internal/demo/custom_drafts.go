@@ -1,7 +1,9 @@
 package demo
 
 import (
+	"log"
 	"slices"
+	"time"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
 )
@@ -20,8 +22,13 @@ type FileStore interface {
 	Only(at []string)
 }
 
-// draftFiles is how much of them is kept, in all.
-const draftFiles = 500 << 20
+var (
+	// draftFiles is how much of them is kept, in all.
+	draftFiles int64 = 1 << 30
+	// giveBack is how long a file stays once no draft has it. A message that is sent
+	// leaves its draft at once, and gives it back when it fails: longer than any sending.
+	giveBack = 90 * time.Minute
+)
 
 // keptDraft is a draft in the viewer's state.
 type keptDraft struct {
@@ -63,15 +70,14 @@ func (w *World) fileStore() FileStore {
 }
 
 // KeepFiles has the files of drafts be in s, or nowhere but here when it is nil. The ones
-// of an earlier run that aren't there are gone.
+// of an earlier run that aren't there are gone. Until it is called they are only noted:
+// State has them as they were.
 func (w *World) KeepFiles(s FileStore) {
 	w.mu.Lock()
 	w.files = s
 	w.mu.Unlock()
 	w.fs.DropFiles(func(f fakeslack.UploadedFile) bool { return f.At() != "" && (s == nil || !s.Has(f.At())) })
-	if s != nil {
-		s.Only(w.filesAt())
-	}
+	w.TidyFiles()
 }
 
 // LeaveFiles stops keeping them: those of the drafts there are last until the app closes.
@@ -93,10 +99,21 @@ func (w *World) StoreFiles() error {
 	if s == nil {
 		return nil
 	}
-	left := int64(draftFiles)
+	left := draftFiles
+	var loose []fakeslack.UploadedFile
 	for _, id := range w.draftFiles() {
-		f, ok := w.fs.File(id)
-		if left -= f.Size; !ok || !f.Completed || f.At() != "" || left < 0 {
+		switch f, ok := w.fs.File(id); {
+		case ok && f.At() != "":
+			left -= f.Size
+		case ok && f.Completed:
+			loose = append(loose, f)
+		}
+	}
+	slices.Reverse(loose) // the last ones first, when not all of them fit
+	over := 0
+	for _, f := range loose {
+		if f.Size > left {
+			over++
 			continue
 		}
 		data := f.Data()
@@ -107,7 +124,14 @@ func (w *World) StoreFiles() error {
 		if err != nil {
 			return err
 		}
-		w.fs.FileKept(id, at)
+		left -= f.Size
+		w.fs.FileKept(f.ID, at)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if over != w.over {
+		w.over = over
+		log.Printf("demo: %d files of drafts are over what is kept", over)
 	}
 	return nil
 }
@@ -123,11 +147,44 @@ func (w *World) LooseFiles() bool {
 	})
 }
 
-// TidyFiles deletes those no draft has anymore. Call it once State is written.
+// TidyFiles deletes those no draft has had for a while. Call it once State is written.
 func (w *World) TidyFiles() {
-	if s := w.fileStore(); s != nil {
-		s.Only(w.filesAt())
+	s := w.fileStore()
+	if s == nil {
+		return
 	}
+	used := map[string]bool{}
+	for _, d := range w.fs.KeptDrafts() { // a scheduled one too: it can be a draft again
+		for _, id := range d.FileIDs {
+			used[id] = true
+		}
+	}
+	kept, now := w.fs.KeptFiles(), time.Now()
+	var at, gone []string
+	w.mu.Lock()
+	for id := range w.unused {
+		if used[id] || kept[id] == "" {
+			delete(w.unused, id)
+		}
+	}
+	for id, where := range kept {
+		if since, ok := w.unused[id]; !used[id] && !ok {
+			if w.unused == nil {
+				w.unused = map[string]time.Time{}
+			}
+			w.unused[id] = now
+		} else if !used[id] && now.Sub(since) > giveBack {
+			delete(w.unused, id)
+			gone = append(gone, id)
+			continue
+		}
+		at = append(at, where)
+	}
+	w.mu.Unlock()
+	for _, id := range gone {
+		w.fs.FileGone(id)
+	}
+	s.Only(at)
 }
 
 // draftFiles are the files of the drafts that are kept here, by id.
@@ -138,13 +195,4 @@ func (w *World) draftFiles() (ids []string) {
 		}
 	}
 	return ids
-}
-
-func (w *World) filesAt() (at []string) {
-	for _, id := range w.draftFiles() {
-		if f, ok := w.fs.File(id); ok && f.At() != "" {
-			at = append(at, f.At())
-		}
-	}
-	return at
 }

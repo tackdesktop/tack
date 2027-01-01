@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	vclip "github.com/some-du6e/clack/internal/clip"
 )
@@ -42,19 +43,23 @@ func toDraft(t *testing.T, b *Bridge, call func(string, ...string) map[string]an
 	}
 }
 
+// inDrafts are the files there are in dir, by name.
+func inDrafts(dir string) (out []string) {
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		if e.Name() != draftMark {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
 // What was attached and not sent is there again at the next start, on the disk only
 // sealed, and goes from it once no draft has it.
 func TestDraftFiles(t *testing.T) {
 	dir := t.TempDir()
 	state, files, key := filepath.Join(dir, "state.json"), filepath.Join(dir, "drafts"), bytes.Repeat([]byte{7}, 32)
-	on := func() []string {
-		es, _ := os.ReadDir(files)
-		var out []string
-		for _, e := range es {
-			out = append(out, e.Name())
-		}
-		return out
-	}
+	on := func() []string { return inDrafts(files) }
 	var call func(string, ...string) map[string]any
 	run := func(key []byte) *Bridge {
 		t.Helper()
@@ -128,11 +133,27 @@ func TestDraftFiles(t *testing.T) {
 		t.Errorf("anybody can have it: %v, %v", res, err)
 	}
 
-	// one draft goes, and its file with it
+	// it plays bit by bit, and isn't opened for each
+	was = on()
+	for _, n := range was {
+		_ = os.Rename(filepath.Join(files, n), filepath.Join(dir, n))
+	}
+	if got, _ := c.Download(t.Context(), at); got == nil || got.StatusCode != http.StatusOK {
+		t.Errorf("read again: %v", got)
+	} else {
+		got.Body.Close()
+	}
+	for _, n := range was {
+		_ = os.Rename(filepath.Join(dir, n), filepath.Join(files, n))
+	}
+
+	// one draft goes, and at the next start its file has gone too
 	call("drafts.delete", "draft_id", ds[1].ID, "skip_file_deletion", "true")
 	b.save()
-	if n := on(); len(n) != 2 {
-		t.Errorf("after one was deleted: %v", n)
+	b = run(key)
+	fs, ds = b.Session().FS, b.Session().FS.KeptDrafts()
+	if n := on(); len(n) != 2 || len(ds) != 1 {
+		t.Fatalf("after one was deleted: %v, %+v", n, ds)
 	}
 
 	// not kept anymore: this run has it still, the next doesn't
@@ -151,10 +172,167 @@ func TestDraftFiles(t *testing.T) {
 		t.Errorf("turned on again: %v", n)
 	}
 
-	// a start that can't read them has no empty file to send
+	// a start of who wants none kept has no empty file to send
 	b = run(nil)
 	if ds = b.Session().FS.KeptDrafts(); len(ds) != 0 {
-		t.Errorf("without the key: %+v", ds)
+		t.Errorf("not wanted: %+v", ds)
+	}
+}
+
+// What a draft had is there for as long as it may be needed: while it is sent, which
+// takes the draft away and gives it back when it fails, and while it is scheduled.
+func TestDraftFileOnItsWay(t *testing.T) {
+	dir := t.TempDir()
+	state, files, key := filepath.Join(dir, "state.json"), filepath.Join(dir, "drafts"), bytes.Repeat([]byte{7}, 32)
+	start := func() (*Bridge, *fakePage, func(string, ...string) map[string]any) {
+		t.Helper()
+		b, p, call := serveRemoteAs(t, true)
+		b.Keep(state)
+		if err := b.KeepDraftFiles(files, key); err != nil {
+			t.Fatal(err)
+		}
+		return b, p, call
+	}
+	data := bytes.Repeat([]byte("the notes "), 400)
+	b, _, call := start()
+	dm, _ := b.idOf(chatID)
+	toDraft(t, b, call, dm, "notes.txt", "text/plain", "", "see", data)
+	b.save()
+
+	b, p, call := start()
+	d := b.Session().FS.KeptDrafts()[0]
+	id, well, client := d.FileIDs[0], false, ""
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		switch {
+		case strings.HasSuffix(u, "/createUploadSession"):
+			if !well {
+				b.save() // the one of every few minutes
+				return 500, ""
+			}
+			return 200, `{"uploadUrl":"https://contoso-my.sharepoint.com/up"}`
+		case strings.HasSuffix(u, "/invite"):
+			return 200, `{}`
+		case strings.Contains(u, "/v1/users/ME/drafts") && method == "GET":
+			return 200, `{"drafts":[{"id":"d1","clientmessageid":"` + client + `","draftType":"ScheduledDraft","content":"<p>see</p>","draftDetails":{"sendAt":1985753000123}}]}`
+		case strings.Contains(u, "/v1/users/ME/drafts"):
+			if _, rest, ok := strings.Cut(body, `"clientmessageid":"`); ok {
+				client, _, _ = strings.Cut(rest, `"`)
+			}
+			return 200, `null`
+		case method == "POST" && strings.HasSuffix(u, "/messages"):
+			return 201, `{"OriginalArrivalTime":1785753000123}`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	works := func(on bool) { p.mu.Lock(); well = on; p.mu.Unlock() }
+	again := func() string {
+		t.Helper()
+		r := call("drafts.create", "client_msg_id", "x", "blocks", string(d.Blocks), "file_ids", `["`+id+`"]`, "destinations", `[{"channel_id":"`+dm+`"}]`)
+		n, _ := r["draft"].(map[string]any)["id"].(string)
+		return n
+	}
+	call("drafts.delete", "draft_id", d.ID, "skip_file_deletion", "true")
+	if r := call("files.share", "files", id, "channel", dm, "client_msg_id", "a1"); r["ok"] == true {
+		t.Fatalf("it was sent: %v", r)
+	}
+	draft := again()
+	b.save()
+
+	works(true)
+	at := time.Now().Add(time.Hour).Unix()
+	set := func(at int64) map[string]any {
+		return call("drafts.update", "draft_id", draft, "blocks", string(d.Blocks), "destinations", string(d.Destinations), "file_ids", `["`+id+`"]`, "date_scheduled", strconv.FormatInt(at, 10))
+	}
+	for _, at := range []int64{at, at + 600, 0} {
+		if r := set(at); r["ok"] != true {
+			t.Fatalf("for %d: %v", at, r)
+		}
+		b.save()
+		if n := inDrafts(files); len(n) != 1 {
+			t.Errorf("for %d: %v on the disk", at, n)
+		}
+	}
+
+	call("drafts.delete", "draft_id", draft, "skip_file_deletion", "true")
+	if r := call("files.share", "files", id, "channel", dm, "client_msg_id", "a2"); r["ok"] != true {
+		t.Errorf("sent again: %v", r)
+	}
+	b.save()
+	if n := inDrafts(files); len(n) != 0 {
+		t.Errorf("sent, and still there: %v", n)
+	}
+}
+
+// The draft of a message that failed has its file at the next start, too.
+func TestDraftFileBack(t *testing.T) {
+	dir := t.TempDir()
+	state, files, key := filepath.Join(dir, "state.json"), filepath.Join(dir, "drafts"), bytes.Repeat([]byte{7}, 32)
+	var call func(string, ...string) map[string]any
+	start := func(key []byte) *Bridge {
+		t.Helper()
+		b, _, c := serve(t)
+		call = c
+		b.Keep(state)
+		if key != nil {
+			if err := b.KeepDraftFiles(files, key); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return b
+	}
+	clip := bytes.Repeat([]byte("the draft "), 4000)
+	b := start(key)
+	ch, _ := b.idOf(chatID)
+	toDraft(t, b, call, ch, "clip.bin", "application/octet-stream", "", "", clip)
+	b.save()
+	d := b.Session().FS.KeptDrafts()[0]
+	call("drafts.delete", "draft_id", d.ID, "skip_file_deletion", "true")
+	b.save()
+	call("drafts.create", "client_msg_id", "again", "blocks", "[]", "file_ids", `["`+d.FileIDs[0]+`"]`, "destinations", `[{"channel_id":"`+ch+`"}]`)
+	b.save()
+	has := func(b *Bridge) []byte {
+		t.Helper()
+		ds := b.Session().FS.KeptDrafts()
+		if len(ds) != 1 || len(ds[0].FileIDs) != 1 {
+			t.Fatalf("the drafts: %+v", ds)
+		}
+		f, _ := b.Session().FS.File(ds[0].FileIDs[0])
+		return f.Data()
+	}
+	if b = start(key); !bytes.Equal(has(b), clip) {
+		t.Error("the next start hasn't the file")
+	}
+
+	// a start the keychain didn't answer: it says what it has, sends nothing empty, and
+	// loses nothing
+	b = start(nil)
+	if n := has(b); len(n) != 0 {
+		t.Errorf("read without the key: %d bytes", len(n))
+	}
+	if r := call("files.share", "files", b.Session().FS.KeptDrafts()[0].FileIDs[0], "channel", ch, "client_msg_id", "a"); r["ok"] == true {
+		t.Errorf("sent empty: %v", r)
+	}
+	toDraft(t, b, call, ch, "later.txt", "text/plain", "", "", []byte("later"))
+	b.save()
+	if err := b.KeepDraftFiles(files, key); err != nil { // it answered
+		t.Fatal(err)
+	}
+	b.save()
+	if n := inDrafts(files); len(n) != 2 {
+		t.Errorf("on the disk: %v", n)
+	}
+	call("drafts.delete", "draft_id", b.Session().FS.KeptDrafts()[1].ID)
+	if !bytes.Equal(has(b), clip) {
+		t.Error("with the key again it hasn't the file")
+	}
+	b.save()
+
+	// another key: nobody reads those again
+	b = start(bytes.Repeat([]byte{9}, 32))
+	if ds := b.Session().FS.KeptDrafts(); len(ds) != 0 || len(inDrafts(files)) != 0 {
+		t.Errorf("with another key: %+v, %v", ds, inDrafts(files))
 	}
 }
 

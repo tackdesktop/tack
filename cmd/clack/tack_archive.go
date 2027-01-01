@@ -32,7 +32,12 @@ func (t *tackRun) keepMessages() {
 	if err != nil {
 		log.Printf("teams: sem cache de mensagens: %v", err)
 		_ = os.RemoveAll(dir)
-		_ = t.keepDrafts(nil)
+		switch { // Teams has the messages; what is in a draft is nowhere else
+		case !(keeping{t}).On():
+			_ = t.keepDrafts(nil)
+		case !errors.Is(err, errNoKeychain):
+			go t.keepDraftsLater()
+		}
 		return
 	}
 	t.sealed = key
@@ -47,6 +52,31 @@ func (t *tackRun) keepMessages() {
 	t.bridge.KeepMessages(t.ctx, t.archive)
 	if err := t.bridge.KeepCalls(filepath.Join(t.start.dir, "calls"), key); err != nil {
 		log.Printf("teams: transcrições: %v", err)
+	}
+}
+
+// keyAgain is how long after each other the key is asked for again. Few times: a locked
+// keychain asks the person for its password.
+var keyAgain = []time.Duration{30 * time.Second, 5 * time.Minute, time.Hour}
+
+// keepDraftsLater has the files of drafts once the keychain answers. Until then the drafts
+// say which files they have, and nothing of them is deleted.
+func (t *tackRun) keepDraftsLater() {
+	for _, wait := range keyAgain {
+		select {
+		case <-t.ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		key, err := archiveKey(t.ctx)
+		if err == nil {
+			err = t.keepDrafts(key)
+		}
+		if err == nil {
+			log.Print("teams: arquivos de rascunhos: a chave veio")
+			return
+		}
+		log.Printf("teams: arquivos de rascunhos: %v", err)
 	}
 }
 
@@ -71,10 +101,13 @@ func (k keeping) Set(on bool) error {
 		if err := os.Remove(k.file()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		return errors.Join(k.t.archive.Reopen(), k.t.keepDrafts(k.t.sealed))
-	}
-	if err := os.WriteFile(k.file(), nil, 0o600); err != nil {
+	} else if err := os.WriteFile(k.file(), nil, 0o600); err != nil {
 		return err
+	}
+	k.t.setKeep.Lock()
+	defer k.t.setKeep.Unlock()
+	if k.On() { // as it is by now: the last answer counts
+		return errors.Join(k.t.archive.Reopen(), k.t.keepDrafts(k.t.sealed))
 	}
 	return errors.Join(k.t.archive.Wipe(), k.t.keepDrafts(nil))
 }
@@ -167,9 +200,11 @@ var dropArchiveKey = func() error {
 	return err
 }
 
-func archiveKey(ctx context.Context) ([]byte, error) {
+var errNoKeychain = errors.New("only on macOS for now")
+
+var archiveKey = func(ctx context.Context) ([]byte, error) {
 	if runtime.GOOS != "darwin" {
-		return nil, errors.New("only on macOS for now")
+		return nil, errNoKeychain
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

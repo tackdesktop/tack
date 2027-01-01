@@ -23,7 +23,7 @@ func TestSignOutOfTeams(t *testing.T) {
 			}
 		}
 	}
-	gone := []string{"browser/Default/Cookies", "messages/a", "agent/agent.json", "backgrounds/a.jpg", "list.json", "state.json", "state-0a1b.json"}
+	gone := []string{"browser/Default/Cookies", "messages/a", "drafts/a", "agent/agent.json", "backgrounds/a.jpg", "list.json", "state.json", "state-0a1b.json"}
 	stay := []string{"slack/a", "workspaces.json", "ui.json", "report.json"}
 	put(append(gone, stay...)...)
 	there := func(n string) bool { _, err := os.Stat(filepath.Join(dir, n)); return err == nil }
@@ -34,7 +34,7 @@ func TestSignOutOfTeams(t *testing.T) {
 	if err := finishSignOut(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range append(gone, signedOut, "browser", "messages", "calls") {
+	for _, n := range append(gone, signedOut, "browser", "messages", "calls", "drafts") {
 		if there(n) {
 			t.Errorf("%s stayed", n)
 		}

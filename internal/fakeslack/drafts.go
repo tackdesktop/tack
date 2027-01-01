@@ -631,7 +631,7 @@ func (s *Server) Forget(id string) {
 	s.draftMu.Lock()
 	defer s.draftMu.Unlock()
 	if up := s.files[id]; up != nil {
-		up.data, up.read, up.cover = nil, nil, nil
+		up.data, up.read, up.cover, up.at = nil, nil, nil, ""
 		s.imgMu.Lock()
 		delete(s.imgs, up.imgPath())
 		s.imgMu.Unlock()
