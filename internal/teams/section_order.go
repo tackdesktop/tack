@@ -18,19 +18,19 @@ const (
 	channelsID       = "L0DEMOCHAN" // Slack's own section, which every sidebar has (demo seedSections)
 )
 
-// weave is the order saved, brought up to date with now's: what only now has
-// goes after the one it follows there, and the ones own says are in now's order
-// among themselves.
+// weave is the order saved, brought up to date with now's: the ones own says are
+// in now's order among themselves, and what only now has goes after the one it
+// follows there, of own's if it is one.
 func weave(saved, now []string, own func(string) bool) []string {
 	out := slices.Clone(saved)
-	var theirs []string
-	for _, id := range now {
-		if own(id) && slices.Contains(out, id) {
-			theirs = append(theirs, id)
+	theirs := only(now, func(id string) bool { return own(id) && slices.Contains(saved, id) })
+	for i, id := range out {
+		if slices.Contains(theirs, id) {
+			out[i] = ""
 		}
 	}
 	for i, id := range out {
-		if len(theirs) > 0 && own(id) && slices.Contains(now, id) {
+		if id == "" {
 			out[i], theirs = theirs[0], theirs[1:]
 		}
 	}
@@ -38,9 +38,18 @@ func weave(saved, now []string, own func(string) bool) []string {
 		if slices.Contains(out, id) {
 			continue
 		}
+		before := now[:i]
+		if own(id) {
+			if mine := only(before, own); len(mine) > 0 {
+				before = mine
+			} else if first := slices.IndexFunc(out, own); first >= 0 {
+				out = slices.Insert(out, first, id)
+				continue
+			}
+		}
 		at := 0
-		if i > 0 {
-			at = slices.Index(out, now[i-1]) + 1
+		if len(before) > 0 {
+			at = slices.Index(out, before[len(before)-1]) + 1
 		}
 		out = slices.Insert(out, at, id)
 	}
@@ -84,7 +93,6 @@ func (b *Bridge) order(secs []demo.Section) []string {
 
 // arranged is secs where the viewer put them.
 func (b *Bridge) arranged(secs []demo.Section) []demo.Section {
-	secs = append(secs, demo.Section{ID: channelsID, Type: "channels"})
 	at := map[string]int{}
 	for i, id := range b.order(secs) {
 		at[id] = i
@@ -100,7 +108,7 @@ func (b *Bridge) PlaceSection(id, next string) error {
 	defer b.placing.Unlock()
 	w := b.sess.World
 	kept := w.Pref(sectionOrderPref)
-	was := b.order(b.sections())
+	was := b.order(b.everySection()) // not of them arranged: what is new would be looked for twice
 	i := slices.Index(was, id)
 	if i < 0 || id == next {
 		return errFolder

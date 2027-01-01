@@ -327,9 +327,19 @@ func (w *World) File(ch, section, name string) {
 	w.fs.Push(map[string]any{"type": "channel_sections_channels_upserted"})
 }
 
-// SetSections replaces the sidebar's sections with what the service has now.
+// SetSections replaces the sidebar's sections with what the service has now. The
+// client keeps the favorites apart, and is told of each that changed.
 func (w *World) SetSections(secs []Section) {
+	w.telling.Lock()
+	defer w.telling.Unlock()
 	w.mu.Lock()
+	stars := func() []string {
+		if s := w.starsSectionLocked(); s != nil {
+			return slices.Clone(s.Channels)
+		}
+		return nil
+	}
+	before := stars()
 	var was []liveSection
 	for _, s := range w.sections {
 		was = append(was, *s)
@@ -341,10 +351,22 @@ func (w *World) SetSections(secs []Section) {
 		s := w.sections[i]
 		same = was[i].ID == s.ID && was[i].Name == s.Name && slices.Equal(was[i].Channels, s.Channels)
 	}
+	after := stars()
 	w.mu.Unlock()
-	if !same {
-		w.fs.Push(map[string]any{"type": "channel_sections_channels_upserted"})
+	if same {
+		return
 	}
+	for _, ch := range before {
+		if !slices.Contains(after, ch) {
+			w.starred(ch, false)
+		}
+	}
+	for _, ch := range after {
+		if !slices.Contains(before, ch) {
+			w.starred(ch, true)
+		}
+	}
+	w.fs.Push(map[string]any{"type": "channel_sections_channels_upserted"})
 }
 
 // SetRead sets how far the viewer read ch without telling the client,

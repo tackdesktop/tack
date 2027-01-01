@@ -28,6 +28,8 @@ func TestWeave(t *testing.T) {
 		{"one made since, first of all", "t1 d", "f3 d t1", "f3 t1 d"},
 		{"one that isn't shown keeps its place", "t1 m d", "d t1", "t1 m d"},
 		{"a folder that is gone", "t1 f1 f2 d", "f2 d t1", "t1 f1 f2 d"},
+		{"one made after the favorites there, which are elsewhere here", "s d f1", "f1 s f3 d", "s d f1 f3"},
+		{"two made, over the viewer's own", "s d f1", "s f3 f4 f1 d", "s d f3 f4 f1"},
 		{"a folder over one that is gone", "f9 f1 d f2", "f2 f1 d", "f9 f2 d f1"},
 	} {
 		if got := strings.Join(weave(strings.Fields(c.saved), strings.Fields(c.now), own), " "); got != c.want {

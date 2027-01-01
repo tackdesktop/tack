@@ -36,8 +36,11 @@ type World struct {
 	// noting is held while the service is given a status: the last to be chosen is
 	// the last it gets. Before mu.
 	noting sync.Mutex
-	files  FileStore            // of drafts; nil: they go with this run (custom_drafts.go)
-	unused map[string]time.Time // its files no draft has, since when
+	// telling is held while the client hears of the sections: in the order they
+	// changed. Before mu.
+	telling sync.Mutex
+	files   FileStore            // of drafts; nil: they go with this run (custom_drafts.go)
+	unused  map[string]time.Time // its files no draft has, since when
 
 	// what the viewer sent and has no answer (custom_going.go)
 	onWay   map[string]goingOut // by client_msg_id

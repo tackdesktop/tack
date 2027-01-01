@@ -107,8 +107,7 @@ func (w *World) api(method string, f url.Values) (any, bool) {
 			if s.File(f.Get("channel"), StarsSection, method == "stars.add") != nil {
 				return failMap("restricted_action"), true
 			}
-			w.starred(f.Get("channel"), method == "stars.add")
-			return okMap(), true
+			return okMap(), true // SetSections told of it
 		}
 		return w.star(f.Get("channel"), method == "stars.add"), true
 	case "emoji.list":

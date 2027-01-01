@@ -55,13 +55,18 @@ func (s *folderServer) answer(method, url, body string, _ bool) (int, string) {
 	at := slices.IndexFunc(s.folders, func(f rawFolder) bool { return f.ID == id })
 	switch {
 	case method == "DELETE" && at >= 0:
-		s.folders = slices.Delete(s.folders, at, at+1)
+		s.folders = slices.Delete(slices.Clone(s.folders), at, at+1)
+		s.order = slices.DeleteFunc(s.order, func(x string) bool { return x == id })
 	case method == "PUT" && at >= 0:
 		s.folders[at].Name = w.Name
 	}
 	for _, a := range w.Actions {
 		if a.Action == "AddFolder" {
-			s.folders = append(s.folders, rawFolder{ID: "new", Name: w.Name, Type: "UserCreated"})
+			id := "new" + fmt.Sprint(s.version)
+			s.folders = append(s.folders, rawFolder{ID: id, Name: w.Name, Type: "UserCreated"})
+			if s.order != nil {
+				s.order = append(s.order, id)
+			}
 			continue
 		}
 		if a.Action == "ReorderFolders" {
@@ -69,20 +74,27 @@ func (s *folderServer) answer(method, url, body string, _ bool) (int, string) {
 			continue
 		}
 		i := slices.IndexFunc(s.folders, func(f rawFolder) bool { return f.ID == a.Folder })
-		type item = struct {
-			Conversation string `json:"conversationId"`
-		}
 		if a.Action == "AddItem" {
-			s.folders[i].Items = append(s.folders[i].Items, item{a.Item})
+			s.put(i, a.Item)
 		} else {
-			s.folders[i].Items = slices.DeleteFunc(s.folders[i].Items, func(it struct {
-				Conversation string `json:"conversationId"`
-			}) bool {
-				return it.Conversation == a.Item
-			})
+			s.take(i, a.Item)
 		}
 	}
 	return 200, "null"
+}
+
+func (s *folderServer) put(i int, conv string) {
+	s.folders[i].Items = append(s.folders[i].Items, struct {
+		Conversation string `json:"conversationId"`
+	}{conv})
+}
+
+func (s *folderServer) take(i int, conv string) {
+	s.folders[i].Items = slices.DeleteFunc(slices.Clone(s.folders[i].Items), func(it struct {
+		Conversation string `json:"conversationId"`
+	}) bool {
+		return it.Conversation == conv
+	})
 }
 
 func sectionsOf(call func(string, ...string) map[string]any) map[string][]string {

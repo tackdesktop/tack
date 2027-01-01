@@ -343,8 +343,16 @@ func (b *Bridge) build(base string) (*demo.Workspace, error) {
 
 // sections are the sidebar's: the viewer's own, the DMs, a team each and
 // the meetings. Slack lists the viewer's own first; with a section per team
-// that would bury the DMs.
+// that would bury the DMs. A team's with nothing in it isn't shown.
 func (b *Bridge) sections() []demo.Section {
+	return slices.DeleteFunc(b.arranged(b.everySection()), func(s demo.Section) bool {
+		return s.Type == "standard" && len(s.Channels) == 0 && b.FixedSection(s.ID)
+	})
+}
+
+// everySection is the sections before the viewer puts them anywhere, with those
+// that are empty now, which have their place too.
+func (b *Bridge) everySection() []demo.Section {
 	filed := map[string]bool{} // a conversation is in one section
 	var first, teams []demo.Section
 	b.umu.RLock()
@@ -372,9 +380,7 @@ func (b *Bridge) sections() []demo.Section {
 				sec.Channels = append(sec.Channels, id)
 			}
 		}
-		if len(sec.Channels) > 0 {
-			teams = append(teams, sec)
-		}
+		teams = append(teams, sec)
 	}
 	for i, t := range b.tenant.Teams {
 		var shown []string
@@ -392,7 +398,7 @@ func (b *Bridge) sections() []demo.Section {
 		}
 	}
 	rest(demo.Section{ID: meetingsID, Name: tr("Reuniões"), Type: "standard"}, meetings)
-	return b.arranged(append(first, teams...))
+	return append(append(first, teams...), demo.Section{ID: channelsID, Type: "channels"})
 }
 
 // conversation is a chat as a DM or a group DM.

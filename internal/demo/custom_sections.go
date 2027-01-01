@@ -45,6 +45,9 @@ func (w *World) file(s Sections, method string, f url.Values) any {
 		if err != nil {
 			return refused
 		}
+		if next := f.Get("next_channel_section_id"); next != "" {
+			_ = s.PlaceSection(id, next) // it is made, wherever it is
+		}
 		return okMap("channel_section_id", id)
 	case "users.channelSections.set":
 		if !f.Has("name") { // its place in the list
