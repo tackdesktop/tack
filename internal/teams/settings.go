@@ -163,7 +163,10 @@ func noteStatus(note string) (text, icon string) {
 func (b *Bridge) setNote(mri string, p presence) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !p.Out && p.Note == "" || !p.Until.IsZero() && time.Until(p.Until) <= 0 {
+	if p.Note != "" && !p.Until.IsZero() && time.Until(p.Until) <= 0 {
+		p.Note, p.Until = "", time.Time{}
+	}
+	if !p.Out && p.Note == "" {
 		delete(b.notes, mri)
 		return
 	}
@@ -173,19 +176,49 @@ func (b *Bridge) setNote(mri string, p presence) {
 	b.notes[mri] = p
 }
 
-// noteUntil is when what noteOf says ends; zero when nobody said.
-func (b *Bridge) noteUntil(mri string) time.Time {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	p := b.notes[mri]
-	if p.Out && time.Until(p.Back) > 0 { // whatever they say about it
-		return p.Back
-	}
-	if p.Note != "" && (p.Until.IsZero() || time.Until(p.Until) > 0) {
-		return p.Until
-	}
-	return time.Time{}
+// statusNow is what there is to say of somebody now: in Slack a person has one status, and who
+// is out of office has it until they are back.
+type statusNow struct {
+	note  string
+	until time.Time // when that ends; zero when nobody said
+	out   bool
+	reply string
 }
+
+func (p presence) at(now time.Time) statusNow {
+	t := statusNow{note: p.Note, until: p.Until, out: p.Out && (p.Back.IsZero() || now.Before(p.Back)), reply: p.Reply}
+	if t.note != "" && !t.until.IsZero() && !now.Before(t.until) {
+		t.note, t.until = "", time.Time{}
+	}
+	if !t.out {
+		t.reply = ""
+		return t
+	}
+	if p.Back.IsZero() {
+		return t
+	}
+	if t.note != "" && !t.until.IsZero() && p.Back.Sub(t.until) > 24*time.Hour { // it ends well before they are back: that isn't what they are away for
+		if t.reply == "" {
+			t.reply = t.note
+		}
+		t.note = ""
+	}
+	t.until = p.Back
+	return t
+}
+
+func (b *Bridge) statusOf(mri string) statusNow {
+	b.mu.Lock()
+	p := b.notes[mri]
+	b.mu.Unlock()
+	if mri == b.tenant.Self && p.Note != "" { // it is what they wrote, and can change
+		p.Out = false
+	}
+	return p.at(time.Now())
+}
+
+// noteUntil is when what noteOf says ends; zero when nobody said.
+func (b *Bridge) noteUntil(mri string) time.Time { return b.statusOf(mri).until }
 
 // replyText is an automatic reply as text, a line for each of its own.
 func replyText(s string) string {
@@ -204,21 +237,17 @@ var lineEnds = regexp.MustCompile(`(?i)<br\s*/?>|</(?:p|div|li|h[1-6]|tr)>`)
 // awayOf is whether somebody is out of office, and what they answer then. The viewer's
 // own isn't told: the status dialog would take it for a status that was set here.
 func (b *Bridge) awayOf(mri string) (out bool, reply string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	p := b.notes[mri]
-	return p.Out && mri != b.tenant.Self, p.Reply
+	t := b.statusOf(mri)
+	return t.out && mri != b.tenant.Self, t.reply
 }
 
 // noteOf is what somebody's status message says, in Slack's two parts.
 func (b *Bridge) noteOf(mri string) (text, icon string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	p := b.notes[mri]
-	if p.Note != "" && (p.Until.IsZero() || time.Until(p.Until) > 0) {
-		return noteStatus(p.Note)
+	t := b.statusOf(mri)
+	if t.note != "" {
+		return noteStatus(t.note)
 	}
-	if p.Out { // an afternoon away as much as a holiday: Slack's own for a calendar's
+	if t.out { // an afternoon away as much as a holiday: Slack's own for a calendar's
 		return tr("Fora do escritório"), ":no_entry:"
 	}
 	return "", ""

@@ -402,6 +402,9 @@ func TestFolderEmptyPages(t *testing.T) {
 // A message that brings a file, or a link, has the lists read again in their place, and the
 // tab's peek reads them once.
 func TestChannelFilesFollow(t *testing.T) {
+	was := freshEvery
+	freshEvery = 0
+	t.Cleanup(func() { freshEvery = was })
 	v, h, e, fs := cfView(t, false)
 	var asks atomic.Int32
 	fs.SetHook(func(m string, _ url.Values) (any, bool) {
@@ -440,6 +443,37 @@ func TestChannelFilesFollow(t *testing.T) {
 	settled()
 	if got := asks.Load() - first; got != 2 {
 		t.Errorf("with one past its first page: %d requests", got)
+	}
+
+	// one after another: what came meanwhile is read once, in its time
+	v.files.page = 1
+	freshEvery = 300 * time.Millisecond
+	v.Refresh()
+	settled()
+	asks.Store(0)
+	for end := time.Now().Add(200 * time.Millisecond); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		v.Stale()
+		e.frame()
+	}
+	if got := asks.Load(); got != 0 {
+		t.Errorf("with many messages at once: %d requests already", got)
+	}
+	time.Sleep(150 * time.Millisecond)
+	e.frame()
+	settled()
+	if got := asks.Load(); got != 3 || v.stale.Load() {
+		t.Errorf("with many messages at once: %d requests", got)
+	}
+	// and opening the tab again has it
+	freshEvery = 0
+	asks.Store(0)
+	v.Stale()
+	v.started = false
+	e.frame()
+	settled()
+	settled()
+	if got := asks.Load(); got != 3 {
+		t.Errorf("opened again after a message: %d requests", got)
 	}
 
 	p := NewChannelFiles(h, v.ch)

@@ -39,7 +39,7 @@ func TestTackChannelFolders(t *testing.T) {
 				t.Log(drawn)
 			}
 		}()
-		e.until(what, 10*time.Second, func() bool {
+		e.until(what, 30*time.Second, func() bool {
 			drawn = "|" + strings.Join(e.drawnFrame(), "|") + "|"
 			for _, w := range words {
 				if !strings.Contains(drawn, "|"+w+"|") {

@@ -2,11 +2,14 @@ package demo
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -237,7 +240,7 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 	}
 	page, _ := strconv.Atoi(f.Get("page"))
 	page = max(page, 1)
-	more := tab && w.deepen(o.in, page*count, func() int {
+	more := tab && w.deepen(o.in, q, page*count, func() int {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		n := 0
@@ -336,7 +339,7 @@ func (w *World) searchLinks(f url.Values) any {
 	q := strings.ToLower(strings.TrimSpace(f.Get("query")))
 	page, _ := strconv.Atoi(f.Get("page"))
 	page = max(page, 1)
-	more := w.deepen(ch, page*linksPage, func() int { return w.linksIn(ch) })
+	more := w.deepen(ch, "links", page*linksPage, func() int { return w.linksIn(ch) })
 	w.mu.Lock()
 	var all []slack.Message
 	all = append(all, w.hist[ch]...)
@@ -388,6 +391,7 @@ func (w *World) searchLinks(f url.Values) any {
 const (
 	linksPage = 50
 	deepest   = 6 // pages of history read for one page of files or links
+	digAgain  = 10 * time.Minute
 )
 
 func (w *World) linksIn(ch string) (n int) {
@@ -401,17 +405,41 @@ func (w *World) linksIn(ch string) (n int) {
 
 // deepen reads back in a conversation's history until have is want: its files
 // and links are those of the messages here. It reports whether there is more
-// to read.
-func (w *World) deepen(ch string, want int, have func() int) bool {
+// to read. The same what isn't looked for further back at every message that
+// comes: one that has few would end up read whole.
+func (w *World) deepen(ch, what string, want int, have func() int) bool {
 	if w.custom == nil || w.custom.Load == nil || ch == "" || want <= 0 {
 		return false
 	}
 	more, err := w.custom.Load(ch, false)
-	for range deepest {
-		if err != nil || !more || have() >= want {
-			break
+	if key := fmt.Sprint(ch, " ", want, " ", what); err == nil && more && have() < want && w.digs(key) {
+		for range deepest {
+			if more, err = w.custom.Load(ch, true); err != nil {
+				w.mu.Lock()
+				delete(w.dug, key)
+				w.mu.Unlock()
+				break
+			}
+			if !more || have() >= want {
+				break
+			}
 		}
-		more, err = w.custom.Load(ch, true)
 	}
 	return more && err == nil
+}
+
+// digs reports whether key is to be looked for now, and notes that it is.
+func (w *World) digs(key string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	now := time.Now()
+	maps.DeleteFunc(w.dug, func(_ string, at time.Time) bool { return now.Sub(at) > digAgain })
+	if _, lately := w.dug[key]; lately {
+		return false
+	}
+	if w.dug == nil {
+		w.dug = map[string]time.Time{}
+	}
+	w.dug[key] = now
+	return true
 }

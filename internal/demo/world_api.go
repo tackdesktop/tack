@@ -1296,12 +1296,12 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	}
 	if r := w.remote(); r != nil {
 		var err error
-		gone := func() {}
+		gone := func(error) {}
 		if w.custom.Local == nil || !w.custom.Local(ch) {
 			gone = w.going(ch, asked, asked.Subtype != "", nil)
 		}
 		m.TS, err = r.Send(ch, m)
-		gone()
+		gone(err)
 		if err != nil {
 			return failMap("restricted_action"), true
 		}

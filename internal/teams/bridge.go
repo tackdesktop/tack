@@ -228,6 +228,7 @@ func (b *Bridge) Close() {
 	b.unhook()
 	b.closeAgent()
 	b.dropClips()
+	b.save() // the process may not live through the wait
 	if n := b.sess.World.Settle(lastWords); n > 0 {
 		log.Printf("teams: %d mensagens sem resposta ao fechar: ficam como rascunho", n)
 	}

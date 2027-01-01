@@ -156,6 +156,7 @@ type ChannelFiles struct {
 	seen  time.Time
 	drawn uint64      // the window's frame then
 	stale atomic.Bool // something came that they may have
+	read  time.Time   // when they were asked for
 
 	sug       cfSuggest // the search's suggestions (channel_files_more.go)
 	gridColsN int       // the media grid's columns last frame
@@ -186,6 +187,8 @@ func (v *ChannelFiles) Channel() string { return v.ch }
 // Refresh refetches the three browsers from page 1 (Slack's browsers
 // refetch when the tab mounts again).
 func (v *ChannelFiles) Refresh() {
+	v.stale.Store(false)
+	v.read = time.Now()
 	v.loadFiles(&v.media, true, 1)
 	v.loadFiles(&v.files, false, 1)
 	v.loadLinks(1)
@@ -197,13 +200,21 @@ func (v *ChannelFiles) Refresh() {
 // Stale says that a message came, or changed, with what these lists have. Any goroutine.
 func (v *ChannelFiles) Stale() { v.stale.Store(true) }
 
+// freshEvery is how often the lists follow what comes, at most.
+var freshEvery = 10 * time.Second
+
 // freshen reads again what is shown, in its place. A list that was read past its first page
 // is left as it is, and so is what is being read: it is soon enough then.
-func (v *ChannelFiles) freshen() {
+func (v *ChannelFiles) freshen(gtx C) {
 	if v.media.data.busy() || v.files.data.busy() || v.links.data.busy() || v.folders.data.busy() {
 		return
 	}
+	if next := v.read.Add(freshEvery); time.Now().Before(next) {
+		gtx.Execute(op.InvalidateCmd{At: next})
+		return
+	}
 	v.stale.Store(false)
+	v.read = time.Now()
 	if v.media.page <= 1 {
 		v.loadFiles(&v.media, true, 1)
 	}
@@ -409,7 +420,7 @@ func (v *ChannelFiles) update(gtx C) {
 		v.started = true
 		v.Refresh()
 	} else if v.stale.Load() {
-		v.freshen()
+		v.freshen(gtx)
 	}
 	v.seen, v.drawn = gtx.Now, frame
 	v.media.apply(v.fv)

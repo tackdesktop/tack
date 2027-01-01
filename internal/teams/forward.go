@@ -155,7 +155,7 @@ func (r *Remote) forward(ctx context.Context, from, id, conv, note, name string,
 		if !wait(ctx, d) {
 			break
 		}
-		if made, err := r.arrived(ctx, conv, "", try); err == nil && made != "" {
+		if made, err := r.arrived(ctx, conv, "", try, time.Time{}); err == nil && made != "" {
 			return made, nil
 		}
 	}

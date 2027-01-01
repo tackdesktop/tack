@@ -1,5 +1,7 @@
 package main
 
-func lockDir(string) (func(), error) { return func() {}, nil }
+import "time"
+
+func lockDir(string, time.Duration) (func(), error) { return func() {}, nil }
 
 func alert(string) {}

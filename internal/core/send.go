@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -406,6 +407,36 @@ func (a *App) DiscardPending(ch, clientMsgID string) {
 	}
 	a.S.Remove(ch, p.ts)
 	a.emit(Event{Type: "delete", Channel: ch, TS: p.ts, ThreadTS: p.opts.ThreadTS, ClientMsgID: clientMsgID})
+}
+
+// Queued are the texts that were sent here and have no answer yet, oldest first: one goes
+// at a time in a conversation, and the others wait for it. One that failed isn't there.
+func (a *App) Queued() []SendOpts {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	type sent struct {
+		ts string
+		o  SendOpts
+	}
+	var all []sent
+	for cid, p := range a.pending {
+		if !p.confirmed && !p.failed && !p.files {
+			o := p.opts
+			o.ClientMsgID = cid
+			all = append(all, sent{p.ts, o})
+		}
+	}
+	slices.SortFunc(all, func(x, y sent) int {
+		if store.TSLess(x.ts, y.ts) {
+			return -1
+		}
+		return 1
+	})
+	out := make([]SendOpts, len(all))
+	for i, s := range all {
+		out[i] = s.o
+	}
+	return out
 }
 
 // pendingState reports whether a cached message is a local pending/failed copy.

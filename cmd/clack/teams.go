@@ -137,7 +137,7 @@ func teamsMain(args []string, stderr io.Writer) int {
 	if desktop.Forward(dir, desktop.Request{URL: link}) {
 		return 0 // the one already open comes to the front
 	}
-	unlock, err := lockDir(dir)
+	unlock, err := lockDir(dir, 10*time.Second)
 	if err != nil {
 		return fail(err)
 	}
@@ -190,7 +190,7 @@ func teamsDir(made bool) (string, error) {
 		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 			old := filepath.Join(conf, "clack-teams")
 			if _, err := os.Stat(old); err == nil {
-				unlock, err := lockDir(old)
+				unlock, err := lockDir(old, 0)
 				if err != nil { // still open: moving it would break both
 					return "", errors.New("feche o Clack Teams antes de abrir o " + teamsName)
 				}

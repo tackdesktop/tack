@@ -96,23 +96,37 @@ func clientID(try string) (string, error) {
 	return strconv.FormatUint(binary.BigEndian.Uint64(h[:8])%9e18, 10), nil
 }
 
-// arrived looks for an earlier try of a send among the last messages.
-func (r *Remote) arrived(ctx context.Context, conv, thread, try string) (id string, err error) {
+// arrived looks for an earlier try of a send, made at since or later: among the last
+// messages when that is zero.
+func (r *Remote) arrived(ctx context.Context, conv, thread, try string, since time.Time) (id string, err error) {
 	want, err := clientID(try)
 	if err != nil {
 		return "", err
 	}
-	p, err := r.messages(ctx, r.messagesURL(conv, thread, 50))
-	if err != nil {
-		return "", err
-	}
-	for _, m := range p.messages {
-		if m.ClientID == want {
-			return m.ID, nil
+	target := r.messagesURL(conv, thread, 50)
+	for range arrivedPages {
+		p, err := r.messages(ctx, target)
+		if err != nil {
+			return "", err
 		}
+		past := since.IsZero() || p.older == "" || len(p.messages) == 0
+		for _, m := range p.messages {
+			if m.ClientID == want {
+				return m.ID, nil
+			}
+			at, err := strconv.ParseInt(m.ID, 10, 64)
+			past = past || err == nil && time.UnixMilli(at).Before(since.Add(-10*time.Minute)) // the two clocks may differ
+		}
+		if past {
+			break
+		}
+		target = p.older
 	}
 	return "", nil
 }
+
+// arrivedPages is how far back a send is looked for.
+const arrivedPages = 40
 
 // linksKey has a message's link previews, as Teams keeps them, in its context.
 type linksKey struct{}
@@ -280,7 +294,7 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 	again := try != "" && b.doubt[try]
 	b.mu.Unlock()
 	if again { // the last try may have arrived with only its answer lost
-		id, err := b.remote.arrived(ctx, conv, thread, try)
+		id, err := b.remote.arrived(ctx, conv, thread, try, time.Time{})
 		if err != nil {
 			return "", logged(err)
 		}

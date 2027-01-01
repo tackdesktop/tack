@@ -18,6 +18,7 @@ import (
 
 	tackicon "github.com/some-du6e/clack/assets/tackicon"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/desktop"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
@@ -436,6 +437,12 @@ func (t *tackRun) session(cacheDir string) session {
 		return out, next, web, err
 	}
 	t.bridge.OnRights(svc.ForgetGrants)
+	t.bridge.Session().World.SetQueue(func() (out []demo.Queued) {
+		for _, o := range svc.Queued() {
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Broadcast: o.Broadcast, Blocks: o.Blocks})
+		}
+		return out
+	})
 	if !t.start.made && !t.start.readOnly {
 		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
 		svc.Stand, svc.WorkFrom = t.bridge.Stand, t.bridge.WorkFrom

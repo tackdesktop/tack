@@ -2,6 +2,7 @@ package fakeslack
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -198,7 +199,30 @@ func (s *Server) DropFiles(lost func(f UploadedFile) bool) {
 }
 
 // Written reports whether the draft says something, besides its files.
-func (d Draft) Written() bool { return bytes.Contains(d.Blocks, []byte(`"text"`)) }
+func (d Draft) Written() bool {
+	var blocks []any
+	return json.Unmarshal(d.Blocks, &blocks) == nil && says(blocks)
+}
+
+// says reports whether rich text has anything in it: a link, a person and an emoji say
+// something with no text of theirs.
+func says(v any) bool {
+	switch v := v.(type) {
+	case []any:
+		return slices.ContainsFunc(v, says)
+	case map[string]any:
+		if inside, ok := v["elements"]; ok {
+			return says(inside)
+		}
+		switch kind, _ := v["type"].(string); {
+		case kind == "text":
+			return v["text"] != ""
+		default:
+			return kind != "" && !strings.HasPrefix(kind, "rich_text")
+		}
+	}
+	return false
+}
 
 // coverPath is where the pictures of drafts' videos are, under img/.
 const coverPath = "cover/"

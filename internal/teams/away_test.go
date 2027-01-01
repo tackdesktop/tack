@@ -126,3 +126,57 @@ func TestPausedByPresence(t *testing.T) {
 		}
 	}
 }
+
+// Who is out of office has one status until they are back, and none of it after.
+func TestStatusOfWhoIsAway(t *testing.T) {
+	now := time.Now()
+	back := now.Add(9 * 24 * time.Hour)
+	for name, c := range map[string]struct {
+		p    presence
+		want statusNow
+	}{
+		"only away":              {presence{Out: true, Back: back, Reply: "ask Bia"}, statusNow{until: back, out: true, reply: "ask Bia"}},
+		"nobody knows till when": {presence{Out: true, Note: "on holiday", Until: back}, statusNow{note: "on holiday", until: back, out: true}},
+		"and says so":            {presence{Out: true, Back: back, Note: "on holiday", Reply: "ask Bia"}, statusNow{note: "on holiday", until: back, out: true, reply: "ask Bia"}},
+		"until the day before":   {presence{Out: true, Back: back, Note: "on holiday", Until: back.Add(-9 * time.Hour)}, statusNow{note: "on holiday", until: back, out: true}},
+		"lunch, and then away":   {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(time.Hour)}, statusNow{until: back, out: true, reply: "lunch"}},
+		"with a reply of theirs": {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(time.Hour), Reply: "ask Bia"}, statusNow{until: back, out: true, reply: "ask Bia"}},
+		"lunch is over":          {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(-time.Hour)}, statusNow{until: back, out: true}},
+		"they are back":          {presence{Out: true, Back: now.Add(-time.Minute), Reply: "ask Bia"}, statusNow{}},
+		"and have a note":        {presence{Out: true, Back: now.Add(-time.Minute), Note: "here", Reply: "ask Bia"}, statusNow{note: "here"}},
+		"not away":               {presence{Note: "lunch", Until: now.Add(time.Hour)}, statusNow{note: "lunch", until: now.Add(time.Hour)}},
+	} {
+		if got := c.p.at(now); got != c.want {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+
+	b, _, call := serveRemoteAs(t, true)
+	mri := "8:orgid:ana"
+	profile := func() (text, canonical string) {
+		p := call("users.info", "user", b.userID(mri))["user"].(map[string]any)["profile"].(map[string]any)
+		text, _ = p["status_text"].(string)
+		canonical, _ = p["status_text_canonical"].(string)
+		return text, canonical
+	}
+	b.setNote(mri, presence{Out: true, Back: time.Now().Add(150 * time.Millisecond), Reply: "soon"})
+	b.setPresence(mri, "Away", false)
+	if text, canonical := profile(); text == "" || canonical == "" {
+		t.Errorf("away: %q, %q", text, canonical)
+	}
+	time.Sleep(200 * time.Millisecond)
+	b.setPresence(mri, "Available", false) // as Teams pushes it, which says nothing of the calendar
+	if text, canonical := profile(); text != "" || canonical != "" {
+		t.Errorf("back: %q, %q", text, canonical)
+	}
+	// a note that ended doesn't take with it that they are away
+	b.setNote(mri, presence{Out: true, Back: back, Note: "lunch", Until: time.Now().Add(-time.Minute)})
+	if text, _ := b.noteOf(mri); text != tr("Fora do escritório") {
+		t.Errorf("after lunch: %q", text)
+	}
+	// the viewer's own note is what they can change
+	b.setNote(b.tenant.Self, presence{Out: true, Back: back, Note: "lunch", Until: time.Now().Add(time.Hour)})
+	if text, _ := b.noteOf(b.tenant.Self); text != "lunch" || b.noteUntil(b.tenant.Self).After(time.Now().Add(2*time.Hour)) {
+		t.Errorf("the viewer's: %q until %v", text, b.noteUntil(b.tenant.Self))
+	}
+}

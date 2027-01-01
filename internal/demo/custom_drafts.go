@@ -34,8 +34,10 @@ var (
 type keptDraft struct {
 	fakeslack.Draft
 	Files []fakeslack.KeptFile `json:"files,omitempty"`
-	// Going is the service's name for a message that was on its way (custom_going.go).
-	Going string `json:"going,omitempty"`
+	// Going is the service's name for a message that was on its way, and Users who was in
+	// its conversation (custom_going.go).
+	Going string   `json:"going,omitempty"`
+	Users []string `json:"users,omitempty"`
 }
 
 func (w *World) noteDraft(d fakeslack.Draft) keptDraft {
@@ -62,17 +64,11 @@ func (w *World) keepDraft(k keptDraft) {
 		}
 		k.FileIDs = append(k.FileIDs, w.fs.KeepFile(f, from(FileStore.Get), from(FileStore.Cover)))
 	}
-	id := w.fs.KeepDraft(k.Draft)
-	if k.Going == "" {
+	if k.Going != "" {
+		w.hold(k.Draft, k.Users, k.Going)
 		return
 	}
-	d, _ := w.fs.DraftOf(id)
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.back == nil {
-		w.back = map[string]cameBack{}
-	}
-	w.back[id] = cameBack{try: k.Going, updated: d.LastUpdatedTS}
+	w.fs.KeepDraft(k.Draft)
 }
 
 func (w *World) fileStore() FileStore {
@@ -88,7 +84,9 @@ func (w *World) KeepFiles(s FileStore) {
 	w.mu.Lock()
 	w.files = s
 	w.mu.Unlock()
-	w.fs.DropFiles(func(f fakeslack.UploadedFile) bool { return f.At() != "" && (s == nil || !s.Has(f.At())) })
+	lost := func(f fakeslack.UploadedFile) bool { return f.At() != "" && (s == nil || !s.Has(f.At())) }
+	w.fs.DropFiles(lost)
+	w.dropHeld(lost)
 	w.TidyFiles()
 }
 
@@ -174,7 +172,7 @@ func (w *World) TidyFiles() {
 			used[id] = true
 		}
 	}
-	for _, g := range w.waysOut() {
+	for _, g := range append(w.waysOut(), w.heldOut()...) {
 		for _, id := range g.draft.FileIDs {
 			used[id] = true
 		}

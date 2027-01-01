@@ -42,10 +42,13 @@ type World struct {
 	// what the viewer sent and has no answer (custom_going.go)
 	onWay   map[string]goingOut // by client_msg_id
 	ways    int
-	leaving bool                // the app is closing
-	back    map[string]cameBack // of the last run, by their draft
-	hushed  map[string]bool     // whose notifications are, by id (SetPresence)
-	over    int                 // files of drafts there is no room for
+	queued  func() []Queued
+	ending  time.Time // when the app began to close
+	leaving bool      // and nothing is waited for anymore
+	held    []heldBack
+	dug     map[string]time.Time // what was looked for far back in a conversation (deepen)
+	hushed  map[string]bool      // whose notifications are, by id (SetPresence)
+	over    int                  // files of drafts there is no room for
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

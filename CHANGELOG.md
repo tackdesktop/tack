@@ -7,15 +7,16 @@
 - Who can't answer now is said over the message field, before you write, as in Slack: that they are **out of office** and until when, or that their **notifications are paused**. In a group it names who is away.
 - Their automatic reply is in their card and in their profile, with the day they return, and opens in full there. You don't have to write to somebody to know who answers for them.
 - Who has their notifications paused has Slack's **z** beside their picture in the sidebar too. A green dot said that they were there to be called.
-- The day somebody returns shows also when they wrote a status message of their own.
+- The day somebody returns shows also when they wrote a status message of their own, and nobody is out of office after it. A message that ends long before that, as the one for lunch, doesn't take its place.
 
 **Messages**
 
-- Closing Tack while a message is going doesn't lose it. Tack gives it three seconds to arrive, and what didn't is a draft the next time, in its conversation and with its files. If Teams got it after all, the draft goes away by itself. A big file that was going when you closed was lost, and so was what you wrote with it.
+- Closing Tack while a message is going doesn't lose it. Tack gives it three seconds to arrive. The next time, Tack asks Teams whether it has it, and if it doesn't the message is a draft, in its conversation. The same goes for those that were waiting behind it, and for one that Teams refuses as Tack closes. Its files come with it while **Keep recent messages on this computer** is on.
+- A message that didn't go out, and is back in the field, is a draft as well. It was only in the field, and closing Tack lost it.
 
 **Files**
 
-- **Files & links**, when it is open, has what comes in the conversation at once. It was there only after you left the tab and came back.
+- **Files & links**, when it is open, has what comes in the conversation, within seconds. It was there only after you left the tab and came back.
 
 ## 0.9.22
 

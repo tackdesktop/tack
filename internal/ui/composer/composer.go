@@ -2227,6 +2227,8 @@ func (c *Composer) restoreWith(d *Doc, also func()) {
 				also()
 			}
 			c.saveDraft()
+			c.touched = true
+			c.syncDraftSoon() // sending it ended the draft it was
 		}
 	})
 }
