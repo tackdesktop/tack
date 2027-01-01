@@ -152,6 +152,7 @@ func (w *World) channelAPI(method string, f url.Values) (out any, handled bool) 
 				return refused()
 			}
 			w.JoinConv(ch)
+			w.welcome(ch)
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -171,6 +172,7 @@ func (w *World) channelAPI(method string, f url.Values) (out any, handled bool) 
 		if c.Show(ch, false) != nil {
 			return refused()
 		}
+		w.unwelcome(ch)
 		return w.leave(ch), true
 	case "conversations.bulkLeave":
 		for _, id := range strings.Split(f.Get("channels"), ",") {

@@ -89,6 +89,7 @@ type World struct {
 	startTS   string               // messages after this are live
 	threadRd  map[string]string    // "ch/thread" -> ts the viewer read the thread to
 	actDone   map[string]int64     // Activity items read, and when (custom_activity.go)
+	joined    map[string]bool      // channels joined since it was opened (custom_welcome.go)
 	cleared   map[string]int64     // the same for the cleared ones
 	undoClear []*actEntry          // what the last clearing took
 	subs      map[string]threadSub // the same in a custom workspace (custom_threads.go)

@@ -37,6 +37,11 @@ func TestChannels(t *testing.T) {
 		t.Fatalf("the browser lists %v and %v", in, out)
 	}
 	hidden := slackID("C", "19:x@thread.tacv2")
+	card := func(ch string) bool { // Slack's, in a channel just joined
+		r := call("megaphone.notifications.list", "event", `{"type":"REQUEST_SPACES","spaces":["message_input","generic_new_badge"]}`, "channel_id", ch)
+		n, _ := r["notifications"].(map[string]any)["message_input"].(map[string]any)
+		return n["name"] == "education_channel_join_banner"
+	}
 
 	// joining shows it in Teams; a refusal changes nothing
 	if r := call("conversations.join", "channel", hidden); r["error"] != "restricted_action" {
@@ -44,6 +49,9 @@ func TestChannels(t *testing.T) {
 	}
 	if in, _ := names(call("search.modules.channels", "query", "")); len(in) != 1 {
 		t.Errorf("after a refusal: %v", in)
+	}
+	if card("") || card(hidden) {
+		t.Error("welcomed to a channel it didn't join")
 	}
 	p.set("/v1/users/ME/conversations/19:x@thread.tacv2?view", `{"memberProperties":{},"properties":{}}`)
 	p.set("PUT /v1/threads/19:x@thread.tacv2/members/", "null")
@@ -56,6 +64,17 @@ func TestChannels(t *testing.T) {
 	}
 	if p.count("name=favorite&requirePermanentJoinedState=true") != 1 || p.count("/members/8:orgid:me") != 2 {
 		t.Errorf("asked %v", p.asked)
+	}
+	if !card("") || !card(hidden) || card(slackID("C", "19:general@thread.tacv2")) {
+		t.Error("the card is in the channel just joined, and there alone")
+	}
+	call("megaphone.setNotificationAsSeen", "notification", "education_channel_join_banner", "action", "impression", "channel_id", hidden)
+	if !card(hidden) {
+		t.Error("looking at it took it away")
+	}
+	call("megaphone.setNotificationAsSeen", "notification", "education_channel_join_banner", "action", "dismiss", "channel_id", hidden)
+	if card("") || card(hidden) {
+		t.Error("closed, it came back")
 	}
 	if r := call("conversations.leave", "channel", hidden); r["ok"] != true {
 		t.Errorf("leave: %v", r)

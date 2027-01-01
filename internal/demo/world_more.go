@@ -34,7 +34,12 @@ func (w *World) more(method string, f url.Values) (any, bool) {
 		}
 		return okMap("role_assignments", as), true
 	case "megaphone.notifications.list": // no announcements in the demo
-		return okMap("notifications", map[string]any{}), true
+		return okMap("notifications", w.megaphones(f)), true
+	case "megaphone.setNotificationAsSeen":
+		if f.Get("notification") == welcomeCard && f.Get("action") == "dismiss" {
+			w.unwelcome(f.Get("channel_id"))
+		}
+		return okMap(), true
 	case "client.extras":
 		return okMap("misc", map[string]any{"is_content_reporting_enabled": true}), true
 	case "usergroups.membership":
