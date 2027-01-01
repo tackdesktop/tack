@@ -1033,18 +1033,24 @@ func (r *Remote) oneChat(ctx context.Context, conv string) (rawChat, error) {
 
 // members are the people of a channel, at most a thousand of them.
 func (r *Remote) members(ctx context.Context, conv string) ([]string, error) {
+	all, _, err := r.everyone(ctx, conv)
+	return all, err
+}
+
+// everyone is members, and whether there are more than could be read.
+func (r *Remote) everyone(ctx context.Context, conv string) (all []string, more bool, err error) {
 	return r.roster(ctx, conv, "User%7CAdmin%7CGuest")
 }
 
 // owners are the people of a team, or of a private channel, who run it.
 func (r *Remote) owners(ctx context.Context, conv string) ([]string, error) {
-	return r.roster(ctx, conv, "Admin")
+	all, _, err := r.roster(ctx, conv, "Admin")
+	return all, err
 }
 
-func (r *Remote) roster(ctx context.Context, conv, roles string) ([]string, error) {
+func (r *Remote) roster(ctx context.Context, conv, roles string) (out []string, more bool, err error) {
 	base := r.chat + "/v1/threads/" + url.PathEscape(conv) + "/members?"
 	query := "view=msnp24Equivalent&selectMemberRoles=" + roles + "&pageSize=200"
-	var out []string
 	for range 5 {
 		var res struct {
 			Members []struct {
@@ -1053,18 +1059,18 @@ func (r *Remote) roster(ctx context.Context, conv, roles string) ([]string, erro
 			Next string `json:"nextLink"`
 		}
 		if err := r.do(ctx, "membros", "GET", audIC3, base+query, nil, &res); err != nil {
-			return out, err
+			return out, true, err
 		}
 		for _, m := range res.Members {
 			out = append(out, m.ID)
 		}
 		_, next, ok := strings.Cut(res.Next, "?")
-		if !ok || next == query {
-			break
+		if !ok || next == query { // a page that says it comes after itself isn't the last
+			return out, ok, nil
 		}
 		query = next
 	}
-	return out, nil
+	return out, true, nil
 }
 
 // presence is who is available, by MRI.

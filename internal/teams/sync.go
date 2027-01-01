@@ -838,6 +838,9 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 	if pinned != nil {
 		go b.repin(ch, *pinned)
 	}
+	if moved {
+		b.forgetRolls()
+	}
 	if moved && strings.HasPrefix(ch, "G") { // who rings, who may open a document and who is listed go by it
 		go b.recount(ch)
 	}

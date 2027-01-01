@@ -897,3 +897,35 @@ func TestInviteShots(t *testing.T) {
 		m.Dismiss()
 	}
 }
+
+// Who can't be added only takes the room that who can leaves, and everybody
+// stays in the search's order.
+func TestAddPeopleArrange(t *testing.T) {
+	who := func(ids string) (out []core.User) {
+		for _, id := range strings.Fields(ids) {
+			out = append(out, core.User{ID: id})
+		}
+		return out
+	}
+	for _, c := range []struct{ found, cant, want string }{
+		{"a b c d e f g h i", "a b c d e f", "a b c g h i"},
+		{"a b c d e f g h i", "", "a b c d e f"},
+		{"a b c d e f g h i", "b i", "a c d e f g"},
+		{"a b c", "a b c", "a b c"},
+		{"a b c d e f g", "a c e", "a b c d f g"},
+		{"", "", ""},
+	} {
+		p := AddPeopleModal{found: who(c.found), cant: map[string]string{}}
+		for _, id := range strings.Fields(c.cant) {
+			p.cant[id] = "why"
+		}
+		p.arrange()
+		var got []string
+		for _, u := range p.results {
+			got = append(got, u.ID)
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%s without %q: %q, not %q", c.found, c.cant, s, c.want)
+		}
+	}
+}

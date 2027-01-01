@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"encoding/json"
 	"image"
 	"strconv"
 	"strings"
@@ -371,6 +372,15 @@ func TestFileRemoves(t *testing.T) {
 	if got := fileRemoves(&m, "USELF", false, true); len(got) != 1 || got["F0ZIP"] {
 		t.Errorf("elsewhere: %v, want it removed (false)", got)
 	}
+	m.Attachments = json.RawMessage(`[{"id":1,"is_share":true,"blocks":[{"type":"section"}]},{"id":2,"title":"a link"}]`)
+	if got := fileRemoves(&m, "USELF", false, true); len(got) != 1 {
+		t.Errorf("with a message shared and a link's preview: %v", got)
+	}
+	m.Attachments = json.RawMessage(`[{"id":1,"blocks":[{"type":"section"}]}]`)
+	if got := fileRemoves(&m, "USELF", false, true); len(got) != 0 {
+		t.Errorf("with an app's card, which an edit would lose: %v", got)
+	}
+	m.Attachments = nil
 	m.User = "UOTHER"
 	if got := fileRemoves(&m, "USELF", false, true); got != nil {
 		t.Errorf("somebody else's message elsewhere: %v", got)

@@ -86,23 +86,25 @@ type Bridge struct {
 	photos  map[string]*photoSlot
 	org     map[string]string // the organisation's emoji: name -> Teams' key
 
-	bookMu   sync.Mutex // one syncScheduled at a time
-	mu       sync.Mutex
-	own      own
-	booked   map[string]booked      // drafts Teams will send
-	profiles map[string]profileSlot // Slack id -> full profile
-	notes    map[string]presence    // MRI -> status message
-	backs    map[string]back        // MRI -> when they return (away.go)
-	backing  atomic.Bool            // that is being looked up
-	cal      calendar
-	muted    map[string]bool       // conversation -> as Teams last said
-	offers   []*gifOffer           // GIFs being chosen (gif.go)
-	looked   map[string]*linkSlot  // links asked about, by address (linkpreview.go)
-	rolls    map[string]roll       // who is in a channel or a team, for a minute (rolls.go)
-	shelves  map[string]*shelf     // channel -> its folder's files (shelf.go)
-	docs     map[string]*docsFound // what was asked -> the documents (mydocs.go)
-	loads    map[string]*loaded
-	archive  *Archive // nil: no messages on disk
+	bookMu      sync.Mutex // one syncScheduled at a time
+	mu          sync.Mutex
+	own         own
+	booked      map[string]booked      // drafts Teams will send
+	profiles    map[string]profileSlot // Slack id -> full profile
+	notes       map[string]presence    // MRI -> status message
+	backs       map[string]back        // MRI -> when they return (away.go)
+	backing     atomic.Bool            // that is being looked up
+	cal         calendar
+	muted       map[string]bool       // conversation -> as Teams last said
+	offers      []*gifOffer           // GIFs being chosen (gif.go)
+	looked      map[string]*linkSlot  // links asked about, by address (linkpreview.go)
+	writingLink string                // the link in what is being written
+	rewrites    sync.Map              // conversation and ts -> *sync.Mutex (edit.go)
+	rolls       map[string]roll       // who is in a channel or a team, for a minute (rolls.go)
+	shelves     map[string]*shelf     // channel -> its folder's files (shelf.go)
+	docs        map[string]*docsFound // what was asked -> the documents (mydocs.go)
+	loads       map[string]*loaded
+	archive     *Archive // nil: no messages on disk
 
 	// app cards (card_actions.go), under media1
 	acts            map[string]cardAct // what a button does, by its value

@@ -32,6 +32,17 @@ func TestFirstLink(t *testing.T) {
 			t.Errorf("%s: %q, not %q", content, got, want)
 		}
 	}
+	for _, inside := range []string{"http://127.1/x", "http://0x7f.0.0.1/", "http://0177.0.0.1/", "http://1.0x7f/", "http://10.0.0.1./", "http://192.168.0.1:8080/x", "http://nas.local./",
+		"https://contoso.sharepoint.com./x", "https://teams.microsoft.com./l/x", "http://app.localhost:3000/x", "http://nas.home.arpa/", "http://git.corp/", "http://nas.home/", "http://srv.localdomain/", "http://x.intranet/", "http://x.private/"} {
+		if previewed(inside) {
+			t.Errorf("%s goes", inside)
+		}
+	}
+	for _, outside := range []string{guide, "https://guia.example.:8443/x", "https://são.example/x", "https://x.рф/"} {
+		if !previewed(outside) {
+			t.Errorf("%s doesn't go", outside)
+		}
+	}
 	for at, want := range map[string]bool{
 		"https://br-prod.asyncgw.teams.microsoft.com/urlp/v1/url/info?url=x":    true,
 		"http://br-prod.asyncgw.teams.microsoft.com/urlp/v1/url/info?url=x":     false,
@@ -121,7 +132,7 @@ func TestSendLinkPreview(t *testing.T) {
 	if l, ok := p.lastLinks(t); ok {
 		t.Errorf("a page that says nothing: %+v", l)
 	}
-	if r := call("drafts.create", "blocks", blocks(big), "destinations", `[{"channel_id":"`+ch+`"}]`, "client_msg_id", "x"); r["ok"] != true {
+	if r := call("drafts.create", "blocks", strings.Replace(blocks(big), `"url":"`+big+`"}`, `"url":"`+big+`"},{"type":"text","text":" e"}`, 1), "destinations", `[{"channel_id":"`+ch+`"}]`, "client_msg_id", "x"); r["ok"] != true {
 		t.Fatal(r)
 	}
 	for end := time.Now().Add(5 * time.Second); p.count("INFO "+big) == 0; time.Sleep(5 * time.Millisecond) {
@@ -165,6 +176,7 @@ func TestEditLinkPreview(t *testing.T) {
 		{"another link", had, linkBlocks(other), "Outro"},
 		{"taken out before", "[]", linkBlocks(guide), ""},
 		{"never had one", "", linkBlocks(guide), ""},
+		{"with the last slash", strings.ReplaceAll(had, guide, other), linkBlocks(strings.TrimSuffix(other, "/")), "Como era"},
 	} {
 		props := obj{}
 		if c.links != "" {
@@ -247,5 +259,64 @@ func TestShowAndRemoveLinkPreview(t *testing.T) {
 	n := len(p.asked)
 	if r := remove(); r["ok"] == true || len(p.asked) != n {
 		t.Errorf("one that isn't there: %v", r)
+	}
+}
+
+// What is being written is asked about only when the link is whole, and when it is
+// for somebody in Teams.
+func TestDraftedLink(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	at := func(ch string) string { return `[{"channel_id":"` + ch + `"}]` }
+	draft := func(link, to string) {
+		t.Helper()
+		if r := call("drafts.create", "blocks", linkBlocks(link), "destinations", to, "client_msg_id", "x"); r["ok"] != true {
+			t.Fatal(r)
+		}
+	}
+	started := time.Now()
+	draft("https://ninguem.example/", `[]`)
+	draft("https://agente.example/", at(agentConv))
+	draft("https://guia.example/seg", at(b.byConv[chatID]))
+	draft("https://guia.example/segundo", at(b.byConv[chatID]))
+	eventually(t, "the link that stayed", func() bool { return p.count("INFO ") > 0 })
+	if took := time.Since(started); took < linkTyped {
+		t.Errorf("asked after %v", took)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := p.count("INFO "); n != 1 || p.count("INFO https://guia.example/segundo") != 1 {
+		t.Errorf("%d were asked about", n)
+	}
+}
+
+// Trouble that isn't about the page isn't taken for an answer about it.
+func TestLinkPreviewTrouble(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	p.set("POST conversations/"+chatID+"/messages", `{"OriginalArrivalTime":1700000009000}`)
+	p.mu.Lock()
+	p.pages = map[string]string{guide: "503"}
+	p.mu.Unlock()
+	previews := func() int {
+		t.Helper()
+		if r := call("chat.postMessage", "channel", b.byConv[chatID], "text", guide, "blocks", linkBlocks(guide)); r["ok"] != true {
+			t.Fatal(r)
+		}
+		l, _ := p.lastLinks(t)
+		return len(l)
+	}
+	if n := previews(); n != 0 {
+		t.Errorf("%d previews while it fails", n)
+	}
+	for range 3 { // a draft being saved doesn't insist
+		call("drafts.create", "blocks", strings.Replace(linkBlocks(guide), `"veja "`, `"veja isto: "`, 1), "destinations", `[{"channel_id":"`+b.byConv[chatID]+`"}]`, "client_msg_id", "x")
+	}
+	b.look(guide, false)
+	if n := p.count("INFO "); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	p.mu.Lock()
+	p.pages[guide] = guidePage
+	p.mu.Unlock()
+	if n := previews(); n != 1 {
+		t.Errorf("%d previews after it answers again", n)
 	}
 }

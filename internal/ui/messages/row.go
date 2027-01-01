@@ -652,10 +652,12 @@ func fileRemoves(m *core.Message, self string, deleting, elsewhere bool) map[str
 		}
 		return true
 	}
+	carded := elsewhere && hasCard(m.Attachments)
 	out := map[string]bool{}
 	for _, f := range files {
 		shared := core.IsCanvasFile(f.Type, f.Mode, f.PrettyType) || core.IsListFile(f.Type, f.Mode, f.PrettyType)
 		switch {
+		case elsewhere && carded: // the app's, and the service changes it whole or not at all
 		case x[f.ID], elsewhere && m.User == self:
 			out[f.ID] = false
 		case shared && !last(f.ID):
@@ -668,6 +670,25 @@ func fileRemoves(m *core.Message, self string, deleting, elsewhere bool) map[str
 		return nil
 	}
 	return out
+}
+
+// hasCard reports whether an app's card is among a message's attachments, as they
+// were sent: what has blocks of its own and isn't a message somebody shared.
+func hasCard(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	var as []struct {
+		Blocks  json.RawMessage `json:"blocks"`
+		IsShare bool            `json:"is_share"`
+	}
+	_ = json.Unmarshal(raw, &as)
+	return slices.ContainsFunc(as, func(a struct {
+		Blocks  json.RawMessage `json:"blocks"`
+		IsShare bool            `json:"is_share"`
+	}) bool {
+		return !a.IsShare && len(a.Blocks) > 2 && string(a.Blocks) != "null"
+	})
 }
 
 // stoppedBy is the name in StoppedLabel's "(stopped by {name})" (J825):

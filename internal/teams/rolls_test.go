@@ -3,7 +3,10 @@ package teams
 import (
 	"context"
 	"maps"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // Who can't be added to a channel is known before anybody is: who is in it, and,
@@ -44,12 +47,19 @@ func TestCantJoin(t *testing.T) {
 	if got := ask(chans["older"]); !maps.Equal(got, map[string]string{"UBOB": RefusedNotInTeam}) {
 		t.Errorf("after a change: %v", got)
 	}
-	// a team too big to read whole rules nobody out
-	b.mu.Lock()
-	r := b.rolls["19:t@thread.tacv2"]
-	r.whole = false
-	b.rolls["19:t@thread.tacv2"] = r
-	b.mu.Unlock()
+	// as it is when somebody else changes it
+	p.set(inOld, people(bobOID))
+	id := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	if err := b.sync(chans["older"], []rawMessage{{ID: id, MessageType: "ThreadActivity/AddMember", Content: "<addmember><target>8:orgid:" + bobOID + "</target></addmember>"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(chans["older"]); got["UBOB"] != RefusedAlready {
+		t.Errorf("after somebody was added elsewhere: %v", got)
+	}
+	// a team too big to read whole rules nobody out, however short its pages
+	p.set(inOld, people())
+	p.set(inTeam, strings.TrimSuffix(people(), "}")+`,"nextLink":"https://x/v1/threads/x/members?skip=1"}`)
+	b.forgetRolls()
 	if got := ask(chans["older"]); len(got) != 0 {
 		t.Errorf("a list cut short: %v", got)
 	}

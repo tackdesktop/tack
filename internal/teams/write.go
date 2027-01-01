@@ -112,11 +112,11 @@ func (r *Remote) arrived(ctx context.Context, conv, thread, try string) (id stri
 	return "", nil
 }
 
-// sendWith is send with documents, as sendDocuments returns them. try names
-// the send, when it may come again.
 // linksKey has a message's link previews, as Teams keeps them, in its context.
 type linksKey struct{}
 
+// sendWith is send with documents, as sendDocuments returns them. try names
+// the send, when it may come again.
 func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files, try string) (string, error) {
 	level, _ := ctx.Value(importanceKey{}).(string)
 	props := obj{"importance": level, "subject": ""}
@@ -345,6 +345,7 @@ func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	ctx, cancel := b.writing()
 	defer cancel()
+	defer b.rewriting(conv, ts)()
 	// as it is there now: what this can't show would be lost otherwise
 	old, err := b.remote.one(ctx, conv, teamsID(ts))
 	if err != nil {

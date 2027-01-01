@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,8 @@ type linkSlot struct {
 	at   time.Time
 	done chan struct{}
 	page linkPreview // once done; without a title, there is none
+
+	trouble bool // it failed, and not over the page; under Bridge.mu
 }
 
 const (
@@ -71,6 +74,9 @@ func (r *Remote) pageAt(ctx context.Context, link string) (p linkPreview, err er
 	return p, nil
 }
 
+// siteName is a name with a dot whose last part isn't a number.
+var siteName = regexp.MustCompile(`^[^{}]+\.[\pL][^.{}]*$`)
+
 // previewed reports whether a site of its own is behind link: nothing is asked
 // about addresses of this network, nor about Teams and its files, which show
 // by themselves.
@@ -79,11 +85,11 @@ func previewed(link string) bool {
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.User != nil || len(link) > 2000 {
 		return false
 	}
-	h := strings.ToLower(u.Hostname())
-	if _, err := netip.ParseAddr(h); err == nil || !strings.Contains(h, ".") || strings.ContainsAny(h, "{}") {
+	h := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if _, err := netip.ParseAddr(h); err == nil || !siteName.MatchString(h) { // an address in numbers has other spellings
 		return false
 	}
-	for _, own := range []string{".local", ".internal", ".lan", ".sharepoint.com", ".slack.com"} {
+	for _, own := range []string{".local", ".localhost", ".localdomain", ".internal", ".intranet", ".private", ".corp", ".home", ".lan", ".home.arpa", ".sharepoint.com", ".slack.com"} {
 		if strings.HasSuffix(h, own) {
 			return false
 		}
@@ -122,12 +128,13 @@ func firstLink(content string) (link string) {
 	return link
 }
 
-// look asks about link, unless it was lately.
-func (b *Bridge) look(link string) *linkSlot {
+// look asks about link, unless it was lately. What had trouble is asked again when
+// a message goes, not each time its draft is saved.
+func (b *Bridge) look(link string, goes bool) *linkSlot {
 	now := time.Now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if s := b.looked[link]; s != nil && now.Sub(s.at) < linkFor {
+	if s := b.looked[link]; s != nil && now.Sub(s.at) < linkFor && !(s.trouble && goes) {
 		return s
 	}
 	if b.looked == nil || len(b.looked) >= linkMost {
@@ -142,12 +149,19 @@ func (b *Bridge) look(link string) *linkSlot {
 		page, err := b.remote.pageAt(ctx, link)
 		if err != nil {
 			log.Printf("teams: prévia de link: %v", err)
+			b.mu.Lock()
+			s.trouble = !slices.ContainsFunc([]int{400, 403, 404, 415, 422}, func(status int) bool { return isStatus(err, status) })
+			b.mu.Unlock()
 			return
 		}
 		s.page = page
 	}()
 	return s
 }
+
+// linkTyped is for how long a link at the end of what is being written stays the
+// same before it is asked about: it may be only the start of one.
+const linkTyped = 3 * time.Second
 
 // Drafted is told of a message being written: its link's preview is at hand when
 // it goes.
@@ -156,8 +170,23 @@ func (b *Bridge) Drafted(blocks json.RawMessage) {
 		return
 	}
 	content, _ := toTeams(blocks, "", b.who, b.emojiHTML)
-	if link := firstLink(content); link != "" {
-		b.look(link)
+	link := firstLink(content)
+	b.mu.Lock()
+	b.writingLink = link
+	b.mu.Unlock()
+	switch {
+	case link == "":
+	case !strings.HasSuffix(content, `<a href="`+html.EscapeString(link)+`">`+html.EscapeString(link)+"</a></p>"):
+		b.look(link, false)
+	default:
+		time.AfterFunc(linkTyped, func() {
+			b.mu.Lock()
+			same := b.writingLink == link
+			b.mu.Unlock()
+			if same && b.ctx.Err() == nil {
+				b.look(link, false)
+			}
+		})
 	}
 }
 
@@ -167,7 +196,7 @@ func (b *Bridge) links(ctx context.Context, content string) string {
 	if link == "" {
 		return ""
 	}
-	s := b.look(link)
+	s := b.look(link, true)
 	late := time.NewTimer(linkWait)
 	defer late.Stop()
 	select {
@@ -201,7 +230,7 @@ func (b *Bridge) linksAfter(ctx context.Context, old rawMessage, content string)
 		var l struct {
 			URL string `json:"url"`
 		}
-		if json.Unmarshal(raw, &l) == nil && l.URL != "" && links(content)[l.URL] {
+		if json.Unmarshal(raw, &l) == nil && l.URL != "" && links(content)[sameLink(l.URL)] {
 			kept = append(kept, raw)
 		}
 	}
@@ -209,11 +238,14 @@ func (b *Bridge) linksAfter(ctx context.Context, old rawMessage, content string)
 		raw, _ := json.Marshal(kept)
 		return string(raw)
 	}
-	if link := firstLink(content); link == "" || links(old.Content)[link] { // its preview was taken out, or there is none
+	if link := firstLink(content); link == "" || links(old.Content)[sameLink(link)] { // its preview was taken out, or there is none
 		return ""
 	}
 	return b.links(ctx, content)
 }
+
+// sameLink is a link as it is compared: Teams may have added the last slash.
+func sameLink(s string) string { return strings.TrimSuffix(s, "/") }
 
 // links are all those of a message.
 func links(content string) map[string]bool {
@@ -225,7 +257,7 @@ func links(content string) map[string]bool {
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Data == "a" {
-			out[attr(n, "href")] = true
+			out[sameLink(attr(n, "href"))] = true
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walk(c)
@@ -244,6 +276,7 @@ func (b *Bridge) Unpreview(ch, ts string) error {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
+	defer b.rewriting(conv, ts)()
 	old, err := b.remote.one(ctx, conv, teamsID(ts))
 	if err != nil {
 		return logged(err)

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/net/html"
 
@@ -33,6 +34,11 @@ var errNotThatOne = errors.New("teams: a mensagem a editar não veio")
 // the editor doesn't show. was is what it showed.
 func edited(old rawMessage, was, content string) (string, obj, error) {
 	props := obj{}
+	switch old.MessageType {
+	case "RichText/Html", "RichText", "Text", "":
+	default: // a kind of its own, which an edit would undo
+		return "", nil, errNotHere
+	}
 	if len(cards(old)) > 0 {
 		return "", nil, errors.New("teams: mensagem com cartão não pode ser editada aqui")
 	}
@@ -81,6 +87,14 @@ func sameProps(old rawMessage) obj {
 	return props
 }
 
+// rewriting waits for a message's turn to be read and sent again: two changes at
+// once would undo one.
+func (b *Bridge) rewriting(conv, ts string) (done func()) {
+	turn, _ := b.rewrites.LoadOrStore(conv+" "+ts, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock()
+	return turn.(*sync.Mutex).Unlock
+}
+
 // TakeFile takes a file out of a message of the viewer's. A document stays in
 // their OneDrive.
 func (b *Bridge) TakeFile(ch, ts string, f slack.File) error {
@@ -90,6 +104,7 @@ func (b *Bridge) TakeFile(ch, ts string, f slack.File) error {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
+	defer b.rewriting(conv, ts)()
 	old, err := b.remote.one(ctx, conv, teamsID(ts))
 	if err != nil {
 		return logged(err)
@@ -110,6 +125,14 @@ var errNoSuchFile = errors.New("teams: o arquivo não está mais na mensagem")
 // mark, as another may have left since: what it leads to is.
 func without(old rawMessage, f slack.File) (string, obj, error) {
 	props := sameProps(old)
+	content := old.Content
+	switch old.MessageType {
+	case "RichText/Html", "RichText":
+	case "Text": // it is sent again as HTML
+		content = strings.ReplaceAll(html.EscapeString(content), "\n", "<br>")
+	default: // a kind of its own, which an edit would undo
+		return "", nil, errNotHere
+	}
 	var list []json.RawMessage
 	inner(old.Properties["files"], &list)
 	for i, one := range list {
@@ -117,7 +140,7 @@ func without(old rawMessage, f slack.File) (string, obj, error) {
 		if at := filesOf(rawMessage{ID: old.ID, Properties: map[string]json.RawMessage{"files": raw}}); len(at) == 1 && at[0].URLPrivate == f.URLPrivate && at[0].Name == f.Name {
 			left, err := json.Marshal(slices.Delete(slices.Clone(list), i, i+1))
 			props["files"] = string(left)
-			return old.Content, props, err
+			return content, props, err
 		}
 	}
 	if old.MessageType == "Text" {

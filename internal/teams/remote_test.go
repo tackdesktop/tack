@@ -113,6 +113,9 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 		if page == "" {
 			return json.Unmarshal([]byte(`{"results":[{"status":404,"body":null}]}`), out)
 		}
+		if status, err := strconv.Atoi(page); err == nil {
+			return json.Unmarshal([]byte(`{"results":[{"status":`+strconv.Itoa(status)+`,"body":null}]}`), out)
+		}
 		raw, _ := json.Marshal([]byte(page))
 		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"contentType":"application/json"}}]}`), out)
 	}

@@ -17,10 +17,7 @@ type roll struct {
 	whole bool
 }
 
-const (
-	rollFor  = time.Minute
-	rollMost = 1000 // roster reads no more
-)
+const rollFor = time.Minute
 
 func (b *Bridge) roll(ctx context.Context, conv string) (roll, error) {
 	b.mu.Lock()
@@ -29,11 +26,11 @@ func (b *Bridge) roll(ctx context.Context, conv string) (roll, error) {
 	if time.Since(r.at) < rollFor {
 		return r, nil
 	}
-	mris, err := b.remote.members(ctx, conv)
+	mris, more, err := b.remote.everyone(ctx, conv)
 	if err != nil {
 		return roll{}, err
 	}
-	r = roll{at: time.Now(), who: map[string]bool{}, whole: len(mris) > 0 && len(mris) < rollMost}
+	r = roll{at: time.Now(), who: map[string]bool{}, whole: len(mris) > 0 && !more}
 	for _, m := range mris {
 		r.who[m] = true
 	}

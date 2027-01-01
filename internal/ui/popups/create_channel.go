@@ -620,8 +620,9 @@ type AddPeopleModal struct {
 	focused bool
 	query   string
 	gen     int
-	results []core.User
-	cant    map[string]string // of results, who can't be added, and why
+	found   []core.User       // who the search brought
+	results []core.User       // who of them is shown
+	cant    map[string]string // of found, who can't be added, and why
 	rowBtn  []widget.Clickable
 	picked  []core.User
 	chipBtn []widget.Clickable
@@ -871,7 +872,7 @@ func (p *AddPeopleModal) search(q string) {
 	p.query = q
 	p.gen++
 	gen := p.gen
-	p.results, p.cant = nil, nil // Enter must never accept a match for the previous query
+	p.found, p.results, p.cant = nil, nil, nil // Enter must never accept a match for the previous query
 	if strings.TrimSpace(q) == "" {
 		return
 	}
@@ -895,29 +896,52 @@ func (p *AddPeopleModal) search(q string) {
 				continue
 			}
 			out = append(out, u)
-			if len(out) == 6 {
-				break
-			}
 		}
-		p.results, p.cant = out, map[string]string{}
+		p.found, p.cant = out, map[string]string{}
 		for _, u := range out {
 			if p.in[u.ID] {
 				p.cant[u.ID] = i18n.T("channel_invite", "Already in this conversation")
 			}
 		}
+		p.arrange()
 		p.whoCant(gen)
 	})
 }
 
-// whoCant asks which of the results can't be added (inviteExceptionReason).
+// arrange picks who is shown, six at most and in the search's order: who can't be
+// added only takes the room that who can leaves.
+func (p *AddPeopleModal) arrange() {
+	const most = 6
+	can := 0
+	for _, u := range p.found {
+		if p.cant[u.ID] == "" {
+			can++
+		}
+	}
+	can = min(can, most)
+	cant := most - can
+	p.results = nil
+	for _, u := range p.found {
+		left := &can
+		if p.cant[u.ID] != "" {
+			left = &cant
+		}
+		if *left > 0 {
+			*left--
+			p.results = append(p.results, u)
+		}
+	}
+}
+
+// whoCant asks which of those found can't be added (inviteExceptionReason).
 // With none, it only has the answer at hand for the first search.
 func (p *AddPeopleModal) whoCant(gen int) {
 	a := p.h.Core()
 	if p.huddle != nil || a == nil || a.CantJoin == nil || p.ch.Kind == "im" || p.ch.Kind == "mpim" {
 		return
 	}
-	ids := make([]string, len(p.results))
-	for i, u := range p.results {
+	ids := make([]string, len(p.found))
+	for i, u := range p.found {
 		ids[i] = u.ID
 	}
 	run(p.h, func(ctx context.Context) (map[string]string, error) { return a.CantJoin(ctx, p.ch.ID, ids), nil }, func(codes map[string]string, _ error) {
@@ -929,6 +953,7 @@ func (p *AddPeopleModal) whoCant(gen int) {
 				p.cant[id] = why
 			}
 		}
+		p.arrange()
 	})
 }
 

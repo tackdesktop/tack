@@ -292,7 +292,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if l, ok := w.custom.Remote.(Linker); ok {
 		switch method {
 		case "drafts.create", "drafts.update":
-			l.Drafted(json.RawMessage(f.Get("blocks")))
+			if w.goesOut(f.Get("destinations")) {
+				l.Drafted(json.RawMessage(f.Get("blocks")))
+			}
 		case "chat.deleteAttachment":
 			return w.unpreview(l, f), true
 		}
@@ -1303,4 +1305,22 @@ func (w *World) fetch(ids string) {
 			}
 		}
 	}
+}
+
+// goesOut reports whether a draft is for somebody: one for a conversation that is
+// only here, or for nobody yet, tells the service nothing.
+func (w *World) goesOut(destinations string) bool {
+	var to []struct {
+		Channel string   `json:"channel_id"`
+		Users   []string `json:"user_ids"`
+	}
+	if json.Unmarshal([]byte(destinations), &to) != nil {
+		return false
+	}
+	return slices.ContainsFunc(to, func(d struct {
+		Channel string   `json:"channel_id"`
+		Users   []string `json:"user_ids"`
+	}) bool {
+		return len(d.Users) > 0 || d.Channel != "" && (w.custom.Local == nil || !w.custom.Local(d.Channel))
+	})
 }
