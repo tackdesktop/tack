@@ -75,6 +75,28 @@ func (b *Bridge) tellDevice() {
 	}
 }
 
+// Here is told every few seconds for how long nobody has used the computer, and whether its
+// screen is locked: whoever locked it has left, as in Teams. The app's own session says that
+// somebody is there too, but not while a Slack workspace is the one in front.
+func (b *Bridge) Here(idle time.Duration, locked bool) {
+	if b.remote == nil { // the made-up company
+		return
+	}
+	if !locked {
+		if idle <= 20*time.Second {
+			b.touch()
+		}
+		return
+	}
+	left := b.present()
+	b.live.mu.Lock()
+	b.live.touched = time.Time{}
+	b.live.mu.Unlock()
+	if left {
+		go b.presence(b.ctx)
+	}
+}
+
 // failed is Teams not taking it: after a refusal it isn't asked again for a while.
 func (d *device) failed(err error, now time.Time) {
 	log.Printf("teams: este aparelho: %v", err)

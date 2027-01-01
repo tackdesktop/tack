@@ -25,6 +25,8 @@
 **Your availability**
 
 - While you share your screen in a huddle you are **Presenting** to everybody in Teams, and nothing rings on your phone, as in Teams.
+- With a Slack workspace in front you stay available in Teams while you use the computer. After five minutes you were away to everybody there.
+- You are away in Teams as soon as you lock the screen, as with Teams itself, unless you are in a huddle. It took five minutes.
 - In the focus time of your calendar, a pause that you ended on the phone doesn't outlast it here, and one that comes with a status you scheduled goes on when you turn focus mode off.
 
 **People**

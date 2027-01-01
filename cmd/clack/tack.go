@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,6 +29,7 @@ import (
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/teams"
 	"github.com/some-du6e/clack/internal/ui"
+	"github.com/some-du6e/clack/internal/ui/inputidle"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/workspaces"
@@ -373,6 +375,25 @@ func again() {
 	log.Fatal(err)
 }
 
+// here has Teams know that somebody uses the computer, whatever workspace is
+// in front.
+func (t *tackRun) here() {
+	every := time.NewTicker(10 * time.Second)
+	defer every.Stop()
+	for {
+		idle := inputidle.Since() // the app's own windows: Linux says nothing of the others
+		if runtime.GOOS != "linux" {
+			idle = time.Duration(desktop.SystemIdleTime()) * time.Second
+		}
+		t.bridge.Here(idle, desktop.ScreenLocked())
+		select {
+		case <-t.ctx.Done():
+			return
+		case <-every.C:
+		}
+	}
+}
+
 // follow keeps the workspace up to date; what the window needs first goes
 // first.
 func (t *tackRun) follow(rest time.Duration) {
@@ -381,6 +402,7 @@ func (t *tackRun) follow(rest time.Duration) {
 	}
 	go t.bridge.Follow(t.ctx)
 	go t.bridge.Realtime(t.ctx)
+	go t.here()
 	go func() {
 		select {
 		case <-t.ctx.Done():

@@ -81,6 +81,19 @@ func TestThisDevice(t *testing.T) {
 	here(true)
 	since(0, 1, `"isActive":true`, "back")
 
+	told := func(on string) func() bool {
+		return func() bool { return strings.Contains(p.lastOf("POST", "/reportmyactivity/"), `"isActive":`+on) }
+	}
+	b.Here(time.Second, true)
+	eventually(t, "the screen is locked, and the viewer is there", told("false"))
+	since(0, 1, "", "a locked screen")
+	b.Here(time.Second, true)
+	b.Here(time.Minute, false)
+	since(0, 0, "", "still locked, and then nobody")
+	b.Here(time.Second, false) // with another workspace in front nothing else says it
+	eventually(t, "somebody uses the computer, and isn't there", told("true"))
+	since(0, 1, "", "back at the computer")
+
 	call := b.newLine("D1")
 	call.id = "one"
 	call.up = true
@@ -88,8 +101,8 @@ func TestThisDevice(t *testing.T) {
 	b.lines.on["one"] = call
 	b.lines.mu.Unlock()
 	since(1, 0, `"activity":"InACall"`, "in a huddle")
-	here(false)
-	since(0, 0, "", "only listening to it")
+	b.Here(time.Hour, true)
+	since(0, 0, "", "only listening to it, with the screen locked")
 	later(2 * time.Minute)
 	since(0, 1, `"isActive":true`, "and two minutes later")
 	here(true)
