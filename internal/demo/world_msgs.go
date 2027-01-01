@@ -3,6 +3,7 @@ package demo
 import (
 	"encoding/json"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/some-du6e/clack/internal/emoji"
@@ -88,10 +89,14 @@ func (w *World) post(ch string, m slack.Message, fromAPI bool) (string, slack.Me
 		if w.replies[ch] == nil {
 			w.replies[ch] = map[string][]slack.Message{}
 		}
-		w.replies[ch][parent.TS] = append(w.replies[ch][parent.TS], m)
+		rs := append(w.replies[ch][parent.TS], m)
+		if w.custom != nil { // one may come after a later one, and the client takes no older latest_reply
+			sort.SliceStable(rs, func(i, j int) bool { return tsBefore(rs[i].TS, rs[j].TS) })
+		}
+		w.replies[ch][parent.TS] = rs
 		parent.ThreadTS = parent.TS
 		parent.ReplyCount++
-		parent.LatestReply = m.TS
+		parent.LatestReply = rs[len(rs)-1].TS
 		if !hasStr(parent.ReplyUsers, m.User) {
 			parent.ReplyUsers = append(parent.ReplyUsers, m.User)
 		}

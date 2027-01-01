@@ -15,6 +15,9 @@
 - A channel you have just joined says so over its message field, as in Slack, with the two things to settle then: the section it goes in, and what of it notifies. **Show suggestions for getting started in new channels**, in Preferences, **Home**, turns it off.
 - A long link that you paste on its own shows its two ends, with […] between them, as in Slack, and opens the whole address. **Shorten external links**, in Preferences, **Advanced**, turns it off. The box was there and did nothing.
 - In a narrow thread the time goes under a long name, as in Slack. It was cut at the edge.
+- A reaction that you take back, put again and take back at once is gone for everybody. Only you saw it go, in Slack too.
+- The number of replies under a post is right when you answer while somebody else does. It stayed one short until you opened the channel again.
+- **Add people** has no field in a channel where only an owner can add them. It says who can.
 
 **Focus mode**
 

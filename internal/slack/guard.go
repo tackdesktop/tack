@@ -124,11 +124,18 @@ func (c *Client) blocked(k [32]byte, now time.Time) error {
 	return nil
 }
 
+// alreadySo are the refusals of a change that was made before. Nothing failed,
+// and what is asked may be undone and asked again at once: a reaction taken
+// back twice, with one put there in between.
+var alreadySo = map[string]bool{"already_reacted": true, "no_reaction": true, "already_pinned": true, "no_pin": true, "not_pinned": true,
+	"already_starred": true, "not_starred": true, "already_saved": true}
+
 // record updates backoff state after a request finished.
 func (c *Client) record(k [32]byte, err error, now time.Time) {
 	c.g.mu.Lock()
 	defer c.g.mu.Unlock()
-	if err == nil {
+	var se *Error
+	if err == nil || errors.As(err, &se) && alreadySo[se.Code] {
 		delete(c.g.fails, k)
 		return
 	}
