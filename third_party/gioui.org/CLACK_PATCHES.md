@@ -3584,11 +3584,13 @@ Tests: `io/input/clack_pinch_test.go`, and `internal/ui/huddleui`
 a window enters or leaves full screen, which takes about a second: the huddle
 window's button, and then Escape before the animation was over, left it there,
 with the window's own state saying otherwise. What is asked for meanwhile now
-waits for the end of it (`GioView.fullScreenWanted`). Options that don't say a
-mode leave a transition alone.
+waits for the end of it (`GioView.fullScreenWanted`), as Electron's does
+(`NativeWindowMac::SetFullScreen` and its pending transitions). Options that
+don't say a mode leave a transition alone.
 
 `Windowed` from full screen no longer sets the size as well, unless an option
 gives one: the size known then is the display's.
 
 Test: `internal/ui/huddleui` (`TestMacHuddleWindow`), with
-`CLACK_MACOS_WINDOW_TESTS=1`.
+`CLACK_MACOS_WINDOW_TESTS=1`; CI's runner goes into full screen and never out
+of it, so there it stops halfway.

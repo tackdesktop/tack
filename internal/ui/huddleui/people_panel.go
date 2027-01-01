@@ -140,7 +140,7 @@ func (p *peoplePanel) Layout(gtx C, st huddle.State) {
 	}
 	win := gtx.Constraints.Max
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: &p.scrim, Kinds: pointer.Press}, key.Filter{Focus: &p.scrim, Name: key.NameEscape})
+		e, ok := gtx.Event(pointer.Filter{Target: &p.scrim, Kinds: pointer.Press}, key.FocusFilter{Target: &p.scrim}, key.Filter{Focus: &p.scrim, Name: key.NameEscape})
 		if !ok {
 			break
 		}

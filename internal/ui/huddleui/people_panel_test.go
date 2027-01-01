@@ -12,6 +12,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/op"
 
@@ -350,5 +351,41 @@ func TestPinParticipant(t *testing.T) {
 	render(t, "pin-off", 900, 560, func(gtx C) { e.w.layout(gtx) })
 	if e.c.isPinned(room, "U0FOURTH01") || !e.c.isPinned(room, "U0THIRD001") {
 		t.Error("the pill unpins its own")
+	}
+}
+
+// Escape closes what opened last in the huddle's window.
+func TestEscapeClosesPanels(t *testing.T) {
+	e := newDoorEnv(t)
+	r := new(input.Router)
+	var ops op.Ops
+	frame := func() {
+		ops.Reset()
+		gtx := shotCtx(&ops, 589, 351)
+		gtx.Source = r.Source()
+		e.w.layout(gtx)
+		r.Frame(&ops)
+	}
+	for _, c := range []struct {
+		name string
+		open func()
+		is   func() bool
+	}{
+		{"the people", func() { e.w.openPeople(e.s) }, func() bool { return e.w.people != nil }},
+		{"the stickers", e.w.toggleStickers, func() bool { return e.w.stick != nil }},
+	} {
+		frame()
+		c.open()
+		frame()
+		frame()
+		if !c.is() {
+			t.Fatalf("%s: not open", c.name)
+		}
+		r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+		frame()
+		frame()
+		if c.is() {
+			t.Errorf("%s: open after Escape", c.name)
+		}
 	}
 }

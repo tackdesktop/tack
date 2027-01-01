@@ -8,6 +8,11 @@
 - A shared screen takes the large window's stage, with the people beside it. Zoom into it with two fingers on a Mac's trackpad, the slider, the + and - keys, or Ctrl (⌘ on a Mac) and the wheel, and drag it around. A click on it leaves only the screen; its buttons come back when you move the pointer. It can fill the display.
 - In the small window a shared screen takes the whole width, with who is speaking in its corner, and a click opens the large one. It had been pushed aside by a column of tiny pictures.
 - A screen opened in a window of its own has the zoom too.
+- Escape closes the list of people and the stickers.
+
+**Full screen**
+
+- On a Mac, leaving full screen while the window is still going into it is no longer ignored.
 
 **Images**
 

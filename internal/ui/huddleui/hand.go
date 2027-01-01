@@ -348,7 +348,7 @@ func (g *stickerGrid) Layout(gtx C) D {
 		}
 	}
 	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: &g.scrim, Kinds: pointer.Press}, key.Filter{Focus: &g.scrim, Name: key.NameEscape})
+		ev, ok := gtx.Event(pointer.Filter{Target: &g.scrim, Kinds: pointer.Press}, key.FocusFilter{Target: &g.scrim}, key.Filter{Focus: &g.scrim, Name: key.NameEscape})
 		if !ok {
 			break
 		}

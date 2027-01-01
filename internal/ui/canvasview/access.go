@@ -217,7 +217,7 @@ func (v *View) layoutAccessPopover(gtx layout.Context, d *core.CanvasDoc) {
 		}
 	}
 	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &st.keys, Name: key.NameEscape})
+		ev, ok := gtx.Event(key.FocusFilter{Target: &st.keys}, key.Filter{Focus: &st.keys, Name: key.NameEscape})
 		if !ok {
 			break
 		}
