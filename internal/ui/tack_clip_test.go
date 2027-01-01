@@ -68,8 +68,8 @@ func TestTackAudio(t *testing.T) {
 			}
 		}
 	}
-	if plays != 2 {
-		t.Errorf("%d play", plays)
+	if plays != 3 { // two documents and a voice message
+		t.Errorf("%d play, not 3", plays)
 	}
 	if dir != "" {
 		e.shotTo(t, dir, "audio")
