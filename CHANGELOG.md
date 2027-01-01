@@ -2,6 +2,13 @@
 
 ## 0.9.18
 
+**Messages**
+
+- A link you send has its preview, with the page's title, a description and a picture, in Tack and in Teams. It went without one. The preview is ready while you write, and a slow page doesn't hold the message.
+- The previews that others send show their picture.
+- **Remove preview**, on a message of yours, works in Teams. It was offered and always failed.
+- Editing a message keeps its link's preview. It was lost for everybody.
+
 **Channels**
 
 - **Add people** shows who is in the channel already, and in a private channel of Teams who isn't in its team, as Slack does: dimmed, with the reason beside the name. Before, you could pick them, and only heard no after Add.

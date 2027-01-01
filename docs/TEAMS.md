@@ -72,6 +72,16 @@ navegador.
 `core.App.Stored` é por onde o tocador e o gerenciador de downloads leem esses
 arquivos. Nos espaços do Slack ele não existe.
 
+## Prévia de link
+
+No Teams quem faz a prévia é quem manda a mensagem, e ela vai na propriedade
+`links`. `internal/teams/linkpreview.go` pede título, descrição e imagem ao
+serviço de prévias do próprio Teams (`/urlp/v1/url/info`, no mesmo endereço das
+imagens) assim que o rascunho tem um link, e a mensagem espera no máximo 1,5 s
+por isso. Vai uma por mensagem, a do primeiro link, como o Teams mostra. Ao
+editar, a prévia fica enquanto o link estiver no texto. Tirar a prévia edita a
+mensagem.
+
 ## Slack ao lado do Teams
 
 O Teams é uma conta a mais do Clack (`cmd/clack/tack.go`): refeita a cada
