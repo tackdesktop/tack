@@ -28,7 +28,7 @@ func (b *Bridge) findBacks(ctx context.Context, got map[string]presence) {
 	who := map[string]string{} // by address
 	var unknown []string       // whose address isn't here yet
 	for mri, p := range got {
-		if !p.Out || p.Note != "" || !p.Back.IsZero() {
+		if !p.Out || !p.Back.IsZero() {
 			continue
 		}
 		if len(who)+len(unknown) == backMost {

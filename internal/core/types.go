@@ -189,6 +189,7 @@ type User struct {
 	// MemberInDND when the User was read).
 	DND                              bool
 	StatusCanonical                  string // profile.status_text_canonical (a preset's key)
+	OOOMessage                       string // profile.ooo_message: who is out of office answers this
 	StatusExp                        int64
 	TZ, TZLabel                      string
 	TZOffset                         int
@@ -993,4 +994,9 @@ type CommandResult struct {
 	// Invite is the local /invite's request for the channel's invite
 	// modal (invite_command.go).
 	Invite *InviteModalRequest
+}
+
+// IsOutOfOffice is fxbM's hasOutOfOfficeSet, while the status lasts.
+func (u *User) IsOutOfOffice(now time.Time) bool {
+	return u.StatusCanonical == slack.OutOfOffice && (u.StatusExp <= 0 || now.Unix() < u.StatusExp)
 }

@@ -66,6 +66,8 @@ type presence struct {
 	Noted       time.Time // when it was set
 	Out         bool      // of office, by the calendar
 	Back        time.Time // when that ends, once known (away.go)
+	Reply       string    // what who writes to them is told meanwhile
+	Quiet       bool      // nothing notifies them
 	Own         Standing  // what the person chose
 }
 
@@ -176,13 +178,36 @@ func (b *Bridge) noteUntil(mri string) time.Time {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.notes[mri]
+	if p.Out && time.Until(p.Back) > 0 { // whatever they say about it
+		return p.Back
+	}
 	if p.Note != "" && (p.Until.IsZero() || time.Until(p.Until) > 0) {
 		return p.Until
 	}
-	if p.Out && time.Until(p.Back) > 0 {
-		return p.Back
-	}
 	return time.Time{}
+}
+
+// replyText is an automatic reply as text, a line for each of its own.
+func replyText(s string) string {
+	s = tags.ReplaceAllString(lineEnds.ReplaceAllString(s, "\n"), "")
+	var out []string
+	for _, l := range strings.Split(html.UnescapeString(s), "\n") {
+		if l = strings.Join(strings.Fields(l), " "); l != "" || len(out) > 0 && out[len(out)-1] != "" {
+			out = append(out, l)
+		}
+	}
+	return clip(strings.TrimSpace(strings.Join(out, "\n")), 2000)
+}
+
+var lineEnds = regexp.MustCompile(`(?i)<br\s*/?>|</(?:p|div|li|h[1-6]|tr)>`)
+
+// awayOf is whether somebody is out of office, and what they answer then. The viewer's
+// own isn't told: the status dialog would take it for a status that was set here.
+func (b *Bridge) awayOf(mri string) (out bool, reply string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.notes[mri]
+	return p.Out && mri != b.tenant.Self, p.Reply
 }
 
 // noteOf is what somebody's status message says, in Slack's two parts.

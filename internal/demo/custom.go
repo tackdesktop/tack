@@ -1016,13 +1016,37 @@ func (w *World) Beat() {
 	w.tellQuiet()
 }
 
-// SetPresence sets a user's presence and status line, which ends at until
-// (zero: nobody knows), telling the client only what changed.
-func (w *World) SetPresence(id, presence, text, emoji string, until time.Time) {
-	end := int64(0)
-	if !until.IsZero() {
-		end = until.Unix()
+// StatusLine is what a user's status says.
+type StatusLine struct {
+	Text, Emoji string
+	Until       time.Time // zero: nobody knows
+	// Away is out of office, and Reply what who writes is told then.
+	Away   bool
+	Reply  string
+	Paused bool // their notifications
+}
+
+// blocks is a text as Slack keeps an automatic reply.
+func (l StatusLine) blocks() string {
+	if !l.Away || l.Reply == "" {
+		return ""
 	}
+	type m = map[string]any
+	b, _ := json.Marshal([]m{{"type": "rich_text", "elements": []m{{"type": "rich_text_section", "elements": []m{{"type": "text", "text": l.Reply}}}}}})
+	return string(b)
+}
+
+// SetPresence sets a user's presence and status line, telling the client only
+// what changed.
+func (w *World) SetPresence(id, presence string, l StatusLine) {
+	end, away := int64(0), ""
+	if !l.Until.IsZero() {
+		end = l.Until.Unix()
+	}
+	if l.Away {
+		away = slack.OutOfOffice
+	}
+	text, emoji, reply := l.Text, l.Emoji, l.blocks()
 	w.mu.Lock()
 	u, ok := w.users[id]
 	if !ok {
@@ -1030,10 +1054,28 @@ func (w *World) SetPresence(id, presence, text, emoji string, until time.Time) {
 		return
 	}
 	moved := u.Presence != presence
-	said := u.Profile.StatusText != text || u.Profile.StatusEmoji != emoji || u.Profile.StatusExpiration != end
+	said := u.Profile.StatusText != text || u.Profile.StatusEmoji != emoji || u.Profile.StatusExpiration != end ||
+		u.Profile.StatusTextCanonical != away || u.Profile.OOOMessage != reply
 	u.Profile.StatusText, u.Profile.StatusEmoji, u.Profile.StatusExpiration = text, emoji, end
+	u.Profile.StatusTextCanonical, u.Profile.OOOMessage = away, reply
 	cp := *u
+	paused := w.hushed[id] != l.Paused
+	if paused {
+		if w.hushed == nil {
+			w.hushed = map[string]bool{}
+		}
+		w.hushed[id] = l.Paused
+	}
 	w.mu.Unlock()
+	if paused {
+		from, to := int64(1), int64(1) // none
+		if l.Paused {
+			now := time.Now()
+			from, to = now.Add(-time.Minute).Unix(), now.AddDate(1, 0, 0).Unix() // until told otherwise
+		}
+		w.fs.SetMemberDND(id, from, to)
+		w.fs.Push(map[string]any{"type": "dnd_updated_user", "user": id, "dnd_status": map[string]any{"dnd_enabled": l.Paused, "next_dnd_start_ts": from, "next_dnd_end_ts": to}})
+	}
 	if said {
 		w.fs.Push(map[string]any{"type": "user_change", "user": cp})
 	}

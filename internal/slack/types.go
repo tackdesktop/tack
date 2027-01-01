@@ -718,7 +718,13 @@ type Profile struct {
 	// StatusTextCanonical is the preset a status came from ("Out of
 	// office"), whatever its text says.
 	StatusTextCanonical string `json:"status_text_canonical,omitempty"`
+	// OOOMessage is the automatic reply of who is out of office: the JSON of
+	// rich_text blocks.
+	OOOMessage string `json:"ooo_message,omitempty"`
 }
+
+// OutOfOffice is the StatusTextCanonical of who is away from work.
+const OutOfOffice = "Out of office"
 
 // Conversation is a channel, private channel, DM or group DM.
 type Conversation struct {

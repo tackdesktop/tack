@@ -51,7 +51,25 @@ func TestOutUntil(t *testing.T) {
 	if text, end := shown(); text != "no cliente :speech_balloon:" || end != back.Unix() {
 		t.Errorf("a message: %s until %v", text, time.Unix(end, 0))
 	}
+	away := func() string {
+		u := call("users.info", "user", b.userID("8:orgid:ana"))["user"].(map[string]any)["profile"].(map[string]any)
+		return fmt.Sprint(u["status_text_canonical"], " ", u["ooo_message"])
+	}
+	if got := away(); got != "<nil> <nil>" {
+		t.Errorf("at work: %s", got)
+	}
+	presenceIs(`,"note":{"message":"volto logo","expiry":"` + now.Add(time.Hour).UTC().Format(time.RFC3339) + `"},"calendarData":{"isOutOfOffice":true,
+		"outOfOfficeNote":{"message":"<p>De f&eacute;rias.</p><p>Fale com a <b>Bia</b>.</p>","expiry":"` + back.UTC().Format(time.RFC3339) + `"}}`)
+	if text, end := shown(); text != "volto logo :speech_balloon:" || end != back.Unix() {
+		t.Errorf("away, with a message: %s until %v", text, time.Unix(end, 0))
+	}
+	if got := away(); got != `Out of office [{"elements":[{"elements":[{"text":"De férias.\nFale com a Bia.","type":"text"}],"type":"rich_text_section"}],"type":"rich_text"}]` {
+		t.Errorf("away: %s", got)
+	}
 	presenceIs("")
+	if got := away(); got != "<nil> <nil>" {
+		t.Errorf("back: %s", got)
+	}
 	if text, end := shown(); text != "<nil> <nil>" || end != 0 {
 		t.Errorf("back at work: %q until %d", text, end)
 	}
@@ -70,5 +88,41 @@ func TestOutUntilTheLastDay(t *testing.T) {
 	}
 	if got := s.outUntil(day.AddDate(0, 0, 3)); !got.IsZero() {
 		t.Errorf("not away, but until %v", got)
+	}
+}
+
+// The automatic reply is text, a line for each of its own.
+func TestReplyText(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", " \n ": "", "Volto dia 5.\r\n\r\n\r\nAbraço": "Volto dia 5.\n\nAbraço",
+		"<div>Ana &amp; Bia<br>até logo</div>": "Ana & Bia\naté logo", "1 < 2": "1 < 2",
+	} {
+		if got := replyText(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+// Who chose not to be disturbed has their notifications paused, as in Slack.
+func TestPausedByPresence(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	paused := func() bool {
+		u := call("dnd.teamInfo", "users", b.userID("8:orgid:ana"))["users"].(map[string]any)[b.userID("8:orgid:ana")].(map[string]any)
+		from, _ := u["next_dnd_start_ts"].(float64)
+		to, _ := u["next_dnd_end_ts"].(float64)
+		now := float64(time.Now().Unix())
+		return from <= now && now < to
+	}
+	for _, c := range []struct {
+		state string
+		want  bool
+	}{{"Available", false}, {"DoNotDisturb", true}, {"DoNotDisturb", true}, {"Busy", false}} {
+		p.set("POST /presence/getpresence/", fmt.Sprintf(`[{"mri":"8:orgid:ana","presence":{"availability":%q,"activity":%q}}]`, c.state, c.state))
+		if err := b.presences(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := paused(); got != c.want {
+			t.Errorf("%s: paused %v", c.state, got)
+		}
 	}
 }

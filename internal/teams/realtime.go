@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/some-du6e/clack/internal/demo"
 	rustyteams "github.com/some-du6e/clack/third_party/rusty-teams"
 )
 
@@ -322,7 +323,7 @@ func (b *Bridge) pushed(payload string) {
 					b.readOwn(b.ctx)
 					continue
 				}
-				b.setPresence(p.MRI, mergePresence(p.Availability, p.Activity))
+				b.setPresence(p.MRI, mergePresence(p.Availability, p.Activity), p.Availability == "DoNotDisturb")
 			}
 		}()
 	case "event":
@@ -545,14 +546,16 @@ func mergePresence(availability, activity string) string {
 	return availability
 }
 
-func (b *Bridge) setPresence(mri, p string) {
+func (b *Bridge) setPresence(mri, p string, quiet bool) {
 	presence, text, emoji := presenceOf(p)
 	if note, icon := b.noteOf(mri); note != "" || icon != "" {
 		text, emoji = note, icon
 	} else if mri == b.tenant.Self && p == "DoNotDisturb" {
 		text, emoji = "", "" // the paused bell says it already
 	}
-	b.sess.World.SetPresence(b.userID(mri), presence, text, emoji, b.noteUntil(mri))
+	out, reply := b.awayOf(mri)
+	b.sess.World.SetPresence(b.userID(mri), presence, demo.StatusLine{Text: text, Emoji: emoji, Until: b.noteUntil(mri),
+		Away: out, Reply: reply, Paused: quiet && mri != b.tenant.Self})
 }
 
 // Touched is the viewer using the app.

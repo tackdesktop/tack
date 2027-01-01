@@ -174,7 +174,7 @@ func (b *Bridge) readOwn(ctx context.Context) {
 	b.own.Standing = p.Own
 	b.mu.Unlock()
 	b.setNote(self, p)
-	b.setPresence(self, p.State)
+	b.setPresence(self, p.State, p.Quiet)
 	if moved {
 		b.stands()
 	}
