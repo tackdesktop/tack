@@ -304,17 +304,18 @@ func TestPlannedStatusAtOnce(t *testing.T) {
 
 	// chosen before the planned one's time, and answered after it
 	start := time.Now().Truncate(time.Second).Add(time.Second)
+	if time.Until(start) < 300*time.Millisecond { // no time to choose one before it
+		start = start.Add(time.Second)
+	}
 	plan("férias", start, "false")
 	during = func(text string) {
 		if text == "almoço" {
 			time.Sleep(time.Until(start) + 50*time.Millisecond)
 		}
 	}
-	if time.Until(start) > 20*time.Millisecond {
-		hand("almoço")
-		if w.StartStatus(time.Now()); self() != "férias" {
-			t.Errorf("the planned one was dropped for %q", self())
-		}
+	hand("almoço")
+	if w.StartStatus(time.Now()); self() != "férias" {
+		t.Errorf("the planned one was dropped for %q", self())
 	}
 	during = nil
 

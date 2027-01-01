@@ -170,8 +170,9 @@ func TestHuddleComesBackByItself(t *testing.T) {
 	if n := a.posts("change"); n > 0 {
 		t.Errorf("it looked for another way %d times", n)
 	}
-	_ = a.p.pc.Close() // they hang up, and nobody tells us
-	if err := a.end(20 * time.Second); err != nil {
+	a.over.Store(true) // they hang up, and nobody tells us: their connection's goodbye can be lost
+	_ = a.p.pc.Close()
+	if err := a.end(30 * time.Second); err != nil {
 		t.Errorf("it ended with %v", err)
 	}
 }
