@@ -8,6 +8,10 @@
 - Tack offers it only where the team lets you, and says why when Teams refuses: the name is taken, the team has no room for more, somebody has left the team.
 - The list of **@** says of which team each group is, and the one of this channel's team comes first when two have the same name. A group made a moment ago is in it, and in the directory, at once.
 
+**In Portuguese**
+
+- What is made of a name or a number and words was still in English in some forty places: the window's title, **In 20 minutes** of the reminders, how long a huddle has lasted, **Copy member ID**, the shortcuts page, and others.
+
 **Connection**
 
 - When the computer has network and the hidden browser that talks to Teams doesn't get it back, Tack opens that browser again by itself. Until now only closing Tack solved it.

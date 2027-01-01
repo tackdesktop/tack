@@ -367,7 +367,7 @@ func (a *App) jbTitle(gtx layout.Context, ch string, conv *convInfo) layout.Dime
 			return layout.Dimensions{Size: image.Pt(s+sp, s)}
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return th.Layout(gtx, theme.TextStyle{Size: 15, LineHeight: 22, Weight: theme.Black, Color: th.C.Fg}, "Welcome to #"+name)
+			return th.Layout(gtx, theme.TextStyle{Size: 15, LineHeight: 22, Weight: theme.Black, Color: th.C.Fg}, i18n.F("Welcome to #{channel}", "channel", name))
 		}),
 	)
 }

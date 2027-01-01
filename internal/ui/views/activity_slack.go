@@ -721,7 +721,7 @@ func (v *Activity) itemMenu(ph popups.Host, it core.ActivityItem, key string, un
 			}
 			g1 = append(g1, popups.MenuItem{Key: "save_for_later", Label: lbl, Icon: icon, Hint: "A", Keys: []string{"a"},
 				Do: func() {
-					v.write("Couldn’t update Later: ", func(ctx context.Context, c *core.App) error {
+					v.write(i18n.L("Couldn’t update Later: "), func(ctx context.Context, c *core.App) error {
 						if saved {
 							return c.Unsave(ctx, ch, ts)
 						}

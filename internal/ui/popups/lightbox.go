@@ -864,7 +864,7 @@ func (lb *Lightbox) footer(gtx layout.Context, th *theme.Theme, panel image.Rect
 
 	// counter
 	if n := len(lb.items); n > 1 {
-		s := strconv.Itoa(lb.idx+1) + " of " + strconv.Itoa(n)
+		s := i18n.F("{current} of {total}", "current", lb.idx+1, "total", n)
 		w := textW(gtx, th, 13, theme.Bold, s)
 		at(gtx, image.Pt(panel.Min.X+(panel.Dx()-w)/2, y), func(gtx layout.Context) layout.Dimensions {
 			return vcenter(gtx, dp(gtx, 36), func(gtx layout.Context) layout.Dimensions {

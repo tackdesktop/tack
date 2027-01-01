@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/messages"
@@ -483,15 +484,14 @@ func (a *App) windowTitle() string {
 	var b strings.Builder
 	r := a.router.Current()
 	if c := m.conv(r.Channel()); c != nil {
-		b.WriteString(c.displayName())
+		kind := "{name} (Channel)"
 		switch c.Kind {
 		case "im", "app":
-			b.WriteString(" (DM)")
+			kind = "{name} (DM)"
 		case "mpim":
-			b.WriteString(" (Group DM)")
-		default:
-			b.WriteString(" (Channel)")
+			kind = "{name} (Group DM)"
 		}
+		b.WriteString(i18n.F(kind, "name", c.displayName()))
 		b.WriteString(" - ")
 	} else if p := pageTitle(r); p != "" {
 		b.WriteString(p)
@@ -500,12 +500,7 @@ func (a *App) windowTitle() string {
 	b.WriteString(a.teamName())
 	if n := a.foregroundDesktopUnreads().Count; n > 0 { // DocumentTitle: appBadgeCount for the open workspace
 		b.WriteString(" - ")
-		b.WriteString(itoa(n))
-		if n == 1 {
-			b.WriteString(" new item")
-		} else {
-			b.WriteString(" new items")
-		}
+		b.WriteString(i18n.F("{count, plural, =1 {# new item} other {# new items}}", "count", n))
 	}
 	if a.opts.Demo != "" {
 		b.WriteString(" (Demo)")

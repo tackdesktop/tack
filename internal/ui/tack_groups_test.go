@@ -16,6 +16,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/fakeslack"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/views"
@@ -297,6 +298,21 @@ func TestTackGroupMentions(t *testing.T) {
 		s.World.SetUsergroups(slices.Clone(g.groups))
 		for range "@plant" {
 			e.key(key.NameDeleteBackward, 0)
+		}
+	}
+}
+
+// What is made of a name and words is in the language of the interface, as what is words only.
+func TestTackJoinedPhrases(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	e.openChannel(ids["engenharia-geral"])
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ids["engenharia-geral"]) > 0 })
+	if got := e.a.windowTitle(); !strings.Contains(got, "(canal)") || strings.Contains(got, "new item") {
+		t.Errorf("the window's title: %q", got)
+	}
+	for src, want := range map[string]string{"In 20 minutes": "Em 20 minutos", "Copy member ID": "Copiar ID do membro", "In this DM": "Nesta DM", "Search results": "Resultados da busca"} {
+		if got := i18n.L(src); got != want {
+			t.Errorf("%q: %q", src, got)
 		}
 	}
 }

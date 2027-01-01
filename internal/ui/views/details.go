@@ -921,7 +921,7 @@ func (d *ChannelDetails) update(gtx C) {
 				d.closed = true
 				d.h.Navigate("dms")
 			default:
-				d.h.Toast("You left #" + name)
+				d.h.Toast(i18n.F("You left #{channel}", "channel", name))
 				d.closed = true
 				d.h.Navigate("activity")
 			}
@@ -944,7 +944,7 @@ func (d *ChannelDetails) update(gtx C) {
 				log.Printf("views: conversations.join: %v", err)
 			} else {
 				d.info.mutate(func(v *core.ChannelDetails) { v.IsMember = true; v.Conv.NumMembers++ })
-				d.h.Toast("You joined #" + name)
+				d.h.Toast(i18n.F("You joined #{channel}", "channel", name))
 			}
 		}
 	}
@@ -1895,7 +1895,7 @@ func (d *ChannelDetails) addPeopleField(gtx C) D {
 func (d *ChannelDetails) idLine(gtx C) D {
 	return layout.Inset{Top: 20, Bottom: 20, Left: 48, Right: cdPadX}.Layout(gtx, func(gtx C) D {
 		return row(gtx, layout.Middle,
-			layout.Rigid(func(gtx C) D { return d.label(gtx, 13, wReg, d.p.Muted, "Channel ID: "+d.id) }),
+			layout.Rigid(func(gtx C) D { return d.label(gtx, 13, wReg, d.p.Muted, i18n.F("Channel ID: {id}", "id", d.id)) }),
 			hgap(4),
 			layout.Rigid(func(gtx C) D {
 				return d.copyID.Layout(gtx, func(gtx C) D {

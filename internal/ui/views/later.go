@@ -629,7 +629,7 @@ func (s *savedBase) remindMenu(gtx C, it *core.SavedItem, r *laterRow) D {
 	return layout.Inset{Left: laterAvatar + laterAvGap + 16, Right: 20, Bottom: 12}.Layout(gtx, func(gtx C) D {
 		ch := []layout.FlexChild{
 			layout.Rigid(func(gtx C) D {
-				return layout.Inset{Right: 8}.Layout(gtx, func(gtx C) D { return s.label(gtx, 13, wBold, s.p.Muted, "Remind me:") })
+				return layout.Inset{Right: 8}.Layout(gtx, func(gtx C) D { return s.label(gtx, 13, wBold, s.p.Muted, i18n.L("Remind me:")) })
 			}),
 		}
 		for i := range laterPresets {

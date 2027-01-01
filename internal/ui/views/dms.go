@@ -1131,7 +1131,7 @@ func (d *DMs) layoutRows(gtx C, p slackc.Props) D {
 		if d.people.busy() || d.deb.q != d.deb.sent {
 			return d.dmsSkeleton(gtx, 2)
 		}
-		return d.notice(gtx, nsSearch.T("No results"), "Nothing matches “"+q+"”.", nil, "")
+		return d.notice(gtx, nsSearch.T("No results"), i18n.F("Nothing matches “{query}”.", "query", q), nil, "")
 	case len(view) == 0:
 		return d.dmsEmpty(gtx)
 	}

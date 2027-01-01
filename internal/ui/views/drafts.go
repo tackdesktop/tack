@@ -1016,6 +1016,13 @@ func draftsSchedLabel(preset int, at time.Time) string {
 		}
 		return nsDrafts.T("Monday at 9:00 AM")
 	}
+	if l := i18n.Locale(); l != i18n.EnUS {
+		day := i18n.RelativeDay(l, at, time.Now(), false)
+		if day == "" {
+			day = i18n.Weekday(l, at, false)
+		}
+		return i18n.DateAt(day, clock(at))
+	}
 	if preset == draftsSchedTomorrow {
 		return "Tomorrow at " + clock(at)
 	}

@@ -405,7 +405,7 @@ func agoText(t, now time.Time) string {
 	case d < 24*time.Hour:
 		return nsApp.T("{n} hours ago", "n", strconv.Itoa(int(d/time.Hour)))
 	}
-	return "on " + t.Local().Format("Jan 2")
+	return i18n.F("on {date}", "date", i18n.MediumDate(t.Local(), false))
 }
 
 // updateStatus is the step the Preferences > Clack update row shows

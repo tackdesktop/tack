@@ -621,7 +621,7 @@ func (v *AppDetailsView) header(gtx layout.Context, th *theme.Theme, cl *Colors,
 	if devH > 0 {
 		at(gtx, image.Pt(tx, ty+nameLH), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(tw, devH)}
-			return para(gtx, th, 13, 18, theme.Regular, cl.Fg2, "by "+c.Developer, 1)
+			return para(gtx, th, 13, 18, theme.Regular, cl.Fg2, i18n.F("by {author}", "author", c.Developer), 1)
 		})
 	}
 	y := rowH
@@ -719,7 +719,7 @@ func (v *AppDetailsView) header(gtx layout.Context, th *theme.Theme, cl *Colors,
 // adActiveIn is socialProofActiveChannelIndicator (PsgJ).
 func adActiveIn(n int) string {
 	if n == 1 {
-		return "Active in 1 channel or DM"
+		return i18n.L("Active in 1 channel or DM")
 	}
 	return i18n.F("Active in {count} channels and DMs", "count", n)
 }

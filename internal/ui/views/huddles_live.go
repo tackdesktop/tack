@@ -391,22 +391,17 @@ func hdDuration(secs int64) string {
 	m := (secs / 60) % 60
 	s := secs % 60
 	var parts []string
-	unit := func(n int64, one, many string) {
-		if n == 0 {
-			return
+	unit := func(n int64, f string) {
+		if n != 0 {
+			parts = append(parts, i18n.F(f, "count", n))
 		}
-		f := many
-		if n == 1 {
-			f = one
-		}
-		parts = append(parts, strings.Replace(f, "%d", formatInt(n), 1))
 	}
-	unit(wk, "%d week", "%d weeks")
-	unit(d, "%d day", "%d days")
-	unit(h, "%d hour", "%d hours")
-	unit(m, "%d min", "%d min")
+	unit(wk, "{count, plural, =1 {# week} other {# weeks}}")
+	unit(d, "{count, plural, =1 {# day} other {# days}}")
+	unit(h, "{count, plural, =1 {# hour} other {# hours}}")
+	unit(m, "{count} min")
 	if s != 0 || len(parts) == 0 {
-		parts = append(parts, strings.Replace("%d sec", "%d", formatInt(s), 1))
+		parts = append(parts, i18n.F("{count} sec", "count", s))
 	}
 	return strings.Join(parts, " ")
 }

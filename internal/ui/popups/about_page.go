@@ -437,14 +437,14 @@ func (p *AboutPage) main(gtx layout.Context, th *theme.Theme, cl *Colors, pal ab
 		if m.AssistantDescription != "" {
 			h := "What can this app do?"
 			if name != "" {
-				h = "What can " + name + " do?"
+				h = i18n.F("What can {name} do?", "name", name)
 			}
 			col.item(func(y int) int { return p.description(gtx, th, pal, "assistant", h, m.AssistantDescription, x, y, w) })
 		}
 		if m.Description != "" {
 			h := "More about this app"
 			if name != "" {
-				h = "More about " + name
+				h = i18n.F("More about {name}", "name", name)
 			}
 			col.item(func(y int) int { return p.description(gtx, th, pal, "more", h, m.Description, x, y, w) })
 		}
@@ -566,19 +566,19 @@ func (p *AboutPage) features(gtx layout.Context, th *theme.Theme, cl *Colors, pa
 		}
 		if n := len(m.GlobalShortcuts); n > 0 {
 			sub("Shortcuts", "Take action with this app without leaving Slack. Shortcuts are available from the shortcuts menu and search results.", func(c *aboutCol) {
-				count(c, app+" has "+plural(n, "shortcut")+":")
+				count(c, i18n.F("{app} has {count, plural, =1 {# shortcut} other {# shortcuts}}:", "app", app, "count", n))
 				c.item(func(y int) int { return p.shortcutCard(gtx, th, pal, m.GlobalShortcuts, m.Icon32, x, y, w) })
 			})
 		}
 		if n := len(m.MessageShortcuts); n > 0 {
 			sub("Message shortcuts", "Create a task in another service straight from a message. Message shortcuts are available in the More actions menu on any message.", func(c *aboutCol) {
-				count(c, app+" has "+plural(n, "message shortcut")+":")
+				count(c, i18n.F("{app} has {count, plural, =1 {# message shortcut} other {# message shortcuts}}:", "app", app, "count", n))
 				c.item(func(y int) int { return p.shortcutCard(gtx, th, pal, m.MessageShortcuts, m.Icon32, x, y, w) })
 			})
 		}
 		if n := len(m.SlashCommands); n > 0 {
 			sub("Slash commands", "Complete an action just by sending a message. Type / in any conversation to see the slash commands available to you.", func(c *aboutCol) {
-				count(c, app+" has "+plural(n, "slash command")+":")
+				count(c, i18n.F("{app} has {count, plural, =1 {# slash command} other {# slash commands}}:", "app", app, "count", n))
 				c.item(func(y int) int { return p.commandCard(gtx, th, pal, m.SlashCommands, x, y, w) })
 			})
 		}
