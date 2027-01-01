@@ -1325,6 +1325,9 @@ func (b *backend) noteShowForeground(a *App, ev core.Event, c *convInfo) {
 	title, body := b.notifyTitle(ev, c), b.notifyBody(ev, c)
 	msg := notificationMessage(a.Taut(), ev)
 	note := a.messageNote(ev.Channel, ev.TS, ev.Msg.ThreadTS) // the toast's payload (notify.go)
+	if a.severalWorkspaces() {
+		title, note.Subtitle = b.notePlace(title, b.notifyFrom(ev), c)
+	}
 	// the conversation's desktop push and the message preview pref were
 	// applied here (notePushOn, notifyBody): notifyShow leaves them be
 	note.pushChecked, note.textChecked = true, true

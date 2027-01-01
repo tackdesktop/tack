@@ -38,7 +38,7 @@ type desktopNote struct {
 	GroupID     string // its Group (Notification Center's grouping; not drawn)
 	Title, Body string
 	// Subtitle is sharedNotificationOptions' (a message's: only with more
-	// than one signed-in account, so never in Clack) or
+	// than one signed-in account, notify_several.go) or
 	// sharedHuddleNotificationOptions' (the invite's conversation). macOS
 	// shows it; Chrome's toast has no line for it.
 	Subtitle string

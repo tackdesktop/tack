@@ -73,6 +73,7 @@ type BGToast struct {
 	ID        string // the toast's tag (buildNotificationID, or shellNoteID)
 	GroupID   string // its group, "" when none
 	Title     string
+	Subtitle  string
 	Body      string // already hidden under no_text_in_notifications
 	Team      string
 	Workspace string // the team's name: the attribution line
@@ -320,9 +321,11 @@ func (n *BGNotifier) show(ev core.Event, c *convInfo) {
 	}
 	b, cr := n.b, n.b.core
 	team, ws := n.team()
+	title, under := b.notePlace(b.notifyTitle(ev, c), b.notifyFrom(ev), c)
 	t := BGToast{
 		Account:    n.key,
-		Title:      b.notifyTitle(ev, c),
+		Title:      title,
+		Subtitle:   under,
 		Body:       b.notifyBody(ev, c), // hidden under no_text_in_notifications
 		Team:       team,
 		Workspace:  ws,

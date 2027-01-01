@@ -341,3 +341,48 @@ func TestEachWorkspaceIsItsOwn(t *testing.T) {
 		t.Error("the other workspace is paused")
 	}
 }
+
+// With more than one workspace, a notification says which one it is of, in front or not.
+func TestNotificationOfWhichWorkspace(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	teams := w.sides[0].core
+	dm, who := "", core.User{}
+	for _, id := range teams.S.ConvIDs() {
+		if c, ok := teams.Conv(id); ok && c.Kind == "im" && c.User != "" && !strings.HasPrefix(id, "D0TACK") && dm == "" {
+			if u, ok := teams.User(c.User); ok && !u.IsBot && u.ID != teams.Self().ID {
+				dm, who = id, u
+			}
+		}
+	}
+	teams.S.RLock()
+	name := teams.S.TeamName
+	teams.S.RUnlock()
+	if dm == "" || name == "" {
+		t.Fatal("nobody to write to")
+	}
+	under := noteUnderTitle
+	t.Cleanup(func() { noteUnderTitle = under })
+	said := 0
+	tell := func(where, title, subtitle string) {
+		t.Helper()
+		said++
+		w.world.Receive(dm, slack.Message{User: who.ID, Text: fmt.Sprint("mensagem ", said)})
+		n := w.center.waitShown(t, w.a, said)
+		if n.Title != title || n.Subtitle != subtitle || !strings.Contains(n.Body, fmt.Sprint("mensagem ", said)) {
+			t.Errorf("%s: %q, %q, %q", where, n.Title, n.Subtitle, n.Body)
+		}
+	}
+	line := nsGrowl.T("[{team_domain}] from {name}", "team_domain", name, "name", who.Name)
+	noteUnderTitle = true
+	tell("in front", name, who.Name)
+	noteUnderTitle = false
+	tell("in front, in a line", line, "")
+	w.swap()
+	line = nsGrowl.T("[{team_domain}] from {name}", "team_domain", name, "name", who.Name)
+	tell("behind, in a line", line, "")
+	noteUnderTitle = true
+	tell("behind", name, who.Name)
+	w.a.ws.list = func() []Workspace { return make([]Workspace, 1) }
+	w.swap()
+	tell("the only one", nsGrowl.T("New message from {name}", "name", who.Name), "")
+}

@@ -133,8 +133,9 @@ func (n *BGNotifier) threadRun(ev core.Event, resolved bool) {
 	b.noteMarkShown(key)
 	skip(noteShow)
 	team, ws := n.team()
+	title, under := b.notePlace(title, c.Name, c)
 	t := BGToast{
-		Account: n.key, Title: title, Body: body, Team: team, Workspace: ws,
+		Account: n.key, Title: title, Subtitle: under, Body: body, Team: team, Workspace: ws, HasReply: true,
 		SoundFile:  n.soundFile("desktop_sound"),
 		Activation: BGActivation{Account: n.key, Team: team, Channel: e.Channel, TS: at, ThreadTS: e.ThreadTS},
 	}
@@ -171,7 +172,7 @@ func (n *BGNotifier) savedRun(ev core.Event) {
 	team, ws := n.team()
 	key := core.SavedItemID(it)
 	t := BGToast{
-		Account: n.key, Title: nsGrowl.T("Reminder due"), Body: b.savedBody(it), Team: team, Workspace: ws,
+		Account: n.key, Title: nsGrowl.T("Reminder due"), Subtitle: ws, Body: b.savedBody(it), Team: team, Workspace: ws,
 		Activation: BGActivation{Account: n.key, Team: team, TS: it.TS, SavedKey: key},
 	}
 	if it.ItemType == "message" {

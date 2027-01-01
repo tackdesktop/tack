@@ -5085,6 +5085,8 @@
  "[some description of time]": "[por quanto tempo]",
  "[your message]": "[sua mensagem]",
  "[your text]": "[seu texto]",
+ "[{team_domain}] from {name}": "[{team_domain}] de {name}",
+ "[{team_domain}] in {channel}": "[{team_domain}] em {channel}",
  "a bot": "um bot",
  "a canvas, file or message mention": "uma menção a canvas, arquivo ou mensagem",
  "a direct message": "uma mensagem direta",

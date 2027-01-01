@@ -5,6 +5,7 @@
 **Notifications**
 
 - Answer from the notification of any workspace, also of one that isn't in front, as in Slack. Theirs had no reply box. And what you typed in one that had come before you changed workspaces was lost, without a word.
+- With more than one workspace, a notification says which one it is of, as in Slack: the workspace is the title, and the person or the channel is under it.
 - A message of yours that isn't sent is told in a notification, wherever you are by then, as in Slack: "Couldn't send to **#channel**". A click opens it, and **Retry** is there.
 - Your menu says that notifications are paused, and lets you resume them, also when they were paused on the phone, in Teams or by your schedule. It only knew of a pause made in it, and said so in your other workspaces as well. **Resume notifications** ends one the schedule makes, too. It did nothing.
 - A conversation that you unmute in Teams isn't muted in the menus here any more.

@@ -189,7 +189,10 @@ func (b *backend) desktopNotificationAfter(a *App, ev core.Event, resolved bool)
 		return
 	}
 	note := a.messageNote(e.Channel, at, e.ThreadTS) // the toast's payload (notify.go): its click opens the thread at ts
-	note.pushChecked = true                          // notePushOn above
+	if a.severalWorkspaces() {
+		title, note.Subtitle = b.notePlace(title, c.Name, c)
+	}
+	note.pushChecked = true // notePushOn above
 	b.noteMarkShown(key)
 	skip(noteShow)
 	// showNotification gets what maybeShowNotification hands it for a

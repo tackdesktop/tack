@@ -180,7 +180,7 @@ func bgOSNote(t BGToast) *desktopNote {
 		GroupID:   t.GroupID,
 		Title:     t.Title,
 		Body:      t.Body,
-		Subtitle:  t.Workspace,
+		Subtitle:  t.Subtitle,
 		Workspace: t.Workspace,
 		Team:      t.Team,
 		Account:   t.Account,
