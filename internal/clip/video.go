@@ -613,7 +613,12 @@ func (r *VideoRecorder) stop(turn uint64) {
 			r.restart(turn, false)
 			return
 		}
-		r.booth.StopScreen()
+		r.mu.Lock()
+		still := r.turn == turn
+		r.mu.Unlock()
+		if still { // a failure is of no more use
+			r.booth.StopScreen()
+		}
 		if err != nil {
 			r.broke(turn, err)
 			return
