@@ -1282,7 +1282,7 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	}
 	m := slack.Message{User: SelfID, Text: f.Get("text"), ThreadTS: f.Get("thread_ts"), ClientMsgID: f.Get("client_msg_id")}
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
-		m.Blocks = w.inText(json.RawMessage(b))
+		m.Blocks = json.RawMessage(b)
 	}
 	if m.ThreadTS != "" && (f.Get("reply_broadcast") == "true" || f.Get("reply_broadcast") == "1") {
 		m.Subtype = "thread_broadcast"
@@ -1304,16 +1304,25 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 			}
 		}
 	}
+	m.Blocks = w.inText(m.Blocks)
 	ts, stored := w.post(ch, m, true)
 	return okMap("channel", ch, "ts", ts, "message", stored), true
 }
 
 var emojiCode = regexp.MustCompile(`:([a-z0-9_+'-]+):`)
 
-// inText is what a person wrote, with its titles and dividers in the rich text
-// of another service's message, as that service gives it back. The composer has
-// them beside it, where the next edit would leave them at the end.
+// inText is what a person wrote, to be kept with its titles and dividers in the
+// rich text of another service's message, as that service gives it back. The
+// composer has them beside it, where the next edit would leave them at the end.
+// The quote of a message it answers stays apart, in front.
 func (w *World) inText(blocks json.RawMessage) json.RawMessage {
+	if ts, rest := slack.CutQuote(blocks); ts != "" && w.custom != nil && rest != nil {
+		var all []json.RawMessage
+		if json.Unmarshal(blocks, &all) != nil {
+			return blocks
+		}
+		return slack.WithQuote(all[0], w.inText(rest))
+	}
 	var bs []struct {
 		Type     string            `json:"type"`
 		Elements []json.RawMessage `json:"elements"`
@@ -1379,7 +1388,7 @@ func (w *World) update(f url.Values) any {
 	text := f.Get("text")
 	var blocks json.RawMessage
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
-		blocks = w.inText(json.RawMessage(b))
+		blocks = json.RawMessage(b)
 	}
 	if w.custom != nil && (f.Has("reply_broadcast") || f.Has("file_ids") || strings.TrimSpace(text) == "" && len(blocks) == 0) {
 		return failMap("cant_update_message") // no new text in it: saving that would blank the message
@@ -1389,6 +1398,7 @@ func (w *World) update(f url.Values) any {
 			return failMap("cant_update_message")
 		}
 	}
+	blocks = w.inText(blocks)
 	w.mu.Lock()
 	edTS := w.nextTSLocked()
 	w.mu.Unlock()

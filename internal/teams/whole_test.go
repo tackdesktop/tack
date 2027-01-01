@@ -322,3 +322,44 @@ func TestTitleStaysInText(t *testing.T) {
 		t.Errorf("%s", m.Blocks)
 	}
 }
+
+func TestHeaded(t *testing.T) {
+	link := `<a href="https://site.example/p">o plano</a>`
+	org := `<span contenteditable="false"><img alt="festa" itemid="festa;0-x" itemtype="` + orgEmojiType + `" src="https://x.example/a" style="width:20px;height:20px;"></span>`
+	for _, c := range []struct{ name, old, now, want string }{ // want "": refused; the link's title is what matters
+		{"the same", `<h2>Ver ` + link + `</h2><p>a</p>`, `<h2>Ver o plano</h2><p>b</p>`, `<h2>Ver ` + link + `</h2><p>b</p>`},
+		{"with an emoji of the organization", `<h2>Ver ` + link + ` ` + org + `</h2>`, `<h2>Ver o plano ` + org + `</h2><p>b</p>`, `<h2>Ver ` + link},
+		{"one out, and the link's changed", `<h1>Geral</h1><h2>Ver ` + link + `</h2>`, `<h2>Ver o plano B</h2>`, ""},
+		{"one out, and the link's as it was", `<h1>Geral</h1><h2>Ver ` + link + `</h2>`, `<h2>Ver o plano</h2>`, `<h2>Ver ` + link + `</h2>`},
+		{"two alike, and the second has it", `<h2>o plano</h2><p>x</p><h2>` + link + `</h2>`, `<h2>o plano</h2><p>y</p><h2>o plano</h2>`, `<h2>o plano</h2><p>y</p><h2>` + link + `</h2>`},
+		{"two alike, and one left", `<h2>o plano</h2><h2>` + link + `</h2>`, `<h2>o plano</h2>`, ""},
+		{"no link", `<h2>um</h2>`, `<h2>dois</h2><p>x<br>y</p>`, `<h2>dois</h2><p>x<br>y</p>`},
+	} {
+		if got, ok := headed(c.old, c.now); ok != (c.want != "") || !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s: %v %q", c.name, ok, got)
+		}
+	}
+}
+
+// An answer that quotes a message goes as one whatever is written in it, and is
+// kept with its quote apart.
+func TestQuoteWithTitle(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	ch, _, _ := put(t, b, p, "<p>x</p>", nil)
+	call("conversations.history", "channel", ch)
+	p.set("POST conversations/"+chatID+"/messages", `{"OriginalArrivalTime":1700000020000}`)
+	blocks := slack.WithQuote(slack.QuoteBlock("1700000002.000000", "Ana Modelo", "oi"), json.RawMessage(
+		`[{"type":"header","text":{"type":"plain_text","text":"Resumo"},"level":1},{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"feito"}]}]}]`))
+	r := call("chat.postMessage", "channel", ch, "text", "x", "blocks", string(blocks), "client_msg_id", "c1")
+	p.mu.Lock()
+	sent := strings.Join(p.sent, "\n")
+	p.mu.Unlock()
+	if r["ok"] != true || !strings.Contains(sent, "schema.skype.com/Reply") || !strings.Contains(sent, "Resumo") {
+		t.Fatalf("%v: %s", r, sent)
+	}
+	ts, _ := r["ts"].(string)
+	m, _ := b.sess.World.Message(ch, ts)
+	if of, rest := slack.CutQuote(m.Blocks); of != "1700000002.000000" || !strings.Contains(string(rest), "rich_text_header") || strings.Contains(string(rest), `"header"`) {
+		t.Errorf("kept as %s", m.Blocks)
+	}
+}

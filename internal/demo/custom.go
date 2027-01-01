@@ -1106,6 +1106,7 @@ func (w *World) share(f url.Values) any {
 	if m.ThreadTS != "" && !strings.HasPrefix(ch, "C") {
 		m.Subtype = "thread_broadcast"
 	}
+	m.Blocks = w.inText(m.Blocks)
 	w.post(ch, m, true)
 	return okMap()
 }

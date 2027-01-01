@@ -96,44 +96,57 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 }
 
 // headed puts back in content the titles of old that have links, which the
-// editor has as plain text. ok is false when one of them changed, or calls
-// somebody: it would lose that.
+// editor has as plain text. ok is false when one of them may have changed, or
+// calls somebody: it would lose that.
 func headed(old, content string) (_ string, ok bool) {
-	titles := func(s string) (out []*html.Node) {
-		var walk func(*html.Node)
-		walk = func(n *html.Node) {
+	titles := func(body *html.Node) (out []*html.Node) {
+		if body == nil {
+			return nil
+		}
+		for n := range body.Descendants() {
 			if n.Type == html.ElementNode && (n.Data == "h1" || n.Data == "h2" || n.Data == "h3") {
 				out = append(out, n)
-				return
 			}
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				walk(c)
-			}
-		}
-		if body := bodyOf(s); body != nil {
-			walk(body)
 		}
 		return out
 	}
-	were := titles(old)
-	now := titles(content)
+	linked := func(h *html.Node) bool { return strings.Contains(outer(h), "<a ") }
+	were, body := titles(bodyOf(old)), bodyOf(content)
+	if slices.ContainsFunc(were, func(h *html.Node) bool { return strings.Contains(outer(h), mentionType) }) {
+		return "", false
+	}
+	if !slices.ContainsFunc(were, linked) {
+		return content, true
+	}
+	now, gone := titles(body), []*html.Node(nil)
+	words := func(n *html.Node) string { return squeezed(said(n)) }
+	from, kept := 0, 0
 	for _, h := range were {
-		raw := outer(h)
-		if strings.Contains(raw, mentionType) {
-			return "", false
-		}
-		if !strings.Contains(raw, "<a ") {
+		i := slices.IndexFunc(now[from:], func(n *html.Node) bool { return words(n) == words(h) })
+		if i < 0 {
+			if linked(h) {
+				gone = append(gone, h)
+			}
 			continue
 		}
-		i := slices.IndexFunc(now, func(n *html.Node) bool { return squeezed(said(n)) == squeezed(said(h)) })
-		if i < 0 && len(now) >= len(were) {
-			return "", false
-		}
-		if i >= 0 {
-			content = strings.Replace(content, outer(now[i]), raw, 1)
+		n := now[from+i]
+		from, kept = from+i+1, kept+1
+		if linked(h) {
+			for n.FirstChild != nil {
+				n.RemoveChild(n.FirstChild)
+			}
+			for c := h.FirstChild; c != nil; c = h.FirstChild {
+				h.RemoveChild(c)
+				n.AppendChild(c)
+			}
 		}
 	}
-	return content, true
+	for _, h := range gone { // it was taken out, unless there is another it may have become
+		if kept < len(now) || slices.ContainsFunc(were, func(o *html.Node) bool { return o != h && words(o) == words(h) }) {
+			return "", false
+		}
+	}
+	return inside(body), true
 }
 
 // uncalled is a mention in what a message forwards: its number is of a list
