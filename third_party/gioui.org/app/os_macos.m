@@ -38,6 +38,9 @@ __attribute__ ((visibility ("hidden"))) CALayer *gio_layerFactory(BOOL presentWi
 // fullScreenTransition is a Clack patch (CLACK_PATCHES.md §32): the window
 // is entering or leaving full screen, and counts as visible meanwhile.
 @property BOOL fullScreenTransition;
+// fullScreenWanted is a Clack patch (CLACK_PATCHES.md §72): what was asked for
+// meanwhile, 1 in and -1 out.
+@property int fullScreenWanted;
 @property (strong) NSTrackingArea *cursorTrackingArea;
 @end
 
@@ -121,6 +124,38 @@ static void occlusionChanged(NSWindow *window) {
 	gio_onOcclusionChanged(view.handle, visible ? 1 : 0);
 }
 
+// gio_setFullScreen is a Clack patch (CLACK_PATCHES.md §72): AppKit ignores a
+// toggleFullScreen: while the window is entering or leaving, so what is asked for
+// then waits for the end of it.
+void gio_setFullScreen(CFTypeRef windowRef, int on, int later) {
+	@autoreleasepool {
+		NSWindow *window = (__bridge NSWindow *)windowRef;
+		GioView *view = gioViewOf(window);
+		if (view != nil && view.fullScreenTransition) {
+			view.fullScreenWanted = on ? 1 : -1;
+			return;
+		}
+		if (((window.styleMask & NSWindowStyleMaskFullScreen) != 0) == (on != 0)) {
+			return;
+		}
+		if (later) {
+			// once the run loop is back in its default mode: AppKit ignores it
+			// from inside a close button's windowShouldClose: (and its click's
+			// tracking)
+			[window performSelector:@selector(toggleFullScreen:) withObject:nil afterDelay:0];
+		} else {
+			[window toggleFullScreen:nil];
+		}
+	}
+}
+
+int gio_fullScreenTransition(CFTypeRef windowRef) {
+	@autoreleasepool {
+		GioView *view = gioViewOf((__bridge NSWindow *)windowRef);
+		return view != nil && view.fullScreenTransition;
+	}
+}
+
 static void setFullScreenTransition(NSWindow *window, BOOL on) {
 	GioView *view = gioViewOf(window);
 	if (view == nil) {
@@ -130,6 +165,11 @@ static void setFullScreenTransition(NSWindow *window, BOOL on) {
 	if (on) {
 		occlusionChanged(window);
 		return;
+	}
+	int wanted = view.fullScreenWanted; // Clack patch (CLACK_PATCHES.md §72)
+	view.fullScreenWanted = 0;
+	if (wanted != 0) {
+		gio_setFullScreen((__bridge CFTypeRef)window, wanted > 0, 1);
 	}
 	// the state again once AppKit is done, on the next turn of the run loop
 	// (where the checker schedules its update after a transition)

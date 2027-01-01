@@ -50,6 +50,8 @@ __attribute__ ((visibility ("hidden"))) void gio_viewSetHandle(CFTypeRef viewRef
 __attribute__ ((visibility ("hidden"))) void gio_redrawTrafficLights(CFTypeRef windowRef);
 __attribute__ ((visibility ("hidden"))) void gio_setTitlebar(CFTypeRef viewRef, int hidden, int lightSet, CGFloat x, CGFloat y);
 __attribute__ ((visibility ("hidden"))) void gio_setOrderedOut(CFTypeRef viewRef, int out);
+__attribute__ ((visibility ("hidden"))) void gio_setFullScreen(CFTypeRef windowRef, int on, int later);
+__attribute__ ((visibility ("hidden"))) int gio_fullScreenTransition(CFTypeRef windowRef);
 // Clack patch (CLACK_PATCHES.md §32)
 __attribute__ ((visibility ("hidden"))) void gio_eachView(void);
 
@@ -146,13 +148,6 @@ static void makeFirstResponder(CFTypeRef windowRef, CFTypeRef viewRef) {
 		NSWindow *window = (__bridge NSWindow *)windowRef;
 		NSView *view = (__bridge NSView *)viewRef;
 		[window makeFirstResponder:view];
-	}
-}
-
-static void toggleFullScreen(CFTypeRef windowRef) {
-	@autoreleasepool {
-		NSWindow *window = (__bridge NSWindow *)windowRef;
-		[window toggleFullScreen:nil];
 	}
 }
 
@@ -378,16 +373,6 @@ static void orderOut(CFTypeRef windowRef) {
 	}
 }
 
-// toggleFullScreenLater leaves (or enters) full screen once the run loop
-// is back in its default mode: AppKit ignores a toggleFullScreen: from
-// inside a close button's windowShouldClose: (and its click's tracking).
-static void toggleFullScreenLater(CFTypeRef windowRef) {
-	@autoreleasepool {
-		NSWindow *window = (__bridge NSWindow *)windowRef;
-		[window performSelector:@selector(toggleFullScreen:) withObject:nil afterDelay:0];
-	}
-}
-
 static int isWindowVisible(CFTypeRef windowRef) {
 	@autoreleasepool {
 		NSWindow *window = (__bridge NSWindow *)windowRef;
@@ -575,6 +560,10 @@ func (w *window) Configure(options []Option) {
 	cfg := configFor(screenScale)
 	cnf := w.config
 	cnf.apply(cfg, options)
+	// Clack patch (CLACK_PATCHES.md §72): what these options say, apart from
+	// what the window is now.
+	asked := Config{Mode: modeUnasked}
+	asked.apply(cfg, options)
 	window := C.windowForView(w.view)
 	// Clack patch (CLACK_PATCHES.md §24): HiddenTitleBar on a decorated
 	// window keeps the buttons, TrafficLightPosition moves them.
@@ -605,25 +594,17 @@ func (w *window) Configure(options []Option) {
 		if C.isWindowMiniaturized(window) != 0 {
 			C.unhideWindow(window)
 		}
-		if !fullscreen {
-			if C.isWindowVisible(window) == 0 && !w.hidden {
-				// Clack patch (CLACK_PATCHES.md §25): a window's first
-				// options run before it is ordered front; it goes full
-				// screen once it is on the screen.
-				C.toggleFullScreenLater(window)
-			} else {
-				C.toggleFullScreen(window)
-			}
-		}
+		// Clack patch (CLACK_PATCHES.md §25): a window's first options run
+		// before it is ordered front; it goes full screen once it is on the
+		// screen.
+		w.setFullScreen(window, true, asked, C.isWindowVisible(window) == 0 && !w.hidden)
 	case Minimized:
 		C.hideWindow(window)
 	case Maximized:
 		if C.isWindowMiniaturized(window) != 0 {
 			C.unhideWindow(window)
 		}
-		if fullscreen {
-			C.toggleFullScreen(window)
-		}
+		w.setFullScreen(window, false, asked, false)
 		w.setTitle(cnf.Title)
 		if C.isWindowZoomed(window) == 0 {
 			C.zoomWindow(window)
@@ -632,11 +613,12 @@ func (w *window) Configure(options []Option) {
 		if C.isWindowMiniaturized(window) != 0 {
 			C.unhideWindow(window)
 		}
-		if fullscreen {
-			C.toggleFullScreen(window)
-		}
+		w.setFullScreen(window, false, asked, false)
 		w.setTitle(cnf.Title)
-		if !cnf.boundsSet {
+		if fullscreen && asked.Size == (image.Point{}) {
+			// Clack patch (CLACK_PATCHES.md §72): it goes back to the size it
+			// had; the one known here is the display's.
+		} else if !cnf.boundsSet {
 			w.config.Size = cnf.Size
 			cnf.Size = cnf.Size.Div(int(screenScale))
 			C.setSize(window, C.CGFloat(cnf.Size.X), C.CGFloat(cnf.Size.Y))
@@ -733,6 +715,19 @@ func (w *window) Perform(acts system.Action) {
 	}
 }
 
+// modeUnasked is no mode of a window's: none of Configure's options set one.
+const modeUnasked WindowMode = 255
+
+// setFullScreen is a Clack patch (CLACK_PATCHES.md §72): into full screen or out of
+// it. While the window is on its way in or out, only an option that says so counts,
+// and waits for it: the mode known here is then the one it is leaving.
+func (w *window) setFullScreen(window C.CFTypeRef, on bool, asked Config, later bool) {
+	if C.gio_fullScreenTransition(window) != 0 && asked.Mode == modeUnasked {
+		return
+	}
+	C.gio_setFullScreen(window, boolInt(on), boolInt(later))
+}
+
 // hide is a Clack patch (CLACK_PATCHES.md §24): Window.Hide on macOS,
 // Electron's NativeWindowMac::Hide ([window orderOut:]). A full-screen
 // window leaves full screen first and goes once it has (windowDidExitFullScreen:),
@@ -749,7 +744,7 @@ func (w *window) hide() bool {
 	if C.getWindowStyleMask(window)&C.NSWindowStyleMaskFullScreen != 0 {
 		w.hideAfterFullscreen = true
 		w.config.Mode = Windowed
-		C.toggleFullScreenLater(window)
+		C.gio_setFullScreen(window, 0, 1)
 		return true
 	}
 	w.orderOut(window)

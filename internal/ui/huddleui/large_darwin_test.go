@@ -108,8 +108,17 @@ func TestMacHuddleWindow(t *testing.T) {
 	until(w, "the whole display", func(n windowNow) bool { return n.sizes.full && n.alone })
 	do(w, func() { w.fullScreen(false) })
 	back := until(w, "back from it", func(n windowNow) bool { return !n.sizes.full && !n.alone })
-	if back.sizes.kept.Expanded.rect() != large.sizes.frame {
-		t.Errorf("it left %v as the large window's place, %v", back.sizes.kept.Expanded, large.sizes.frame)
+	if back.sizes.frame != large.sizes.frame || back.sizes.kept.Expanded.rect() != large.sizes.frame {
+		t.Errorf("back at %v, with %v kept as the large window's place; it was at %v", back.sizes.frame, back.sizes.kept.Expanded, large.sizes.frame)
+	}
+	// and back before the display has it
+	do(w, func() { w.fullScreen(true) })
+	time.Sleep(300 * time.Millisecond)
+	do(w, func() { w.fullScreen(false) })
+	time.Sleep(3 * time.Second)
+	back = until(w, "back at once", func(n windowNow) bool { return !n.sizes.full && !n.alone })
+	if back.sizes.frame != large.sizes.frame || back.sizes.kept.Expanded.rect() != large.sizes.frame {
+		t.Errorf("back at once at %v, kept %v; it was at %v", back.sizes.frame, back.sizes.kept.Expanded, large.sizes.frame)
 	}
 	gone := func(w *window) {
 		go w.w.Perform(system.ActionClose)
