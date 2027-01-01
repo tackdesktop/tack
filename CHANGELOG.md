@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.29
+
+**Sidebar**
+
+- The calendar, your calls and Claude can be favorites, go into your sections and be left unread, as any other conversation. The menu had it, and it failed. Where they are is kept on this computer.
+
 ## 0.9.28
 
 **Your availability**

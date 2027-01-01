@@ -126,7 +126,7 @@ func TestWhereAConversationBelongs(t *testing.T) {
 	for _, c := range []struct {
 		ch, home string
 		moves    bool
-	}{{dm, "", true}, {general, team, true}, {calConv, "", false}, {"D0NOSUCH", "", false}} {
+	}{{dm, "", true}, {general, team, true}, {calConv, "", true}, {"D0NOSUCH", "", false}} {
 		if home, moves := b.HomeSection(c.ch); home != c.home || moves != c.moves {
 			t.Errorf("%s: %q %v, want %q %v", c.ch, home, moves, c.home, c.moves)
 		}
@@ -182,5 +182,73 @@ func TestDraggedOrderOutlivesTheList(t *testing.T) {
 		if got := only(sectionNames(call), func(n string) bool { return n == "Uma" || n == "Outra" }); !slices.Equal(got, []string{"Outra", "Uma"}) {
 			t.Errorf("the order is %s: %v", shape, got)
 		}
+	}
+}
+
+// The calendar and Claude, which Teams has never heard of, are favorites and go
+// into the viewer's sections as everybody else.
+func TestTacksOwnConversationsAreFiled(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	s := &folderServer{version: 7, folders: []rawFolder{{ID: "fav", Type: "Favorites"}, {ID: "f1", Name: "Uma", Type: "UserCreated"}}, order: []string{"fav", "f1"}}
+	p.mu.Lock()
+	p.hook = s.answer
+	p.mu.Unlock()
+	l, err := b.remote.readFolders(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.filed(l)
+	where := func() map[string]string {
+		out := map[string]string{}
+		for _, x := range b.sections() {
+			for _, ch := range x.Channels {
+				if onlyHere(ch) {
+					if out[ch] != "" {
+						t.Errorf("%s is in %s and %s", ch, out[ch], x.Type)
+					}
+					out[ch] = x.Type
+				}
+			}
+		}
+		return out
+	}
+	if at := where(); at[calConv] != "recent_apps" {
+		t.Fatalf("to begin with: %v", at)
+	}
+	writes := s.version
+	if m := call("stars.add", "channel", calConv); m["ok"] != true || where()[calConv] != "stars" {
+		t.Fatalf("starred: %v %v", m, where())
+	}
+	uma := slackID("L", "f1")
+	move := func(ch, in, out string) map[string]any {
+		enc := func(sec string) string {
+			if sec == "" {
+				return "[]"
+			}
+			return `[{"channel_section_id":"` + sec + `","channel_ids":["` + ch + `"]}]`
+		}
+		return call("users.channelSections.channels.bulkUpdate", "insert", enc(in), "remove", enc(out))
+	}
+	if m := move(calConv, uma, ""); m["ok"] != true || where()[calConv] != "standard" {
+		t.Fatalf("filed: %v %v", m, where())
+	}
+	if m := move(calConv, meetingsID, ""); m["ok"] == true {
+		t.Error("put among the meetings")
+	}
+	if m := call("stars.remove", "channel", calConv); m["ok"] != true || where()[calConv] != "standard" {
+		t.Errorf("no longer a favorite, which it wasn't: %v %v", m, where())
+	}
+	if m := move(calConv, "", uma); m["ok"] != true || where()[calConv] != "recent_apps" {
+		t.Errorf("taken out: %v %v", m, where())
+	}
+	if s.version != writes {
+		t.Error("Teams was told of it")
+	}
+	if m := call("conversations.mark", "channel", calConv, "ts", "1700000000.000100", "tack_unread", "1"); m["ok"] != true {
+		t.Errorf("left unread: %v", m)
+	}
+	move(calConv, uma, "") // and the section goes
+	if m := call("users.channelSections.delete", "channel_section_id", uma); m["ok"] != true || where()[calConv] != "recent_apps" {
+		t.Errorf("its section was deleted: %v %v", m, where())
 	}
 }

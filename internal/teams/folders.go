@@ -334,6 +334,9 @@ func (b *Bridge) DeleteSection(id string) error {
 }
 
 func (b *Bridge) File(ch, section string, in bool) error {
+	if onlyHere(ch) {
+		return b.fileHere(ch, section, in)
+	}
 	conv, ok := b.convOf(ch)
 	if !ok {
 		return errFolder

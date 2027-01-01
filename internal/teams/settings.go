@@ -290,6 +290,9 @@ const bookmark = "consumptionHorizonBookmark"
 
 // Unread leaves ch unread from the message ts on, on every device.
 func (b *Bridge) Unread(ch, ts string) error {
+	if onlyHere(ch) {
+		return nil
+	}
 	conv, ok := b.convOf(ch)
 	id, err := strconv.ParseInt(teamsID(ts), 10, 64)
 	if !ok || err != nil {

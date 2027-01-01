@@ -78,13 +78,13 @@ func (m *sidebarModel) shown() (ids []string, in map[string][]string) {
 
 func (m *sidebarModel) wrong() string {
 	ids, in := m.shown()
-	own := m.b.ownFolders()
-	var here []string
+	own, here := m.b.ownFolders(), m.b.filedHere()
+	var told []string
 	for _, s := range m.b.sections() {
-		here = append(here, s.ID)
+		told = append(told, s.ID)
 	}
-	if !slices.Equal(ids, here) { // told of it, or about to be
-		return fmt.Sprintf("the window has %v, and the bridge %v", ids, here)
+	if !slices.Equal(ids, told) { // told of it, or about to be
+		return fmt.Sprintf("the window has %v, and the bridge %v", ids, told)
 	}
 	m.s.mu.Lock()
 	defer m.s.mu.Unlock()
@@ -119,6 +119,9 @@ func (m *sidebarModel) wrong() string {
 	for _, ch := range m.chats {
 		home, _ := m.b.HomeSection(ch)
 		where := at[ch]
+		if sec := here[ch]; slices.Contains(ids, sec) { // Teams has never heard of this one
+			where = sec
+		}
 		if where == "" {
 			where = home
 		}
@@ -244,7 +247,7 @@ func (m *sidebarModel) step() string {
 	default: // in Teams
 		m.teams(func() {
 			made := folderList{Folders: m.s.folders}.made()
-			conv, _ := m.b.convOf(ch)
+			conv, _ := m.b.convOf(m.pick(only(m.chats, func(id string) bool { return !onlyHere(id) })))
 			switch m.r.Intn(4) {
 			case 0:
 				m.r.Shuffle(len(m.s.order), func(i, j int) { m.s.order[i], m.s.order[j] = m.s.order[j], m.s.order[i] })
@@ -337,6 +340,7 @@ func sidebarRound(t *testing.T, seed int64) {
 	if len(m.chats) != 3 {
 		t.Fatalf("conversations %v", m.chats)
 	}
+	m.chats = append(m.chats, calConv)
 	ids, _ := m.shown()
 	m.known = map[[2]string]bool{}
 	m.learn(ids, "")

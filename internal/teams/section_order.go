@@ -205,10 +205,62 @@ func (b *Bridge) FixedSection(id string) bool {
 }
 
 // HomeSection is the section ch is in while no folder has it ("": its kind's),
-// and whether a folder can have it: what is only in this app can't be in one.
+// and whether a folder can have it.
 func (b *Bridge) HomeSection(ch string) (string, bool) {
+	if onlyHere(ch) {
+		return "", true
+	}
 	if _, ok := b.convOf(ch); !ok {
 		return "", false
 	}
 	return b.homeOf(ch), true
+}
+
+// The calendar, the calls and Claude are conversations Teams has never heard of.
+// Which of the viewer's sections they are in is kept here.
+
+const filedHerePref = "tack_filed_here"
+
+func onlyHere(ch string) bool { return ch == calConv || ch == callsConv || ch == agentConv }
+
+// filedHere is the section each of them is in, where the viewer put it in one.
+func (b *Bridge) filedHere() map[string]string {
+	out := map[string]string{}
+	if b.sess == nil {
+		return out
+	}
+	v, _ := b.sess.World.Pref(filedHerePref).(string)
+	for _, x := range strings.Split(v, ",") {
+		if ch, sec, ok := strings.Cut(x, "="); ok {
+			out[ch] = sec
+		}
+	}
+	return out
+}
+
+func (b *Bridge) fileHere(ch, section string, in bool) error {
+	if section == demo.StarsSection {
+		section = starsID
+	}
+	b.placing.Lock()
+	defer b.placing.Unlock()
+	at := b.filedHere()
+	switch {
+	case in && section != starsID && !b.ownFolders()(section):
+		return errFolder
+	case in:
+		at[ch] = section
+	case at[ch] == section:
+		delete(at, ch)
+	default:
+		return nil
+	}
+	var all []string
+	for ch, sec := range at {
+		all = append(all, ch+"="+sec)
+	}
+	slices.Sort(all)
+	b.sess.World.SetPrefs(map[string]any{filedHerePref: strings.Join(all, ",")})
+	b.sess.World.SetSections(b.sections())
+	return nil
 }

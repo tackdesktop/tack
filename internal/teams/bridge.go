@@ -358,10 +358,17 @@ func (b *Bridge) everySection() []demo.Section {
 	b.umu.RLock()
 	folders := b.tenant.Folders
 	b.umu.RUnlock()
+	apps, own := b.apps(), b.filedHere()
 	for _, f := range folders {
 		sec := demo.Section{ID: slackID("L", f.ID), Name: f.Name, Type: "standard"}
 		if f.Favorites {
 			sec.ID, sec.Name, sec.Type = starsID, "", "stars"
+		}
+		for _, id := range slices.Clone(apps) {
+			if own[id] == sec.ID {
+				sec.Channels, filed[id] = append(sec.Channels, id), true
+				apps = slices.DeleteFunc(apps, func(x string) bool { return x == id })
+			}
 		}
 		for _, c := range f.Convs {
 			if id, ok := b.idOf(c); ok && !filed[id] {
@@ -371,7 +378,7 @@ func (b *Bridge) everySection() []demo.Section {
 		first = append(first, sec)
 	}
 	first = append(first, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
-	if apps := b.apps(); len(apps) > 0 { // over the others: under a long list nobody finds the calendar
+	if b.remote != nil { // over the others: under a long list nobody finds the calendar
 		first = append([]demo.Section{{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: apps}}, first...)
 	}
 	rest := func(sec demo.Section, convs []string) {
