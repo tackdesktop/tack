@@ -7,6 +7,7 @@
 - Answer from the notification of any workspace, also of one that isn't in front, as in Slack. Theirs had no reply box. And what you typed in one that had come before you changed workspaces was lost, without a word.
 - With more than one workspace, a notification says which one it is of, as in Slack: the workspace is the title, and the person or the channel is under it.
 - A message of yours that isn't sent is told in a notification, wherever you are by then, as in Slack: "Couldn't send to **#channel**". A click opens it, and **Retry** is there.
+- A message to your other workspace is told also when it comes right as you change workspaces, or as Tack opens. In those seconds its notification was dropped.
 - Your menu says that notifications are paused, and lets you resume them, also when they were paused on the phone, in Teams or by your schedule. It only knew of a pause made in it, and said so in your other workspaces as well. **Resume notifications** ends one the schedule makes, too. It did nothing.
 - A conversation that you unmute in Teams isn't muted in the menus here any more.
 
@@ -21,6 +22,7 @@
 - A dialog left open stays with its workspace when another one comes in front, as on a click on a notification, and is there again with it. It went along, and what you did in it was done in the other.
 - The icon at the top left is the one of the workspace you're in. With a slow connection it was still the other's.
 - The suggestions for your status, the calendars it can follow, and how long the focus mode lasts are those of the workspace you're in. The first one you opened gave its suggestions to all.
+- What you filter the sidebar by, and the conversations you picked to organize, stay with their workspace, and are there when you come back.
 - Messages at the bottom of the window, and the question the Mac asks before it opens a download, say Tack. Some said Clack, the project it comes from.
 
 **Search**

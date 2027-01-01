@@ -10,12 +10,14 @@ import (
 // notification, or on Go to in a huddle), and there it would act on what isn't its. It is
 // there again when its workspace is, as with Slack's, which has a page for each.
 
-// aside is what a workspace that is behind left: its dialogs, and how its focus mode was.
+// aside is what a workspace that is behind left: its dialogs, its sidebar as it was (what it
+// was filtered by, the conversations picked to organize, where it was), and its focus mode.
 type aside struct {
 	open    []Overlay
 	panes   []string
 	singles map[string]Overlay
 	prefs   *prefsModal
+	sidebar sidebarState
 	focus   *focusMode
 }
 
@@ -57,9 +59,9 @@ func (a *App) setAside(c *core.App) {
 			a.th.C, f.fade.active = f.fade.to, false
 		}
 		d.focus = f
-		delete(focusModes, a)
 	}
-	delete(railStatusTabs, a)
+	d.sidebar = a.sidebar
+	d.sidebar.forget()
 	maps.DeleteFunc(a.bgs.aside, func(c *core.App, _ *aside) bool { return c.Released() })
 	if a.bgs.aside == nil {
 		a.bgs.aside = map[*core.App]*aside{}
@@ -88,10 +90,25 @@ func (a *App) takeBack(c *core.App) {
 		a.setSingle(key, o)
 	}
 	a.prefsDlg = d.prefs
+	a.sidebar = d.sidebar.in(a.sidebar)
 	if d.focus != nil {
 		focusModes[a] = d.focus
 	}
 	a.Invalidate()
+}
+
+// forget lets go of what the rows were made from, which is made again.
+func (s *sidebarState) forget() {
+	s.builtFor, s.rows, s.propRows, s.shown, s.shownFrom = -1, nil, nil, nil, nil
+	s.hudOf, s.drafts, s.drag = nil, nil, sbDrag{}
+	s.kb.rowOff, s.kb.order = nil, nil
+}
+
+// in is s in the window that now is, whose width and place aren't the workspace's.
+func (s sidebarState) in(now sidebarState) sidebarState {
+	s.width, s.sbWidthState, s.hidden, s.hover = now.width, now.sbWidthState, now.hidden, now.hover
+	s.origin, s.listTop = now.origin, now.listTop
+	return s
 }
 
 // dialogsAside is whether a workspace that is behind has a dialog open.

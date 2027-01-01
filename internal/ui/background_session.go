@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -77,6 +78,7 @@ type bgSessions struct {
 	pluginTaut  *taut.Taut
 	pluginSlick *slick.Slick
 	pluginState bgPluginState
+	held        []heldToast // those that came while it was unsettled
 
 	ledgerMu sync.Mutex
 	ledger   *Ledger
@@ -145,7 +147,50 @@ func (a *App) setBGPluginReady(t *taut.Taut, s *slick.Slick) {
 	a.bgs.pluginTaut = t
 	a.bgs.pluginSlick = s
 	a.bgs.pluginState = bgPluginsReady
+	held := a.bgs.held
+	a.bgs.held = nil
 	a.bgs.pluginMu.Unlock()
+	if len(held) > 0 {
+		a.Post(func() { a.showHeld(held) })
+	}
+}
+
+// heldToast is a toast of a workspace behind that came while the one in front was changing,
+// or starting, and nobody knew yet what its plugins let through. It was dropped, without a
+// word: a message in those seconds was never told.
+type heldToast struct {
+	at   time.Time
+	t    BGToast
+	show func()
+}
+
+// heldFor is how long one waits. What comes out of it later is no news.
+const heldFor = 2 * time.Minute
+
+// holdToast keeps t until the plugins have started, and reports whether it did. Any goroutine.
+func (a *App) holdToast(t BGToast, show func()) bool {
+	a.bgs.pluginMu.Lock()
+	defer a.bgs.pluginMu.Unlock()
+	if s := a.bgs.pluginState; s != bgPluginsPending && s != bgPluginsDetached {
+		return false
+	}
+	a.bgs.held = append(slices.DeleteFunc(a.bgs.held, heldToast.old), heldToast{time.Now(), t, show})
+	return true
+}
+
+func (h heldToast) old() bool { return time.Since(h.at) > heldFor }
+
+// showHeld shows those that waited, but for one of the conversation that is being read now: its
+// workspace is the one that came in front. UI goroutine.
+func (a *App) showHeld(held []heldToast) {
+	held = slices.DeleteFunc(held, func(h heldToast) bool {
+		return h.old() || a.focused && a.noteForOpenWorkspace(h.t.Account) && h.t.Activation.SavedKey == "" && a.router.Current().Channel() == h.t.Activation.Channel
+	})
+	go func() {
+		for _, h := range held {
+			h.show()
+		}
+	}()
 }
 
 // bgNotificationFiltersBlocked reports whether active, starting, or switching

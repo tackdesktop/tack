@@ -90,6 +90,9 @@ type BGOSConfig struct {
 	// Reply sends what was typed into an account's toast (macOS), to where act
 	// says. nil: no toast has the box.
 	Reply func(account string, act toastActivation)
+	// Hold keeps a toast that can't be judged yet and calls show once it can,
+	// reporting whether it did (App.holdToast). nil: none is kept.
+	Hold func(t BGToast, show func()) bool
 	// OnShown optionally runs after a toast is delivered (for example, to
 	// bounce the Dock or flash the taskbar frame).
 	OnShown func()
@@ -106,6 +109,7 @@ type BGOSSink struct {
 	suppressSound func() bool
 	play          func(string)
 	reply         func(string, toastActivation)
+	hold          func(BGToast, func()) bool
 	onShown       func()
 }
 
@@ -125,7 +129,7 @@ func NewBGOSSink(c BGOSConfig) (*BGOSSink, error) {
 		return nil, errors.New("background OS delivery: no account Do Not Disturb")
 	}
 	s := &BGOSSink{notify: c.Notify, routes: c.Routes, slick: c.Slick, dndActive: c.DNDActive,
-		deviceDND: c.DeviceDND, canPlay: c.CanPlay, suppressSound: c.SuppressSound, play: c.Play, reply: c.Reply, onShown: c.OnShown}
+		deviceDND: c.DeviceDND, canPlay: c.CanPlay, suppressSound: c.SuppressSound, play: c.Play, reply: c.Reply, hold: c.Hold, onShown: c.OnShown}
 	if s.deviceDND == nil {
 		s.deviceDND = desktop.DoNotDisturb
 	}
@@ -151,6 +155,13 @@ func (s *BGOSSink) Show(t BGToast) error {
 		return errors.New("background OS delivery: toast has no account or id")
 	case t.Activation.Account != t.Account:
 		return errors.New("background OS delivery: toast's target is another account's")
+	}
+	if s.hold != nil && s.hold(t, func() {
+		if err := s.Show(t); err != nil {
+			log.Printf("notify: a toast that was held isn't shown: %v", err)
+		}
+	}) {
+		return nil
 	}
 	f := s.slick(t.Account)
 	if f == nil {
@@ -311,6 +322,7 @@ func (a *App) NewBGOSSink(routes *BGRoutes, dndActive func(account string) bool)
 		Slick:         func(string) BGSlickFilter { return bgPrivacyFilter{a: a} },
 		DNDActive:     dndActive,
 		SuppressSound: func() bool { return inHuddle(a) },
+		Hold:          a.holdToast,
 		// a sound carries no message text, so the foreground's plugins may
 		// swap it (CustomSounds applies to the whole app)
 		Play: func(file string) {

@@ -415,6 +415,10 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 		t.Fatalf("%d open", up())
 	}
 	a.fm().option = "1_hour"
+	a.sidebar.filter.ed.SetText("geral")
+	a.sidebar.edit.on, a.sidebar.edit.sel = true, map[string]bool{w.sides[0].chans()[0]: true}
+	width := a.sidebar.width
+	w.settle(200 * time.Millisecond)
 	a.Toast("of this one")
 	w.swap()
 	if up() != 0 || a.singleUp(singleStatus) {
@@ -429,6 +433,11 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 	if got := a.fm().option; got == "1_hour" {
 		t.Errorf("the focus mode is for %s, as the other workspace's", got)
 	}
+	if s := &a.sidebar; s.filter.ed.Len() > 0 || s.edit.on || len(s.edit.sel) > 0 {
+		t.Errorf("the sidebar is filtered by %q and organizes %v, as the other workspace's", s.filter.ed.Text(), s.edit.sel)
+	} else if s.width != width {
+		t.Errorf("the sidebar is %d wide, from %d", s.width, width)
+	}
 	if why := a.halfDone(); why == "" {
 		t.Error("an update could restart the app with a dialog open")
 	}
@@ -440,6 +449,9 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 	if got := a.fm().option; got != "1_hour" {
 		t.Errorf("back, the focus mode is for %s", got)
 	}
+	if s := &a.sidebar; s.filter.ed.Text() != "geral" || !s.edit.on || len(s.edit.sel) != 1 || len(s.rows) == 0 {
+		t.Errorf("back, the sidebar is filtered by %q, organizes %v and has %d rows", s.filter.ed.Text(), s.edit.sel, len(s.rows))
+	}
 	a.dismissTop()
 	w.settle(200 * time.Millisecond)
 	w.swap()
@@ -447,4 +459,56 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 	if up() != 0 || a.singleUp(singleStatus) || a.dialogsAside() {
 		t.Errorf("closed, %d are open", up())
 	}
+}
+
+// A message to a workspace behind is told also when it comes while another is coming in front,
+// once that one's plugins are known: but for the conversation that is being read by then.
+func TestToldOfWhileChanging(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	w.settle(200 * time.Millisecond)
+	behind := w.sides[1]
+	if w.front() == behind {
+		behind = w.sides[0]
+	}
+	in := behind.chans()[0]
+	toast := func(ts, ch string) BGToast {
+		k := WorkspaceKey(behind.core)
+		return BGToast{Account: k, ID: "n" + ts, Title: "Someone", Body: "message " + ts, Activation: BGActivation{Account: k, Channel: ch, TS: ts}}
+	}
+	shown := func() (out []string) {
+		w.center.mu.Lock()
+		defer w.center.mu.Unlock()
+		for _, n := range w.center.shown {
+			if strings.HasPrefix(n.Body, "message ") {
+				out = append(out, n.Body)
+			}
+		}
+		return out
+	}
+	a.setBGPluginPending()
+	for _, n := range []BGToast{toast("1", in), toast("2", in)} {
+		if err := w.sink.Show(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.settle(200 * time.Millisecond)
+	if got := shown(); len(got) != 0 {
+		t.Fatalf("%q came before the plugins did", got)
+	}
+	a.bgs.held[0].at = time.Now().Add(-time.Hour)
+	a.setBGPluginReady(nil, nil)
+	w.until("the message", 5*time.Second, func() bool { return slices.Equal(shown(), []string{"message 2"}) })
+
+	w.swap()
+	w.openChannel(in)
+	a.focused = true
+	a.setBGPluginDetached()
+	for _, n := range []BGToast{toast("3", in), toast("4", behind.chans()[1])} {
+		if err := w.sink.Show(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.setBGPluginReady(nil, nil)
+	w.until("the other conversation's message", 5*time.Second, func() bool { return slices.Equal(shown(), []string{"message 2", "message 4"}) })
 }

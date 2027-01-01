@@ -563,6 +563,9 @@ func (a *App) resetSessionViews(keepRoute bool) {
 	}
 	if !keepRoute {
 		a.teamIconShown = ""
+		a.sidebar = sidebarState{}.in(a.sidebar)
+		delete(focusModes, a)
+		delete(railStatusTabs, a)
 		a.chTab, a.chTabPicked = nil, nil
 		a.router.stack, a.router.pos = nil, 0 // Current() is "": the next session opens its default
 		// the recents name the old account's places, and the Clear history

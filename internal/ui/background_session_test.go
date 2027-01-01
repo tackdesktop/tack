@@ -862,7 +862,8 @@ func testBackgroundOSClickSwitchesWorkspaceAndNavigates(t *testing.T) {
 		return a.Core() == coreB && a.router.Current() == Route("c/"+chB+"/m/"+tsB)
 	})
 
-	// Clicking a Later reminder toast for the now-active workspace opens Later.
+	// Clicking a Later reminder toast for the now-active workspace opens Later. It is shown
+	// once B's plugins have started.
 	savedKey := chB + "-" + tsB
 	savedToast := BGToast{
 		Account:    keyB,
@@ -877,8 +878,8 @@ func testBackgroundOSClickSwitchesWorkspaceAndNavigates(t *testing.T) {
 	if err := sink.Show(savedToast); err != nil {
 		t.Fatalf("Show saved toast: %v", err)
 	}
-	notes = fake.all()
-	notes[1].Activated(toastActivation{Type: "notification"})
+	wsWait(t, a, "the reminder", func() bool { return len(fake.all()) == 2 })
+	fake.all()[1].Activated(toastActivation{Type: "notification"})
 	wsWait(t, a, "navigate to Later", func() bool {
 		return a.router.Current().Page() == "later"
 	})
@@ -1440,8 +1441,12 @@ func testBackgroundPrivacyDoesNotFailOpenDuringSwitch(t *testing.T) {
 	if err := sink.Show(mkBGToast("4.0", "ALLOWED-AFTER-CLEAN-SETTLE")); err != nil {
 		t.Fatalf("Show after B plugins settled cleanly: %v", err)
 	}
-	if got := len(fake.all()); got != 1 {
-		t.Fatalf("after clean settle: notes = %d, want 1", got)
+	// those that came meanwhile, and could go too, were only waiting
+	wsWait(t, a, "the three of them", func() bool { return len(fake.all()) == 3 })
+	for _, n := range fake.all() {
+		if n.Body == "SECRET-BEFORE-SWITCH" {
+			t.Fatal("what a plugin kept from showing was shown later")
+		}
 	}
 }
 
