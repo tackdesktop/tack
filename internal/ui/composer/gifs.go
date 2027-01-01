@@ -135,6 +135,13 @@ func (a *attachments) takeGifs() []*draftGif {
 	return g
 }
 
+// allGifs are the draft's GIFs, which stay in it.
+func (a *attachments) allGifs() []*draftGif {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.gifs)
+}
+
 // dropGifs takes gs out of the draft: they went.
 func (a *attachments) dropGifs(gs []*draftGif) {
 	if len(gs) == 0 {

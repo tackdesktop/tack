@@ -1710,6 +1710,7 @@ func (c *Composer) submit() {
 		o.quoting = c.quote
 		o.quote = c.takeQuote()
 	}
+	o.was, o.wasHad, c.back = c.back, c.backHad, nil
 	after := c.clearForSend()
 	switch {
 	case c.sendJS.ID != 0:
@@ -1754,6 +1755,9 @@ type outgoing struct {
 	// it (sendViaJS)
 	viaJS int64
 	cid   string // its client_msg_id, once it is given one
+	// was is the message that was in the field as this one was sent (Composer.back)
+	was    *outgoing
+	wasHad string
 }
 
 // send posts the message (with any attached files) through Slack's
@@ -2223,6 +2227,8 @@ func (c *Composer) restoreSend(o *outgoing) {
 		}
 		if o.cid != "" {
 			c.putBack(o)
+		} else if o.was != nil { // it didn't get to be sent
+			c.back, c.backHad = o.was, o.wasHad
 		}
 	})
 }
@@ -2231,7 +2237,7 @@ func (c *Composer) restoreSend(o *outgoing) {
 func (c *Composer) putBack(o *outgoing) {
 	if a := c.api.a; a != nil {
 		c.back, c.backHad = o, c.holds()
-		a.PutBack(o.cid, func() { c.later(func() { c.takeBack(o) }) })
+		a.PutBack(o.cid, c.ed.Doc().RichTextBlocks(), func() { c.later(func() { c.takeBack(o) }) })
 	}
 }
 
@@ -2243,11 +2249,15 @@ func (c *Composer) adoptBack() {
 	}
 	c.backSought = true
 	a := c.api.a
-	if a == nil || c.back != nil || c.edit != nil || c.noDraft() || c.att.gifCount() > 0 {
+	if a == nil || c.back != nil || c.noDraft() {
 		return
 	}
-	if cid := a.WasPutBack(c.ch, c.ts, slack.Said("", c.ed.Doc().RichTextBlocks())); cid != "" {
-		c.putBack(&outgoing{cid: cid})
+	if cid, went := a.WasPutBack(c.ch, c.ts, slack.Said("", c.ed.Doc().RichTextBlocks())); cid != "" {
+		o := &outgoing{cid: cid}
+		if gs := c.att.allGifs(); len(gs) > 0 && slack.Unnamed(gifAttachments(gs, gifPickerOn(a))) == slack.Unnamed(went) {
+			o.gifs = gs
+		}
+		c.putBack(o)
 	}
 }
 

@@ -102,3 +102,92 @@ func TestPutBackGif(t *testing.T) {
 		t.Errorf("%d GIFs: the one that was put there since is the only one", n)
 	}
 }
+
+func (p *paneSend) turns(n int) {
+	for range n {
+		p.frame()
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (p *paneSend) holds() string { return strings.TrimSpace(p.c.ed.Doc().Text()) }
+
+// again sends cid again as the list's Retry does, and during runs while it is on its way.
+func (p *paneSend) again(t *testing.T, cid string, during func()) {
+	t.Helper()
+	a := p.c.api.a
+	p.e.slack.mu.Lock() // the workspace doesn't answer
+	res := make(chan error, 1)
+	go func() { _, err := a.Resend(t.Context(), tChGen, cid); res <- err }()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if q := a.Queued(); len(q) == 1 && !q[0].Failed {
+			break
+		}
+		if time.Now().After(end) {
+			p.e.slack.mu.Unlock()
+			t.Fatal("it isn't on its way")
+		}
+	}
+	during()
+	p.e.slack.mu.Unlock()
+	if err := <-res; err != nil {
+		t.Fatal(err)
+	}
+	p.turns(50)
+}
+
+// The composer became another one while the message was on its way again.
+func TestPutBackInAnotherWhileItGoes(t *testing.T) {
+	p := newPaneSend(t)
+	p.again(t, p.refused(t, "look at this"), func() {
+		p.c.Close()
+		p.c = New(p.e.h, tChGen, "")
+		t.Cleanup(p.c.Close)
+		p.frame()
+		if p.holds() != "look at this" {
+			t.Errorf("the new one has %q", p.holds())
+		}
+	})
+	if p.holds() != "" {
+		t.Errorf("it went, and the field has %q", p.holds())
+	}
+}
+
+// Two composers of a conversation are open, and both have it.
+func TestPutBackInTwo(t *testing.T) {
+	p := newPaneSend(t)
+	cid := p.refused(t, "look at this")
+	first := p.c
+	first.saveDraft()
+	p.c = New(p.e.h, tChGen, "")
+	t.Cleanup(p.c.Close)
+	p.turns(5)
+	second := p.c
+	p.again(t, cid, func() {})
+	for i, c := range []*Composer{first, second} {
+		p.c = c
+		p.turns(5)
+		if p.holds() != "" {
+			t.Errorf("it went, and field %d has %q", i, p.holds())
+		}
+	}
+}
+
+// Another composer has the words and the GIF.
+func TestPutBackGifInAnother(t *testing.T) {
+	p := newPaneSend(t)
+	p.c.att.addGif(testGif("a").Selected(true))
+	cid := p.refused(t, "look")
+	p.turns(5)
+	p.c.Close()
+	p.c = New(p.e.h, tChGen, "")
+	t.Cleanup(p.c.Close)
+	p.turns(5)
+	if p.holds() != "look" || p.c.att.gifCount() != 1 {
+		t.Fatalf("the new one has %q and %d GIFs", p.holds(), p.c.att.gifCount())
+	}
+	p.again(t, cid, func() {})
+	if p.holds() != "" || p.c.att.gifCount() != 0 {
+		t.Errorf("it went, and the field has %q and %d GIFs", p.holds(), p.c.att.gifCount())
+	}
+}

@@ -279,7 +279,7 @@ func (c *closing) client() *core.App {
 	}
 	c.b.Session().World.SetQueue(func() (out []demo.Queued) {
 		for _, o := range svc.Queued() {
-			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks, At: o.At, Failed: o.Failed, Back: o.Back})
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks, At: o.At, Failed: o.Failed, Back: o.Back, Written: o.Written})
 		}
 		return out
 	})
@@ -336,48 +336,48 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 	}{
 		"put back": {func(c *closing, svc *core.App) {
 			c.writes("one")
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 		}, []string{"one", "two"}},
 		"put back and changed": {func(c *closing, svc *core.App) {
 			c.writes("one and more")
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 		}, []string{"one and more", "two"}},
-		"put back, and not a draft yet": {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil) }, []string{"one", "two"}},
-		"put back and taken out":        {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil) }, []string{"one", "two"}},
+		"put back, and not a draft yet": {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil, nil) }, []string{"one", "two"}},
+		"put back and taken out":        {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil, nil) }, []string{"one", "two"}},
 		"put back and written over": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.writes("another thing")
 		}, []string{"one", "two", "another thing"}},
 		"put back and written over with its letters": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.writes("none of this")
 		}, []string{"one", "two", "none of this"}},
 		"put back, in a thread's field": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			if r := c.call("drafts.create", "client_msg_id", "m", "blocks", asField("one more", "field"), "file_ids", "[]", "destinations", `[{"channel_id":"`+c.dm+`","thread_ts":"1700000000.000100"}]`); r["ok"] != true {
 				c.Fatal(r)
 			}
 		}, []string{"one", "two", "one more"}},
 		"put back, and refused in another message": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.sends(svc, "one more")
 			eventually(c.T, "refused", func() bool { return failed(svc) == 3 })
 		}, []string{"two", "one more"}},
 		"put back both times": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.sends(svc, "one more")
 			eventually(c.T, "refused", func() bool { return failed(svc) == 3 })
-			svc.PutBack("id-one more", nil)
+			svc.PutBack("id-one more", nil, nil)
 		}, []string{"two", "one more"}},
 		"put back both times, and the last is in the field": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.sends(svc, "one more")
 			eventually(c.T, "refused", func() bool { return failed(svc) == 3 })
-			svc.PutBack("id-one more", nil)
+			svc.PutBack("id-one more", nil, nil)
 			c.writes("one more and more")
 		}, []string{"two", "one more and more"}},
 		"put back, and another thing went": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.answers(yes)
 			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "none of this", Blocks: json.RawMessage(asField("none of this", "x"))}); err != nil {
 				c.Error(err)
@@ -393,7 +393,7 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 		}, []string{"two"}},
 		"refused again from the list": {func(c *closing, svc *core.App) {
 			c.writes("one and more")
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			for range 2 {
 				if _, err := svc.Resend(context.Background(), c.dm, "id-one"); err == nil {
 					c.Error("it went")
@@ -401,7 +401,7 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 			}
 		}, []string{"one and more", "two"}},
 		"put back and sent from the field": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one", nil)
+			svc.PutBack("id-one", nil, nil)
 			c.answers(yes)
 			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "one, now", Blocks: json.RawMessage(asField("one, now", "again"))}); err != nil {
 				c.Error(err)
@@ -438,6 +438,7 @@ func TestRetryArrivesAsItCloses(t *testing.T) {
 		want  []string
 	}{
 		"as it was":         {"one", false, nil},
+		"as it was typed":   {"@one", false, nil},
 		"with more":         {"one and more", false, []string{"one and more"}},
 		"written once more": {"one", true, []string{"one"}},
 	} {
@@ -448,7 +449,7 @@ func TestRetryArrivesAsItCloses(t *testing.T) {
 			cl.sends(svc, "one")
 			eventually(t, "refused", func() bool { return failed(svc) == 1 })
 			told := make(chan bool, 1)
-			svc.PutBack("id-one", func() { told <- true })
+			svc.PutBack("id-one", json.RawMessage(asField("@one", "x")), func() { told <- true })
 			if !c.after {
 				cl.writes(c.field)
 			}
@@ -488,7 +489,7 @@ func TestRefusedAndArrived(t *testing.T) {
 	c.sends(svc, "one", "two")
 	eventually(t, "both refused", func() bool { return failed(svc) == 2 })
 	c.writes("one")
-	svc.PutBack("id-one", nil)
+	svc.PutBack("id-one", nil, nil)
 	began := time.Now()
 	c.again()
 	if took := time.Since(began); took > 5*time.Second {

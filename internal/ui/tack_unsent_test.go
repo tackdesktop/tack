@@ -192,7 +192,7 @@ func (r *refusing) kept() (out []string) {
 	svc := r.e.a.Core()
 	r.s.World.SetQueue(func() (out []demo.Queued) {
 		for _, o := range svc.Queued() {
-			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks, At: o.At, Failed: o.Failed, Back: o.Back})
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks, At: o.At, Failed: o.Failed, Back: o.Back, Written: o.Written})
 		}
 		return out
 	})
@@ -259,6 +259,76 @@ func TestTackRefusedIsKept(t *testing.T) {
 	r.keeps("another message went", "sim")
 	r.e.a.Core().DiscardPending(r.ch, r.e.a.Core().Queued()[0].ClientMsgID)
 	r.keeps("given up")
+}
+
+// What is put right beside it doesn't make it another message.
+func TestTackRefusedAndEmoji(t *testing.T) {
+	for name, more := range map[string]func(r *refusing){
+		"picker": func(r *refusing) { r.e.channelComposer(r.ch).InsertEmoji("tada") },
+		"typed":  func(r *refusing) { r.e.typeText("🎉") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := refuses(t)
+			r.sends("bom dia")
+			more(r)
+			r.e.settle(2 * time.Second)
+			r.keeps("in the field", "bom dia:tada:")
+			r.text()
+			r.e.press(key.NameReturn, 0)
+			r.e.until("it went", 10*time.Second, func() bool { return r.text() == "" })
+			r.e.settle(2 * time.Second)
+			r.keeps("sent")
+		})
+	}
+}
+
+// A name that is typed, and not chosen from the list, goes as a mention: the field has the
+// words, and it is one message all the same.
+func TestTackRefusedWithANameTyped(t *testing.T) {
+	r := refuses(t)
+	r.refuse.Store(true)
+	r.e.typeText("veja no #engenharia-geral hoje")
+	r.e.settle(600 * time.Millisecond)
+	r.e.press(key.NameReturn, 0)
+	r.e.until("it back in the field", 10*time.Second, func() bool { return r.text() != "" && len(r.e.a.Core().Queued()) == 1 })
+	r.refuse.Store(false)
+	r.e.settle(2 * time.Second)
+	if q := r.e.a.Core().Queued(); slack.Said("", q[0].Blocks) == slack.Said("", q[0].Written) {
+		t.Fatalf("it went as it was typed: %s", q[0].Blocks)
+	}
+	r.keeps("in the field", "veja no #engenharia-geral hoje")
+	if err := r.retries(); err != nil {
+		t.Fatal(err)
+	}
+	r.e.until("the field without it", 10*time.Second, func() bool { return r.text() == "" })
+	r.e.settle(2 * time.Second)
+	r.keeps("sent again")
+}
+
+// Enter twice while it is refused are two messages, and the field is emptied whichever of
+// them the list's Retry sends.
+func TestTackRefusedTwice(t *testing.T) {
+	for i, which := range []string{"first", "last"} {
+		t.Run(which, func(t *testing.T) {
+			r := refuses(t)
+			r.sends("bom dia")
+			r.refuse.Store(true)
+			r.text()
+			r.e.press(key.NameReturn, 0)
+			r.e.until("both in the list", 10*time.Second, func() bool {
+				q := r.e.a.Core().Queued()
+				return len(q) == 2 && q[0].Back && q[1].Back && r.text() != ""
+			})
+			r.refuse.Store(false)
+			r.e.settle(2 * time.Second)
+			if _, err := r.e.a.Core().Resend(t.Context(), r.ch, r.e.a.Core().Queued()[i].ClientMsgID); err != nil {
+				t.Fatal(err)
+			}
+			r.e.until("the field without it", 10*time.Second, func() bool { return r.text() == "" })
+			r.e.settle(2 * time.Second)
+			r.keeps("one of them went")
+		})
+	}
 }
 
 // It is held by the question before a whole channel is called, which is answered with no.

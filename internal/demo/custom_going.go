@@ -1,7 +1,6 @@
 package demo
 
 import (
-	"bytes"
 	"encoding/json"
 	"log"
 	"slices"
@@ -25,6 +24,7 @@ type goingOut struct {
 	try    string          // the service's name for it
 	failed time.Time       // when it was refused, zero until then: only what the client may not have
 	again  bool            // it was refused before, and put in the field, where it may be still
+	field  json.RawMessage // what the field got then
 	taken  time.Time       // when the service took it
 }
 
@@ -42,7 +42,8 @@ type Queued struct {
 	Blocks                    json.RawMessage
 	At                        time.Time // when it was sent
 	Failed                    bool
-	Back                      bool // it failed, and was put in the field again
+	Back                      bool            // it failed, and was put in the field again
+	Written                   json.RawMessage // what the field got then, where a name may be as it was typed
 }
 
 // Unsent is a message that was on its way when the app closed.
@@ -71,7 +72,11 @@ func (w *World) going(ch string, m slack.Message, broadcast bool, ids []string) 
 		return func(error) {}
 	}
 	g := newGoing(ch, m, broadcast, ids)
-	g.again = slices.ContainsFunc(w.queue(), func(q Queued) bool { return q.ID != "" && q.ID == m.ClientMsgID && q.Back })
+	for _, q := range w.queue() {
+		if q.ID != "" && q.ID == m.ClientMsgID && q.Back {
+			g.again, g.field = true, q.Written
+		}
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	g.users = w.peopleLocked(ch)
@@ -221,7 +226,7 @@ func (w *World) waysOut() (out, back []goingOut) {
 			continue
 		}
 		g := newGoing(q.Channel, slack.Message{Text: q.Text, Blocks: q.Blocks, ThreadTS: q.Thread, ClientMsgID: q.ID}, q.Broadcast, nil)
-		g.users = w.peopleLocked(q.Channel)
+		g.users, g.field = w.peopleLocked(q.Channel), q.Written
 		g.since(q.At)
 		if q.Failed && q.Back {
 			back = append(back, g)
@@ -253,25 +258,17 @@ func (g goingOut) isDraft(d fakeslack.Draft) bool {
 
 // inside reports whether what g says is in d, with more or not.
 func (g goingOut) inside(d fakeslack.Draft) bool {
-	return d.DateScheduled == 0 && destOf(d) == destOf(g.draft) && slack.Within(slack.Said("", g.draft.Blocks), slack.Said("", d.Blocks))
+	if d.DateScheduled != 0 || destOf(d) != destOf(g.draft) {
+		return false
+	}
+	has := slack.Said("", d.Blocks)
+	return slack.Within(slack.Said("", g.draft.Blocks), has) || slack.Within(slack.Said("", g.field), has)
 }
 
 // says reports whether d has g's words.
 func (g goingOut) says(d fakeslack.Draft) bool {
-	return bytes.Equal(d.Blocks, g.draft.Blocks) || bytes.Equal(unnamed(d.Blocks), unnamed(g.draft.Blocks))
-}
-
-// unnamed are blocks with no block_id, which is another each time they are made.
-func unnamed(blocks json.RawMessage) []byte {
-	var all []map[string]any
-	if json.Unmarshal(blocks, &all) != nil {
-		return blocks
-	}
-	for _, b := range all {
-		delete(b, "block_id")
-	}
-	out, _ := json.Marshal(all)
-	return out
+	has := slack.Unnamed(d.Blocks)
+	return has == slack.Unnamed(g.draft.Blocks) || len(g.field) > 0 && has == slack.Unnamed(g.field)
 }
 
 func destOf(d fakeslack.Draft) (to struct{ Channel, Thread string }) {

@@ -1,8 +1,8 @@
 package core
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -38,10 +38,11 @@ type pendingSend struct {
 	// previews once it is gone.
 	files   bool
 	release func()
-	at      time.Time // when it was first sent
-	back    bool      // it failed, and was put in the field again
-	over    bool      // and what it says arrived from there, in another message
-	gone    func()    // called once it arrived, for the field not to have it anymore
+	at      time.Time       // when it was first sent
+	back    bool            // it failed, and was put in the field again
+	over    bool            // and what it says arrived from there, in another message
+	gone    []func()        // called once it arrived, for the fields not to have it anymore
+	written json.RawMessage // what the field has: names and marks as they were typed
 }
 
 // pendingTS returns a local ts that sorts after everything cached in ch.
@@ -252,8 +253,7 @@ func (a *App) confirmPending(ch string, m *slack.Message) bool {
 	}
 	cid := m.ClientMsgID
 	a.retireLocal(p.ts, m.TS)
-	release, gone := p.release, p.gone
-	a.saidLocked(p.opts, p.at)
+	release, gone := p.release, append(p.gone, a.saidLocked(p.opts, p.at)...)
 	a.mu.Unlock()
 	if p.files {
 		log.Printf("upload: share %s confirmed", cid[:min(8, len(cid))])
@@ -276,8 +276,8 @@ func (a *App) confirmPending(ch string, m *slack.Message) bool {
 	v := a.message(ch, m)
 	a.emit(Event{Type: "sent", Channel: ch, TS: m.TS, ThreadTS: m.ThreadTS, ReplacesTS: p.ts, ClientMsgID: cid,
 		UserID: m.User, Msg: &v, Reply: !isTopLevel(m), ConvKind: a.kindOf(ch)})
-	if gone != nil {
-		gone()
+	for _, f := range gone {
+		f()
 	}
 	return true
 }
@@ -401,7 +401,7 @@ func (a *App) Resend(ctx context.Context, ch, clientMsgID string) (Message, erro
 		return Message{}, errors.New("core: no failed message to resend")
 	}
 	p.failed = false // claim this resend atomically so concurrent Resend calls can't race
-	again := &pendingSend{opts: p.opts, at: p.at, back: p.back, gone: p.gone}
+	again := &pendingSend{opts: p.opts, at: p.at, back: p.back, gone: p.gone, written: p.written}
 	a.mu.Unlock()
 	a.DiscardPending(ch, clientMsgID)
 	return a.sendAs(slack.NoBackoff(ctx), again, clientMsgID) // a user retry: skip the backoff window
@@ -433,6 +433,8 @@ type QueuedSend struct {
 	At     time.Time // when it was first sent
 	Failed bool      // it is in the list with its Retry
 	Back   bool      // it was put in the field again, where it may be still, or a part of what is there
+	// Written is what the field got then: the message with its names and marks as they were typed.
+	Written json.RawMessage
 }
 
 // Queued are the messages that were sent here and didn't arrive, as far as is known,
@@ -447,7 +449,7 @@ func (a *App) Queued() []QueuedSend {
 	var all []sent
 	for cid, p := range a.pending {
 		if !p.confirmed && !p.over {
-			q := QueuedSend{SendOpts: p.opts, At: p.at, Failed: p.failed, Back: p.back}
+			q := QueuedSend{SendOpts: p.opts, At: p.at, Failed: p.failed, Back: p.back, Written: p.written}
 			q.ClientMsgID = cid
 			all = append(all, sent{p.ts, q})
 		}
@@ -465,50 +467,56 @@ func (a *App) Queued() []QueuedSend {
 	return out
 }
 
-// PutBack says that a message that failed is in the field again. gone is called if it
-// arrives after all, sent again from the list. What becomes of the field from then on isn't
-// told: it may be emptied, written over, or sent and refused once more. The message goes on
-// being one that didn't arrive until what it says arrives in another, so whoever keeps
-// the messages compares it with the field's draft (slack.Within).
-func (a *App) PutBack(clientMsgID string, gone func()) {
+// PutBack says that a message that failed is in the field again, as it was written there.
+// gone is called if it arrives after all, sent again from the list. What becomes of the field
+// from then on isn't told: it may be emptied, written over, or sent and refused once more.
+// The message goes on being one that didn't arrive until what it says arrives in another, so
+// whoever keeps the messages compares it with the field's draft (slack.Within).
+func (a *App) PutBack(clientMsgID string, written json.RawMessage, gone func()) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if p, ok := a.pending[clientMsgID]; ok && !p.confirmed {
-		p.back, p.gone = true, gone
+		p.back, p.written = true, written
+		if gone != nil {
+			p.gone = append(p.gone, gone)
+		}
 	}
 }
 
 // WasPutBack is the message of a conversation or thread that failed, was put in the field
-// and says what the field has: "" for none.
-func (a *App) WasPutBack(ch, threadTS, said string) (clientMsgID string) {
+// and says what the field has, and its attachments: "" for none.
+func (a *App) WasPutBack(ch, threadTS, said string) (clientMsgID string, attachments json.RawMessage) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var last string
 	for cid, p := range a.pending {
-		if p.failed && p.back && !p.over && p.opts.Channel == ch && p.opts.ThreadTS == threadTS && !store.TSLess(p.ts, last) &&
-			said != "" && slack.Said(p.opts.Text, p.opts.Blocks) == said {
-			clientMsgID, last = cid, p.ts
+		if p.back && !p.confirmed && !p.over && p.opts.Channel == ch && p.opts.ThreadTS == threadTS && !store.TSLess(p.ts, last) &&
+			said != "" && (slack.Said(p.opts.Text, p.opts.Blocks) == said || slack.Said("", p.written) == said) {
+			clientMsgID, attachments, last = cid, p.opts.Attachments, p.ts
 		}
 	}
-	return clientMsgID
+	return clientMsgID, attachments
 }
 
 // saidLocked notes that o, first sent at, was taken: what it says needn't be kept of the
-// messages that failed before it and were put in the field it came from. a.mu is held.
-func (a *App) saidLocked(o SendOpts, at time.Time) {
-	var said string
+// messages that failed before it and were put in the field it came from. gone are to be
+// called for those that say the same: a field may have them still. a.mu is held.
+func (a *App) saidLocked(o SendOpts, at time.Time) (gone []func()) {
+	said := slack.Said(o.Text, o.Blocks)
 	for _, p := range a.pending {
-		if !p.failed || !p.back || p.over || p.at.After(at) || p.opts.Channel != o.Channel || p.opts.ThreadTS != o.ThreadTS {
+		if !p.failed || !p.back || p.over || p.opts.Channel != o.Channel || p.opts.ThreadTS != o.ThreadTS {
 			continue
 		}
-		if said == "" {
-			said = slack.Said(o.Text, o.Blocks)
-		}
 		words := slack.Said(p.opts.Text, p.opts.Blocks)
-		if slack.Within(words, said) || words == "" && len(p.opts.Attachments) > 0 && bytes.Equal(p.opts.Attachments, o.Attachments) {
+		same := words == said && slack.Unnamed(p.opts.Attachments) == slack.Unnamed(o.Attachments) && (words != "" || len(o.Attachments) > 0)
+		if same || slack.Within(words, said) && !p.at.After(at) {
+			if same {
+				gone = append(gone, p.gone...)
+			}
 			p.over, p.gone = true, nil
 		}
 	}
+	return gone
 }
 
 // pendingState reports whether a cached message is a local pending/failed copy.

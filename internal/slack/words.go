@@ -36,7 +36,11 @@ func say(b *strings.Builder, v any) {
 		}
 		return
 	}
-	for _, key := range []string{"text", "name", "url", "user_id", "usergroup_id", "channel_id", "range"} {
+	if name, ok := el["name"].(string); ok && el["type"] == "emoji" {
+		b.WriteString(":" + name + ":") // no part of a word it is next to
+		return
+	}
+	for _, key := range []string{"text", "url", "user_id", "usergroup_id", "channel_id", "range"} {
 		switch s := el[key].(type) {
 		case string:
 			b.WriteString(s)
@@ -44,6 +48,30 @@ func say(b *strings.Builder, v any) {
 			say(b, s)
 		}
 	}
+}
+
+// Unnamed are blocks, or attachments with blocks, with no block_id, which is another each
+// time they are made: two that are the same are equal.
+func Unnamed(raw json.RawMessage) string {
+	var v any
+	if len(raw) == 0 || json.Unmarshal(raw, &v) != nil {
+		return string(raw)
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			delete(v, "block_id")
+			walk(v["blocks"])
+		}
+	}
+	walk(v)
+	out, _ := json.Marshal(v)
+	return string(out)
 }
 
 // Within reports whether whole has part in it, from the start of a word to the end of one.
