@@ -264,13 +264,16 @@ func tourPages(tr *tour) {
 			tr.t.Errorf("save: %v", err)
 		}
 	}
-	for i, page := range []string{"dms", "activity", "saved", "later", "threads", "drafts", "huddles", "unreads", "files", "calendar", "directories?tab=people", "directories?tab=channels", "search?q=deploy"} {
+	for i, page := range []string{"dms", "activity", "saved", "later", "threads", "drafts", "huddles", "unreads", "files", "calendar", "directories?tab=people", "directories?tab=channels", "directories?tab=groups", "search?q=deploy"} {
 		tr.shot("p"+string(rune('a'+i))+"-"+strings.Map(func(r rune) rune {
 			if r == '?' || r == '=' {
 				return '-'
 			}
 			return r
 		}, page), func() { a.Navigate(page); tr.e.settle(900 * time.Millisecond) })
+		if strings.HasPrefix(page, "directories") {
+			tr.shot("p"+string(rune('a'+i))+"-sort", func() { tr.e.clickAt(image.Pt(1380, 203), 300*time.Millisecond) })
+		}
 	}
 }
 

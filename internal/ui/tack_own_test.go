@@ -88,3 +88,35 @@ func TestTackOwn(t *testing.T) {
 		t.Errorf("asked %v", took)
 	}
 }
+
+// The Files page asks Teams nothing of Slack's canvases, lists and trash, and has
+// no gear: all it opens is of their sections.
+func TestTackFilesPage(t *testing.T) {
+	e, s, _ := tackWindow(t, "pt-BR", image.Pt(1440, 1000), 1)
+	var mu sync.Mutex
+	var asked []string
+	s.World.Before(func(method string, _ url.Values) (any, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked = append(asked, method)
+		return nil, false
+	})
+	e.a.Navigate("files")
+	e.settle(time.Second)
+	if words := e.drawnFrame(); !slices.Contains(words, "Plano do trimestre.docx") {
+		t.Fatalf("no files: %s", strings.Join(words, "|"))
+	}
+	mu.Lock()
+	for _, m := range []string{"files.collections.list", "files.recentlyDeleted", "lists.templates", "stars.list"} {
+		if slices.Contains(asked, m) {
+			t.Errorf("it asked %s", m)
+		}
+	}
+	mu.Unlock()
+	before := len(e.drawnFrame())
+	e.clickAt(image.Pt(370, 78), 300*time.Millisecond) // where the gear is in Slack
+	e.settle(300 * time.Millisecond)
+	if after := e.drawnFrame(); len(after) != before {
+		t.Errorf("a menu opened: %s", strings.Join(after[before:], "|"))
+	}
+}

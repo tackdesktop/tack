@@ -28,6 +28,7 @@
 | @channel, @everyone, @here (as @channel) and #channel | ✅ @channel and #channel; 🧪 @everyone |
 | A question before a message calls a whole channel, with how many people it is | 🧪 |
 | Link previews: yours go with the message, for everybody in Teams too, and can be taken out; those of others, with their picture | 🧪 |
+| Take a file out of a message of yours, in Teams too; the file stays in your OneDrive | 🧪 |
 | Pictures and videos attached as documents, in the conversation as Slack's: a video plays as it comes, without downloading it first | 🧪 reading a part of a real one is checked; not WebM or HEIC |
 | Recorded meetings play in the conversation | 🧪 those the organization lets you download |
 | Download a file, with its progress, pause and resume | 🧪 |

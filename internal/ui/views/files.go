@@ -334,11 +334,11 @@ func (f *Files) typeCount() int {
 
 func (f *Files) update(gtx C) {
 	f.drainDone()
-	if a := f.h.Core(); a != nil && !f.tplsAsked {
+	if a := f.h.Core(); a != nil && !f.tplsAsked && !a.NotSlack {
 		f.tplsAsked = true
 		f.tpls.load(f.h, false, func(ctx context.Context) ([]core.ListTemplate, error) { return a.ListTemplates(ctx) })
 	}
-	if a := f.h.Core(); a != nil {
+	if a := f.h.Core(); a != nil && !a.NotSlack { // no sections, stars or trash elsewhere
 		// the sidebar's mount: maybeFetchCollections (the starred files
 		// come with the collections since Slack dropped
 		// custom_file_sections: maybeFetchStarredUnifiedFiles is a no-op)

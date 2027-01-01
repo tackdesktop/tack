@@ -172,7 +172,7 @@ func sortCollections(cs []FileCollection) {
 // sub-header: what custom_file_sections on gave. Slack shows them to
 // everyone now (the 2026-11-21 drift); the views still ask, so their old
 // off branches are dead.
-func (a *App) FileSectionsOn() bool { return true }
+func (a *App) FileSectionsOn() bool { return !a.NotSlack } // they hold canvases and lists
 
 // FileCollections returns the collections (u1Hg s6: the stored ones but a
 // "recently_viewed" one) and whether files.collections.list has answered.
