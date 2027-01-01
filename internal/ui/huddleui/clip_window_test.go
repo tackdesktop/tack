@@ -46,7 +46,14 @@ func studio(t *testing.T, w, h int, o ClipOptions) (*hand, *clipWindow) {
 		t.Fatal("it didn't open")
 	}
 	t.Cleanup(e.c.CloseClip)
+	listed(t, cw)
 	return hd, cw
+}
+
+// listed waits for the screens there are: later than the test, they would be the system's.
+func listed(t *testing.T, w *clipWindow) {
+	t.Helper()
+	waitFor(t, "the screens", func() bool { w.mu.Lock(); defer w.mu.Unlock(); return len(w.sources) > 0 })
 }
 
 func (h *hand) says(what string, wants ...string) {
@@ -252,6 +259,7 @@ func TestClipWindowUpload(t *testing.T) {
 	h.e.c.CloseClip()
 	h.e.c.RecordClip(winHost{h.e.w}, ClipOptions{OpenMic: func() huddle.Device { return openMic{huddle.NewToneDevice(440), &on} }})
 	w = h.e.c.clip.Load()
+	listed(t, w)
 	waitFor(t, "the camera and the sound", func() bool { h.frame(); return w.rec.Ready() && w.rec.Level() > .3 })
 	w.upload.Click()
 	waitFor(t, "the file", func() bool { h.frame(); return w.took != nil })
@@ -274,16 +282,15 @@ func TestClipWindowUpload(t *testing.T) {
 	waitFor(t, "quiet at the end", func() bool { return on.Load() == 0 })
 }
 
-// stepper is a host whose window is put away and brought back.
-type stepper struct {
-	Host
-	mu   sync.Mutex
+// steps is the host's window, put away and brought back.
+var steps struct {
+	sync.Mutex
 	away bool
 	n    int
 }
 
-func (s *stepper) StepAside(string) { s.mu.Lock(); s.away = true; s.n++; s.mu.Unlock() }
-func (s *stepper) StepBack()        { s.mu.Lock(); s.away = false; s.n++; s.mu.Unlock() }
+func (h *hcHost) StepAside(string) { steps.Lock(); steps.away = true; steps.n++; steps.Unlock() }
+func (h *hcHost) StepBack()        { steps.Lock(); steps.away = false; steps.n++; steps.Unlock() }
 
 // Whatever comes together with the end of it, the panel goes and the window is back.
 func TestClipWindowBack(t *testing.T) {
@@ -291,16 +298,17 @@ func TestClipWindowBack(t *testing.T) {
 	t.Cleanup(func() { runPanel = old })
 	runPanel = func(*miniPanel) {}
 	h, w := studio(t, 900, 760, ClipOptions{})
-	s := &stepper{Host: h.e.c.h}
-	h.e.c.h, h.e.c.NoWindow = s, false
+	h.e.c.NoWindow = false
+	steps.n = 0
 	for n := range 60 {
 		if n > 0 {
 			h.e.c.RecordClip(winHost{h.e.w}, ClipOptions{OpenMic: func() huddle.Device { return huddle.NewToneDevice(440) }})
 			w = h.e.c.clip.Load()
+			listed(t, w)
 		}
 		w.rec.Pick(&huddle.ShareSource{ID: "screen:1:0", DisplayID: "1"})
 		w.rec.Start()
-		waitFor(t, "the window out of the way", func() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.away })
+		waitFor(t, "the window out of the way", func() bool { steps.Lock(); defer steps.Unlock(); return steps.away })
 		var quit atomic.Bool
 		var all sync.WaitGroup
 		for range 8 {
@@ -318,12 +326,12 @@ func TestClipWindowBack(t *testing.T) {
 		w.mu.Lock()
 		panel := w.panel
 		w.mu.Unlock()
-		if panel != nil || s.away {
-			t.Fatalf("closed %d times: a panel %v, the window away %v", n+1, panel != nil, s.away)
+		if panel != nil || steps.away {
+			t.Fatalf("closed %d times: a panel %v, the window away %v", n+1, panel != nil, steps.away)
 		}
 	}
-	if s.n != 120 {
-		t.Errorf("it moved %d times", s.n)
+	if steps.n != 120 {
+		t.Errorf("it moved %d times", steps.n)
 	}
 }
 

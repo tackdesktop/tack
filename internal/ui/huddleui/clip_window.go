@@ -603,9 +603,7 @@ func (w *clipWindow) pickFile() {
 				log.Printf("clip: %v", err)
 			}
 			if err == nil && len(fs) > 0 && w.rec.State() == vclip.Framing && !w.m.Dismissed() {
-				if f := vclip.FileOf(fs[0].Name, fs[0].Data); w.rec.Put(f) {
-					w.review(f)
-				}
+				w.rec.Put(vclip.FileOf(fs[0].Name, fs[0].Data)) // the next frame shows it
 			}
 			w.h.Invalidate()
 		})
