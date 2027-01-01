@@ -96,12 +96,33 @@ type fakePage struct {
 	clipWhole bool
 	// media is the service that takes clips
 	media func(method, at string, headers map[string]string, body []byte) (status int, answer string)
+	// docs is the pieces of the documents that were sent, as "from/total", and their bytes
+	docs  []string
+	doced []byte
 }
 
 var mediaArgs = regexp.MustCompile(`const args = (\{"at":.*\});`)
 
-// takes answers what is sent to the service of media.
+var docArgs = regexp.MustCompile(`const args = (\{"from":.*\});\s*const bytes = Uint8Array\.from\(atob\('([^']*)'\)`)
+
+// takes answers what is sent to the service of media, and a document's pieces.
 func (p *fakePage) takes(expr string, out any) (error, bool) {
+	if m := docArgs.FindStringSubmatch(expr); m != nil {
+		var a struct{ From, Total int }
+		if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
+			return err, true
+		}
+		body, _ := base64.StdEncoding.DecodeString(m[2])
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.docs = append(p.docs, strconv.Itoa(a.From)+"/"+strconv.Itoa(a.Total))
+		p.doced = append(p.doced, body...)
+		answer := "null"
+		if a.From+len(body) == a.Total {
+			answer = `{"id":"01DOC","name":"Video.mp4","webDavUrl":"https://contoso-my.sharepoint.com/personal/a/Video.mp4","eTag":"\"{0A0A0A0A-0000-0000-0000-000000000001},1\"","parentReference":{"driveId":"b!d"}}`
+		}
+		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":`+answer+`}]}`), out), true
+	}
 	p.mu.Lock()
 	media := p.media
 	p.mu.Unlock()

@@ -9,7 +9,6 @@ import (
 	_ "image/gif" // DecodeConfig of uploads
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"mime"
 	"mime/multipart"
 	"net/url"
@@ -186,7 +185,11 @@ func (s *Server) keepUploadBytes(id, ctype string, body []byte) {
 		if p.FormName() != "file" {
 			continue
 		}
-		data, _ := io.ReadAll(io.LimitReader(p, 64<<20))
+		part := bytes.NewBuffer(make([]byte, 0, len(body)))
+		if _, err := part.ReadFrom(p); err != nil {
+			return // it came cut: no file is better than half of one
+		}
+		data := part.Bytes()
 		_, disp, _ := mime.ParseMediaType(p.Header.Get("Content-Disposition"))
 		s.draftMu.Lock()
 		up := s.files[id]
@@ -611,6 +614,15 @@ func (s *Server) Uploads() []UploadedFile {
 
 // Data is the file part the upload POST carried (a copy).
 func (f UploadedFile) Data() []byte { return append([]byte(nil), f.data...) }
+
+// Forget lets go of a file's bytes: whoever it was for has them.
+func (s *Server) Forget(id string) {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if up := s.files[id]; up != nil {
+		up.data = nil
+	}
+}
 
 // File returns an uploaded file.
 func (s *Server) File(id string) (UploadedFile, bool) {

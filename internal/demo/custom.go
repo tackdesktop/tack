@@ -1091,7 +1091,8 @@ func (w *World) share(f url.Values) any {
 	if b := f.Get("blocks"); json.Valid([]byte(b)) {
 		m.Blocks = json.RawMessage(b)
 	}
-	files, ok := w.uploads(strings.Split(f.Get("files"), ","))
+	ids := strings.Split(f.Get("files"), ",")
+	files, ok := w.uploads(ids)
 	if !ok {
 		return failMap("file_not_found")
 	}
@@ -1101,6 +1102,9 @@ func (w *World) share(f url.Values) any {
 	ts, stored, err := w.custom.Remote.Share(ch, m, files)
 	if err != nil {
 		return failMap("restricted_action")
+	}
+	for _, id := range ids {
+		w.fs.Forget(id)
 	}
 	m.TS, m.Files = ts, stored
 	if m.ThreadTS != "" && !strings.HasPrefix(ch, "C") {

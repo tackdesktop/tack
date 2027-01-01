@@ -357,7 +357,7 @@ func (r *Remote) upload(ctx context.Context, conv, name string, data []byte) (st
 	var res struct {
 		ID string `json:"id"`
 	}
-	if err := r.run(ctx, "envio de imagem", expr, &res); err != nil {
+	if err := r.runFor(ctx, sending(len(data)), "envio de imagem", expr, &res); err != nil {
 		return "", err
 	}
 	src := "https://" + base.Hostname() + "/v1/objects/" + res.ID + "/views/imgpsh_fullsize"
@@ -429,8 +429,9 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	for _, f := range files {
 		size += len(f.Data)
 	}
-	// ten minutes, and what the files take on a slow connection
-	ctx, cancel := context.WithTimeout(b.ctx, 10*time.Minute+time.Duration(size>>16)*time.Second)
+	// ten minutes, and what the files take on a slow connection: but less than the client
+	// waits (core.App.ShareLimit), which would take it for one that failed
+	ctx, cancel := context.WithTimeout(b.ctx, min(55*time.Minute, 10*time.Minute+time.Duration(size>>16)*time.Second))
 	defer cancel()
 	conv, err := b.born(ctx, ch, conv)
 	if err != nil {

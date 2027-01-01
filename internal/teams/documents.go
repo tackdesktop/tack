@@ -109,7 +109,7 @@ func (r *Remote) document(ctx context.Context, folder, name string, data []byte)
 			try { body = await res.json(); } catch (error) {}
 			return {results: [{status: res.status, body: res.ok ? body : null}]};
 		})()`
-		if err := r.run(ctx, "envio de arquivo", expr, &item); err != nil {
+		if err := r.runFor(ctx, sending(end-at), "envio de arquivo", expr, &item); err != nil {
 			return d, err
 		}
 	}

@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -383,7 +384,7 @@ func (a *attachments) add(name string, data []byte) bool {
 	upload := a.h.Core() != nil // prepare uploads only with a core
 	ft := attFileType(name, "") // the OS lookup, before the lock
 	a.mu.Lock()
-	err := attCheckAdd(a.pendingLocked(), a.total, int64(len(data)))
+	err := attCheckAdd(a.pendingLocked(), a.total, int64(len(data)), a.most())
 	var c *attChip
 	if err == nil {
 		// The tile is uploading from the first frame it's drawn in (its
@@ -396,7 +397,7 @@ func (a *attachments) add(name string, data []byte) bool {
 	}
 	a.mu.Unlock()
 	if err != nil {
-		a.toast(attRejectText(name, err))
+		a.toast(attRejectText(name, err, a.most()))
 		return false
 	}
 	go a.prepare(c) // upload the bytes now, like Slack; send just shares them
@@ -492,10 +493,10 @@ func (a *attachments) pendingLocked() int { return len(a.chips) }
 // precheck rejects a file by size before it is read into memory.
 func (a *attachments) precheck(name string, size int64) bool {
 	a.mu.Lock()
-	err := attCheckAdd(a.pendingLocked(), a.total, size)
+	err := attCheckAdd(a.pendingLocked(), a.total, size, a.most())
 	a.mu.Unlock()
 	if err != nil {
-		a.toast(attRejectText(name, err))
+		a.toast(attRejectText(name, err, a.most()))
 		return false
 	}
 	return true
@@ -518,10 +519,10 @@ func (a *attachments) remove(c *attChip) {
 }
 
 // attCheckAdd applies Slack's limits to one more file of size bytes when
-// count files totalling total bytes are already pending.
-func attCheckAdd(count int, total, size int64) error {
+// count files totalling total bytes are already pending. most is how big one may be.
+func attCheckAdd(count int, total, size, most int64) error {
 	switch {
-	case size > attMaxFileSize:
+	case size > most:
 		return errAttTooBig
 	case count >= attMaxFiles:
 		return errAttTooMany
@@ -531,16 +532,30 @@ func attCheckAdd(count int, total, size int64) error {
 	return nil
 }
 
-func attRejectText(name string, err error) string {
+// attMost is how big a file attached in c's workspace may be.
+func attMost(c *core.App) int64 {
+	if c == nil {
+		return attMaxFileSize
+	}
+	return min(c.FileLimit(), attMaxFileSize)
+}
+
+func (a *attachments) most() int64 { return attMost(a.h.Core()) }
+
+func attRejectText(name string, err error, most int64) string {
 	switch {
 	case errors.Is(err, errAttTooBig):
-		return fmt.Sprintf("%s is too big to upload. Files must be 1 GB or smaller.", name)
+		size := "1 GB"
+		if most < 1<<30 {
+			size = strconv.FormatInt(most>>20, 10) + " MB"
+		}
+		return i18n.F("{name} is too big to upload. Files must be {size} or smaller.", "name", name, "size", size)
 	case errors.Is(err, errAttTooMany):
-		return fmt.Sprintf("You can only attach %d files to a message.", attMaxFiles)
+		return i18n.F("You can only attach {count} files to a message.", "count", attMaxFiles)
 	case errors.Is(err, errAttTotal):
-		return fmt.Sprintf("Couldn't attach %s: attachments are limited to 1 GB per message.", name)
+		return i18n.F("Couldn’t attach {name}: attachments are limited to 1 GB per message.", "name", name)
 	}
-	return fmt.Sprintf("Couldn't attach %s: %v", name, err)
+	return i18n.F("Couldn’t attach {name}: {error}", "name", name, "error", err.Error())
 }
 
 func attCleanName(name string) string {
@@ -1147,7 +1162,7 @@ func (a *attachments) pasteImage(explicit bool) *filePaste {
 		if err != nil {
 			switch {
 			case errors.Is(err, errAttTooBig):
-				a.toast(attRejectText(attPastedName(mime), err))
+				a.toast(attRejectText(attPastedName(mime), err, a.most()))
 			case explicit:
 				a.toast(err.Error())
 			}
@@ -1183,7 +1198,7 @@ func (a *attachments) pasteFromSnap(s *pasteSnap) *filePaste {
 		if err != nil {
 			switch {
 			case errors.Is(err, errAttTooBig):
-				a.toast(attRejectText(attPastedName(mime), err))
+				a.toast(attRejectText(attPastedName(mime), err, a.most()))
 			case errors.Is(err, errAttClipBusy):
 				// the paste read nothing: another app kept the clipboard open
 				a.toast(err.Error())

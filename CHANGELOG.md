@@ -13,6 +13,7 @@
 
 - Messages that come in while a file goes up show at once. They waited for the file.
 - A file that takes more than a minute to go up is no longer given up on while it is still going, which put the message back in the field as if it had failed.
+- A file of more than 64 MB goes whole. What was past that was left out, and nothing said so. The biggest is 250 MB, and Tack says it when you attach one that is bigger.
 - "+3" over somebody's picture can be read when that person has no photo: their initials were under the number.
 - A forwarded card whose first line has a link doesn't say that line twice, and two links with no space between them, in an agent's message, are two.
 

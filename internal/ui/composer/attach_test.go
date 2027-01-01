@@ -109,7 +109,7 @@ func subAttCheckAdd(t *testing.T) {
 		{1, attMaxTotalSize - 5, 6, errAttTotal},
 	}
 	for _, c := range cases {
-		if got := attCheckAdd(c.count, c.total, c.size); !errors.Is(got, c.want) && got != c.want {
+		if got := attCheckAdd(c.count, c.total, c.size, attMaxFileSize); !errors.Is(got, c.want) && got != c.want {
 			t.Errorf("attCheckAdd(%d, %d, %d) = %v, want %v", c.count, c.total, c.size, got, c.want)
 		}
 	}
@@ -138,6 +138,17 @@ func subAttAddRejects(t *testing.T) {
 	}
 	if a.Len() != attMaxFiles {
 		t.Fatalf("Len = %d", a.Len())
+	}
+	c, _ := syntheticApp(t)
+	if attMost(c) != attMaxFileSize || attMost(nil) != attMaxFileSize {
+		t.Errorf("Slack takes %d", attMost(c))
+	}
+	c.NotSlack = true
+	if got := attRejectText("a.iso", attCheckAdd(0, 0, 250<<20+1, attMost(c)), attMost(c)); got != "a.iso is too big to upload. Files must be 250 MB or smaller." {
+		t.Errorf("elsewhere: %q", got)
+	}
+	if err := attCheckAdd(0, 0, 250<<20, attMost(c)); err != nil {
+		t.Error(err)
 	}
 }
 

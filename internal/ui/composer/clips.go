@@ -518,7 +518,7 @@ func (a *attachments) addClip(f vclip.File) bool {
 func (a *attachments) addClipOf(f vclip.File, meta *clipMeta) bool {
 	ft := attFileType(f.Name, f.Mime) // the recorder's type (no OS lookup unless it has none), before the lock
 	a.mu.Lock()
-	err := attCheckAdd(0, a.total, int64(len(f.Data)))
+	err := attCheckAdd(0, a.total, int64(len(f.Data)), a.most())
 	upload := a.h.Core() != nil
 	var c *attChip
 	if err == nil {
@@ -530,7 +530,7 @@ func (a *attachments) addClipOf(f vclip.File, meta *clipMeta) bool {
 	}
 	a.mu.Unlock()
 	if err != nil {
-		a.toast(attRejectText(f.Name, err))
+		a.toast(attRejectText(f.Name, err, a.most()))
 		return false
 	}
 	go a.prepare(c)

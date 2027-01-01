@@ -82,7 +82,7 @@ type Bridge struct {
 	inlined   map[string]inlineFile  // and those kept in SharePoint (inline.go)
 	storage   map[string]*storedSlot // what it says of them, by their link
 	sites     map[string]*siteState  // those the sign-in gave no way into
-	sentClips map[string]*sentClip   // a clip just sent, until it can be had (videoclip.go)
+	sentClips map[string]*sentClip   // the clips just sent, until they can be had (videoclip.go)
 	looking   sync.Mutex             // reconsider
 	photos    map[string]*photoSlot
 	org       map[string]string // the organisation's emoji: name -> Teams' key
@@ -226,6 +226,7 @@ func (b *Bridge) relabel() {
 func (b *Bridge) Close() {
 	b.unhook()
 	b.closeAgent()
+	b.dropClips()
 	b.save()
 	b.snap()
 	b.archive.Flush()

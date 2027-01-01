@@ -259,12 +259,22 @@ func (r *Remote) fetch(ctx context.Context, q request, req obj, fresh bool, out 
 	return err
 }
 
+// callLimit is how long anything that is asked may take.
+const callLimit = 45 * time.Second
+
+// sending is how long n bytes may take to go, at some 250 kbit/s.
+func sending(n int) time.Duration { return callLimit + time.Duration(n>>15)*time.Second }
+
 // run evaluates an expression that answers as fetch.js does.
 func (r *Remote) run(ctx context.Context, what, expr string, out any) error {
+	return r.runFor(ctx, callLimit, what, expr, out)
+}
+
+func (r *Remote) runFor(ctx context.Context, limit time.Duration, what, expr string, out any) error {
 	if err := r.wait(ctx); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	var res struct {
 		NoToken      bool   `json:"noToken"`

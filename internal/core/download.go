@@ -117,6 +117,7 @@ var (
 type Downloads struct {
 	a *App
 
+	keep   sync.Mutex // one Keep at a time
 	mu     sync.Mutex
 	items  map[string]*dlItem
 	active []string // activeDownloads.downloads: the toast's ids, in order
@@ -322,6 +323,8 @@ func (ds *Downloads) Keep(req DownloadRequest, data []byte) error {
 			return err
 		}
 	}
+	ds.keep.Lock() // a name is taken once it is written
+	defer ds.keep.Unlock()
 	if dir == "" {
 		if dir, err = DefaultDownloadDir(); err != nil {
 			return err

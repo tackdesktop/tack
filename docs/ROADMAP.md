@@ -19,6 +19,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 - Opening with only Slack workspaces, without a Teams account.
 - Switching to an organization where you are a guest: it needs somebody who has one to try it.
 - Linux: a download, once somebody [uses it](LINUX.md) with a Teams account. Then Windows.
+- A clip that was recorded and not sent is still there after Tack is closed, as what was written is.
 - Meetings: starting a recording, and polls.
 - App cards: app forms that are web pages.
 - Agents: tools to make files, and other work that runs on a schedule than the brief of the day.

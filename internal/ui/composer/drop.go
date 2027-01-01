@@ -35,7 +35,7 @@ func (c *Composer) SharePaths(paths []string) {
 	}
 	ch, ts, limit := c.ch, c.ts, c.api.a.ShareLimit()
 	go func() {
-		files := dropReadFiles(paths, c.att.toast)
+		files := dropReadFiles(paths, c.att.most(), c.att.toast)
 		if len(files) == 0 {
 			return
 		}
@@ -48,8 +48,8 @@ func (c *Composer) SharePaths(paths []string) {
 }
 
 // dropReadFiles reads dropped files into memory with the attach limits
-// (10 files, 1 GB each and together); toast says why a file is skipped.
-func dropReadFiles(paths []string, toast func(string)) []core.UploadFile {
+// (10 files, most bytes each, 1 GB together); toast says why a file is skipped.
+func dropReadFiles(paths []string, most int64, toast func(string)) []core.UploadFile {
 	var files []core.UploadFile
 	var total int64
 	for _, p := range paths {
@@ -63,8 +63,8 @@ func dropReadFiles(paths []string, toast func(string)) []core.UploadFile {
 			toast(i18n.F("{name} is a folder. Only files can be uploaded.", "name", name))
 			continue
 		}
-		if err := attCheckAdd(len(files), total, st.Size()); err != nil {
-			toast(attRejectText(name, err))
+		if err := attCheckAdd(len(files), total, st.Size(), most); err != nil {
+			toast(attRejectText(name, err, most))
 			continue
 		}
 		data, err := os.ReadFile(p)

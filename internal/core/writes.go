@@ -416,6 +416,15 @@ func (a *App) ShareLimit() time.Duration {
 	return 10 * time.Minute
 }
 
+// FileLimit is the biggest file that can be attached, in bytes: Slack's 1 GB, or what a
+// document may have on its way to another service (teams.maxDocument).
+func (a *App) FileLimit() int64 {
+	if a.NotSlack {
+		return 250 << 20
+	}
+	return 1 << 30
+}
+
 func (a *App) sharing(ctx context.Context) context.Context {
 	if a.NotSlack {
 		return slack.Patient(ctx, a.ShareLimit())

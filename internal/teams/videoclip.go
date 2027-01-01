@@ -110,16 +110,18 @@ func (r *Remote) mediaCall(ctx context.Context, method, at string, headers obj, 
 		const args = ` + string(args) + `;
 		const res = await fetch(args.at, {method: args.method, body: ` + body + `,
 			headers: {...args.headers, Authorization: 'skype_token ' + cache.token, 'x-ms-client-version': '1415/1.0.0.2018090100'}});
+		if (res.status === 401) cache.token = '';
 		let body = null;
 		try { body = await res.json(); } catch (error) {}
 		return {results: [{status: res.status, body: res.ok ? body : null}]};
 	})()`
 	for n := 1; ; n++ {
-		err := r.run(ctx, "envio de clipe", expr, out)
+		err := r.runFor(ctx, sending(len(body)*3/4), "envio de clipe", expr, out)
 		var st statusError
 		switch {
 		case err == nil || n == clipTries || ctx.Err() != nil || errors.Is(err, errSignIn):
 			return err
+		case errors.As(err, &st) && st.status == 401 && n == 1: // with a new token
 		case errors.As(err, &st) && st.status != 409 && st.status != 429 && st.status < 500:
 			return err
 		}
@@ -156,10 +158,14 @@ func clipRefs(content string) []string {
 type sentClip struct {
 	conv         string
 	data, poster []byte
+	at           time.Time
+	over         *time.Timer
 }
 
-// clipKeep is how long.
-const clipKeep = 10 * time.Minute
+const (
+	clipKeep = 10 * time.Minute // how long
+	clipsMax = 160 << 20        // and how much, the last one aside: they are big
+)
 
 // clipAlready is where data is for conv: the message that was to have it didn't go, and
 // this is the next try.
@@ -176,15 +182,46 @@ func (b *Bridge) clipAlready(conv string, data []byte) string {
 
 func (b *Bridge) keepClip(src string, c *sentClip) {
 	b.media1.Lock()
-	b.sentClips = map[string]*sentClip{src: c} // one is enough: they are big
-	b.media1.Unlock()
-	time.AfterFunc(clipKeep, func() {
-		b.media1.Lock()
-		if b.sentClips[src] == c {
-			delete(b.sentClips, src)
+	defer b.media1.Unlock()
+	for {
+		first, size := "", len(c.data)
+		for at, o := range b.sentClips {
+			size += len(o.data)
+			if first == "" || o.at.Before(b.sentClips[first].at) {
+				first = at
+			}
 		}
-		b.media1.Unlock()
+		if first == "" || size <= clipsMax {
+			break
+		}
+		b.dropClip(first)
+	}
+	if b.sentClips == nil {
+		b.sentClips = map[string]*sentClip{}
+	}
+	c.at = time.Now()
+	c.over = time.AfterFunc(clipKeep, func() { // without c, which would stay until then
+		b.media1.Lock()
+		defer b.media1.Unlock()
+		b.dropClip(src)
 	})
+	b.sentClips[src] = c
+}
+
+// dropClip lets go of the one at src. b.media1 is held.
+func (b *Bridge) dropClip(src string) {
+	if c := b.sentClips[src]; c != nil {
+		c.over.Stop()
+		delete(b.sentClips, src)
+	}
+}
+
+func (b *Bridge) dropClips() {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	for src := range b.sentClips {
+		b.dropClip(src)
+	}
 }
 
 // clipKept is what is played of the clip at src, or nil.

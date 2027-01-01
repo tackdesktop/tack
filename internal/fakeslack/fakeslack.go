@@ -1504,7 +1504,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(method, "edge/") {
 		_ = json.Unmarshal(body, &edge)
 	} else {
-		form, _ = url.ParseQuery(string(body))
+		if form = (url.Values{}); !strings.HasPrefix(method, "upload/") { // a file's bytes aren't a form
+			form, _ = url.ParseQuery(string(body))
+		}
 		if s.Size.Token == "" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 			form = url.Values{}
 			switch method {

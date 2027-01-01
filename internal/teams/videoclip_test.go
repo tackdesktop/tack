@@ -3,10 +3,15 @@ package teams
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"image"
 	"io"
+	"maps"
+	"mime/multipart"
+	"net/http"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -173,6 +178,132 @@ func TestClipAsDocument(t *testing.T) {
 	if _, err := b.sendClip(context.Background(), chatID, demo.Upload{Data: []byte("nada")}); err == nil {
 		t.Error("what isn't a clip goes as one")
 	}
+
+	sent := ""
+	p.mu.Lock()
+	p.media = func(string, string, map[string]string, []byte) (int, string) { return 403, "" }
+	p.hook = func(method, url, body string, _ bool) (int, string) {
+		switch {
+		case strings.HasSuffix(url, "/createUploadSession"):
+			return 200, `{"uploadUrl":"https://contoso-my.sharepoint.com/up"}`
+		case strings.HasSuffix(url, "/invite"):
+			return 200, `{}`
+		case method == "POST" && strings.HasSuffix(url, "/messages"):
+			sent = body
+			return 201, `{"OriginalArrivalTime":1785753000123}`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	dm, _ := b.idOf(chatID)
+	if _, _, err := b.Share(dm, slack.Message{Text: "olha"}, []demo.Upload{f}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(p.doced, f.Data) || len(p.docs) != 1 {
+		t.Errorf("the document has %d bytes of %d, in %q", len(p.doced), len(f.Data), p.docs)
+	}
+	if !strings.Contains(sent, "olha") || !strings.Contains(sent, "/personal/a/Video.mp4") || strings.Contains(sent, "<video") {
+		t.Errorf("the message is %s", sent)
+	}
+}
+
+// A new token is asked for when the one there is isn't taken, once.
+func TestClipToken(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	b.remote.media = "https://eu-prod.asyncgw.teams.microsoft.com/v1"
+	n := 0
+	p.mu.Lock()
+	p.media = func(string, string, map[string]string, []byte) (int, string) { n++; return 401, "" }
+	p.mu.Unlock()
+	old := clipWait
+	clipWait = func(int) time.Duration { return time.Millisecond }
+	t.Cleanup(func() { clipWait = old })
+	if _, err := b.sendClip(context.Background(), chatID, demo.Upload{Data: filmed(time.Second, 640, 360, 10)}); !isStatus(err, 401) || n != 2 {
+		t.Errorf("%v after %d tries", err, n)
+	}
+}
+
+// Five minutes of a clip are more than what most files have: all of it goes, and its
+// bytes stay in one place only.
+func TestClipWhole(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	dm, _ := b.idOf(chatID)
+	b.remote.media = "https://eu-prod.asyncgw.teams.microsoft.com/v1"
+	data := filmed(290*time.Second, 1280, 720, 70<<20)
+	got, last := sha256.New(), ""
+	p.mu.Lock()
+	p.media = func(method, at string, h map[string]string, body []byte) (int, string) {
+		if strings.HasSuffix(at, "/original") {
+			got.Write(body)
+			last = h["Content-Range"]
+		}
+		return 201, map[bool]string{true: `{"id":"0-eu-d9-novo"}`}[method == "POST"]
+	}
+	p.hook = func(method, url, _ string, _ bool) (int, string) {
+		if method == "POST" && strings.HasSuffix(url, "/messages") {
+			return 201, `{"OriginalArrivalTime":1785753000123}`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	r := call("files.getUploadURL", "filename", "Video.mp4", "length", strconv.Itoa(len(data)), "subtype", vclip.VideoSubtype)
+	id, _ := r["file"].(string)
+	var form bytes.Buffer
+	mw := multipart.NewWriter(&form)
+	_ = mw.WriteField("token", b.Session().Creds().Token)
+	fw, _ := mw.CreateFormFile("file", "Video.mp4")
+	_, _ = fw.Write(data)
+	mw.Close()
+	res, err := http.Post(r["upload_url"].(string), mw.FormDataContentType(), &form)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("%v: %v", res, err)
+	}
+	res.Body.Close()
+	call("files.completeUpload", "files", `[{"id":"`+id+`","title":"Video.mp4","subtype":"`+vclip.VideoSubtype+`"}]`)
+	if r := call("files.share", "files", id, "channel", dm, "client_msg_id", "aaaa"); r["ok"] != true {
+		t.Fatal(r)
+	}
+	if want := sha256.Sum256(data); !bytes.Equal(got.Sum(nil), want[:]) || !strings.HasSuffix(last, "/"+strconv.Itoa(len(data))) {
+		t.Errorf("it arrived otherwise: the last piece was %q of %d", last, len(data))
+	}
+	if up, _ := b.Session().FS.File(id); len(up.Data()) != 0 {
+		t.Errorf("%d bytes stay with the upload", len(up.Data()))
+	}
+}
+
+// What was just sent is kept while it isn't much, and then let go of.
+func TestClipsKept(t *testing.T) {
+	b := &Bridge{}
+	gone := make(chan int, 8)
+	keep := func(i, size int) {
+		c := &sentClip{conv: "x", data: make([]byte, size)}
+		runtime.SetFinalizer(c, func(*sentClip) { gone <- i })
+		b.keepClip(strconv.Itoa(i), c)
+	}
+	has := func(want ...string) {
+		t.Helper()
+		if got := slices.Sorted(maps.Keys(b.sentClips)); !slices.Equal(got, want) {
+			t.Errorf("it has %q, not %q", got, want)
+		}
+	}
+	keep(1, clipsMax/4)
+	keep(2, clipsMax/4)
+	has("1", "2")
+	keep(3, clipsMax*3/4)
+	has("2", "3")
+	keep(4, clipsMax+1) // the last one always
+	has("4")
+	for range 50 {
+		if runtime.GC(); len(gone) == 3 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(gone) != 3 {
+		t.Errorf("%d of the 3 let go of are gone", len(gone))
+	}
+	b.dropClips()
+	has()
 }
 
 func TestClipWords(t *testing.T) {
