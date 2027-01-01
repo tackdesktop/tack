@@ -281,7 +281,7 @@ func (p *Preview) onFrame(gen, from uint64, f *CameraFrame) {
 // may be hidden, or gone. The next Frame turns it on again.
 func (p *Preview) rest(gen uint64) {
 	p.mu.Lock()
-	if gen != p.camGen || p.closed {
+	if gen != p.camGen || p.closed || time.Since(p.askedAt) <= p.rests { // or somebody looked just now
 		p.mu.Unlock()
 		return
 	}
@@ -293,6 +293,7 @@ func (p *Preview) rest(gen uint64) {
 	if cam != nil {
 		cam.Close()
 	}
+	p.changed() // a window that does draw it asks for the next
 }
 
 // Camera is the preview camera's status.

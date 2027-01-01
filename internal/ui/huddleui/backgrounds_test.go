@@ -223,17 +223,26 @@ func TestCameraPreview(t *testing.T) {
 	h.click(8, 2*100)
 	waitFor(t, "it closes", func() bool { h.frame(); return h.top() == nil && cams.now() == "" })
 
-	// the window closed with it open, and then the huddle over, with no frame after
+	// the window closed with it open, and then the huddle over, with no frame after: at
+	// once, not when it would rest anyway
+	off := func(what string) {
+		t.Helper()
+		for end := time.Now().Add(time.Second); cams.now() != ""; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s: the camera is still on", what)
+			}
+		}
+	}
 	h.menu("Video preview")
 	p = h.top().(*cameraPreview)
 	waitFor(t, "a picture", shown)
 	e.w.dropOverlays()
-	waitFor(t, "the camera off with its window", func() bool { return cams.now() == "" })
+	off("the window closed")
 	h.menu("Video preview")
 	p = h.top().(*cameraPreview)
 	waitFor(t, "a picture", shown)
 	e.c.ended(nil)
-	waitFor(t, "the camera off with the huddle", func() bool { return cams.now() == "" })
+	off("the huddle over")
 }
 
 type bgHost struct {

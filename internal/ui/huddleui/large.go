@@ -50,6 +50,8 @@ const (
 	compactWinH  = 351
 	largeWinW    = 1680
 	largeWinH    = 1050
+	minWinW      = 455
+	minWinH      = 302
 	gridGap      = 16
 	gridTileMax  = 450
 	gridTileMin  = 106
@@ -151,6 +153,22 @@ func (g *sizing) room(by image.Point, now time.Time) image.Point {
 	return g.size.Add(by)
 }
 
+// giveBack is the size to ask for once no panel is at the side; false where there is
+// nothing to give back, or it isn't the time: the window fills the display, or is
+// still that big on its way back.
+func (g *sizing) giveBack(now time.Time) (image.Point, bool) {
+	if g.asking || !g.windowed || g.leaving != (image.Point{}) || g.side == (image.Point{}) {
+		return image.Point{}, false
+	}
+	size := g.room(image.Point{}.Sub(g.side), now)
+	size = image.Pt(max(size.X, min(g.size.X, minWinW)), max(size.Y, min(g.size.Y, minWinH))) // it was made smaller since
+	if size == g.size {
+		g.side, g.asking = image.Point{}, false
+		return size, false
+	}
+	return size, true
+}
+
 // measured takes the size a frame has.
 func (g *sizing) measured(size image.Point, now time.Time) {
 	g.size = size
@@ -180,7 +198,7 @@ func (g *sizing) opening(l WindowLayouts) []app.Option {
 	if !f.Placed && f.Width > 0 {
 		w, h = f.Width, f.Height
 	}
-	out := []app.Option{app.Title("Huddle - " + AppName), app.Size(unit.Dp(w), unit.Dp(h)), app.MinSize(unit.Dp(455), unit.Dp(302))}
+	out := []app.Option{app.Title("Huddle - " + AppName), app.Size(unit.Dp(w), unit.Dp(h)), app.MinSize(unit.Dp(minWinW), unit.Dp(minWinH))}
 	ds := displays()
 	if len(ds) == 0 || !f.Placed && !l.Large {
 		return out
@@ -309,14 +327,17 @@ func (w *window) measure(gtx C) {
 	}
 	if g := &w.sizes; !g.asking && !w.chat.open && !w.panel.shown {
 		w.chat.widened, w.panel.widened = false, false
-		if g.windowed && g.side != (image.Point{}) { // the panel closed
-			w.askSize(g.room(image.Point{}.Sub(g.side), gtx.Now))
+		if size, ok := g.giveBack(gtx.Now); ok { // the panel closed
+			w.askSize(size)
 		}
 	}
 }
 
 // askSize asks for a size in dp.
 func (w *window) askSize(size image.Point) {
+	if w.askedFor != nil {
+		w.askedFor(size)
+	}
 	if w.w != nil {
 		win := w.w
 		go win.Option(app.Size(unit.Dp(size.X), unit.Dp(size.Y))) // never from a frame (close)
@@ -998,13 +1019,14 @@ func (w *window) fullScreen(on bool) {
 
 // largeUI is what the large window adds to one.
 type largeUI struct {
-	leftFull  func()   // tests
-	large     bool     // this frame's size
-	sizes     sizing   // large.go
-	onStage   string   // the screen share on the stage, by video key
-	shares    []string // those this window has
-	seen      []string // and those in windows of their own
-	expanded  bool     // only the screen: Slack's isFullscreen
+	leftFull  func()                 // tests
+	askedFor  func(size image.Point) // tests
+	large     bool                   // this frame's size
+	sizes     sizing                 // large.go
+	onStage   string                 // the screen share on the stage, by video key
+	shares    []string               // those this window has
+	seen      []string               // and those in windows of their own
+	expanded  bool                   // only the screen: Slack's isFullscreen
 	page      int
 	stripList widget.List
 	zoom      zoom          // zoom.go

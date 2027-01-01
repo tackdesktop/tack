@@ -444,8 +444,6 @@ func (s *Session) cameraDesc() *streamDesc {
 		GroupID: camGroupID, AttendeeID: s.join.Attendee.AttendeeID, MediaType: mediaVideo}
 }
 
-// onCameraFrame runs on the camera's goroutine: the background effect,
-// the preview, then (when published) encode and send.
 // fromCamera is onCameraFrame for one opening of a camera.
 func (s *Session) fromCamera() func(*CameraFrame) {
 	n := openings.Add(1)
@@ -460,6 +458,8 @@ func (s *Session) fromCamera() func(*CameraFrame) {
 // openings counts the cameras opened.
 var openings atomic.Uint64
 
+// onCameraFrame runs on the camera's goroutine: the background effect,
+// the preview, then (when published) encode and send.
 func (s *Session) onCameraFrame(f *CameraFrame) {
 	c := &s.cam
 	if f == nil || f.W < 16 || f.H < 16 {

@@ -140,6 +140,7 @@ func TestPreviewUnseen(t *testing.T) {
 	for end := time.Now().Add(2 * unseenFor); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		p.Frame()
 	}
+	p.rest(p.camGen) // it was about to, when somebody looked
 	if open.Load() != 1 || opened.Load() != 1 {
 		t.Fatalf("while looked at: %d open, opened %d times", open.Load(), opened.Load())
 	}

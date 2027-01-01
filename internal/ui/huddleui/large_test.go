@@ -13,9 +13,11 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/slack"
@@ -257,6 +259,103 @@ func TestHuddleWindowSideRoom(t *testing.T) {
 	at(&g, app.Windowed, large.rect())
 	if g.kept != want {
 		t.Errorf("back: %+v, was %+v", g.kept, want)
+	}
+}
+
+// What a panel took is given back once, in a window that isn't the display's, and never
+// more than the window can spare.
+func TestGiveBack(t *testing.T) {
+	e, _, _ := crowd(t, false, 3)
+	w := e.w
+	var asked []image.Point
+	w.askedFor = func(size image.Point) { asked = append(asked, size) }
+	now := time.Now()
+	frame := func(x, y int) {
+		now = now.Add(20 * time.Millisecond)
+		w.measure(C{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: now, Constraints: layout.Exact(image.Pt(x, y))})
+	}
+	with := func(side image.Point) {
+		asked = nil
+		w.sizes = sizing{windowed: true, side: side}
+		w.chat.open = true
+	}
+
+	// the person made it narrower than the panel's room, with one panel and with both
+	for _, side := range []image.Point{{X: chatPanelW, Y: 168}, {X: 2 * chatPanelW}} {
+		with(side)
+		frame(969, 519)
+		frame(520, 320)
+		w.chat.open = false
+		frame(520, 320)
+		if len(asked) != 1 || asked[0].X != minWinW || asked[0].Y < minWinH || asked[0].Y > 320 {
+			t.Errorf("%v beside it in 520x320: asked for %v", side, asked)
+		}
+		frame(asked[0].X, asked[0].Y)
+		frame(asked[0].X, asked[0].Y)
+		if len(asked) != 1 || w.sizes.side != (image.Point{}) {
+			t.Errorf("then %v, %v beside it", asked, w.sizes.side)
+		}
+	}
+	with(image.Pt(chatPanelW, 0)) // as small as it gets: nothing to ask for
+	frame(minWinW, minWinH)
+	w.chat.open = false
+	frame(minWinW, minWinH)
+	if len(asked) != 0 || w.sizes.side != (image.Point{}) || w.sizes.asking {
+		t.Errorf("the smallest: asked for %v, %v beside it", asked, w.sizes.side)
+	}
+
+	// closed over the whole display: once the window is back to its own size
+	with(image.Pt(chatPanelW, 168))
+	frame(969, 519)
+	w.sizes.kept.Expanded = WindowFrame{Width: 1200, Height: 800}
+	w.sizes.note(app.Config{Mode: app.Fullscreen}, now)
+	frame(1512, 982)
+	w.chat.open = false
+	frame(1512, 982)
+	w.sizes.note(app.Config{Mode: app.Windowed}, now)
+	frame(1512, 982) // the mode comes before the size
+	if len(asked) != 0 {
+		t.Fatalf("at the display's size it asked for %v", asked)
+	}
+	frame(969, 519)
+	if want := image.Pt(969-chatPanelW, 519-168); len(asked) != 1 || asked[0] != want {
+		t.Fatalf("back in the window it asked for %v, not %v", asked, want)
+	}
+	frame(asked[0].X, asked[0].Y)
+	if l := w.sizes.kept; l.Expanded.Width != 1200 || l.Large || l.Compact.Width != 969-chatPanelW {
+		t.Errorf("kept %+v", l)
+	}
+}
+
+// A screen in a window of its own: its button says what it does, however full screen
+// was left.
+func TestPopoutFullScreen(t *testing.T) {
+	e, _, share := crowd(t, false, 3)
+	share(1)
+	w := &window{c: e.c, th: e.w.th, clicks: map[string]*widget.Clickable{}, popout: "share-1", popoutUser: huddle.FakeRemoteUser, tweak: e.w.tweak}
+	w.vids.set = map[string]paint.ImageOp{"share-1": testScreen()}
+	left := 0
+	w.leftFull = func() { left++; w.sizes.full = false }
+	h := &hand{t: t, e: &shotEnv{w: w}, r: new(input.Router), w: 900, h: 600}
+	h.frame()
+	w.sizes.full = true // the system says so
+	h.frame()
+	h.r.Queue(key.Event{Name: key.NameEscape, State: key.Press}, key.Event{Name: key.NameEscape, State: key.Release})
+	h.frame()
+	h.frame()
+	if left != 1 {
+		t.Fatalf("Escape: left %d times", left)
+	}
+	w.sizes.full = true
+	w.click("pop-full").Click()
+	h.frame()
+	if left != 2 {
+		t.Errorf("the button: left %d times", left)
+	}
+	w.click("pop-full").Click() // and in a window it fills the display
+	h.frame()
+	if left != 2 || !w.expanded {
+		t.Errorf("the button again: left %d times, asked for the display: %v", left, w.expanded)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"sync"
 
-	"gioui.org/app"
 	"gioui.org/io/system"
 	"gioui.org/widget"
 
@@ -134,12 +133,7 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 		return
 	}
 	if w.click("pop-full").Clicked(gtx) {
-		w.full = !w.full
-		if w.full {
-			w.w.Option(app.Fullscreen.Option())
-		} else {
-			w.w.Option(app.Windowed.Option())
-		}
+		w.fullScreen(!w.sizes.full)
 	}
 	if w.click("pop-back").Clicked(gtx) {
 		w.c.closePopout(w.popout)
@@ -181,7 +175,7 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 	bs := gtx.Dp(36)
 	full := "window-expand"
 	fullTip := nsHuddles.T("Go full screen")
-	if w.full {
+	if w.sizes.full { // Escape and the system leave it too
 		full, fullTip = "window-expand-filled", nsHuddles.T("Exit full screen")
 	}
 	btns := []struct{ id, icon, tip string }{

@@ -42,7 +42,6 @@ type window struct {
 	mic    micBanner
 	notice string
 	noteAt time.Time
-	full   bool
 	cam    camUI        // window_camera.go
 	phase  huddle.Phase // this frame's (tiles: your spinner until connected)
 
