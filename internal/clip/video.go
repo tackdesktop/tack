@@ -239,7 +239,9 @@ func (r *VideoRecorder) SetMic(on bool) {
 		return
 	}
 	r.micOn = on
-	r.openMic(on)
+	if r.state <= Paused { // later it is for the next one
+		r.openMic(on)
+	}
 	r.mu.Unlock()
 	r.changed()
 }
@@ -363,13 +365,13 @@ func (r *VideoRecorder) Ready() bool {
 // here is never of a try before it.
 func (r *VideoRecorder) onBooth() {
 	r.mu.Lock()
-	state, pick := r.state, r.pick
+	state, pick, turn := r.state, r.pick, r.turn
 	r.mu.Unlock()
 	cam, scr := r.booth.Camera().State, r.booth.Screen().State
 	switch state {
 	case Counting:
 		if pick != nil && scr > huddle.ShareOn {
-			r.Stop() // and the window says that it can't be recorded
+			r.stop(turn) // and the window says that it can't be recorded
 		}
 	case Filming, Paused:
 		if pick != nil && !scr.Sharing() { // its window was closed
@@ -380,7 +382,7 @@ func (r *VideoRecorder) onBooth() {
 			r.mu.Unlock()
 		}
 		if cam != huddle.CameraOn && cam != huddle.CameraStarting && !scr.Sharing() {
-			r.Stop() // nothing is left to record
+			r.stop(turn) // nothing is left to record
 		}
 	}
 	r.changed()
@@ -417,7 +419,7 @@ func (r *VideoRecorder) Start() {
 	turn := r.turn
 	r.mu.Unlock()
 	r.onBooth() // it may have failed already
-	go r.count(turn)
+	go r.count(turn, r.o.Second)
 }
 
 // Put has f, a file, in the place of a clip: what was on is let go, as when one is done.
@@ -437,13 +439,13 @@ func (r *VideoRecorder) Put(f VideoFile) bool {
 	return true
 }
 
-func (r *VideoRecorder) count(turn uint64) {
+func (r *VideoRecorder) count(turn uint64, second time.Duration) {
 	for {
 		if r.o.PlayCount != nil {
 			r.o.PlayCount()
 		}
 		select {
-		case <-time.After(r.o.Second):
+		case <-time.After(second):
 		case <-r.ctx.Done():
 			return
 		}
@@ -527,7 +529,7 @@ func (r *VideoRecorder) tick(turn uint64) {
 		r.take.screen = r.take.screen || screen
 		r.mu.Unlock()
 		if over {
-			r.Stop()
+			r.stop(turn)
 			return
 		}
 		if filming {
@@ -565,6 +567,18 @@ func (r *VideoRecorder) Resume() {
 // and the camera, the microphone and the screen are let go.
 func (r *VideoRecorder) Stop() {
 	r.mu.Lock()
+	turn := r.turn
+	r.mu.Unlock()
+	r.stop(turn)
+}
+
+// stop is Stop of that take, and of none after it.
+func (r *VideoRecorder) stop(turn uint64) {
+	r.mu.Lock()
+	if r.turn != turn {
+		r.mu.Unlock()
+		return
+	}
 	switch r.state {
 	case Counting:
 		r.turn++
@@ -582,7 +596,7 @@ func (r *VideoRecorder) Stop() {
 	}
 	r.before = r.elapsed()
 	r.state = Wrapping
-	long, turn, take := r.before, r.turn, r.take
+	long, take := r.before, r.take
 	r.take = nil
 	r.openMic(false)
 	r.mu.Unlock()
@@ -591,17 +605,15 @@ func (r *VideoRecorder) Stop() {
 		screen := r.booth.Screen().State.Sharing()
 		r.booth.EndRecord()
 		r.booth.SetCamera(false)
-		r.booth.StopScreen()
+		if screen {
+			r.booth.StopScreen()
+		}
 		f, err := take.wrap(long)
 		if errors.Is(err, errNoPictures) { // it ended before the first: as if it hadn't begun
-			r.mu.Lock()
-			still := r.turn == turn
-			r.mu.Unlock()
-			if still {
-				r.Restart()
-			}
+			r.restart(turn, false)
 			return
 		}
+		r.booth.StopScreen()
 		if err != nil {
 			r.broke(turn, err)
 			return
@@ -628,7 +640,7 @@ func (r *VideoRecorder) fail(t *videoTake, err error) {
 	case !now:
 	case t.begun():
 		log.Printf("clip: it ends here: %v", err)
-		r.Stop()
+		r.stop(turn)
 	default:
 		r.broke(turn, err)
 	}
@@ -657,7 +669,16 @@ func (r *VideoRecorder) broke(turn uint64, err error) {
 // Restart throws away what there is, and what was on is on again.
 func (r *VideoRecorder) Restart() {
 	r.mu.Lock()
-	if r.state == Closed || r.state == Framing {
+	turn := r.turn
+	r.mu.Unlock()
+	r.restart(turn, true)
+}
+
+// restart is Restart of that take. Without clean a screen that failed stays so, for the
+// window to say.
+func (r *VideoRecorder) restart(turn uint64, clean bool) {
+	r.mu.Lock()
+	if r.turn != turn || r.state == Closed || r.state == Framing {
 		r.mu.Unlock()
 		return
 	}
@@ -675,7 +696,9 @@ func (r *VideoRecorder) Restart() {
 			take.end()
 		}()
 	}
-	r.booth.StopScreen()
+	if clean || r.booth.Screen().State.Sharing() {
+		r.booth.StopScreen()
+	}
 	if camera {
 		r.booth.SetCamera(true)
 	}
@@ -755,13 +778,15 @@ func (t *videoTake) wrap(long time.Duration) (VideoFile, error) {
 	}
 	defer t.endLocked()
 	if t.enc != nil {
+		var err error
 		if n := int(long*Rate/time.Second) - t.heard; n > 0 {
-			if err := t.silence(n); err != nil {
-				return VideoFile{}, err
-			}
+			err = t.silence(n)
 		}
-		if err := t.enc.encode(nil, true, t.movie.packet); err != nil {
-			return VideoFile{}, err
+		if err == nil {
+			err = t.enc.encode(nil, true, t.movie.packet)
+		}
+		if err != nil { // the pictures are still good, with the sound there is
+			log.Printf("clip: its sound ends before it: %v", err)
 		}
 	}
 	data, err := t.movie.finish(long)

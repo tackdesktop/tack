@@ -135,7 +135,7 @@ func (c *Controller) openBackgrounds(b *backgroundPicker) {
 			if backdrop.IsYours(b.pick) {
 				file.Label, file.Icon, file.Kind = i18n.L("Remove image"), "close", popups.BtnDanger
 			}
-			if b.from == nil && b.s != b.c.Session() { // the huddle is over
+			if b.from == nil && b.s != b.c.Session() || b.from != nil && !b.c.ClipOpen() { // the huddle, or the recorder, is over
 				b.m.Dismiss()
 			}
 			for _, k := range b.keys {

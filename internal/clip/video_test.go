@@ -30,6 +30,8 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 type kit struct {
 	cam, scr, mic atomic.Int32
 	denied        atomic.Bool // the screen can't be captured
+	stuck         atomic.Bool // it doesn't say so until late has why
+	late          chan error
 }
 
 func (k *kit) on() string {
@@ -62,9 +64,13 @@ func (c *kitCamera) Close()                                  { c.Camera.Close();
 type kitScreen struct {
 	huddle.ScreenCapture
 	counted
+	k *kit
 }
 
 func (c *kitScreen) Start(f func(*huddle.CameraFrame), a func([]int16), e func(error)) error {
+	if c.k.stuck.Load() {
+		return <-c.k.late
+	}
 	c.began()
 	return c.ScreenCapture.Start(f, a, e)
 }
@@ -88,7 +94,7 @@ func studio(t *testing.T, o VideoOptions) *VideoRecorder {
 		t.Skip("nothing encodes video here")
 	}
 	o.Booth.Logf = t.Logf
-	k := &kit{}
+	k := &kit{late: make(chan error)}
 	o.Booth.OpenCamera = func(func(string, ...any)) (huddle.Camera, error) {
 		return &kitCamera{huddle.NewTestCamera(320, 180, 30), counted{n: &k.cam}}, nil
 	}
@@ -96,7 +102,7 @@ func studio(t *testing.T, o VideoOptions) *VideoRecorder {
 		if k.denied.Load() {
 			return nil, fmt.Errorf("%w: no", huddle.ErrShareDenied)
 		}
-		return &kitScreen{huddle.NewTestScreen(640, 400, 15, false), counted{n: &k.scr}}, nil
+		return &kitScreen{huddle.NewTestScreen(640, 400, 15, false), counted{n: &k.scr}, k}, nil
 	}
 	o.OpenMic = func() huddle.Device { return &kitMic{huddle.NewToneDevice(440), counted{n: &k.mic}} }
 	if o.Second == 0 {
@@ -328,7 +334,10 @@ func TestVideoPut(t *testing.T) {
 		t.Error("another went over it")
 	}
 	r.SetCamera(true) // late
-	off(t, r, "the camera asked for too late")
+	if r.SetMic(true); func() bool { _, st := r.Mic(); return st != huddle.MicOK }() {
+		t.Error("the microphone is on for a clip that is made")
+	}
+	off(t, r, "the camera and the microphone asked for too late")
 	r.Restart()
 	waitFor(t, "camera again", r.Ready)
 	waitFor(t, "sound again", func() bool { return r.Level() > .3 })
@@ -340,7 +349,7 @@ func TestVideoPut(t *testing.T) {
 // A screen that can't be captured says so until it is let go of, and isn't taken for the
 // failure of the next try.
 func TestVideoDenied(t *testing.T) {
-	r := studio(t, VideoOptions{Camera: true, Second: 40 * time.Millisecond})
+	r := studio(t, VideoOptions{Camera: true, Second: time.Minute}) // what fails does so before it ends
 	k := kits[r]
 	waitFor(t, "camera", r.Ready)
 	var quit atomic.Bool
@@ -378,6 +387,28 @@ func TestVideoDenied(t *testing.T) {
 	}
 }
 
+// deafEncoder takes no more sound.
+type deafEncoder struct{ soundEncoder }
+
+func (deafEncoder) encode([]int16, bool, func([]byte)) error { return errors.New("no more") }
+
+// A screen that fails once the countdown is over, before its first picture, is said as one
+// that failed before.
+func TestVideoScreenLate(t *testing.T) {
+	r := studio(t, VideoOptions{})
+	k := kits[r]
+	k.stuck.Store(true)
+	r.Pick(&huddle.ShareSource{ID: "screen:1:0"})
+	r.Start()
+	waitFor(t, "recording", func() bool { return r.State() == Filming })
+	k.late <- errors.New("it took too long")
+	waitFor(t, "way back", func() bool { return r.State() == Framing })
+	if st := r.Booth().Screen().State; st != huddle.ShareFailed {
+		t.Errorf("the screen is %v", st)
+	}
+	off(t, r, "a screen that failed late")
+}
+
 // An encoder that stops ends the clip there; one that made nothing breaks it, and a clip
 // that ended before its first picture is as if it hadn't begun.
 func TestVideoStops(t *testing.T) {
@@ -397,6 +428,16 @@ func TestVideoStops(t *testing.T) {
 	waitFor(t, "file", func() bool { return r.State() == Filmed })
 	if f, _ := r.File(); f.Duration < 300*time.Millisecond {
 		t.Errorf("%v of it are left", f.Duration)
+	}
+	r.Restart()
+	k = film() // the sound's own, which fails again as the file is made
+	waitFor(t, "pictures again", func() bool { return k.begun() && r.Elapsed() > 300*time.Millisecond })
+	k.mu.Lock()
+	k.enc = deafEncoder{k.enc}
+	k.mu.Unlock()
+	waitFor(t, "file without the rest of its sound", func() bool { return r.State() == Filmed || r.State() == Broken })
+	if f, ok := r.File(); !ok || f.Duration < 300*time.Millisecond {
+		t.Errorf("with the sound gone it is %v, %v", r.State(), r.Err())
 	}
 	r.Restart()
 	k = film()

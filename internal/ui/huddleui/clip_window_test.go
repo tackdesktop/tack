@@ -320,8 +320,8 @@ func TestClipWindowBack(t *testing.T) {
 				}
 			}()
 		}
+		quit.Store(true) // the last ones come with the end, and nothing after it
 		w.m.Close()
-		quit.Store(true)
 		all.Wait()
 		w.mu.Lock()
 		panel := w.panel
@@ -332,6 +332,31 @@ func TestClipWindowBack(t *testing.T) {
 	}
 	if steps.n != 120 {
 		t.Errorf("it moved %d times", steps.n)
+	}
+}
+
+// A change told of before the end and looked at after it opens nothing.
+func TestClipWindowStale(t *testing.T) {
+	var panels atomic.Int32
+	old := runPanel
+	t.Cleanup(func() { runPanel = old })
+	runPanel = func(*miniPanel) { panels.Add(1) }
+	h, w := studio(t, 900, 760, ClipOptions{})
+	h.e.c.NoWindow = false
+	w.rec.Pick(&huddle.ShareSource{ID: "screen:1:0", DisplayID: "1"})
+	w.rec.Start()
+	waitFor(t, "the panel", func() bool { return panels.Load() == 1 })
+	w.mu.Lock()
+	told := make(chan struct{})
+	go func() { w.changed(); close(told) }()
+	time.Sleep(50 * time.Millisecond) // it waits
+	w.rec.Close()
+	w.panel, w.hid = nil, ""
+	w.mu.Unlock()
+	<-told
+	time.Sleep(20 * time.Millisecond)
+	if n := panels.Load(); n != 1 {
+		t.Errorf("%d panels were opened", n)
 	}
 }
 

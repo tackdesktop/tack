@@ -297,7 +297,7 @@ func (w *clipWindow) recording() bool {
 
 // mayClose asks, once something would be lost.
 func (w *clipWindow) mayClose() bool {
-	if w.took == nil && !w.recording() {
+	if w.took == nil && !w.recording() && w.rec.State() != vclip.Filmed { // it may not have been drawn yet
 		return true
 	}
 	if w.asking {
@@ -424,6 +424,7 @@ func (w *clipWindow) prepare(gtx C) {
 		w.pickFile()
 	}
 	if w.record.Clicked(gtx) {
+		w.noAlert = false
 		w.rec.Start()
 	}
 	if w.share.Clicked(gtx) {
