@@ -96,8 +96,9 @@
 | Rename a group, add and remove people, leave | 🧪 |
 | Add people to a conversation between two, which starts a new one with everybody | 🧪 |
 | Browse the channels you hide in Teams | ✅ |
-| Join and leave a channel (shows and hides it in Teams) | ✅ |
+| Join and leave a channel (shows and hides it in Teams) | ✅ leaving a private one is for good, and 🧪 |
 | Who manages a channel, in its details | ✅ the team's owners, or a private channel's own |
+| Change who is in a private channel, and who manages it, for its owners | 🧪 not in one shared with other teams |
 | Create, rename, describe and delete a channel | 🧪 |
 | Only what the team lets you do is offered | ✅ |
 | A channel created or renamed while Tack is open | 🧪 |

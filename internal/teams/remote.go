@@ -259,7 +259,7 @@ func (r *Remote) run(ctx context.Context, what, expr string, out any) error {
 	}
 	a := res.Results[0]
 	if a.Status < 200 || a.Status > 299 {
-		return statusError{what, a.Status}
+		return withReason(statusError{what, a.Status}, a.Body)
 	}
 	if out == nil {
 		return nil
@@ -497,6 +497,7 @@ type rawTeam struct {
 		IsArchived  bool                                  `json:"isArchived"`
 		IsDeleted   bool                                  `json:"isDeleted"`
 		Substrate   string                                `json:"substrateGroupId"`
+		Role        int                                   `json:"memberRole"` // as the team's
 		IsGeneral   bool                                  `json:"isGeneral"`
 		IsFavorite  *bool                                 `json:"isFavorite"`
 		Notify      json.RawMessage                       `json:"channelNotificationSettings"`

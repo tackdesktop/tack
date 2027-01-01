@@ -106,7 +106,7 @@ func TestTackCommandsAsk(t *testing.T) {
 	}
 
 	in := func(team string, may bool) (*core.InviteModalRequest, error) {
-		c.TeamOf = func(string) (string, bool) { return team, may }
+		c.TeamOf = func(string) (string, bool, bool) { return team, true, may }
 		r, err := c.Command(ctx, core.CommandOpts{Channel: ch, Command: "/invite", Text: "@x", Params: who})
 		return r.Invite, err
 	}

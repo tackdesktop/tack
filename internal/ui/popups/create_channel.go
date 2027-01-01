@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -671,10 +672,44 @@ func (p *AddPeopleModal) note() string {
 	case "mpim":
 		return i18n.L("They see what is said from now on, not what was said before.")
 	}
-	if team, _ := a.InviteTeam(p.ch.ID); team != "" {
+	whole, may := a.InviteTeam(p.ch.ID)
+	switch team := a.ChannelTeam(p.ch.ID); {
+	case !may:
+		return NobodyToAdd(a, p.ch)
+	case whole != "":
 		return i18n.F("Everyone in {team} is already in it. Who you add joins the whole team, with all its open channels.", "team", team)
+	case team != "":
+		return i18n.F("Only people of {team} can be in this channel.", "team", team)
 	}
 	return ""
+}
+
+// warns reports whether note is of what comes with adding somebody, and not
+// only of who can be.
+func (p *AddPeopleModal) warns() bool {
+	return p.huddle == nil && p.ch.Kind != "private" && p.note() != ""
+}
+
+// may reports whether the viewer can add anybody there.
+func (p *AddPeopleModal) may() bool {
+	a := p.h.Core()
+	if p.huddle != nil || a == nil || !a.NotSlack || p.ch.Kind == "im" || p.ch.Kind == "mpim" {
+		return true
+	}
+	_, may := a.InviteTeam(p.ch.ID)
+	return may
+}
+
+// NobodyToAdd says who adds people to a channel where the viewer doesn't.
+func NobodyToAdd(a *core.App, ch core.Conv) string {
+	whole, _ := a.InviteTeam(ch.ID)
+	switch {
+	case whole != "":
+		return i18n.F("Only an owner of {team} can add people to it.", "team", whole)
+	case ch.Kind == "private":
+		return i18n.L("Only a Channel Manager can add people to this channel.")
+	}
+	return i18n.L("People can’t be added to this channel from here.")
 }
 
 // NewAddPeopleModal builds the invite step for a channel just created.
@@ -687,7 +722,7 @@ func NewAddPeopleModal(h Host, ch core.Conv) *AddPeopleModal {
 		ic = "lock"
 	}
 	p.skip = &ModalButton{Label: nsCreateCh.T(ccSkip), Kind: BtnOutline}
-	p.add = &ModalButton{Label: nsCreateCh.T(ccAdd), Kind: BtnPrimary, Enabled: func() bool { return !p.adding }, Do: func() bool { p.Add(); return false }}
+	p.add = &ModalButton{Label: nsCreateCh.T(ccAdd), Kind: BtnPrimary, Enabled: func() bool { return !p.adding && p.may() }, Do: func() bool { p.Add(); return false }}
 	// "Add people to {channelName}" (channel_invite): the text around the
 	// channel entity (icon and name)
 	pre, post := "", ""
@@ -764,7 +799,7 @@ func (p *AddPeopleModal) sync() {
 
 // Add invites the picked people (conversations.invite) and closes.
 func (p *AddPeopleModal) Add() {
-	if p.adding || len(p.picked) == 0 {
+	if p.adding || len(p.picked) == 0 || !p.may() {
 		return
 	}
 	p.adding = true
@@ -782,11 +817,7 @@ func (p *AddPeopleModal) Add() {
 		p.h.Toast(i18n.L("Nobody was added: another workspace is open now."))
 		return
 	}
-	wait := asyncTimeout
-	if a != nil && a.NotSlack {
-		wait = 40 * time.Second // the service takes up to 30: "couldn't" would be said of what then happens
-	}
-	runFor(p.h, wait, func(ctx context.Context) (core.Conv, error) {
+	runFor(p.h, writeTimeout(a), func(ctx context.Context) (core.Conv, error) {
 		if a == nil {
 			return core.Conv{}, context.Canceled
 		}
@@ -800,6 +831,20 @@ func (p *AddPeopleModal) Add() {
 			// the add people modal's SUBMIT_ERROR fallback, the modal kept
 			// open (its getInviteErrorMessage table isn't ported)
 			log.Printf("popups: conversations.invite: %v", err)
+			if left := core.RefusedPeople(err); len(left) > 0 { // the others are in
+				p.picked = slices.DeleteFunc(p.picked, func(u core.User) bool {
+					in := !slices.Contains(left, u.ID)
+					if in && p.in != nil {
+						p.in[u.ID] = true
+					}
+					return in
+				})
+				p.sync()
+			}
+			if why := a.PeopleRefusal(err, p.ch.ID, ids...); why != "" {
+				p.h.Toast(why)
+				return
+			}
 			p.h.Toast(i18n.T("channel_invite", "Couldn’t add {erroredCount, plural, =1 {# person} other {# people}} to the channel. Please try again.", "erroredCount", len(ids)))
 			return
 		}
@@ -872,7 +917,7 @@ func (p *AddPeopleModal) events(gtx layout.Context) {
 		case widget.SubmitEvent:
 			if len(p.results) > 0 {
 				p.Pick(p.results[0])
-			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" && (p.note() == "" || p.huddle != nil) {
+			} else if len(p.picked) > 0 && strings.TrimSpace(p.ed.Text()) == "" && !p.warns() {
 				p.Add() // with something to read first, only the button adds
 			}
 		}

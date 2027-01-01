@@ -702,7 +702,7 @@ func (a *App) join(ctx context.Context, ch string, exp int64) (Conv, error) {
 	var res struct {
 		Channel slack.Conversation `json:"channel"`
 	}
-	if err := a.C.Call(ctx, "conversations.join", joinParams(ch, exp), &res); err != nil {
+	if err := a.C.Call(slack.NoBackoff(ctx), "conversations.join", joinParams(ch, exp), &res); err != nil {
 		return Conv{}, err
 	}
 	a.setTemp(ch, exp)
@@ -722,7 +722,7 @@ func (a *App) Leave(ctx context.Context, ch string) error {
 	if strings.HasPrefix(ch, "D") {
 		m = "conversations.close"
 	}
-	if err := a.C.Call(ctx, m, url.Values{"channel": {ch}}, nil); err != nil {
+	if err := a.C.Call(slack.NoBackoff(ctx), m, url.Values{"channel": {ch}}, nil); err != nil {
 		return err
 	}
 	if m == "conversations.close" {

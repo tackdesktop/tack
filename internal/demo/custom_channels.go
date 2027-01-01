@@ -2,6 +2,7 @@ package demo
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -26,8 +27,42 @@ type Channels interface {
 	Show(ch string, on bool) error
 	Describe(ch, text string) error
 	DeleteChannel(ch string) error
+	// Quit takes the viewer out of a channel for good, where only its people
+	// see it; false when being out of ch is only not having it in the sidebar.
+	Quit(ch string) (bool, error)
+	// SetManager makes user one of those who manage ch, or not.
+	SetManager(ch, user string, on bool) error
 	// May lists the viewer's permissions in ch, "" for the workspace's.
 	May(ch string) []string
+}
+
+// Refusal is an error with the code the client is told, and, of several people
+// asked for, those it is about.
+type Refusal struct {
+	Code   string
+	Err    error
+	Failed []string
+}
+
+func (r *Refusal) Error() string { return r.Code + ": " + r.Err.Error() }
+func (r *Refusal) Unwrap() error { return r.Err }
+
+// refusedFor is the answer to an action err stopped.
+func refusedFor(err error) map[string]any {
+	code := "restricted_action"
+	var r *Refusal
+	if errors.As(err, &r) {
+		code = r.Code
+	}
+	out := failMap(code)
+	if r != nil && len(r.Failed) > 0 { // as conversations.invite says it
+		var each []any
+		for _, id := range r.Failed {
+			each = append(each, map[string]any{"user": id, "ok": false, "error": code})
+		}
+		out["errors"] = each
+	}
+	return out
 }
 
 func (w *World) channels() Channels {
@@ -41,7 +76,8 @@ func (w *World) channels() Channels {
 // channelsDo are the writes Channels has a method for.
 func channelsDo(method string) bool {
 	switch method {
-	case "conversations.create", "conversations.join", "conversations.leave", "conversations.bulkLeave", "conversations.setTopic", "conversations.delete":
+	case "conversations.create", "conversations.join", "conversations.leave", "conversations.bulkLeave", "conversations.setTopic", "conversations.delete",
+		"admin.roles.addMembers", "admin.roles.removeMembers":
 		return true
 	}
 	return false
@@ -125,6 +161,13 @@ func (w *World) channelAPI(method string, f url.Values) (out any, handled bool) 
 		if !isChannel {
 			return nil, false // a group chat: Settings has it
 		}
+		if gone, err := c.Quit(ch); err != nil {
+			return refusedFor(err), true
+		} else if gone {
+			out := w.leave(ch)
+			w.DropConv(ch)
+			return out, true
+		}
 		if c.Show(ch, false) != nil {
 			return refused()
 		}
@@ -151,6 +194,28 @@ func (w *World) channelAPI(method string, f url.Values) (out any, handled bool) 
 		}
 		w.DropConv(ch)
 		return okMap(), true
+	case "admin.roles.addMembers", "admin.roles.removeMembers":
+		ch = f.Get("role_scopes")
+		if f.Get("role_id") != "Rl0A" || !strings.HasPrefix(ch, "C") { // only channels have them
+			return refused()
+		}
+		users := strings.FieldsFunc(f.Get("user_ids"), func(r rune) bool { return r == ',' || r == ' ' })
+		var failed []string
+		var last error
+		for _, u := range users {
+			if err := c.SetManager(ch, u, method == "admin.roles.addMembers"); err != nil {
+				failed, last = append(failed, u), err
+			}
+		}
+		switch {
+		case last == nil:
+			return okMap(), true
+		case len(failed) == len(users):
+			return refusedFor(last), true
+		}
+		out := failMap("failed_for_some_users")
+		out["invalid_user_ids"] = failed
+		return out, true
 	}
 	return nil, false
 }

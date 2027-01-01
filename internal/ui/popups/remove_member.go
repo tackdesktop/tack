@@ -144,7 +144,7 @@ func OpenRemoveMemberDialog(h Host, ch, member string, onRemove func()) *RemoveM
 				return false
 			}
 			d.pending = true
-			run(h, func(ctx context.Context) (struct{}, error) { return struct{}{}, a.KickFromChannel(ctx, ch, member) },
+			runFor(h, writeTimeout(a), func(ctx context.Context) (struct{}, error) { return struct{}{}, a.KickFromChannel(ctx, ch, member) },
 				func(_ struct{}, err error) {
 					d.pending = false
 					if err != nil {
@@ -152,7 +152,9 @@ func OpenRemoveMemberDialog(h Host, ch, member string, onRemove func()) *RemoveM
 						if code == "" {
 							code = "unknown_error"
 						}
-						d.err = removeMemberError(code, memberName, channelName)
+						if d.err = a.PeopleRefusal(err, ch, member); d.err == "" {
+							d.err = removeMemberError(code, memberName, channelName)
+						}
 						h.Invalidate()
 						return
 					}

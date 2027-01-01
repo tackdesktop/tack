@@ -33,7 +33,9 @@ type Bridge struct {
 	byConv     map[string]string // and back
 	members    map[string][]string
 	chans      map[string]channelInfo
-	chanMu     sync.Mutex // one refreshChannels at a time
+	dropped    map[string]time.Time // channels left or deleted here: Teams' id -> when (umu)
+	onRights   func(ch string)      // told of the channels where the viewer may do something else now (umu)
+	chanMu     sync.Mutex           // one refreshChannels at a time
 	relabels   sync.Mutex
 	said       bool                      // the language of what is shown: Portuguese
 	unhook     func()                    // of the language's changes

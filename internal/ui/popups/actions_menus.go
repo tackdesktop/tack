@@ -546,7 +546,7 @@ func actLeave(h Host, convID, name, okMsg string) {
 		return
 	}
 	leave := func(ctx context.Context) error { return a.Leave(ctx, convID) }
-	run(h, func(ctx context.Context) (struct{}, error) { return struct{}{}, leave(ctx) }, func(_ struct{}, err error) {
+	runFor(h, writeTimeout(a), func(ctx context.Context) (struct{}, error) { return struct{}{}, leave(ctx) }, func(_ struct{}, err error) {
 		if err != nil {
 			if name == "" {
 				log.Printf("popups: conversations.close: %v", err)

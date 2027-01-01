@@ -27,11 +27,11 @@ func TestAddToTeam(t *testing.T) {
 	p.set(put, `{}`)
 	p.teams("")
 	b.refreshChannels(context.Background())
-	if team, may := b.TeamOf(ch); team != "Time" || may || add(ch, "UANA") {
+	if team, whole, may := b.TeamOf(ch); team != "Time" || !whole || may || add(ch, "UANA") {
 		t.Errorf("a member added someone: %q %v", team, may)
 	}
 	owner(`,{"id":"19:p@thread.tacv2","displayName":"Privado","membershipType":"private"}`)
-	if team, may := b.TeamOf(ch); team != "Time" || !may {
+	if team, whole, may := b.TeamOf(ch); team != "Time" || !whole || !may {
 		t.Errorf("an owner: %q %v", team, may)
 	}
 	if call("conversations.invite", "channel", ch, "users", "UANA")["ok"] == true {
@@ -63,7 +63,7 @@ func TestAddToTeam(t *testing.T) {
 			t.Errorf("%s: %v", answer, got)
 		}
 	}
-	if team, may := b.TeamOf("GGROUP"); team != "" || !may {
+	if team, _, may := b.TeamOf("GGROUP"); team != "" || !may {
 		t.Errorf("a group chat: %q %v", team, may)
 	}
 }

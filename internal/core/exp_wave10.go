@@ -194,7 +194,7 @@ func isAppOrBotUser(u *slack.User) bool {
 // KickFromChannel is submitKickFromChannel (6ndL AM): conversations.kick
 // {channel, user}. The channel's member counts are read again after it.
 func (a *App) KickFromChannel(ctx context.Context, ch, member string) error {
-	if err := a.C.Call(ctx, "conversations.kick", url.Values{"channel": {ch}, "user": {member}}, nil); err != nil {
+	if err := a.C.Call(slack.NoBackoff(ctx), "conversations.kick", url.Values{"channel": {ch}, "user": {member}}, nil); err != nil {
 		return err
 	}
 	a.mu.Lock()

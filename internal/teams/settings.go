@@ -258,6 +258,13 @@ func (b *Bridge) Kick(ch, user string) error {
 	if !ok {
 		return logged(errNotHere)
 	}
+	if strings.HasPrefix(ch, "C") {
+		if err := b.takeOut(ch, u.MRI, "remover do canal"); err != nil {
+			return err
+		}
+		b.regroup(ch, nil, user)
+		return nil
+	}
 	if !b.expect(ch, nil, u.MRI) {
 		if err := b.drop(ch, u.MRI, "remover do grupo"); err != nil {
 			return err
@@ -296,6 +303,9 @@ func (b *Bridge) drop(ch, mri, what string) error {
 // sharing the past is a choice the interface doesn't offer.
 func (b *Bridge) Invite(ch string, users []string) error {
 	if strings.HasPrefix(ch, "C") {
+		if _, _, private := b.private(ch); private {
+			return b.addToChannel(ch, users)
+		}
 		return b.addToTeam(ch, users)
 	}
 	conv, err := b.group(ch)

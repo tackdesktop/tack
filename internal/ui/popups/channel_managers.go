@@ -124,12 +124,15 @@ func OpenMakeChannelManagerModal(h Host, ch, member string) *ChannelManagerModal
 				return false
 			}
 			d.pending = true
-			run(h, func(ctx context.Context) (struct{}, error) {
+			runFor(h, writeTimeout(a), func(ctx context.Context) (struct{}, error) {
 				return struct{}{}, a.AddChannelManagers(ctx, ch, []string{member})
 			}, func(_ struct{}, err error) {
 				d.pending = false
 				if err != nil {
 					d.failed = true
+					if why := a.PeopleRefusal(err, ch, member); why != "" {
+						d.Alert = why
+					}
 					h.Invalidate()
 					return
 				}
@@ -167,12 +170,15 @@ func OpenRemoveManagerModal(h Host, ch, member string) *ChannelManagerModal {
 				return false
 			}
 			d.failed, d.pending = false, true
-			run(h, func(ctx context.Context) (struct{}, error) {
+			runFor(h, writeTimeout(a), func(ctx context.Context) (struct{}, error) {
 				return struct{}{}, a.RemoveChannelManagers(ctx, ch, []string{member})
 			}, func(_ struct{}, err error) {
 				d.pending = false
 				if err != nil {
 					d.failed = true
+					if why := a.PeopleRefusal(err, ch, member); why != "" {
+						d.Alert = why
+					}
 					h.Invalidate()
 					return
 				}

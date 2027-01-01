@@ -317,6 +317,12 @@ func TestGiveBack(t *testing.T) {
 	if len(asked) != 0 {
 		t.Fatalf("at the display's size it asked for %v", asked)
 	}
+	frame(1400, 850) // and the system may take it there by steps
+	frame(969, 519)
+	if len(asked) != 0 || w.sizes.kept.Expanded.Width != 1200 {
+		t.Fatalf("on its way back it asked for %v and kept %+v", asked, w.sizes.kept)
+	}
+	now = now.Add(calmAfter)
 	frame(969, 519)
 	if want := image.Pt(969-chatPanelW, 519-168); len(asked) != 1 || asked[0] != want {
 		t.Fatalf("back in the window it asked for %v, not %v", asked, want)
@@ -324,6 +330,26 @@ func TestGiveBack(t *testing.T) {
 	frame(asked[0].X, asked[0].Y)
 	if l := w.sizes.kept; l.Expanded.Width != 1200 || l.Large || l.Compact.Width != 969-chatPanelW {
 		t.Errorf("kept %+v", l)
+	}
+
+	// a maximized window is the display's too; and a chat closed and opened again there
+	// has its room still
+	with(image.Pt(chatPanelW, 168))
+	w.chat.widened = true
+	frame(969, 519)
+	w.sizes.note(app.Config{Mode: app.Maximized}, now)
+	frame(1512, 944)
+	w.chat.open = false
+	frame(1512, 944)
+	w.chat.open = true
+	frame(1512, 944)
+	w.sizes.note(app.Config{Mode: app.Windowed}, now)
+	frame(1400, 850)
+	frame(969, 519)
+	now = now.Add(calmAfter)
+	frame(969, 519)
+	if len(asked) != 0 || !w.chat.widened || w.sizes.side != image.Pt(chatPanelW, 168) || w.sizes.kept.Large {
+		t.Errorf("maximized and back with the chat open: asked for %v, room made %v, %v beside it, kept %+v", asked, w.chat.widened, w.sizes.side, w.sizes.kept)
 	}
 }
 

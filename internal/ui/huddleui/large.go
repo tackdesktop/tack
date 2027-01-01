@@ -138,9 +138,20 @@ type sizing struct {
 	asked      time.Time
 	askedAt    image.Point // its size then
 
-	// leaving is the whole display's size, until the one it had before is back
+	// leaving is the size it had filling the display, until the one it had before is
+	// back; until calm the system may still be on its way there
+	filled  bool
 	leaving image.Point
 	left    time.Time
+	calm    time.Time
+}
+
+// calmAfter is how long a window that no longer fills the display takes to settle.
+const calmAfter = 400 * time.Millisecond
+
+// settled reports whether the window has its own size, and not one on its way to it.
+func (g *sizing) settled(now time.Time) bool {
+	return g.windowed && g.leaving == (image.Point{}) && !now.Before(g.calm)
 }
 
 // patience is how long a size asked for, or coming back, is waited for.
@@ -157,7 +168,7 @@ func (g *sizing) room(by image.Point, now time.Time) image.Point {
 // nothing to give back, or it isn't the time: the window fills the display, or is
 // still that big on its way back.
 func (g *sizing) giveBack(now time.Time) (image.Point, bool) {
-	if g.asking || !g.windowed || g.leaving != (image.Point{}) || g.side == (image.Point{}) {
+	if g.asking || !g.settled(now) || g.side == (image.Point{}) {
 		return image.Point{}, false
 	}
 	size := g.room(image.Point{}.Sub(g.side), now)
@@ -181,9 +192,12 @@ func (g *sizing) measured(size image.Point, now time.Time) {
 		}
 	}
 	if g.leaving != (image.Point{}) && (size != g.leaving || now.Sub(g.left) > patience) {
+		if size != g.leaving {
+			g.calm = now.Add(calmAfter)
+		}
 		g.leaving = image.Point{}
 	}
-	if g.windowed && g.leaving == (image.Point{}) {
+	if g.settled(now) {
 		g.keep()
 	}
 }
@@ -259,17 +273,18 @@ func keepOn(r, area image.Rectangle) image.Rectangle {
 // note takes what the system says of the window. Its size as it is drawn comes with the
 // next frame, which keeps both (measured); only moved, there may be none.
 func (g *sizing) note(cfg app.Config, now time.Time) {
-	if was := g.full; was && cfg.Mode != app.Fullscreen {
+	filled := cfg.Mode == app.Fullscreen || cfg.Mode == app.Maximized
+	if g.filled && !filled {
 		g.leaving, g.left = g.size, now
 	}
-	g.full, g.windowed = cfg.Mode == app.Fullscreen, cfg.Mode == app.Windowed
+	g.full, g.filled, g.windowed = cfg.Mode == app.Fullscreen, filled, cfg.Mode == app.Windowed
 	b := cfg.Bounds()
 	if b.Empty() {
 		return
 	}
 	moved := b.Size() == g.frame.Size()
 	g.frame, g.disp = b, cfg.Display()
-	if moved && g.windowed && g.leaving == (image.Point{}) {
+	if moved && g.settled(now) {
 		g.keep()
 	}
 }
@@ -325,11 +340,17 @@ func (w *window) measure(gtx C) {
 	if !w.large {
 		w.expanded = false
 	}
-	if g := &w.sizes; !g.asking && !w.chat.open && !w.panel.shown {
-		w.chat.widened, w.panel.widened = false, false
+	g := &w.sizes
+	if !g.asking && !w.chat.open && !w.panel.shown {
 		if size, ok := g.giveBack(gtx.Now); ok { // the panel closed
 			w.askSize(size)
 		}
+		if g.asking || g.side == (image.Point{}) { // else its room is there still
+			w.chat.widened, w.panel.widened = false, false
+		}
+	}
+	if gtx.Now.Before(g.calm) { // what waited for it
+		gtx.Execute(op.InvalidateCmd{At: g.calm})
 	}
 }
 

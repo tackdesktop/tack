@@ -596,6 +596,9 @@ func (b *Bridge) managers(ch string) []string {
 	if len(mris) == 0 {
 		return nil
 	}
+	if c.Private {
+		b.learnRole(ch, mris)
+	}
 	b.introduce(mris)
 	return b.userIDs(mris)
 }

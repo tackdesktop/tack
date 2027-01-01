@@ -2,6 +2,7 @@ package demo
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -126,8 +127,13 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		}
 	}
 	if s == nil {
-		if method == "conversations.invite" && strings.HasPrefix(ch, "G") { // a made-up organization
-			return w.people(ch, func(ids []string) []string { return append(ids, strings.Split(f.Get("users"), ",")...) }), true
+		switch { // a made-up organization
+		case method == "conversations.invite":
+			return w.people(ch, func(ids []string) []string { return with(ids, strings.Split(f.Get("users"), ",")) }), true
+		case method == "conversations.kick" && strings.HasPrefix(ch, "C"):
+			return w.people(ch, func(ids []string) []string {
+				return slices.DeleteFunc(ids, func(id string) bool { return id == f.Get("user") })
+			}), true
 		}
 		return nil, false
 	}
@@ -178,24 +184,25 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 			return failMap("no_user"), true
 		}
 		if method == "conversations.kick" {
-			if s.Kick(ch, users[0]) != nil {
-				return refused()
+			if err := s.Kick(ch, users[0]); err != nil {
+				return refusedFor(err), true
 			}
-		} else if strings.HasPrefix(ch, "C") && f.Get("whole_team") != "true" { // nobody was told what it means
+		} else if strings.HasPrefix(ch, "C") && f.Get("whole_team") != "true" && !w.private(ch) { // nobody was told what it means
 			return refused()
-		} else if s.Invite(ch, users) != nil {
-			return refused()
+		} else if err := s.Invite(ch, users); err != nil {
+			no := refusedFor(err)
+			var r *Refusal
+			if errors.As(err, &r) && len(r.Failed) > 0 { // the others are in
+				users = slices.DeleteFunc(users, func(id string) bool { return slices.Contains(r.Failed, id) })
+				w.people(ch, func(ids []string) []string { return with(ids, users) })
+			}
+			return no, true
 		}
 		return w.people(ch, func(ids []string) []string {
 			if method == "conversations.kick" {
 				return slices.DeleteFunc(ids, func(id string) bool { return id == users[0] })
 			}
-			for _, u := range users {
-				if !slices.Contains(ids, u) {
-					ids = append(ids, u)
-				}
-			}
-			return ids
+			return with(ids, users)
 		}), true
 	case "conversations.rename":
 		name := strings.TrimSpace(f.Get("name"))
@@ -293,6 +300,23 @@ func (w *World) MarkUnread(ch, ts string) {
 	if back {
 		w.mark(ch, ts)
 	}
+}
+
+// with is ids and those of more that aren't among them.
+func with(ids, more []string) []string {
+	for _, u := range more {
+		if !slices.Contains(ids, u) {
+			ids = append(ids, u)
+		}
+	}
+	return ids
+}
+
+func (w *World) private(ch string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	c, ok := w.convLocked(ch)
+	return ok && c.IsPrivate
 }
 
 func (w *World) people(ch string, change func([]string) []string) any {

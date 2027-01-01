@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Who manages a channel is its team's owners, or a private channel's own, and
-// Tack doesn't offer to change them.
+// Who manages a channel is its team's owners, or a private channel's own. Only
+// the private one's are changed here, by one of them.
 func TestChannelManagers(t *testing.T) {
 	b, p, call := serveRemoteAs(t, true)
 	b.umu.Lock()
@@ -32,6 +32,12 @@ func TestChannelManagers(t *testing.T) {
 	if n := p.count("selectMemberRoles=Admin"); n != 1 {
 		t.Errorf("asked for the owners %d times", n)
 	}
+	if r := call("permissions.info", "permissions", `["ASSIGN_CHANNEL_MANAGER"]`, "channel_id", hidden); len(r["allowed"].([]any)) != 0 {
+		t.Errorf("offers to change a team's owners: %v", r)
+	}
+	if r := call("admin.roles.addMembers", "role_id", "Rl0A", "role_scopes", hidden, "user_ids", b.userID("8:orgid:ana")); r["ok"] == true {
+		t.Error("looks as if an owner was added to the team")
+	}
 	private := hidden
 	b.setChannel(private, func(c *channelInfo) { c.Private = true })
 	if got := who(private); !slices.Equal(got, []string{b.userID("8:orgid:me")}) {
@@ -43,7 +49,7 @@ func TestChannelManagers(t *testing.T) {
 	if r := call("admin.roles.addMembers", "role_id", "Rl0A", "entity_ids", hidden, "user_ids", b.userID("8:orgid:ana")); r["ok"] == true {
 		t.Error("looks as if a manager was added")
 	}
-	if r := call("permissions.info", "permissions", `["ASSIGN_CHANNEL_MANAGER"]`, "channel_id", hidden); len(r["allowed"].([]any)) != 0 {
-		t.Errorf("offers to change the managers: %v", r)
+	if r := call("permissions.info", "permissions", `["ASSIGN_CHANNEL_MANAGER"]`, "channel_id", private); len(r["allowed"].([]any)) != 1 {
+		t.Errorf("doesn't offer to change a private channel's: %v", r)
 	}
 }

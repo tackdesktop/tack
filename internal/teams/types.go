@@ -87,6 +87,7 @@ type Channel struct {
 	Notify                string   // what of it notifies: demo.NotifyAll, NotifyMentions, NotifyNothing
 	Replies               bool     // and the replies too
 	Substrate             string   // where a private channel is managed
+	Role                  int      `json:",omitempty"` // the viewer's in a private one: roleMember, roleOwner; 0: Teams didn't say
 	Members               []string // MRIs; nil is everyone
 	Created               int64    `json:",omitempty"` // 0: Teams didn't say
 	Tabs                  []Tab    `json:",omitempty"` // the apps and pages pinned to it

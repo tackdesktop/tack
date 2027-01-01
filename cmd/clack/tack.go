@@ -425,6 +425,7 @@ func (t *tackRun) session(cacheDir string) session {
 		return "https://teams.microsoft.com/"
 	}
 	svc.TeamOf = t.bridge.TeamOf
+	t.bridge.OnRights(svc.ForgetGrants)
 	if !t.start.made && !t.start.readOnly {
 		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
 		svc.Stand, svc.WorkFrom = t.bridge.Stand, t.bridge.WorkFrom

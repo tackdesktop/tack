@@ -404,7 +404,8 @@ func writes(method string) bool {
 		return false
 	case "conversations.create", "conversations.invite", "conversations.kick", "conversations.leave", "conversations.bulkLeave",
 		"conversations.rename", "conversations.archive", "conversations.unarchive", "conversations.delete", "conversations.setTopic",
-		"conversations.setPurpose", "conversations.setProperties", "users.profile.set", "users.setPresence", "users.setPhoto":
+		"conversations.setPurpose", "conversations.setProperties", "users.profile.set", "users.setPresence", "users.setPhoto",
+		"admin.roles.addMembers", "admin.roles.removeMembers":
 		return true
 	}
 	for _, p := range []string{"chat.", "reactions.", "pins.", "files.", "bookmarks.", "upload/", "avatars.", "usergroups.create", "usergroups.update", "usergroups.users.update", "usergroups.disable", "usergroups.enable"} {

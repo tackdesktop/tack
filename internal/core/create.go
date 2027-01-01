@@ -167,7 +167,11 @@ func (a *App) InviteTeam(ch string) (team string, may bool) {
 	if a.TeamOf == nil {
 		return "", true
 	}
-	return a.TeamOf(ch)
+	team, whole, may := a.TeamOf(ch)
+	if !whole {
+		team = ""
+	}
+	return team, may
 }
 
 // CreateChannelOpts is what the create modal collected.

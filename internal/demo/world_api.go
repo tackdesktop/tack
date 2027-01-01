@@ -14,6 +14,16 @@ import (
 	"github.com/some-du6e/clack/internal/slack"
 )
 
+// Before has first answer each call, and the workspace those it doesn't (tests).
+func (w *World) Before(first func(method string, f url.Values) (any, bool)) {
+	w.fs.SetHook(func(method string, f url.Values) (any, bool) {
+		if out, ok := first(method, f); ok {
+			return out, true
+		}
+		return w.api(method, f)
+	})
+}
+
 // api is fakeslack's SetHook: the Web API methods the demo answers from
 // its own state. Anything else (prefs, drafts, canvases, lists, files,
 // dnd, huddle menus…) falls through to the fake with ok=false.

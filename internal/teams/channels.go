@@ -52,7 +52,7 @@ func teamsOf(raw []rawTeam) []Team {
 				Private: strings.EqualFold(c.Membership, "private") || c.ChannelType == 1, Shared: strings.EqualFold(c.Membership, "shared")}
 			ch.Hidden = !ch.General && c.IsFavorite != nil && !*c.IsFavorite || ch.General && tm.GeneralOn != nil && !*tm.GeneralOn
 			ch.Notify, ch.Replies = notifyLevel(c.Notify, c.Followed)
-			ch.Tabs = tabsOf(c.Tabs)
+			ch.Tabs, ch.Role = tabsOf(c.Tabs), c.Role
 			if ch.Name == "" {
 				ch.Name = "Geral"
 			}
@@ -167,10 +167,17 @@ func (b *Bridge) May(ch string) []string {
 	if !ok {
 		return out // a chat: its own rules
 	}
-	if t.Rights.Edit && !c.General && (!c.Private && !c.Shared || c.Substrate != "") {
+	edit, remove := t.Rights.Edit && !c.General && (!c.Shared || c.Substrate != ""), t.Rights.Delete && !c.General && !c.Shared
+	if c.Private && !c.Shared { // its owners run it, and the team's may only delete it
+		own := b.runs(ch)
+		if edit, remove = own, own || t.Rights.People; own {
+			out = append(out, "INVITE_TO_CHANNEL", "ASSIGN_CHANNEL_MANAGER", "REMOVE_FROM_PRIVATE_CHANNEL")
+		}
+	}
+	if edit {
 		out = append(out, "SET_CHANNEL_TOPIC", "RENAME_CHANNEL")
 	}
-	if t.Rights.Delete && !c.General && !c.Private && !c.Shared {
+	if remove {
 		out = append(out, "DELETE_CHANNEL")
 	}
 	return out
@@ -191,6 +198,9 @@ func allowedChannels(method string, u *url.URL) bool {
 		c, err := url.PathUnescape(s)
 		return err == nil && threadConv.MatchString(c)
 	}
+	if allowedPeople(method, u) {
+		return true
+	}
 	path := u.EscapedPath()
 	if m := peoplePath.FindStringSubmatch(path); m != nil {
 		return method == "PUT" && u.RawQuery == "" && isConv(m[1])
@@ -205,7 +215,7 @@ func allowedChannels(method string, u *url.URL) bool {
 		return (method == "PATCH" || method == "DELETE") && isConv(m[2])
 	}
 	if m := fabricPath.FindStringSubmatch(path); m != nil {
-		return u.RawQuery == "forceSync=false" && (m[1] == "" && method == "POST" || m[1] != "" && method == "PATCH")
+		return u.RawQuery == "forceSync=false" && (m[1] == "" && method == "POST" || m[1] != "" && (method == "PATCH" || method == "DELETE"))
 	}
 	if m := showPath.FindStringSubmatch(path); m != nil {
 		return method == "PUT" && isConv(m[1]) && showsChannel[u.RawQuery]
@@ -225,35 +235,41 @@ func (r *Remote) setFabric(gtms map[string]any) {
 	}
 }
 
-// manage makes a request to the service that manages teams. A refusal may
-// come as a success with only a code in it.
-func (r *Remote) manage(ctx context.Context, what, method, aud, target string, body any) error {
-	var res struct {
-		ErrorCode string `json:"errorCode"`
-	}
+// manage makes a request to the service that manages teams, and has its
+// answer. A refusal may come as a success with only a code in it.
+func (r *Remote) manage(ctx context.Context, what, method, aud, target string, body any) (json.RawMessage, error) {
+	var raw json.RawMessage
 	h := obj{"x-ms-client-type": "web", "x-ms-client-version": "1415/1.0.0.2018090100"}
 	if aud == audTemplates {
 		h["X-AnchorMailbox"] = "OID:" + r.me.OID + "@" + r.me.Tenant
 	}
-	err := r.ask(ctx, request{what: what, method: method, aud: aud, url: target, body: body, headers: h}, &res)
-	if err == nil && res.ErrorCode != "" {
-		return errors.New("Teams recusou: " + what + " (" + res.ErrorCode + ")")
+	if err := r.ask(ctx, request{what: what, method: method, aud: aud, url: target, body: body, headers: h}, &raw); err != nil {
+		return raw, err
 	}
-	return err
+	var res struct {
+		ErrorCode string `json:"errorCode"`
+	}
+	if json.Unmarshal(raw, &res) == nil && res.ErrorCode != "" {
+		return raw, teamsNo{what, res.ErrorCode}
+	}
+	return raw, nil
 }
 
-// TeamOf is the team people added to ch join, and whether the viewer may
-// add them. A private or shared channel has people of its own, which only
-// Teams changes.
-func (b *Bridge) TeamOf(ch string) (team string, may bool) {
+// TeamOf is the team ch is in, whether people added to it join the whole team,
+// and whether the viewer may add them. A private channel has people of its
+// own, out of the team's; who is in one shared with other teams only Teams
+// changes. It never waits for Teams.
+func (b *Bridge) TeamOf(ch string) (team string, whole, may bool) {
 	c, t, ok := b.channel(ch)
-	if !ok {
-		return "", true // a chat
+	switch {
+	case !ok:
+		return "", false, true // a chat
+	case c.Shared:
+		return t.Name, false, false
+	case c.Private:
+		return t.Name, false, c.Role == roleOwner && b.remote != nil
 	}
-	if c.Private || c.Shared {
-		return "", false
-	}
-	return t.Name, t.Rights.People && t.Group != "" && b.remote != nil
+	return t.Name, true, t.Rights.People && t.Group != "" && b.remote != nil
 }
 
 const (
@@ -264,7 +280,7 @@ const (
 
 // addToTeam makes people members of ch's team.
 func (b *Bridge) addToTeam(ch string, users []string) error {
-	if _, may := b.TeamOf(ch); !may {
+	if _, whole, may := b.TeamOf(ch); !whole || !may {
 		return logged(errNotAllowed)
 	}
 	_, t, ok := b.channel(ch)
@@ -332,10 +348,10 @@ func (b *Bridge) Create(place, name string, private bool) (string, error) {
 	defer cancel()
 	var err error
 	if private {
-		err = b.remote.manage(ctx, "criar canal", "POST", audTemplates, b.remote.fabric+"/templates/api/teams/"+t.Group+"/channels?forceSync=false",
+		_, err = b.remote.manage(ctx, "criar canal", "POST", audTemplates, b.remote.fabric+"/templates/api/teams/"+t.Group+"/channels?forceSync=false",
 			obj{"spaceThreadId": t.ID, "displayName": name, "description": "", "channelType": "Private", "sharedWithParentTeam": false})
 	} else {
-		err = b.remote.manage(ctx, "criar canal", "POST", audSpaces, b.remote.mt+"/beta/teams/"+url.PathEscape(t.ID)+"/channels",
+		_, err = b.remote.manage(ctx, "criar canal", "POST", audSpaces, b.remote.mt+"/beta/teams/"+url.PathEscape(t.ID)+"/channels",
 			obj{"displayName": name, "description": "", "groupId": t.Group, "channelType": "Standard"})
 	}
 	if err != nil {
@@ -448,17 +464,9 @@ func (b *Bridge) edit(ch, what string, change func(*Channel)) error {
 	body := obj{"displayName": c.Name, "description": c.Description}
 	ctx, cancel := b.writing()
 	defer cancel()
-	r := b.remote
-	target, aud := r.mt+"/beta/teams/"+url.PathEscape(t.ID)+"/channels/"+url.PathEscape(c.ID), audSpaces
-	if c.Substrate != "" {
-		id := c.Substrate
-		if !strings.HasPrefix(id, "OID:") {
-			id = "OID:" + id + "@" + r.me.Tenant
-		}
-		target, aud = r.fabric+"/templates/api/teams/"+t.Group+"/channels/"+url.QueryEscape(id)+"?forceSync=false", audTemplates
-	}
-	if err := logged(r.manage(ctx, what, "PATCH", aud, target, body)); err != nil {
-		return err
+	target, aud := b.remote.channelAt(t, c.Channel, "", "")
+	if _, err := b.remote.manage(ctx, what, "PATCH", aud, target, body); err != nil {
+		return logged(err)
 	}
 	b.setChannel(ch, func(old *channelInfo) { old.Name, old.Description, old.Tabs = c.Name, c.Description, c.Tabs })
 	return nil
@@ -479,7 +487,12 @@ func (b *Bridge) DeleteChannel(ch string) error {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
-	return logged(b.remote.manage(ctx, "apagar canal", "DELETE", audSpaces, b.remote.mt+"/beta/teams/"+url.PathEscape(t.ID)+"/channels/"+url.PathEscape(c.ID), obj{}))
+	target, aud := b.remote.channelAt(t, c.Channel, "", "")
+	if _, err := b.remote.manage(ctx, "apagar canal", "DELETE", aud, target, obj{}); err != nil {
+		return logged(err)
+	}
+	b.forget(ch)
+	return nil
 }
 
 // refreshChannels brings what changed in the teams since the list was read:
@@ -525,6 +538,9 @@ func (b *Bridge) applyTeams(teams []Team) {
 			merged = append(merged, t)
 		}
 	}
+	for i := range merged {
+		merged[i].Channels = slices.DeleteFunc(merged[i].Channels, func(c Channel) bool { return time.Since(b.dropped[c.ID]) < goneFor })
+	}
 	old := b.chans
 	b.tenant.Teams, b.chans = merged, map[string]channelInfo{}
 	names := channelNames(merged)
@@ -541,7 +557,11 @@ func (b *Bridge) applyTeams(teams []Team) {
 			now = append(now, fresh{id, b.chans[id], t})
 		}
 	}
+	rights := keepRoles(old, b.chans)
 	b.umu.Unlock()
+	for _, id := range rights {
+		b.rightsChanged(id)
+	}
 	for _, f := range now {
 		was, known := old[f.id]
 		switch {

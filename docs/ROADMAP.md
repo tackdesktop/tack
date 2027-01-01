@@ -11,7 +11,6 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 
 ## Next
 
-- **Channels:** change who is in a private one, and who manages it.
 - **Huddles:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings of people outside your conversations.
 
 ## Later

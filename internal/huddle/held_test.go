@@ -131,12 +131,19 @@ func TestPreviewUnseen(t *testing.T) {
 	unseenFor = 300 * time.Millisecond
 	var open atomic.Int32
 	var opened atomic.Int32
-	p := StartCameraPreview(Options{OpenCamera: func(func(string, ...any)) (Camera, error) {
+	var seen, told atomic.Bool // a picture, and then that there is none
+	var p *Preview
+	p = StartCameraPreview(Options{OpenCamera: func(func(string, ...any)) (Camera, error) {
 		opened.Add(1)
 		return &countedCamera{newStillCamera(320, 180), &open}, nil
+	}, OnChange: func() {
+		if seen.Load() && p.Camera().State == CameraStarting {
+			told.Store(true)
+		}
 	}}, "")
 	defer p.Close()
 	until(t, "a picture", func() bool { return p.Frame().Img != nil })
+	seen.Store(true)
 	for end := time.Now().Add(2 * unseenFor); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		p.Frame()
 	}
@@ -145,6 +152,7 @@ func TestPreviewUnseen(t *testing.T) {
 		t.Fatalf("while looked at: %d open, opened %d times", open.Load(), opened.Load())
 	}
 	until(t, "it to rest", func() bool { return open.Load() == 0 })
+	until(t, "the window to be told", told.Load)
 	until(t, "a picture again", func() bool { return p.Frame().Img != nil && open.Load() == 1 })
 	p.Close()
 	until(t, "it off", func() bool { return open.Load() == 0 })

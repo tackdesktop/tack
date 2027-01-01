@@ -49,8 +49,10 @@ type App struct {
 	// Places, when set, are the parts of the workspace a channel can be
 	// made in (create.go). Set it before the first call.
 	Places func() []ChannelPlace
-	// TeamOf answers InviteTeam, where channels belong to teams (Tack).
-	TeamOf func(ch string) (team string, may bool)
+	// TeamOf is the team ch is in, whether people added to ch join all of it,
+	// and whether the viewer may add them, where channels belong to teams
+	// (Tack). Views ask it every frame.
+	TeamOf func(ch string) (team string, whole, may bool)
 
 	usersAsked usersAsked // ids users/info was asked for (lazy_users.go)
 	usersOut   usersOut   // the members users/info has out (members.go)

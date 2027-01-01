@@ -36,6 +36,17 @@ func LeaveFailed(h Host, convID, name string, err error, leave func(ctx context.
 		log.Printf("popups: conversations.leave: %v", err)
 		return
 	}
+	if a := h.Core(); a != nil {
+		if why := a.PeopleRefusal(err, convID, a.Self().ID); why != "" && code != "restricted_action" {
+			th := h.Theme()
+			h.ShowOverlay(NewModal(h, ModalOpts{Title: nsChannels.T("Couldn’t leave {channelName}", "channelName", name), EnterSubmits: true,
+				Body: func(gtx layout.Context) layout.Dimensions {
+					return para(gtx, th, 15, 22, theme.Regular, colorsOf(th).Fg, why, 0)
+				},
+				Buttons: []*ModalButton{{Label: nsDialog.T("OK"), Kind: BtnPrimary, Do: func() bool { return true }}}}))
+			return
+		}
+	}
 	h.ShowOverlay(LeaveChannelError(h, name, code, leave))
 }
 
@@ -111,7 +122,7 @@ func LeaveChannelError(h Host, name, code string, leave func(ctx context.Context
 				return false
 			}
 			pending = true
-			run(h, func(ctx context.Context) (struct{}, error) { return struct{}{}, leave(ctx) }, func(_ struct{}, err error) {
+			runFor(h, writeTimeout(h.Core()), func(ctx context.Context) (struct{}, error) { return struct{}{}, leave(ctx) }, func(_ struct{}, err error) {
 				pending = false
 				if err == nil {
 					m.Dismiss()

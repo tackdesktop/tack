@@ -1647,7 +1647,7 @@ func (d *ChannelDetails) aboutItems(inf core.ChannelDetails) []W {
 		rows := []W{topic, func(gtx C) D { return d.purposeField(gtx, cv) }}
 		if d.h.Core().NotSlack { // a channel there has a description and a team
 			rows = []W{func(gtx C) D { return d.descriptionField(gtx, cv) }}
-			if team, _ := d.h.Core().InviteTeam(d.id); team != "" {
+			if team := d.h.Core().ChannelTeam(d.id); team != "" {
 				rows = append(rows, func(gtx C) D {
 					return d.cdFieldDisabled(gtx, "Team", func(gtx C) D { return d.para(gtx, 15, 22, wReg, d.p.Text, 0, team) })
 				})
@@ -2816,7 +2816,11 @@ func (d *ChannelDetails) updateWrites(gtx C, inf core.ChannelDetails, loaded boo
 				// the add people modal's SUBMIT_ERROR fallback (its
 				// getInviteErrorMessage table isn't ported)
 				log.Printf("views: conversations.invite %s: %v", uid, err)
-				d.h.Toast(i18n.T("channel_invite", "Couldn’t add {erroredCount, plural, =1 {# person} other {# people}} to the channel. Please try again.", "erroredCount", 1))
+				why := c.PeopleRefusal(err, id, uid)
+				if why == "" {
+					why = i18n.T("channel_invite", "Couldn’t add {erroredCount, plural, =1 {# person} other {# people}} to the channel. Please try again.", "erroredCount", 1)
+				}
+				d.h.Toast(why)
 			} else {
 				d.added[uid] = true
 				d.h.Toast(i18n.F("Added {name} to #{channel}", "name", d.userName(uid), "channel", inf.Conv.Name))
@@ -2965,11 +2969,15 @@ func (d *ChannelDetails) invitePanel(gtx C, members []core.User) D {
 	if c := d.h.Core(); c != nil && cdGroup(d.kind) == "channel" {
 		team, may = c.InviteTeam(d.id)
 	}
+	from := ""
+	if c := d.h.Core(); c != nil {
+		from = c.ChannelTeam(d.id)
+	}
 	switch {
-	case !may && team != "":
-		hint = i18n.F("Only an owner of {team} can add people to it.", "team", team)
 	case !may:
-		hint = "People can’t be added to this channel from here."
+		hint = popups.NobodyToAdd(d.h.Core(), core.Conv{ID: d.id, Kind: d.kind})
+	case team == "" && from != "":
+		hint = i18n.F("Search for someone of {team} to add to this channel.", "team", from)
 	case team != "":
 		hint, lines = i18n.F("This channel is open to everyone in {team}. Who you add joins the whole team, with all its open channels.", "team", team), 3
 	}

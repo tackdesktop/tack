@@ -11,6 +11,8 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
+
+	"github.com/some-du6e/clack/internal/core"
 )
 
 // ---- outside-click scrim and click blocking ----
@@ -205,6 +207,15 @@ var asyncTimeout = 15 * time.Second
 // the UI goroutine. Must be called on the UI goroutine.
 func run[T any](h Host, work func(ctx context.Context) (T, error), done func(T, error)) {
 	runFor(h, asyncTimeout, work, done)
+}
+
+// writeTimeout is run's for a change in a's workspace: another service takes up
+// to 30 seconds, and "couldn't" would be said of what then happens.
+func writeTimeout(a *core.App) time.Duration {
+	if a != nil && a.NotSlack {
+		return 40 * time.Second
+	}
+	return asyncTimeout
 }
 
 // runFor is run with work's context timing out after d.

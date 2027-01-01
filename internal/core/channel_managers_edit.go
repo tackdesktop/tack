@@ -159,7 +159,7 @@ func (a *App) channelManagerWrites(ctx context.Context, method, reason, ch strin
 	for i := 0; i < len(users); i += channelManagersBatch {
 		batch := users[i:min(i+channelManagersBatch, len(users))]
 		p := url.Values{"role_id": {channelManagerRole}, "role_scopes": {ch}, "user_ids": {strings.Join(batch, ",")}, "reason": {reason}}
-		err := a.C.Call(ctx, method, p, nil)
+		err := a.C.Call(slack.NoBackoff(ctx), method, p, nil) // a click
 		if err == nil {
 			ok = append(ok, batch...)
 			continue
