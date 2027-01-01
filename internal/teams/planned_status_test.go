@@ -159,6 +159,16 @@ func TestPlannedStatusGivesWay(t *testing.T) {
 	if s, _ := call("dnd.info")["snooze_remaining"].(float64); self() != "foco" || s < 48*3600 {
 		t.Errorf("%q: %v s of the pause left", self(), s)
 	}
+	call("dnd.endSnooze")
+
+	// nor is the one it asks for lost under a longer focus mode, which ends first
+	call("users.prefs.set", "name", "focus_mode_expiration_ts", "value", strconv.FormatInt(time.Now().Add(6*time.Hour).Unix(), 10))
+	plan("foco", time.Hour, 2*time.Hour, "true")
+	w.StartStatus(now.Add(61 * time.Minute))
+	call("users.prefs.set", "name", "focus_mode_expiration_ts", "value", "0")
+	if s, _ := call("dnd.info")["snooze_remaining"].(float64); s < 110*60 || s > 121*60 {
+		t.Errorf("focus mode is over, and %v s of the status' pause are left", s)
+	}
 }
 
 // One Teams doesn't take is tried ever more rarely, and said once; a pause it

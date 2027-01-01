@@ -193,6 +193,8 @@ func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 			return true, ""
 		}
 		w.pausedByHand(until)
+	} else if p.Dnd && w.focusEnds() > 0 && until.Unix() > w.endsAt(focusUnder) { // focus mode may end before it
+		w.goesUnder(until)
 	}
 	forget()
 	return true, ""
@@ -268,7 +270,7 @@ func (w *World) paused(until time.Time) {
 	w.snooze = until
 	w.mu.Unlock()
 	if time.Until(until) <= 0 {
-		w.FocusOver()
+		w.FocusOver(time.Time{})
 	}
 	w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": w.snoozeStatus()})
 }

@@ -105,9 +105,13 @@ func TestFocusMode(t *testing.T) {
 	for _, x := range []struct {
 		name         string
 		focus        time.Time
-		before, then string // the minutes of a pause there was, and of one asked for with focus mode on
+		before, then string        // the minutes of a pause there was, and of one asked for with focus mode on
+		menu, phone  time.Duration // or of one chosen as a state, here or on the phone
 		with, after  time.Duration
 	}{
+		{name: "a state chosen later", focus: half, menu: 24 * time.Hour, with: 24 * time.Hour, after: 24 * time.Hour},
+		{name: "one from the phone", focus: half, phone: 24 * time.Hour, with: 24 * time.Hour, after: 24 * time.Hour},
+		{name: "one cut short on the phone", focus: half, before: "1440", phone: time.Hour, with: time.Hour, after: time.Hour},
 		{name: "a longer one", focus: half, before: "1440", with: 24 * time.Hour, after: 24 * time.Hour},
 		{name: "a shorter one", focus: long, before: "60", with: 3 * time.Hour, after: time.Hour},
 		{name: "one asked for later", focus: half, then: "120", with: 2 * time.Hour, after: 2 * time.Hour},
@@ -119,6 +123,15 @@ func TestFocusMode(t *testing.T) {
 		turn(x.focus.Unix())
 		if x.then != "" {
 			call("dnd.setSnooze", "num_minutes", x.then)
+		}
+		there("DoNotDisturb", b.Standing().Until) // as Teams has it, which isn't news
+		if x.menu > 0 {
+			if err := b.Stand("DoNotDisturb", time.Now().Add(x.menu)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if x.phone > 0 {
+			there("DoNotDisturb", time.Now().Add(x.phone))
 		}
 		if got := ends(); !on() || got != x.with {
 			t.Errorf("%s: with focus mode on (%v), paused for %v, want %v", x.name, on(), got, x.with)
@@ -132,6 +145,14 @@ func TestFocusMode(t *testing.T) {
 			t.Errorf("%s: the pause doesn't end", x.name)
 		}
 	}
+
+	// one that ended on the phone, which isn't known here yet
+	call("dnd.setSnooze", "num_minutes", "1440")
+	n = p.count("forceavailability")
+	if turn(half.Unix()); p.count("forceavailability") != n+1 {
+		t.Error("turned on over a pause, it isn't asked for")
+	}
+	call("dnd.endSnooze")
 
 	p.set("PUT /v1/me/forceavailability/", "")
 	p.mu.Lock()
@@ -203,5 +224,23 @@ func TestFocusTime(t *testing.T) {
 	}
 	if n := p.count("forceavailability"); n != 0 {
 		t.Errorf("Teams was told %d times what it told", n)
+	}
+
+	// over a pause of the viewer's, which is neither made longer nor ended
+	p.set("PUT /v1/me/forceavailability/", "null")
+	call("dnd.setSnooze", "num_minutes", "60")
+	until := b.Standing().Until
+	n := p.count("forceavailability")
+	forced := `","forcedAvailability":{"availability":"DoNotDisturb","expiry":"` + until.UTC().Format(time.RFC3339) + `"},"x":"`
+	if there("DoNotDisturb", "Focusing"+forced); ends() != 9999999999 {
+		t.Errorf("with a pause there, it ends at %d", ends())
+	}
+	b.keepFocus()
+	if there("DoNotDisturb", "DoNotDisturb"+forced); ends() > 0 {
+		t.Error("the focus time is over, and the pause holds focus mode")
+	}
+	r := call("dnd.info")
+	if left, _ := r["snooze_remaining"].(float64); r["snooze_enabled"] != true || left < 3000 || left > 3600 || p.count("forceavailability") != n {
+		t.Errorf("the pause of an hour is %v, and Teams was asked %d times", r, p.count("forceavailability")-n)
 	}
 }

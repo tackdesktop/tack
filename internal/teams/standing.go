@@ -148,14 +148,18 @@ func (b *Bridge) WorkFrom(place string) error {
 // stands shows the viewer's standing in Slack's terms.
 func (b *Bridge) stands() {
 	s := b.Standing()
-	var quiet time.Time
-	if s.State == "DoNotDisturb" {
-		quiet = s.Until
-		if quiet.IsZero() {
-			quiet = time.Now().Add(lasts(s.State))
-		}
+	b.sess.World.Stand(s.away(), s.quiet())
+}
+
+// quiet is until when the viewer chose not to be disturbed; zero: they didn't.
+func (s Standing) quiet() time.Time {
+	switch {
+	case s.State != "DoNotDisturb":
+		return time.Time{}
+	case s.Until.IsZero():
+		return time.Now().Add(lasts(s.State))
 	}
-	b.sess.World.Stand(s.away(), quiet)
+	return s.Until
 }
 
 // readOwn learns the viewer's standing, chosen perhaps on another device or
@@ -187,8 +191,8 @@ func (b *Bridge) readOwn(ctx context.Context) {
 		b.stands()
 	}
 	b.inFocusTime(ctx, p.Focus)
-	if p.Own.State != "DoNotDisturb" && !p.Focus { // ended there, perhaps with Tack closed
-		b.sess.World.FocusOver()
+	if !p.Focus && (p.Own.State != "DoNotDisturb" || b.sess.World.FocusIsAlong()) { // ended there, perhaps with Tack closed
+		b.sess.World.FocusOver(p.Own.quiet())
 	}
 }
 
@@ -230,5 +234,7 @@ func (b *Bridge) keepFocus() {
 	if s.State != "DoNotDisturb" || time.Until(s.Until) > 3*24*time.Hour || !b.sess.World.FocusForever() {
 		return
 	}
-	_ = b.Stand("DoNotDisturb", time.Now().Add(7*24*time.Hour))
+	until := time.Now().Add(7 * 24 * time.Hour)
+	b.sess.World.FocusAsks(until)
+	_ = b.Stand("DoNotDisturb", until)
 }

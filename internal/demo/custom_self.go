@@ -394,8 +394,12 @@ func (w *World) Stand(away bool, quiet time.Time) {
 		w.fs.Push(map[string]any{"type": "manual_presence_change", "presence": map[bool]string{true: "away", false: "active"}[away]})
 		w.setPresence(SelfID, map[bool]string{true: "away", false: "active"}[away])
 	}
-	if paused && time.Until(quiet) <= 0 {
-		w.FocusOver()
+	switch {
+	case !paused:
+	case time.Until(quiet) <= 0:
+		w.FocusOver(time.Time{})
+	default:
+		w.toldOfPause(quiet)
 	}
 	if paused {
 		w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": w.snoozeStatus()})
