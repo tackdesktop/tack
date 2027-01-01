@@ -185,7 +185,7 @@ func (s *Server) keepUploadBytes(id, ctype string, body []byte) {
 		if p.FormName() != "file" {
 			continue
 		}
-		part := bytes.NewBuffer(make([]byte, 0, len(body)))
+		part := bytes.NewBuffer(make([]byte, 0, len(body)+bytes.MinRead)) // with less it grows to twice that at the end
 		if _, err := part.ReadFrom(p); err != nil {
 			return // it came cut: no file is better than half of one
 		}
@@ -621,6 +621,9 @@ func (s *Server) Forget(id string) {
 	defer s.draftMu.Unlock()
 	if up := s.files[id]; up != nil {
 		up.data = nil
+		s.imgMu.Lock()
+		delete(s.imgs, up.imgPath())
+		s.imgMu.Unlock()
 	}
 }
 
