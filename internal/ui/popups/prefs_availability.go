@@ -140,6 +140,7 @@ type avPrefs struct {
 	loaded  bool
 	daysBtn widget.Clickable
 	checks  [3]widget.Clickable
+	block   widget.Clickable // "Your calendar has a focus block"
 	vipBtn  widget.Clickable
 	// toSection switches the Preferences dialog to another section (the
 	// "VIPs" link: setActiveSection vip); nil opens Preferences there.
@@ -261,6 +262,9 @@ func (p *avPrefs) events(gtx layout.Context, org image.Point, cx int) {
 	}
 	if !p.loaded {
 		return
+	}
+	if a := h.Core(); p.block.Clicked(gtx) && a != nil {
+		p.setPref(prefFocusCalendar, !a.PrefBool(prefFocusCalendar, false))
 	}
 	for i := range p.checks {
 		if !p.checks[i].Clicked(gtx) {
@@ -456,6 +460,14 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 	fill(gtx, image.Rect(cx, hrY, bw, hrY+border1(gtx)), pl.hr)
 	off := hrY - dp(gtx, 236) // what follows moves down with the rows
 
+	a := p.h.Core()
+	if a != nil && a.NotSlack {
+		// the statuses are Teams' own: in a call, not to be disturbed
+		if !a.HasCalendar {
+			return off + dp(gtx, 256)
+		}
+		return p.focusBlock(gtx, th, pl, cx, off+dp(gtx, 268), cw, a.PrefBool(prefFocusCalendar, false))
+	}
 	avText(gtx, th, cx, off+dp(gtx, 268), 15, cw, "Automatic statuses", true)
 	p.para(gtx, th, pl.para, cx, off+dp(gtx, 283), cw, "Let people know when responses might be delayed. If you already have a status set, Slack won’t change it.")
 	avText(gtx, th, cx, off+dp(gtx, 346), 15, cw, "Set status to:", true)
@@ -512,6 +524,26 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 		})
 	}
 	return off + dp(gtx, 580)
+}
+
+// prefFocusCalendar is the Teams bridge's: demo.FocusCalendar.
+const prefFocusCalendar = "tack_focus_calendar"
+
+// focusBlock is "Turn on focus mode when" with its box at work, its title's middle at y.
+func (p *avPrefs) focusBlock(gtx layout.Context, th *theme.Theme, pl prefsLook, cx, y, cw int, on bool) int {
+	avText(gtx, th, cx, y, 15, cw, "Turn on focus mode when:", true)
+	rh, cy := dp(gtx, 26), y+dp(gtx, 29)
+	at(gtx, image.Pt(cx, cy-rh/2), func(gtx layout.Context) layout.Dimensions {
+		return clickBox(gtx, &p.block, nil, func(gtx layout.Context) layout.Dimensions {
+			at(gtx, image.Pt(0, (rh-dp(gtx, theme.NativeCheckSize))/2), func(gtx layout.Context) layout.Dimensions {
+				return theme.NativeCheck(gtx, pl.dark, theme.NativeCheckState{On: on, Hover: p.block.Hovered()})
+			})
+			label := i18n.L("Your calendar has a focus block")
+			avText(gtx, th, dp(gtx, 25), rh/2, 15, cw-dp(gtx, 25), label, false)
+			return layout.Dimensions{Size: image.Pt(minInt(cw, dp(gtx, 25)+textW(gtx, th, 15, theme.Regular, label)), rh)}
+		})
+	})
+	return cy + dp(gtx, 22)
 }
 
 // i18n.L(avWorkingPara) is the Working hours paragraph; its last word, "VIPs", is

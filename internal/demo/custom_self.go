@@ -87,6 +87,9 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		st["ok"] = true
 		return st, true
 	case "users.prefs.set":
+		if f.Get("name") == focusPref && !w.focusMode(s, f) {
+			return refused()
+		}
 		time.AfterFunc(100*time.Millisecond, w.tellQuiet) // once it is stored
 		return nil, false
 	case "users.prefs.setNotifications":
@@ -240,6 +243,7 @@ func notifyPref(f url.Values, name string) (value string, asked bool) {
 
 func (w *World) snoozeStatus() map[string]any {
 	from, to, quiet := w.quietHours(time.Now())
+	focus := w.focusEnds()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	st := map[string]any{"dnd_enabled": false, "next_dnd_start_ts": 1, "next_dnd_end_ts": 1, "snooze_enabled": false}
@@ -249,6 +253,12 @@ func (w *World) snoozeStatus() map[string]any {
 	w.quietTold = [2]int64{from.Unix(), to.Unix()}
 	if left := time.Until(w.snooze); left > 0 {
 		st["snooze_enabled"], st["snooze_endtime"], st["snooze_remaining"] = true, w.snooze.Unix(), int(left.Seconds())
+		if focus > 0 {
+			st["dnd_profile_status"] = map[string]any{"type": "focus_mode", "text": "", "emoji": ""}
+		}
+		if focus == focusForever {
+			st["snooze_endtime"] = int64(focusForever)
+		}
 	}
 	return st
 }
@@ -383,6 +393,9 @@ func (w *World) Stand(away bool, quiet time.Time) {
 	if moved {
 		w.fs.Push(map[string]any{"type": "manual_presence_change", "presence": map[bool]string{true: "away", false: "active"}[away]})
 		w.setPresence(SelfID, map[bool]string{true: "away", false: "active"}[away])
+	}
+	if paused && time.Until(quiet) <= 0 {
+		w.FocusOver()
 	}
 	if paused {
 		w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": w.snoozeStatus()})

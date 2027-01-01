@@ -554,6 +554,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 		}
 		if now.Sub(beatAt) > 4*time.Minute {
 			beatAt, looseAt = now, now
+			if reached == nil {
+				b.keepFocus()
+			}
 			b.sess.World.Beat()
 			b.save()
 			b.snap()

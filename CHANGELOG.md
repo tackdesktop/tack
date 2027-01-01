@@ -10,6 +10,12 @@
 - A mention in a group counted twice on **Activity**: as a mention and as a message.
 - An answer to a post of yours that came together with the post was lost until the thread was opened.
 
+**Focus mode**
+
+- The moon pauses notifications, as it says: Teams is asked not to disturb you, on every device, until the time you chose. It only changed how Tack looks. Ended on the phone or in Teams, it is over here too.
+- **Turn on focus mode when your calendar has a focus block**, in Preferences, **Availability**: it comes and goes with the focus time that Teams keeps in your calendar. Off until you turn it on.
+- The automatic statuses of that page are gone with Teams, which sets its own: they did nothing.
+
 ## 0.9.26
 
 **The app**

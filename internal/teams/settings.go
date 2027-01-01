@@ -55,8 +55,10 @@ func allowedSettings(method string, u *url.URL) bool {
 // own is what the viewer chose here (Bridge.mu).
 type own struct {
 	Standing
-	under Standing          // what a pause covers, for when it ends
-	marks map[string]string // conversation -> the unread mark last seen or written
+	under  Standing          // what a pause covers, for when it ends
+	focus  bool              // in the calendar's focus time
+	chosen int               // how many times it was chosen here
+	marks  map[string]string // conversation -> the unread mark last seen or written
 }
 
 // presence is one person's, as Teams tells it.
@@ -68,6 +70,7 @@ type presence struct {
 	Back        time.Time // when that ends, once known (away.go)
 	Reply       string    // what who writes to them is told meanwhile
 	Quiet       bool      // nothing notifies them
+	Focus       bool      // in the focus time of their calendar
 	Own         Standing  // what the person chose
 }
 

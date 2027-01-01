@@ -72,6 +72,7 @@ func (b *Bridge) Stand(state string, until time.Time) error {
 	}
 	b.mu.Lock()
 	b.own.State, b.own.Until = state, until
+	b.own.chosen++
 	b.mu.Unlock()
 	b.stands()
 	return nil
@@ -161,6 +162,9 @@ func (b *Bridge) stands() {
 // before this app started.
 func (b *Bridge) readOwn(ctx context.Context) {
 	self := b.tenant.Self
+	b.mu.Lock()
+	chosen := b.own.chosen
+	b.mu.Unlock()
 	got, err := b.remote.presence(ctx, []string{self})
 	p, ok := got[self]
 	if err != nil || !ok {
@@ -170,6 +174,10 @@ func (b *Bridge) readOwn(ctx context.Context) {
 		return
 	}
 	b.mu.Lock()
+	if b.own.chosen != chosen { // the answer may be from before that
+		b.mu.Unlock()
+		return
+	}
 	moved := b.own.State != p.Own.State || !b.own.Until.Equal(p.Own.Until)
 	b.own.Standing = p.Own
 	b.mu.Unlock()
@@ -178,4 +186,49 @@ func (b *Bridge) readOwn(ctx context.Context) {
 	if moved {
 		b.stands()
 	}
+	b.inFocusTime(ctx, p.Focus)
+	if p.Own.State != "DoNotDisturb" && !p.Focus { // ended there, perhaps with Tack closed
+		b.sess.World.FocusOver()
+	}
+}
+
+// inFocusTime has focus mode come and go with the calendar's focus time, when the viewer asked
+// for that. Teams is who says that it began: it is "Focusing" then, and disturbs nobody.
+func (b *Bridge) inFocusTime(ctx context.Context, on bool) {
+	b.mu.Lock()
+	was := b.own.focus
+	b.own.focus = on
+	b.mu.Unlock()
+	if on && !was && b.sess.World.FollowsFocus() {
+		b.sess.World.FocusAlong(b.focusTimeEnds(ctx))
+	}
+}
+
+// focusTimeEnds is when the event of the focus time that is on ends: one of the viewer's own,
+// with nobody else in it. Zero when the calendar doesn't say.
+func (b *Bridge) focusTimeEnds(ctx context.Context) (end time.Time) {
+	now := time.Now()
+	events, err := b.remote.calendar(ctx, now, now.Add(time.Minute), 50)
+	if err != nil {
+		return
+	}
+	for _, e := range settled(events, now.Location()) {
+		s := e.shown(now.Location())
+		if s.AllDay || s.Cancelled || !s.Mine || s.Invited > 1 || s.Start.After(now) || !s.End.After(now) {
+			continue
+		}
+		if end.IsZero() || s.End.Before(end) {
+			end = s.End
+		}
+	}
+	return
+}
+
+// keepFocus asks for more of the pause of a focus mode without an end, well before it ends.
+func (b *Bridge) keepFocus() {
+	s := b.Standing()
+	if s.State != "DoNotDisturb" || time.Until(s.Until) > 3*24*time.Hour || !b.sess.World.FocusForever() {
+		return
+	}
+	_ = b.Stand("DoNotDisturb", time.Now().Add(7*24*time.Hour))
 }

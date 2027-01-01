@@ -267,5 +267,8 @@ func (w *World) paused(until time.Time) {
 	w.mu.Lock()
 	w.snooze = until
 	w.mu.Unlock()
+	if time.Until(until) <= 0 {
+		w.FocusOver()
+	}
 	w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": w.snoozeStatus()})
 }

@@ -98,6 +98,7 @@
 | Choose any of Teams' states, and for how long | 🧪 |
 | Say where you work today (office or remote) | 🧪 |
 | Pause notifications (Do not disturb) | 🧪 |
+| Focus mode, which also pauses in Teams, and can follow the focus time of your calendar | 🧪 |
 | Profile: picture, name, title, e-mail | ✅ |
 | Somebody's own local time, in the card, the profile and the conversation, from their calendar | 🧪 |
 | Manager, direct reports, department, phone | ✅ |
