@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // MpdmCustomName is a group DM's custom name, when Slack shows one
@@ -23,6 +25,33 @@ func (a *App) MpdmCustomName(id string) (string, bool) {
 		return "", false
 	}
 	return c.Name, true
+}
+
+// MpdmPeople is what to call a group DM none of whose people is known yet: its internal
+// name, which has them. Outside Slack that was made of their names, and reads as they do
+// ("mpdm-alex-exemplo--carla-teste-1" is Carla Teste to Alex).
+func (a *App) MpdmPeople(name string) string {
+	name = strings.TrimPrefix(name, "mpdm-")
+	if !a.NotSlack {
+		return name
+	}
+	if i := strings.LastIndexByte(name, '-'); i > 0 && strings.Trim(name[i+1:], "0123456789") == "" {
+		name = name[:i]
+	}
+	self, _ := a.User(a.S.SelfID())
+	var out []string
+	for _, h := range strings.Split(name, "--") {
+		if h == "" || h == self.Handle {
+			continue
+		}
+		words := strings.Split(h, "-")
+		for i, w := range words {
+			r, n := utf8.DecodeRuneInString(w)
+			words[i] = string(unicode.ToUpper(r)) + w[n:]
+		}
+		out = append(out, strings.Join(words, " "))
+	}
+	return strings.Join(out, ", ")
 }
 
 // MpdmHasCustomName is tpcx Ry: the group DM carries a custom name

@@ -5,6 +5,7 @@
 **People**
 
 - **Notify me when available**, in somebody's menu and in that of your conversation with them: Tack tells you, once, when they can talk. It is offered while they are busy, away or in a meeting. It is kept here, in Tack, and waits while your own notifications are paused.
+- Somebody's **local time** is theirs, read from the working hours of their calendar. Everybody had yours, wherever they were. With it come the note that it is night for them, above the field of your conversation, and their morning among the times to send a message later. Somebody whose calendar doesn't say shows no clock.
 
 **Messages**
 
@@ -14,10 +15,12 @@
 
 - Pages in the history menu, the bar of a channel you are reading without having joined, the sign-in card, some empty lists and what Tack says of a command it doesn't know were still in English.
 - Who is there is **Ativo**, which doesn't contradict **Ocupado** beside it. The time of a forwarded message is the clock you use, and the one of a list of people ends with **e**.
+- **@canal**, **@aqui** and **@todos** are called so everywhere. The menus and the preferences still said **@channel** and **@here**.
 
 **Fixed**
 
 - A group with a name has it in the list of direct messages too, which had the names of its people.
+- While Tack opens, a group without a name had for a moment an internal one in the sidebar, made of everybody's names and dashes.
 - A search that came from somebody's profile had its address as its title in the search box and the history.
 - Reacting from under a message could, rarely, draw a wrong count for a moment.
 

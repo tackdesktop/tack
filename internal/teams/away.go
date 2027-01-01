@@ -25,13 +25,12 @@ func (b *Bridge) findBacks(ctx context.Context, got map[string]presence) {
 	}
 	defer b.backing.Store(false)
 	now := time.Now()
-	who := map[string]string{} // by address
-	var unknown []string       // whose address isn't here yet
+	var out []string
 	for mri, p := range got {
 		if !p.Out || !p.Back.IsZero() {
 			continue
 		}
-		if len(who)+len(unknown) == backMost {
+		if len(out) == backMost {
 			break
 		}
 		b.mu.Lock()
@@ -47,25 +46,9 @@ func (b *Bridge) findBacks(ctx context.Context, got map[string]presence) {
 		if wait {
 			continue
 		}
-		id := b.userID(mri)
-		b.umu.RLock()
-		mail := b.users[id].Email
-		b.umu.RUnlock()
-		if mail == "" {
-			unknown = append(unknown, mri)
-		} else {
-			who[strings.ToLower(mail)] = mri
-		}
+		out = append(out, mri)
 	}
-	if len(unknown) > 0 {
-		all, err := b.remote.someProfiles(ctx, unknown)
-		_ = logged(err)
-		for mri, u := range all {
-			if u.Email != "" {
-				who[strings.ToLower(u.Email)] = mri
-			}
-		}
-	}
+	who := b.addressesOf(ctx, out)
 	var mails []string
 	for m := range who {
 		mails = append(mails, m)

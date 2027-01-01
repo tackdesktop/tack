@@ -43,6 +43,9 @@ type whenBusy struct {
 		Days  []string `json:"daysOfWeek"`
 		Start string   `json:"startTime"`
 		End   string   `json:"endTime"`
+		Zone  struct {
+			Name string `json:"name"`
+		} `json:"timeZone"`
 	} `json:"workingHours"`
 }
 

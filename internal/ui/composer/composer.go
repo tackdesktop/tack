@@ -2740,6 +2740,9 @@ func (c *Composer) groupDMName(cv core.Conv) string {
 		}
 	}
 	if len(names) == 0 {
+		if ca := c.h.Core(); ca != nil {
+			return ca.MpdmPeople(cv.Name)
+		}
 		return strings.TrimPrefix(cv.Name, "mpdm-")
 	}
 	return strings.Join(names, ", ")

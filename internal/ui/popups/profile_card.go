@@ -1161,6 +1161,9 @@ func pfSubscribe(h Host, id string) {
 	}
 	run(h, func(context.Context) (struct{}, error) {
 		c.SubscribePresence([]string{id})
+		if c.LookAt != nil {
+			c.LookAt(id)
+		}
 		return struct{}{}, nil
 	}, nil)
 }

@@ -61,6 +61,9 @@ func (b *Bridge) load(ch string, older bool) (more bool, err error) {
 	b.mu.Lock()
 	b.open = ch
 	b.mu.Unlock()
+	if !older {
+		b.lookAtPartner(ch)
+	}
 	if !older && !b.remote.isOpen() && b.fromDisk(ch) {
 		return true, nil
 	}
@@ -107,6 +110,7 @@ func (b *Bridge) page(ch string, older bool) (more bool, err error) {
 	}
 	if !st.done {
 		go b.showPins(ch)
+		b.lookAtPartner(ch) // not open yet when it was asked for first
 	}
 	if st.done, st.older = true, p.older; p.older == "" {
 		b.fillHuddles(ch, true)

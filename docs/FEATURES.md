@@ -96,6 +96,7 @@
 | Say where you work today (office or remote) | 🧪 |
 | Pause notifications (Do not disturb) | 🧪 |
 | Profile: picture, name, title, e-mail | ✅ |
+| Somebody's own local time, in the card, the profile and the conversation, from their calendar | 🧪 |
 | Manager, direct reports, department, phone | ✅ |
 
 ## Channels and groups

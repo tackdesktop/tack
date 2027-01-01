@@ -448,6 +448,7 @@ func (t *tackRun) session(cacheDir string) session {
 		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
 		svc.Stand, svc.WorkFrom = t.bridge.Stand, t.bridge.WorkFrom
 	}
+	svc.LookAt = t.bridge.LookAt
 	svc.Awaits = core.Await{State: t.bridge.AwaitState, Ask: t.bridge.Await}
 	svc.Places = func() (out []core.ChannelPlace) {
 		for _, p := range t.bridge.Places() {

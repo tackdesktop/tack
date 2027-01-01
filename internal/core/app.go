@@ -44,6 +44,9 @@ type App struct {
 	// rest go with it.
 	Standing func() Standing
 	Awaits   Await // await.go
+	// LookAt, when set, is told whose profile is being looked at: the service
+	// looks up what it doesn't keep about everybody.
+	LookAt func(user string)
 	// Site, when set, is a workspace page's address at the service.
 	Site     func(path string) string
 	Stand    func(state string, until time.Time) error

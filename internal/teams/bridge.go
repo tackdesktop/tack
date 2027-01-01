@@ -99,6 +99,7 @@ type Bridge struct {
 	muted       map[string]bool        // conversation -> as Teams last said
 	offers      []*gifOffer            // GIFs being chosen (gif.go)
 	looked      map[string]*linkSlot   // links asked about, by address (linkpreview.go)
+	zones       sync.Map               // zone by MRI (their_time.go)
 	writingLink string                 // the link in what is being written
 	rewrites    sync.Map               // conversation and ts -> *sync.Mutex (edit.go)
 	rolls       map[string]roll        // who is in a channel or a team, for a minute (rolls.go)
@@ -442,9 +443,9 @@ func (b *Bridge) userIDs(mris []string) []string {
 
 func (b *Bridge) user(u User) slack.User {
 	first, last, _ := strings.Cut(u.Name, " ")
-	_, off := time.Now().Zone()
+	tz, off := b.theirClock(u.MRI)
 	presence, status, statusEmoji := presenceOf(u.Presence)
-	su := slack.User{ID: b.userID(u.MRI), TeamID: demo.TeamID, Name: slug(u.Name), RealName: u.Name, Presence: presence, TZOffset: off,
+	su := slack.User{ID: b.userID(u.MRI), TeamID: demo.TeamID, Name: slug(u.Name), RealName: u.Name, Presence: presence, TZ: tz, TZOffset: off,
 		Updated: time.Now().Unix(), Profile: slack.Profile{Title: u.Title, Email: u.Email, RealName: u.Name,
 			FirstName: first, LastName: last, StatusText: status, StatusEmoji: statusEmoji, Team: demo.TeamID, Fields: json.RawMessage(`{}`)}}
 	if strings.HasPrefix(u.MRI, "28:") { // an app: its conversation is under Apps, and it is in no list of people

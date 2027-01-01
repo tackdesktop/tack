@@ -768,7 +768,7 @@ func (b *backend) mpimNameBy(c *core.Conv, self string, user func(string) (core.
 		}
 	}
 	if len(names) == 0 {
-		return strings.TrimPrefix(c.Name, "mpdm-")
+		return b.core.MpdmPeople(c.Name)
 	}
 	return strings.Join(names, ", ")
 }

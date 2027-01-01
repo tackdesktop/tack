@@ -12,6 +12,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Next
 
 - **Huddles:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings of people outside your conversations.
+- **Screen readers.** Nothing that can be clicked has a name for VoiceOver yet, and the library that draws the window doesn't speak to it on the Mac. First the names, then the bridge to the system.
 
 ## Later
 

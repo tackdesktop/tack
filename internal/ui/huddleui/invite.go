@@ -389,7 +389,7 @@ func (c *Controller) inviteSubtitle(ch string) string {
 				if n := c.dmNames(ch); n != "" {
 					return n
 				}
-				return strings.TrimPrefix(conv.Name, "mpdm-")
+				return app.MpdmPeople(conv.Name)
 			}
 		}
 	}
