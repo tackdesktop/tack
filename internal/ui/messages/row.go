@@ -2325,7 +2325,9 @@ func (r *row) layoutThreadSender(gtx layout.Context, p slackc.Props) layout.Dime
 	return d
 }
 
-// nameLine draws "Name [APP] [status] 3:04 PM", baselines aligned.
+// nameLine draws "Name [APP] [status] 3:04 PM", baselines aligned. The time
+// goes under the name when both don't fit, as Slack's inline content wraps
+// (a long name in a thread's pane).
 func (r *row) nameLine(gtx layout.Context, withTS bool) layout.Dimensions {
 	return r.nameLineGap(gtx, withTS, dp(gtx, mt.tsGap))
 }
@@ -2341,8 +2343,12 @@ func (r *row) nameLineGap(gtx layout.Context, withTS bool, gap int) layout.Dimen
 func (r *row) nameLineEnd(gtx layout.Context, withTS bool, gap int) (layout.Dimensions, int) {
 	w := gtx.Constraints.Max.X
 	lh := dp(gtx, mt.nameLine)
+	h := lh
 	g := gtx
-	g.Constraints = layout.Constraints{Max: image.Pt(w*2/3, lh)}
+	g.Constraints = layout.Constraints{Max: image.Pt(w, lh)}
+	if !withTS {
+		g.Constraints.Max.X = w * 2 / 3
+	}
 	nd := slackc.Component(g, "MessageSender", r, (*row).senderProps, (*row).layoutSender)
 	baseline := nd.Size.Y - nd.Baseline
 	if nd.Size.Y == 0 {
@@ -2354,17 +2360,21 @@ func (r *row) nameLineEnd(gtx layout.Context, withTS bool, gap int) (layout.Dime
 		m := op.Record(gtx.Ops)
 		d := r.layoutTimestamp(gtx, nil)
 		call := m.Stop()
-		t := op.Offset(image.Pt(nd.Size.X+gap, baseline-(d.Size.Y-d.Baseline))).Push(gtx.Ops)
+		x := nd.Size.X + gap
+		if nd.Size.X > 0 && d.Size.X > 0 && x+d.Size.X > w {
+			x, h = 0, 2*lh
+		}
+		t := op.Offset(image.Pt(x, h-lh+baseline-(d.Size.Y-d.Baseline))).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		t.Pop()
 		if d.Size.X > 0 {
-			end = nd.Size.X + gap + d.Size.X
+			end = x + d.Size.X
 		}
 	}
 	if !withTS && r.rc.dense {
 		w = nd.Size.X // inline before the text: its own width
 	}
-	return layout.Dimensions{Size: image.Pt(w, lh), Baseline: lh - baseline}, end
+	return layout.Dimensions{Size: image.Pt(w, h), Baseline: h - baseline}, end
 }
 
 // layoutSender is MessageSender around BaseMessageSender.

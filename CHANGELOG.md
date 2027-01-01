@@ -15,6 +15,8 @@
 - A channel you have just joined says so over its message field, as in Slack, with the two things to settle then: the section it goes in, and what of it notifies. **Show suggestions for getting started in new channels**, in Preferences, **Home**, turns it off.
 - A long link that you paste on its own shows its two ends, with […] between them, as in Slack, and opens the whole address. **Shorten external links**, in Preferences, **Advanced**, turns it off. The box was there and did nothing.
 
+- In a narrow thread the time goes under a long name, as in Slack. It was cut at the edge.
+
 **Focus mode**
 
 - The moon pauses notifications, as it says: Teams is asked not to disturb you, on every device, until the time you chose. It only changed how Tack looks. Ended on the phone or in Teams, it is over here too.
