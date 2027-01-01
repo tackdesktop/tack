@@ -925,7 +925,7 @@ func (p *tautPage) subLayout(f *flow, s *slackc.Sub, waiting string) {
 
 func (p *tautPage) dataSection(f *flow, t *taut.Taut, pl taut.PluginInfo) {
 	p.hr(f)
-	p.legend(f, "Data")
+	p.legend(f, i18n.Own("Data", "Dados"))
 	if pl.HasDataPanel {
 		if pl.Running {
 			k := "panel." + pl.ID + "." + strconv.Itoa(pl.RunID) // remount on restart

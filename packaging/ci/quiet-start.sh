@@ -19,7 +19,7 @@ EOF
 swiftc -o "$work/windows" "$work/windows.swift"
 pid=
 trap 'kill $pid 2>/dev/null || true; killall Calculator 2>/dev/null || true' EXIT
-front() { lsappinfo info -only bundleid "$(lsappinfo front)" | sed -n 's/^ *bundleID="\(.*\)"$/\1/p'; }
+front() { lsappinfo info -only bundleid "$(lsappinfo front)" | sed -n 's/.*="\(.*\)"$/\1/p'; } # bundleID="…", or "CFBundleIdentifier"="…"
 
 # starts NAME ARGS…: opens the app and waits until it's ready
 starts() {

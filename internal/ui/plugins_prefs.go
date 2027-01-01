@@ -16,6 +16,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/pluginlib"
 	"github.com/some-du6e/clack/internal/slick"
 	"github.com/some-du6e/clack/internal/taut"
@@ -447,7 +448,7 @@ func (pp *pluginsPage) navRows(f *flow) {
 	}
 	for _, r := range rows {
 		f.put(0, func(gtx layout.Context) layout.Dimensions {
-			d, c := pp.taut.navRow(gtx, "nav."+r.key, r.icon, r.label, r.desc)
+			d, c := pp.taut.navRow(gtx, "nav."+r.key, r.icon, r.label, i18n.L(r.desc))
 			if c {
 				if r.key == "library" {
 					pp.s.open = ""

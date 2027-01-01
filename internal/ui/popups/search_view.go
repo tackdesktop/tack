@@ -396,7 +396,8 @@ type SearchView struct {
 	pages   int
 	store   srStoreRows // the page's rows as plugins present the store (search_store.go)
 
-	fromSugg []core.FilterSuggestion // filter_suggestions.from (With people)
+	// filter_suggestions: who the results are from, and where they are
+	fromSugg, inSugg []core.FilterSuggestion
 
 	chans  []core.ChannelHit
 	people []core.User
@@ -631,7 +632,7 @@ func (v *SearchView) search(page int) {
 					}
 					v.addMessages(res, page)
 					if v.tab == srTabMessages {
-						v.fromSugg = res.FilterFrom
+						v.fromSugg, v.inSugg = res.FilterFrom, res.FilterIn
 						v.unfiltered = res.Unfiltered
 						v.sortState.answered(res)
 					}
@@ -956,17 +957,6 @@ func (v *SearchView) typeMenu(gtx layout.Context) {
 	v.openMenu(gtx, v.pillR[srPType], items, 280)
 }
 
-func (v *SearchView) inMenu(gtx layout.Context) {
-	cur := v.q.Get("in")
-	items := []MenuItem{{Label: "Anywhere", Checked: cur == "", Do: func() { v.setQuery(v.q.Set("in", "")) }}, Sep()}
-	for _, c := range v.inChannels() {
-		val := "<#" + c.ID + ">"
-		items = append(items, MenuItem{Label: c.Name, Icon: convIcon(c.Kind), Checked: srRefID(cur) == c.ID,
-			Do: func() { v.setQuery(v.q.Set("in", val)) }})
-	}
-	v.openMenu(gtx, v.pillR[srPIn], items, 260)
-}
-
 // inChannels are the In menus' channels: the recently opened first, then
 // by name, fifteen at most.
 func (v *SearchView) inChannels() []core.Conv {
@@ -1134,27 +1124,18 @@ func DefaultSearchSort(c *core.App) string {
 
 // refName renders a from:/in: value for a pill label.
 func (v *SearchView) refName(key, val string) string {
-	if id := srRefID(val); id != "" {
-		if key == "from" || val[1] == '@' {
-			if u, ok := lookupUser(v.h, id); ok {
-				return userName(u)
-			}
-			return id
+	id := v.refID(key, val)
+	if id == val && srRefID(val) == "" { // nobody, and nowhere
+		if key == "in" && !strings.HasPrefix(val, "#") && !strings.HasPrefix(val, "@") {
+			return "#" + val
 		}
-		if c := v.h.Core(); c != nil {
-			if n := c.ConvRef(id).Name; n != "" {
-				return "#" + n
-			}
-		}
-		return id
+		return val
 	}
-	if strings.EqualFold(val, "me") {
-		return "you"
+	o := ffOption(v.h, id)
+	if o.User || o.Conv.Kind == "mpim" || o.Label == id {
+		return o.Label
 	}
-	if key == "in" && !strings.HasPrefix(val, "#") && !strings.HasPrefix(val, "@") {
-		return "#" + val
-	}
-	return val
+	return "#" + o.Label
 }
 
 // ---- events ----

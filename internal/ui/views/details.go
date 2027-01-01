@@ -87,6 +87,7 @@ type ChannelDetails struct {
 	id     string
 	kind   string // channel | private | im | mpim
 	closed bool
+	keys   bool // it took the keyboard; its address is what has it
 	press  dirPress
 
 	info      async[core.ChannelDetails]
@@ -980,6 +981,18 @@ func (d *ChannelDetails) Layout(gtx C) D {
 	d.update(gtx)
 	if d.closed {
 		return D{Size: full}
+	}
+	// the keyboard is the dialog's, not that of the field it opened over, which would
+	// take its Escape
+	event.Op(gtx.Ops, &d.keys)
+	for {
+		if _, ok := gtx.Event(key.FocusFilter{Target: &d.keys}); !ok {
+			break
+		}
+	}
+	if !d.keys {
+		d.keys = true
+		gtx.Execute(key.FocusCmd{Tag: &d.keys})
 	}
 	scrim := argb(0xb31d1c1d) // #1d1c1d@0.7
 	if d.th.Dark {

@@ -488,6 +488,7 @@ type srFacetSelect struct {
 	facets      func() []core.Facet
 	toggle      func(val string, on bool)
 	clear       func()
+	who         *entityFinder // the values are people or conversations (entity_filter.go)
 
 	ed      widget.Editor
 	query   string    // filterQuery
@@ -515,6 +516,7 @@ const (
 	srFROption = iota
 	srFRHeading
 	srFRClear
+	srFRNone // "Nothing found"
 )
 
 func newSRFacetSelect(h Host, anchor image.Rectangle, placeholder string, chosen func() []string, facets func() []core.Facet,
@@ -585,7 +587,7 @@ func srFacetRows(chosen []string, facets []core.Facet, query string, hits []stri
 
 // interactive reports whether row i can be active.
 func (s *srFacetSelect) interactive(i int) bool {
-	return i >= 0 && i < len(s.rows) && s.rows[i].kind != srFRHeading
+	return i >= 0 && i < len(s.rows) && (s.rows[i].kind == srFROption || s.rows[i].kind == srFRClear)
 }
 
 // step moves the active row by d over the interactive rows.
@@ -679,7 +681,19 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	if !s.due.IsZero() {
 		if !gtx.Now.Before(s.due) {
-			s.hits, s.due = srFacetSearch(s.facets(), s.query), time.Time{}
+			s.due = time.Time{}
+			if s.who != nil {
+				q := s.query
+				s.hits = s.who.find(q)
+				s.who.ask(q, func() {
+					if !s.done && s.query == q {
+						s.hits = s.who.find(q)
+						s.h.Invalidate()
+					}
+				})
+			} else {
+				s.hits = srFacetSearch(s.facets(), s.query)
+			}
 		} else {
 			gtx.Execute(op.InvalidateCmd{At: s.due})
 		}
@@ -690,6 +704,12 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	chosen := s.chosen()
 	s.rows = srFacetRows(chosen, s.facets(), s.query, s.hits)
+	if s.who != nil && s.query != "" {
+		s.rows = s.rows[:len(s.rows)-1] // no row for the query itself
+		if len(s.rows) == 0 && s.due.IsZero() {
+			s.rows = append(s.rows, srFacetRow{kind: srFRNone})
+		}
+	}
 	for len(s.click) < len(s.rows) {
 		s.click = append(s.click, widget.Clickable{})
 	}
@@ -710,7 +730,7 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 	w := dp(gtx, 280)
 	optH, headH := dp(gtx, 32), dp(gtx, 25)
 	rowH := func(r srFacetRow) int {
-		if r.kind == srFROption {
+		if r.kind == srFROption || r.kind == srFRNone {
 			return optH
 		}
 		return headH
@@ -777,6 +797,10 @@ func (s *srFacetSelect) row(gtx layout.Context, th *theme.Theme, cl *Colors, i, 
 		})
 		return layout.Dimensions{Size: sz}
 	}
+	if r.kind == srFRNone {
+		s.who.nothing(gtx, th, cl, rh)
+		return layout.Dimensions{Size: sz}
+	}
 	gtx.Constraints = layout.Exact(sz)
 	return s.click[i].Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		if s.click[i].Hovered() && s.active != i {
@@ -808,9 +832,14 @@ func (s *srFacetSelect) row(gtx layout.Context, th *theme.Theme, cl *Colors, i, 
 		if act {
 			fg = cl.HighText // --active (--active--selected inherits)
 		}
+		label := r.value
+		if s.who != nil {
+			label = s.who.name(r.value)
+			x = s.who.picture(gtx, cl, r.value, x, rh, act)
+		}
 		at(gtx, image.Pt(x, 0), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(max(1, w-x-dp(gtx, 24)), rh)}
-			return vcenter(gtx, rh, func(gtx layout.Context) layout.Dimensions { return text(gtx, th, 15, wt, fg, r.value) })
+			return vcenter(gtx, rh, func(gtx layout.Context) layout.Dimensions { return text(gtx, th, 15, wt, fg, label) })
 		})
 		return layout.Dimensions{Size: sz}
 	})

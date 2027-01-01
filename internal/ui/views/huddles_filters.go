@@ -24,9 +24,8 @@ import (
 // people"), FilterExcludeOthers once someone is picked ("Include only
 // this person"), FilterHuddleIn ("In", "In #channel", "In N places"),
 // each a FilterPill (FS4w) like the directories'. Their popovers are
-// Slack's SearchFilterWith / SearchFilterIn: the picks, "Clear all" past
-// one, and "Suggestions" (the first five people and four conversations of
-// the loaded history); Slack's search box in them isn't drawn.
+// Slack's SearchFilterWith / SearchFilterIn (popups.OpenEntityFilter), which
+// suggest the first five people and four conversations of the loaded history.
 //
 // huddle_page_enhancements on: the All / Missed pills, then at the right
 // In, With, Include only, Has ("Meeting notes", "Thread", "Files &
@@ -300,84 +299,43 @@ func (v *Huddles) openTypeMenu(gtx C, c *widget.Clickable) {
 	ph.ShowOverlay(popups.NewMenuOpts(ph, items, popups.MenuOpts{Anchor: v.pillRect(gtx, c), Width: 280, Popover: "bottom-left"}))
 }
 
-// openWithMenu is SearchFilterWith's list: the people picked (checked),
-// "Clear all" past one, then "Suggestions".
+// openWithMenu is SearchFilterWith: people, no apps (excludeBots).
 func (v *Huddles) openWithMenu(gtx C, c *widget.Clickable) {
 	ph, ok := v.h.(popups.Host)
 	if !ok {
 		return
 	}
-	var items []popups.MenuItem
-	for _, id := range v.filters.with {
-		id := id
-		items = append(items, popups.MenuItem{Key: "with-" + id, Label: v.userName(id), Checked: true, KeepOpen: true,
-			Do: func() { v.toggleWith(id) }})
-	}
-	if len(v.filters.with) > 1 {
-		items = append(items, popups.MenuItem{Key: "clear", Label: nsSearch.T("Clear all"), Do: func() {
+	popups.OpenEntityFilter(ph, popups.EntityFilter{Anchor: v.pillRect(gtx, c), Placeholder: nsSearch.T("Ex. Zoe Maxwell"), NoBots: true,
+		Chosen: func() []string { return v.filters.with }, Suggested: v.withSuggestions,
+		Toggle: func(id string, on bool) {
+			if on != slices.Contains(v.filters.with, id) {
+				v.toggleWith(id)
+			}
+		},
+		Clear: func() {
 			v.filters.with, v.filters.usersOnly = nil, false
 			v.refetch()
 		}})
-	}
-	var sug []popups.MenuItem
-	for _, id := range v.withSuggestions() {
-		if slices.Contains(v.filters.with, id) {
-			continue
-		}
-		id := id
-		sug = append(sug, popups.MenuItem{Key: "sug-" + id, Label: v.userName(id), KeepOpen: true, Do: func() { v.toggleWith(id) }})
-	}
-	if len(sug) > 0 {
-		items = append(items, popups.MenuItem{Header: nsSearch.T("Suggestions")})
-		items = append(items, sug...)
-	}
-	if len(items) == 0 {
-		items = []popups.MenuItem{{Note: nsSearch.T("Nothing found")}}
-	}
-	ph.ShowOverlay(popups.NewMenuOpts(ph, items, popups.MenuOpts{Anchor: v.pillRect(gtx, c), Width: 280, Popover: "bottom-left"}))
 }
 
-// openInMenu is SearchFilterIn's list (channels and group DMs only).
+// openInMenu is SearchFilterIn: channels and group conversations alone
+// (excludeMembers, excludeBots, excludeTeams, excludeChannelSections).
 func (v *Huddles) openInMenu(gtx C, c *widget.Clickable) {
 	ph, ok := v.h.(popups.Host)
 	if !ok {
 		return
 	}
-	name := func(id string) string {
-		_, n := v.channelIconAndName(id, nil)
-		if cv, ok := v.h.Core().Conv(id); ok && cv.Kind == "channel" {
-			return "#" + n
-		}
-		return n
-	}
-	var items []popups.MenuItem
-	for _, id := range v.filters.in {
-		id := id
-		items = append(items, popups.MenuItem{Key: "in-" + id, Label: name(id), Checked: true, KeepOpen: true,
-			Do: func() { v.toggleInChannel(id) }})
-	}
-	if len(v.filters.in) > 1 {
-		items = append(items, popups.MenuItem{Key: "clear", Label: nsSearch.T("Clear all"), Do: func() {
+	popups.OpenEntityFilter(ph, popups.EntityFilter{Anchor: v.pillRect(gtx, c), Placeholder: nsSearch.T("Ex. #project-unicorn"), Places: true, NoPeople: true,
+		Chosen: func() []string { return v.filters.in }, Suggested: v.inSuggestions,
+		Toggle: func(id string, on bool) {
+			if on != slices.Contains(v.filters.in, id) {
+				v.toggleInChannel(id)
+			}
+		},
+		Clear: func() {
 			v.filters.in = nil
 			v.refetch()
 		}})
-	}
-	var sug []popups.MenuItem
-	for _, id := range v.inSuggestions() {
-		if slices.Contains(v.filters.in, id) {
-			continue
-		}
-		id := id
-		sug = append(sug, popups.MenuItem{Key: "sug-" + id, Label: name(id), KeepOpen: true, Do: func() { v.toggleInChannel(id) }})
-	}
-	if len(sug) > 0 {
-		items = append(items, popups.MenuItem{Header: nsSearch.T("Suggestions")})
-		items = append(items, sug...)
-	}
-	if len(items) == 0 {
-		items = []popups.MenuItem{{Note: nsSearch.T("Nothing found")}}
-	}
-	ph.ShowOverlay(popups.NewMenuOpts(ph, items, popups.MenuOpts{Anchor: v.pillRect(gtx, c), Width: 280, Popover: "bottom-left"}))
 }
 
 // openHasMenu is FilterHuddleHas' multi-select ("Huddle has"): Meeting

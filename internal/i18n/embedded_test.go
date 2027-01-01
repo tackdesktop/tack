@@ -165,6 +165,9 @@ func TestEmbeddedLanguagesAreComplete(t *testing.T) {
 			if strings.TrimSpace(src) != "" && (src[0] == ' ') != (text[:min(1, len(text))] == " ") {
 				t.Errorf("%s: %q and %q don't start alike", loc, src, text)
 			}
+			if again := m[text]; again != "" && again != text { // what is drawn is looked up again (L)
+				t.Errorf("%s: %q is %q, which as a text of the interface is %q", loc, src, text, again)
+			}
 		}
 	}
 }

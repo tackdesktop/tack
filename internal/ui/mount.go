@@ -99,6 +99,9 @@ func (a *App) layoutPage(gtx layout.Context, r Route) layout.Dimensions {
 		}
 		return s.LayoutPane(gtx)
 	}
+	if s, ok := v.(originSetter); ok { // the search page, whose menus open at its pills
+		s.SetOrigin(a.primaryOrigin)
+	}
 	return v.Layout(gtx)
 }
 

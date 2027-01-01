@@ -289,7 +289,7 @@ func (v *Activity) inSearch(snap core.Snapshot, q string) []dirPickOpt {
 // actSectionName is a section's name ("Starred" for the stars section:
 // p4Ef yF).
 func actSectionName(s core.Section) string {
-	if s.Type == "stars" && s.Name == "" {
+	if s.Type == "stars" && (s.Name == "" || s.Name == "Starred") { // the core names it in English
 		return nsSidebar.T("Starred")
 	}
 	return s.Name

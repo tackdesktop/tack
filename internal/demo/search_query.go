@@ -1,10 +1,12 @@
 package demo
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -16,15 +18,29 @@ import (
 type searchQuery struct {
 	text       string   // the words as typed, for the service
 	terms, not []string // folded: no case, no accents
-	in, from   []string
-	has        []string
-	thread     bool
+	in, from   []string // any of each
+	conds      []cond
+	exact      bool      // whole words
 	from0, to0 time.Time // from0 <= the message < to0, when set
+	scene      *scene    // what conds are about, when there are any
 }
 
 // ask is the query as the service takes it.
 func (o searchQuery) ask() Ask {
-	return Ask{Text: o.text, In: o.in, From: o.from, Since: o.from0, Until: o.to0}
+	a := Ask{Text: o.text, In: o.in, From: o.from, Since: o.from0, Until: o.to0}
+	if o.exact {
+		words := searchTokens(o.text)
+		for i, t := range words {
+			if !strings.Contains(t, `"`) {
+				words[i] = `"` + t + `"`
+			}
+		}
+		a.Text = strings.Join(words, " ")
+	}
+	if len(a.In) == 0 && !a.empty() {
+		a.In = o.scene.shared(o.conds)
+	}
+	return a
 }
 
 // searchTokens splits a query at spaces outside quotes.
@@ -38,8 +54,11 @@ func searchTokens(q string) []string {
 	})
 }
 
+var refName = regexp.MustCompile(`(<[#@][A-Za-z0-9]+)\|[^>]*>`)
+
 func (w *World) parseQuery(q string) searchQuery {
 	var o searchQuery
+	q = refName.ReplaceAllString(q, "$1>") // a name may have spaces
 	ref := func(v string) string {
 		v = strings.Trim(v, "<>")
 		v = strings.TrimLeft(v, "#@")
@@ -47,6 +66,13 @@ func (w *World) parseQuery(q string) searchQuery {
 		return id
 	}
 	var words []string
+	who := func(v string) string {
+		id := ref(strings.Trim(v, "\"\u201c\u201d"))
+		if strings.EqualFold(id, "me") {
+			return SelfID
+		}
+		return w.named(id)
+	}
 	for _, t := range searchTokens(q) {
 		neg := strings.HasPrefix(t, "-") && len(t) > 1
 		if neg {
@@ -56,37 +82,44 @@ func (w *World) parseQuery(q string) searchQuery {
 			switch k = strings.ToLower(k); k {
 			case "in":
 				id := ref(v)
+				var two string // the conversation with somebody
+				p := who(v)
 				w.mu.Lock()
 				for _, c := range w.convs {
 					if c.Name == id {
 						id = c.ID
 					}
+					if c.IsIM && c.User == p {
+						two = c.ID
+					}
 				}
 				w.mu.Unlock()
-				o.in = append(o.in, id)
+				if two != "" {
+					id = two
+				}
+				if neg {
+					o.conds = append(o.conds, cond{k, id, true})
+				} else {
+					o.in = append(o.in, id)
+				}
 				continue
 			case "from":
-				id := ref(v)
-				if strings.EqualFold(id, "me") {
-					id = SelfID
+				if neg {
+					o.conds = append(o.conds, cond{k, who(v), true})
+				} else {
+					o.from = append(o.from, who(v))
 				}
-				if p, ok := w.person(id); ok {
-					id = p.ID
-				}
-				o.from = append(o.from, id)
 				continue
-			case "is":
-				o.thread = o.thread || strings.EqualFold(v, "thread")
+			case "with", "to", "dm", "creator":
+				o.conds = append(o.conds, cond{k, who(v), neg})
 				continue
-			case "has":
-				if v != "" && !neg {
-					o.has = append(o.has, strings.ToLower(v))
+			case "is", "has", "hasmy", "type", "threads":
+				if v != "" {
+					o.conds = append(o.conds, cond{k, strings.ToLower(v), neg})
 				}
 				continue
 			case "before", "after", "on", "during":
 				o.when(k, v, time.Now())
-				continue
-			case "type", "to", "with", "creator":
 				continue
 			}
 		}
@@ -101,6 +134,9 @@ func (w *World) parseQuery(q string) searchQuery {
 		}
 	}
 	o.text = strings.Join(words, " ")
+	if len(o.conds) > 0 {
+		o.scene = w.sceneOf(o.conds)
+	}
 	return o
 }
 
@@ -175,9 +211,6 @@ func (o searchQuery) match(h searchHit) bool {
 	if len(o.from) > 0 && !hasStr(o.from, h.m.User) {
 		return false
 	}
-	if o.thread && h.m.ThreadTS == "" {
-		return false
-	}
 	if !o.from0.IsZero() || !o.to0.IsZero() {
 		sec, _ := strconv.ParseFloat(h.m.TS, 64)
 		at := time.Unix(int64(sec), 0)
@@ -185,10 +218,8 @@ func (o searchQuery) match(h searchHit) bool {
 			return false
 		}
 	}
-	for _, k := range o.has {
-		if !hasKind(h.m, k) {
-			return false
-		}
+	if !o.scene.match(o.conds, h) {
+		return false
 	}
 	if len(o.terms)+len(o.not) > 0 {
 		text := h.m.Text
@@ -197,46 +228,70 @@ func (o searchQuery) match(h searchHit) bool {
 		}
 		text = foldText(text)
 		for _, t := range o.terms {
-			if !h.remote && !strings.Contains(text, t) {
+			if !h.remote && !o.says(text, t) {
 				return false
 			}
 		}
 		for _, t := range o.not {
-			if strings.Contains(text, t) {
+			if o.says(text, t) {
 				return false
 			}
 		}
 	}
-	return len(o.terms) > 0 || len(o.in) > 0 || len(o.from) > 0 || len(o.has) > 0 || !o.from0.IsZero() || !o.to0.IsZero()
+	return len(o.terms) > 0 || len(o.in) > 0 || len(o.from) > 0 || len(o.conds) > 0 || !o.from0.IsZero() || !o.to0.IsZero()
 }
 
-func hasKind(m slack.Message, k string) bool {
+// says is whether t is in text, as a word of its own when whole words were
+// asked for.
+func (o searchQuery) says(text, t string) bool {
+	if !o.exact {
+		return strings.Contains(text, t)
+	}
+	letter := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+	for at := 0; ; {
+		i := strings.Index(text[at:], t)
+		if i < 0 {
+			return false
+		}
+		i += at
+		before, _ := utf8.DecodeLastRuneInString(text[:i])
+		after, _ := utf8.DecodeRuneInString(text[i+len(t):])
+		if !letter(before) && !letter(after) {
+			return true
+		}
+		_, n := utf8.DecodeRuneInString(text[i:])
+		at = i + n
+	}
+}
+
+// hasKind is has:k. known is false for a kind that nothing here has.
+func hasKind(m slack.Message, k string) (yes, known bool) {
 	switch k {
 	case "link", "url":
-		return strings.Contains(m.Text, "<http") || strings.Contains(m.Text, "http://") || strings.Contains(m.Text, "https://")
+		return strings.Contains(m.Text, "<http") || strings.Contains(m.Text, "http://") || strings.Contains(m.Text, "https://"), true
 	case "file":
-		return len(m.Files) > 0
+		return len(m.Files) > 0, true
 	case "image":
 		for _, f := range m.Files {
 			if strings.HasPrefix(f.Mimetype, "image/") {
-				return true
+				return true, true
 			}
 		}
-		return false
+		return false, true
 	case "pin":
-		return m.PinnedInfo != nil
+		return m.PinnedInfo != nil, true
 	case "reaction":
-		return len(m.Reactions) > 0
+		return len(m.Reactions) > 0, true
 	}
 	if name := strings.Trim(k, ":"); name != k {
 		for _, r := range m.Reactions {
 			if base, _, _ := strings.Cut(r.Name, "::"); base == name {
-				return true
+				return true, true
 			}
 		}
-		return false
+		return false, true
 	}
-	return true // a kind not known here narrows nothing
+	return false, false
 }
 
 // foldText is s without case or accents, one rune for each of s's.

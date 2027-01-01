@@ -96,13 +96,18 @@ func pageInfo(n, page, pages, per, start, end int) map[string]any {
 
 func (w *World) searchMessages(f url.Values, dms bool) any {
 	o := w.parseQuery(f.Get("query"))
+	o.exact = f.Get("search_exact_matches_only") == "true"
+	joined := func(string) bool { return true }
+	if f.Get("search_only_my_channels") == "true" {
+		joined = func(ch string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.joinedLocked(ch) }
+	}
 	var hits []searchHit
 	// the first page shows what is here at once; the client asks for the rest
 	p1, _ := strconv.Atoi(f.Get("page"))
 	all, partial := w.corpusFor(o, p1 > 1 || f.Get("tack_rest") != "")
 	for _, h := range all {
 		isDM := strings.HasPrefix(h.ch, "D") || strings.HasPrefix(h.ch, "G")
-		if (dms && !isDM) || !o.match(h) {
+		if (dms && !isDM) || !o.match(h) || !joined(h.ch) {
 			continue
 		}
 		if f.Get("search_exclude_bots") == "true" && h.m.BotID != "" {

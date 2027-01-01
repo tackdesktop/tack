@@ -143,3 +143,30 @@ func TestTackOwnNotes(t *testing.T) {
 		t.Error("the viewer's own notes offer to change a profile that is the company's")
 	}
 }
+
+// A conversation's details close at the first Escape, also opened with the caret in a field.
+func TestTackDetailsEscape(t *testing.T) {
+	e, _, _ := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	c := e.a.Core()
+	for _, cv := range c.RecentSnapshot().Convs {
+		if cv.Kind != "channel" {
+			continue
+		}
+		e.openChannel(cv.ID)
+		e.clickAt(image.Pt(220, 103), time.Second) // "Encontrar uma conversa…"
+		e.typeText("zz")
+		e.settle(300 * time.Millisecond)
+		e.a.OpenDetails(cv.ID)
+		e.settle(300 * time.Millisecond)
+		if len(e.a.overlays) != 1 {
+			t.Fatalf("%d are open", len(e.a.overlays))
+		}
+		e.press(key.NameEscape, 0)
+		e.settle(300 * time.Millisecond)
+		if n := len(e.a.overlays); n != 0 {
+			t.Errorf("after Escape %d are open", n)
+		}
+		return
+	}
+	t.Fatal("no channel")
+}

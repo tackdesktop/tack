@@ -6,6 +6,19 @@
 
 - **Update when the computer is idle**, in Preferences, **Advanced**: for who never closes Tack. A new version that has downloaded goes in by itself after ten minutes with nobody at the keyboard, and Tack is back where it was: its window behind the others, or none if it was closed. It never does it during a huddle or a recording, with a dialog or a message being changed open, or with something still on its way. It is off until you turn it on.
 
+**Search**
+
+- **From**, **In**, **With people** and **Creator** of a search, and **With** and **In** of the Huddles page, open Slack's list: a field that finds anybody and any conversation by name, as many of them as you want, and **Clear all**. They offered the first fifteen and took one.
+- With Teams these did nothing, and now do what they say: **With people**, **Includes me**, a direct message, **Saved**, to-dos, the type of a message's files, **Only my channels**, **Exact matches only**, and the dates of a search for files. A search for files can be of several people and several conversations.
+- **-from:** and **-in:** leave out who and where they say. They did the opposite.
+- The page's menus open at their buttons. With the sidebar in view they opened over it, far to the left.
+- Filters that are only of Slack aren't offered with Teams: canvases, lists, snippets, what a message's buttons do.
+
+**Fixed**
+
+- Escape closes a conversation's details at once, also when the caret was in **Find a conversation**.
+- In Portuguese, **Date** among the filters was **Dados**, and the favorites among those of Activity were **Starred**.
+
 ## 0.9.25
 
 **People**

@@ -410,14 +410,14 @@ func (v *SearchView) pillClicked(gtx layout.Context, i int) {
 	case srPType:
 		v.typeMenu(gtx)
 	case srPFrom:
-		v.peopleMenu(gtx, "from", "Anyone", srPFrom)
+		v.entityMenu(gtx, "from", srPFrom, v.fromSugg)
 	case srPCreator:
-		v.peopleMenu(gtx, "creator", "Anyone", srPCreator)
+		v.entityMenu(gtx, "creator", srPCreator, v.fromSugg)
 	case srPIn:
-		v.inMenu(gtx)
+		v.entityMenu(gtx, "in", srPIn, v.inSugg)
 	case srPMe:
 		if v.tab == srTabDMs {
-			v.peopleMenu(gtx, "with", "Anyone", srPMe)
+			v.entityMenu(gtx, "with", srPMe, v.fromSugg)
 			return
 		}
 		if self := v.selfRef(); self != "" { // Includes me: with:<@self>
@@ -511,39 +511,6 @@ func (v *SearchView) resetFilters() {
 	})
 }
 
-// peopleMenu is a person pill's menu (From, Created by, With in DMs):
-// Anyone, you, then people, each setting key:<@id>.
-func (v *SearchView) peopleMenu(gtx layout.Context, key, anyone string, slot int) {
-	cur := v.q.Get(key)
-	items := []MenuItem{{Key: LabelKey(anyone), Label: anyone, Checked: cur == "", Do: func() { v.setQuery(v.q.Set(key, "")) }}, Sep()}
-	snap, ok := v.snapshot()
-	if ok {
-		type person struct{ id, name string }
-		var ps []person
-		self := snap.Self.ID
-		for id, u := range snap.Users {
-			if u.Deleted || id == self {
-				continue
-			}
-			ps = append(ps, person{id, userName(u)})
-		}
-		slices.SortFunc(ps, func(a, b person) int { return strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)) })
-		if len(ps) > 15 {
-			ps = ps[:15]
-		}
-		if self != "" {
-			val := "<@" + self + ">"
-			items = append(items, MenuItem{Label: i18n.F("{name} (you)", "name", userName(snap.Self)), Icon: "user",
-				Checked: cur == val || strings.EqualFold(cur, "me"), Do: func() { v.setQuery(v.q.Set(key, val)) }})
-		}
-		for _, p := range ps {
-			val := "<@" + p.id + ">"
-			items = append(items, MenuItem{Label: p.name, Icon: "user", Checked: cur == val, Do: func() { v.setQuery(v.q.Set(key, val)) }})
-		}
-	}
-	v.openMenu(gtx, v.pillR[slot], items, 260)
-}
-
 // dateItems are the Date submenu's rows (Any time, the presets, On…,
 // Before…, After…, Range…); anchor is the pill the date picker opens at.
 func (v *SearchView) dateItems(gtx layout.Context, anchor int) []MenuItem {
@@ -583,8 +550,12 @@ func (v *SearchView) dateItems(gtx layout.Context, anchor int) []MenuItem {
 func (v *SearchView) fileTypeItems() []MenuItem {
 	th := v.h.Theme()
 	var types []MenuItem
+	other := elsewhere(v.h)
 	for _, ft := range srFileTypes {
 		val := ft.val
+		if other && slices.Contains([]string{"huddle_notes", "lists", "canvases", "snippets"}, val) {
+			continue // only Slack has them
+		}
 		label := nsSearch.T(ft.label)
 		types = append(types, MenuItem{Key: LabelKey(ft.label), Label: label, Widget: srCheckIconRow(th, label, ft.icon, func() bool { return v.q.Has("type", val) }),
 			Do: func() { v.setQuery(v.q.Toggle("type", val)) }, KeepOpen: true})
@@ -627,28 +598,12 @@ func (v *SearchView) moreMenu(gtx layout.Context) {
 	has := func(key, val string) func() bool { return func() bool { return v.q.Has(key, val) } }
 	ms := v.moreState()
 
-	// people: you, then the people the results came from
-	people := func(key string) []MenuItem {
-		var out []MenuItem
-		snap, ok := v.snapshot()
-		if !ok || snap.Self.ID == "" {
-			return nil
-		}
-		val := "<@" + snap.Self.ID + ">"
-		out = append(out, check(i18n.F("{name} (you)", "name", userName(snap.Self)), has(key, val), toggle(key, val)))
-		for _, f := range v.fromSugg {
-			if f.ID == snap.Self.ID || len(out) == 8 {
-				continue
-			}
-			name := f.ID
-			if u, ok := lookupUser(v.h, f.ID); ok {
-				name = userName(u)
-			}
-			val := "<@" + f.ID + ">"
-			out = append(out, check(name, has(key, val), toggle(key, val)))
-		}
-		return out
+	// a row that opens its list, as its pill does when there is room for it
+	list := func(it MenuItem, n int, open func()) MenuItem {
+		it.Do = open
+		return srMoreBadge(it.In(nsSearch), n)
 	}
+	slack := !elsewhere(v.h)
 
 	var items []MenuItem
 	saved := shown(srFExclBots) || shown(srFOnlyMine)
@@ -674,18 +629,13 @@ func (v *SearchView) moreMenu(gtx layout.Context) {
 		items = append(items, Sep())
 	}
 	if shown(srFFrom) {
-		items = append(items, srMoreBadge(MenuItem{Label: "From", Icon: "user", Sub: people("from")}.In(nsSearch), len(ms.from)))
+		items = append(items, list(MenuItem{Label: "From", Icon: "user"}, len(ms.from), func() { v.entityMenu(gtx, "from", srPFrom, v.fromSugg) }))
 	}
 	if shown(srFIn) {
-		var in []MenuItem
-		for _, cv := range v.inChannels() {
-			val := "<#" + cv.ID + ">"
-			in = append(in, check(cv.Name, func() bool { return srRefID(v.q.Get("in")) == cv.ID }, toggle("in", val)))
-		}
-		items = append(items, srMoreBadge(MenuItem{Label: "In", Icon: "channel", Sub: in}.In(nsSearch), len(ms.in)))
+		items = append(items, list(MenuItem{Label: "In", Icon: "channel"}, len(ms.in), func() { v.entityMenu(gtx, "in", srPIn, v.inSugg) }))
 	}
 	if shown(srFWith) {
-		items = append(items, srMoreBadge(MenuItem{Label: "With people", Icon: "user", Sub: people("with")}.In(nsSearch), len(ms.with)))
+		items = append(items, list(MenuItem{Label: "With people", Icon: "user"}, len(ms.with), func() { v.entityMenu(gtx, "with", srPMore, v.fromSugg) }))
 	}
 	if shown(srFHasFile) || shown(srFHasLink) || shown(srFHasAction) {
 		var sub []MenuItem
@@ -693,7 +643,7 @@ func (v *SearchView) moreMenu(gtx layout.Context) {
 			sub = append(sub, checkT("File", has("has", "file"), toggle("has", "file")))
 		}
 		sub = append(sub, checkT("Link", has("has", "link"), toggle("has", "link")))
-		if shown(srFHasAction) {
+		if shown(srFHasAction) && slack {
 			sub = append(sub, checkT("Action", has("has", "action"), toggle("has", "action")))
 		}
 		items = append(items, srMoreBadge(MenuItem{Label: "Message has", Icon: "message", Sub: sub}.In(nsSearch), srTrues(ms.hasFile, ms.hasLink, ms.hasAction)))
@@ -713,7 +663,7 @@ func (v *SearchView) moreMenu(gtx layout.Context) {
 		if shown(srFHasPin) {
 			sub = append(sub, checkT("Pinned", has("has", "pin"), toggle("has", "pin")))
 		}
-		if shown(srFIsActivity) {
+		if shown(srFIsActivity) && slack {
 			sub = append(sub, checkT("In Activity", has("in", "activity"), toggle("in", "activity")))
 		}
 		activity := slices.ContainsFunc(ms.in, func(x string) bool { return strings.EqualFold(x, "activity") })
@@ -770,7 +720,7 @@ func (v *SearchView) moreMenu(gtx layout.Context) {
 		items = append(items, v.celebrationItem())
 	}
 	if shown(srFCreator) {
-		items = append(items, srMoreBadge(MenuItem{Label: "Creator", Icon: "user", Sub: people("creator")}.In(nsSearch), len(ms.creators)))
+		items = append(items, list(MenuItem{Label: "Creator", Icon: "user"}, len(ms.creators), func() { v.entityMenu(gtx, "creator", srPCreator, v.fromSugg) }))
 	}
 	v.openMenu(gtx, v.pillR[srPMore], items, 240) // MoreFiltersMenu width 240
 }

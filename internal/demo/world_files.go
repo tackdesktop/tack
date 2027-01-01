@@ -133,53 +133,55 @@ func (w *World) convNameLocked(id string) string {
 	return ""
 }
 
-var inChanRE = regexp.MustCompile(`in:<#([A-Z0-9]+)(\|[^>]*)?>`)
-
-// fileQuery is a search.modules.files query, parsed: in:<#C…>, from:,
-// type:/-type: and words.
+// fileQuery is a search.modules.files query: a searchQuery, and the types
+// and the author as files have them.
 type fileQuery struct {
-	in, from        string
+	searchQuery
 	mine            bool // creator: the viewer
 	types, notTypes map[string]bool
-	words           []string
 }
 
 func (w *World) parseFileQuery(q string) fileQuery {
-	o := fileQuery{types: map[string]bool{}, notTypes: map[string]bool{}}
-	if m := inChanRE.FindStringSubmatch(q); m != nil {
-		o.in = m[1]
-		q = strings.Replace(q, m[0], " ", 1)
-	}
-	for _, t := range strings.Fields(q) {
+	o := fileQuery{searchQuery: w.parseQuery(q), types: map[string]bool{}, notTypes: map[string]bool{}}
+	for _, c := range o.conds {
 		switch {
-		case strings.HasPrefix(t, "-type:"):
-			o.notTypes[strings.TrimPrefix(t, "-type:")] = true
-		case strings.HasPrefix(t, "type:"):
-			o.types[strings.TrimPrefix(t, "type:")] = true
-		case strings.HasPrefix(t, "creator:"):
-			v := strings.Trim(strings.TrimPrefix(t, "creator:"), "<>@")
-			o.mine = v == SelfID || v == "me"
-		case strings.HasPrefix(t, "from:"):
-			v := strings.Trim(strings.TrimPrefix(t, "from:"), "<>@")
-			if p, ok := w.person(v); ok {
-				v = p.ID
-			}
-			o.from = v
-		case strings.HasPrefix(t, "in:#"):
-			name := strings.TrimPrefix(t, "in:#")
-			w.mu.Lock()
-			for _, c := range w.convs {
-				if c.Name == name {
-					o.in = c.ID
-				}
-			}
-			w.mu.Unlock()
-		case strings.Contains(t, ":"): // other modifiers (before:, during:…) don't narrow the demo's few files
-		default:
-			o.words = append(o.words, strings.ToLower(t))
+		case c.key == "type" && c.not:
+			o.notTypes[c.val] = true
+		case c.key == "type":
+			o.types[c.val] = true
+		case c.key == "creator" && !c.not && c.val == SelfID:
+			o.mine = true
 		}
 	}
 	return o
+}
+
+// where is the one conversation asked for, "" for none or more than one.
+func (o fileQuery) where() string {
+	if len(o.in) == 1 {
+		return o.in[0]
+	}
+	return ""
+}
+
+// of is whether a file is by, where and when it was asked for; its type and
+// its words are for others to say.
+func (o fileQuery) of(sf sharedFile) bool {
+	if len(o.in) > 0 && !hasStr(o.in, sf.ch) || len(o.from) > 0 && !hasStr(o.from, sf.f.User) {
+		return false
+	}
+	if at := time.Unix(max(sf.f.Timestamp, sf.f.Created, sf.f.Updated), 0); at.Before(o.from0) || !o.to0.IsZero() && !at.Before(o.to0) {
+		return false
+	}
+	for _, c := range o.conds {
+		switch c.key {
+		case "with", "in", "from", "creator":
+			if yes, _ := o.scene.holds(c, searchHit{ch: sf.ch, m: slack.Message{User: sf.f.User, TS: sf.ts}}); yes == c.not {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // fileKind is a file's search type: images, videos, pdfs, quip (canvas),
@@ -200,6 +202,8 @@ func fileKind(f slack.File) string {
 		return "pdfs"
 	}
 	switch strings.ToLower(f.Filetype) {
+	case "eml", "msg":
+		return "emails"
 	case "xls", "xlsx", "xlsm", "xlsb", "csv", "ods", "tsv", "numbers":
 		return "spreadsheets"
 	case "ppt", "pptx", "pptm", "ppsx", "odp", "key":
@@ -218,6 +222,8 @@ func (o fileQuery) wants(k string) bool {
 		return true
 	}
 	switch k {
+	case "emails":
+		return o.types["documents"]
 	case "spreadsheets", "presentations", "pdfs":
 		return o.types["documents"] && !o.types["spreadsheets"] && !o.types["presentations"] && !o.types["pdfs"]
 	}
@@ -240,12 +246,13 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 	}
 	page, _ := strconv.Atoi(f.Get("page"))
 	page = max(page, 1)
-	more := tab && w.deepen(o.in, q, page*count, func() int {
+	where, mine := o.where(), f.Get("search_only_my_channels") == "true"
+	more := tab && w.deepen(where, q, page*count, func() int {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		n := 0
 		for _, sf := range w.filesLocked() {
-			if sf.ch == o.in && o.wants(fileKind(sf.f)) {
+			if sf.ch == where && o.wants(fileKind(sf.f)) {
 				n++
 			}
 		}
@@ -253,32 +260,29 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 	})
 	var shelf []slack.File
 	late := false
-	if tab && w.custom != nil && w.custom.Shelf != nil && o.in != "" {
-		shelf = w.custom.Shelf(o.in)
+	if tab && w.custom != nil && w.custom.Shelf != nil && where != "" {
+		shelf = w.custom.Shelf(where)
 	}
 	found := map[string]bool{} // by what is inside them too, which only who found them knows
 	others := f.Get("shared_with_you") == "1"
-	if w.custom != nil && w.custom.Docs != nil && !tab && o.in == "" && o.from == "" && !(others && len(o.words) == 0) {
-		shelf, late = w.custom.Docs(strings.Join(o.words, " "), o.mine || len(o.words) == 0)
+	if w.custom != nil && w.custom.Docs != nil && !tab && len(o.in) == 0 && (len(o.from) == 0 || o.text != "") && !(others && o.text == "") {
+		shelf, late = w.custom.Docs(o.text, o.mine || o.text == "")
 		for _, f := range shelf {
 			found[bareLink(f.URLPrivate)] = true
 		}
 	}
 	w.mu.Lock()
 	var items []map[string]any
-	for _, sf := range shelvedWith(w.filesLocked(), o.in, shelf) {
-		if o.in != "" && sf.ch != o.in {
-			continue
-		}
-		if o.from != "" && sf.f.User != o.from || o.mine && sf.f.User != SelfID || others && sf.f.User == SelfID {
+	for _, sf := range shelvedWith(w.filesLocked(), where, shelf) {
+		if !o.of(sf) || others && sf.f.User == SelfID || mine && !w.joinedLocked(sf.ch) {
 			continue
 		}
 		if !o.wants(fileKind(sf.f)) {
 			continue
 		}
-		text := strings.ToLower(sf.f.Title + " " + sf.f.Name)
+		text := foldText(sf.f.Title + " " + sf.f.Name)
 		match := true
-		for _, wd := range o.words {
+		for _, wd := range o.terms {
 			match = match && strings.Contains(text, wd)
 		}
 		match = match || found[bareLink(sf.f.URLPrivate)]
