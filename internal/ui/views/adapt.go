@@ -446,6 +446,9 @@ func (b *base) richDoc(gtx C, key, ver string, doc richtext.Doc, o richview.Opti
 	m := op.Record(gtx.Ops)
 	d := e.v.Layout(gtx, b.style(), hostHandler{b.h})
 	call := m.Stop()
+	if y := e.v.LinesBottom(maxLines); y > 0 { // -webkit-line-clamp counts lines, not their height
+		limit = y
+	}
 	if d.Size.Y > limit {
 		top := d.Size.Y - d.Baseline // the first line's baseline from the top stays put
 		d.Size.Y = limit

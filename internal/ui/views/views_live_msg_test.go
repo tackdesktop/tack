@@ -30,8 +30,10 @@ import (
 // lvDrawn is the text b's cached body of ch/ts laid out last (msgBody's
 // richview, keyed by the message).
 func lvDrawn(b *base, ch, ts string) string {
-	if r := b.rich[ch+"/"+ts]; r != nil {
-		return r.v.TextRange(0, r.v.PlainLen())
+	for _, key := range []string{ch + "/" + ts, actSubKey("", ch, ts, false)} { // a message, or its preview (Later, Saved)
+		if r := b.rich[key]; r != nil {
+			return r.v.TextRange(0, r.v.PlainLen())
+		}
 	}
 	return ""
 }

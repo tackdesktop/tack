@@ -1041,24 +1041,34 @@ func actSubKey(sub, ch, ts string, inert bool) string {
 }
 
 // actPreviewDoc is m's preview document (core.PreviewDoc), m.Doc when
-// Slack's preview isn't made from its blocks. Kept per message until the
-// message changes.
+// Slack's preview isn't made from its blocks, as lines of text
+// (richtext.PreviewText): never a piece of a table, a code block's box, a
+// picture or a card. Kept per message until the message changes.
 func (b *base) actPreviewDoc(m *core.Message) richtext.Doc {
 	c := b.h.Core()
-	if c == nil || len(m.Blocks) == 0 && len(m.Attachments) <= 2 { // no blocks: the attachments' text, not the cards (PreviewDoc)
+	if c == nil {
 		return richtext.PreviewLinks(m.Doc)
+	}
+	var src *richtext.Block // a plugin's view of the message has its own
+	if len(m.Doc.Blocks) > 0 {
+		src = &m.Doc.Blocks[0]
 	}
 	ver := b.msgVerOf(m)
 	if len(m.Refs.Emoji) > 0 { // converted again once its emoji load
 		ver += ":e" + strconv.FormatUint(c.EmojiVersion(), 36)
 	}
 	k := m.Channel + "/" + m.TS
-	if e, ok := b.pv[k]; ok && e.ver == ver {
+	if e, ok := b.pv[k]; ok && e.ver == ver && e.src == src {
 		return e.doc
 	}
-	doc, ok := c.PreviewDoc(m)
-	if !ok {
-		doc = m.Doc
+	doc, ok := m.Doc, false
+	if len(m.Blocks) > 0 || len(m.Attachments) > 2 { // without blocks: the attachments' text, not the cards
+		if d, made := c.PreviewDoc(m); made {
+			doc, ok = d, true
+		}
+	}
+	if ok || !m.System { // "joined the channel" is drawn as it is
+		doc, _ = richtext.PreviewText(doc, c.ActivityLayoutRevisions(), previewClip)
 	}
 	// SimpleRichTextPreview draws a link as a plain hyperlink, a truncated
 	// one too: no RichTextSlug chip (Karim's 2026-11-22 "fix": the link
@@ -1067,14 +1077,27 @@ func (b *base) actPreviewDoc(m *core.Message) richtext.Doc {
 	if b.pv == nil || len(b.pv) > 2000 {
 		b.pv = map[string]pvEntry{}
 	}
-	b.pv[k] = pvEntry{ver: ver, doc: doc}
+	b.pv[k] = pvEntry{ver: ver, doc: doc, src: src}
 	return doc
+}
+
+// previewClip is what a clip sent without a word reads (ActivityMessage's
+// isAudioClip and isVideoClip), "" for any other file.
+func previewClip(f *richtext.File) string {
+	switch f.Subtype {
+	case "slack_audio":
+		return i18n.NS("recent_page").T("sent an audio clip")
+	case "slack_video":
+		return i18n.NS("recent_page").T("sent a video clip")
+	}
+	return ""
 }
 
 // pvEntry is one cached preview document.
 type pvEntry struct {
 	ver string
 	doc richtext.Doc
+	src *richtext.Block
 }
 
 // actSubtextDoc is doc with sub before its text: inline at the start of a

@@ -557,7 +557,8 @@ func (s *savedBase) write1(it core.SavedItem, remove bool, okMsg string, f func(
 
 // itemRow: padding 12/20/12/16, 1px rule, 36px avatar + 8px gap; context
 // line (13px bold muted) with the chip at its right, then sender (15px
-// black) + time (13px), then 3 lines of text. todo picks the To-dos hover
+// black) + time (13px), then the message as Activity previews it, in two
+// lines (ActivityMessage, truncate 2). todo picks the To-dos hover
 // actions (Move to Saved) over the Saved ones (Remove from Saved).
 //
 // rs.focus is the row's hasFocus (LaterTodoRow kmjU, BookmarksPage eQN2
@@ -684,7 +685,9 @@ func (s *savedBase) itemBody(gtx C, it *core.SavedItem) D {
 					)
 				}),
 				// .p-saved_item--message is cursor: pointer (handBody)
-				layout.Rigid(func(gtx C) D { return s.handBody(gtx, func(gtx C) D { return s.msgBody(gtx, m, false, 3) }) }),
+				layout.Rigid(func(gtx C) D {
+					return s.handBody(gtx, func(gtx C) D { return s.msgBodySub(gtx, m, false, 2, "", false) })
+				}),
 			)
 		}),
 	)

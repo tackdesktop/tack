@@ -1,13 +1,16 @@
 package ui
 
 import (
+	"context"
 	"image"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/richview"
 )
 
 // What only Teams writes is read as Slack would have it: a table, a title, a
@@ -80,5 +83,65 @@ func TestTackKinds(t *testing.T) {
 		if dir != "" {
 			e.shotTo(t, dir, "kind-"+k.shot)
 		}
+	}
+}
+
+// A saved message shows as Slack lists it: what it says in two lines, as in
+// Activity, and no piece of its table, picture or card.
+func TestTackSavedPreviews(t *testing.T) {
+	e, _, _ := tackWindow(t, "pt-BR", image.Pt(1440, 1000), 1)
+	c := e.a.Core()
+	n := 0
+	for _, id := range c.S.ConvIDs() {
+		cv, _ := c.Conv(id)
+		who := ""
+		if u, ok := c.User(cv.User); ok && cv.Kind == "im" {
+			who = u.RealName
+		}
+		if !slices.ContainsFunc([]string{"deploys", "regras-de-negocio", "vendas-geral", "alertas"}, func(s string) bool { return cv.Name == s }) && !strings.HasPrefix(who, "Bruno") && !strings.HasPrefix(who, "Elisa") {
+			continue
+		}
+		e.openChannel(id)
+		e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(id) > 0 })
+		msgs := c.S.Timeline(id).Msgs
+		for _, m := range msgs[max(0, len(msgs)-3):] {
+			if err := c.Save(context.Background(), id, m.TS, 0); err != nil {
+				t.Error(err)
+			}
+			n++
+		}
+	}
+	var docs []richtext.Doc
+	richview.DrawnHook = func(d richtext.Doc) { docs = append(docs, d) }
+	t.Cleanup(func() { richview.DrawnHook = nil })
+	e.a.Navigate("saved")
+	e.settle(1500 * time.Millisecond)
+	if dir := os.Getenv("TACK_INLINE_SHOTS_DIR"); dir != "" {
+		e.shotTo(t, dir, "saved")
+	}
+	for range 12 {
+		e.scroll(image.Pt(900, 600), 400)
+		e.settle(200 * time.Millisecond)
+	}
+	if dir := os.Getenv("TACK_INLINE_SHOTS_DIR"); dir != "" {
+		e.shotTo(t, dir, "saved-end")
+	}
+	richview.DrawnHook = nil
+	said := ""
+	for _, d := range docs {
+		for _, b := range d.Blocks {
+			if b.Kind != richtext.Paragraph && b.Kind != richtext.Quote {
+				t.Errorf("a block of kind %d in %q", b.Kind, richtext.PlainText(d))
+			}
+		}
+		said += richtext.PlainText(d) + "\n"
+	}
+	for _, want := range []string{"Tempo de resposta\nAntes e depois", "no ar:\ncurl -s", "Proposta para o segundo semestre", "enviou um clipe de áudio", "Gravei a tela nova"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("no %q in %s", want, said)
+		}
+	}
+	if n < 12 {
+		t.Errorf("only %d messages saved", n)
 	}
 }
