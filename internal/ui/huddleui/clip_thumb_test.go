@@ -139,10 +139,27 @@ func TestClipThumbnail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c, _, _, _ := img.At(10, 10).RGBA(); int(c>>8)-int(redAt(8*time.Second, long)) > 8 {
+	if c, _, _, _ := img.At(10, 10).RGBA(); max(int(c>>8)-int(redAt(8*time.Second, long)), int(redAt(8*time.Second, long))-int(c>>8)) > 8 {
 		t.Errorf("what goes with it is %d", c>>8)
 	}
 	render(t, "clip-review-chosen", h.w, h.h, h.e.w.layout)
+
+	// Cancel while the one of Select is taken out: the clip goes as it is shown
+	p = open()
+	p.move(2 * time.Second)
+	shown, goes := w.took.First, vclip.Poster(clip.Data)
+	gate, still := make(chan struct{}), media.Stills
+	media.Stills = func(data []byte, mime string, at []time.Duration, most int, exact bool) ([]*image.RGBA, error) {
+		<-gate
+		return still(data, mime, at, most, exact)
+	}
+	p.m.Press("Select")
+	p.m.Press("Cancel")
+	close(gate)
+	waitFor(t, "the picture", func() bool { h.frame(); return !p.choosing })
+	if w.took.First != shown || !bytes.Equal(vclip.Poster(clip.Data), goes) {
+		t.Error("the picture of a dialog that was left goes with the clip")
+	}
 	h.right(w)
 	if got == nil || got.First != nil && got.First.RGBAAt(10, 10).R != redAt(8*time.Second, long) {
 		t.Errorf("attached: %+v", got)

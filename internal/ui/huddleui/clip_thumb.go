@@ -135,16 +135,22 @@ func (t *thumbPicker) choose() {
 		if img == nil {
 			img = t.still(at)
 		}
-		if img != nil {
-			vclip.KeepPoster(t.file.Data, img)
-		}
 		t.w.later(func() {
-			t.choosing = false
-			if t.failed = img == nil; !t.failed && !t.m.Dismissed() {
-				t.w.shownWith(img)
-				t.m.Close()
+			if img == nil || t.m.Dismissed() {
+				t.choosing, t.failed = false, img == nil
+				t.w.h.Invalidate()
+				return
 			}
-			t.w.h.Invalidate()
+			// from here on it is the clip's, in the review and where it is sent
+			go func() {
+				vclip.KeepPoster(t.file.Data, img)
+				t.w.later(func() {
+					t.choosing = false
+					t.w.shownWith(img)
+					t.m.Close()
+					t.w.h.Invalidate()
+				})
+			}()
 		})
 	}()
 }
