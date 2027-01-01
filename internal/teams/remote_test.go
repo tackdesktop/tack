@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	rustyteams "github.com/some-du6e/clack/third_party/rusty-teams"
 )
@@ -86,6 +87,9 @@ type fakePage struct {
 	sent   []string // bodies
 	// hook, when set, answers first; status 0 leaves it to answer
 	hook func(method, url, body string, fresh bool) (status int, answer string)
+	// pages is what the service of previews tells of a link, after about
+	pages map[string]string
+	about time.Duration
 }
 
 var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
@@ -98,6 +102,20 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 		return drive(ctx, out)
 	}
 	m := argsRe.FindStringSubmatch(expr)
+	if _, link, ok := strings.Cut(expr, "asyncgw.teams.microsoft.com/urlp/v1/url/info?url="); ok {
+		link, _, _ = strings.Cut(link, `"`)
+		link, _ = url.QueryUnescape(link)
+		p.mu.Lock()
+		page, wait := p.pages[link], p.about
+		p.asked = append(p.asked, "INFO "+link)
+		p.mu.Unlock()
+		time.Sleep(wait)
+		if page == "" {
+			return json.Unmarshal([]byte(`{"results":[{"status":404,"body":null}]}`), out)
+		}
+		raw, _ := json.Marshal([]byte(page))
+		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"base64":`+string(raw)+`,"contentType":"application/json"}}]}`), out)
+	}
 	if strings.Contains(expr, "fetch(") && strings.Contains(expr, "/v1/objects/") { // a picture's
 		p.mu.Lock()
 		defer p.mu.Unlock()

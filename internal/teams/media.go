@@ -36,6 +36,12 @@ func allowedMedia(raw string) bool {
 	return mediaHost(h) && (mediaPath.MatchString(u.Path) || proxyPath.MatchString(u.Path))
 }
 
+// allowedInfo is the address that tells of a link's page (linkpreview.go).
+func allowedInfo(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && mediaHost(u.Hostname()) && infoPath.MatchString(u.Path)
+}
+
 const pictureProxy = "https://de-prod.asyncgw.teams.microsoft.com/urlp/v1/url/content?v=1&url="
 
 // pictureAt is where the page gets a picture: Teams' media service, which
@@ -249,6 +255,11 @@ func (b *Bridge) cardPictures(as []slack.Attachment, pics map[string]string) {
 	b.media1.Unlock()
 	for i := range as {
 		as[i].Blocks = bytes.ReplaceAll(as[i].Blocks, []byte(cardPic), []byte(b.base+"img/teams/media/"))
+		for _, at := range []*string{&as[i].ImageURL, &as[i].ThumbURL} {
+			if k, ours := strings.CutPrefix(*at, cardPic); ours {
+				*at = b.base + "img/teams/media/" + k
+			}
+		}
 	}
 }
 

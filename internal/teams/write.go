@@ -114,11 +114,17 @@ func (r *Remote) arrived(ctx context.Context, conv, thread, try string) (id stri
 
 // sendWith is send with documents, as sendDocuments returns them. try names
 // the send, when it may come again.
+// linksKey has a message's link previews, as Teams keeps them, in its context.
+type linksKey struct{}
+
 func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files, try string) (string, error) {
 	level, _ := ctx.Value(importanceKey{}).(string)
 	props := obj{"importance": level, "subject": ""}
 	if files != "" {
 		props["files"] = files
+	}
+	if links, _ := ctx.Value(linksKey{}).(string); links != "" {
+		props["links"] = links
 	}
 	if len(mentions) > 0 {
 		raw, _ := json.Marshal(mentions)
@@ -279,6 +285,7 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 			return slackTS(id)
 		}
 	}
+	ctx = context.WithValue(ctx, linksKey{}, b.links(ctx, content))
 	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files, try)
 	b.mu.Lock()
 	if b.doubt[try] = unsure(err); !b.doubt[try] {
@@ -350,6 +357,9 @@ func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	content, props, err := edited(old, was, content)
 	if err != nil {
 		return logged(err)
+	}
+	if links := b.linksAfter(ctx, old, content); links != "" {
+		props["links"] = links
 	}
 	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms, props))
 }

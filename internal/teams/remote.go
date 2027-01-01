@@ -340,7 +340,7 @@ func b64(data []byte) string { return base64.StdEncoding.EncodeToString(data) }
 // object is a picture on Teams' media service, which takes a token of its
 // own: the page gets it and keeps it.
 func (r *Remote) object(ctx context.Context, src string) ([]byte, string, error) {
-	if !allowedMedia(src) {
+	if !allowedMedia(src) && !allowedInfo(src) {
 		return nil, "", errors.New("teams: endereço de imagem recusado")
 	}
 	at, _ := json.Marshal(src)
@@ -668,7 +668,10 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
-	out.Attachments = append(out.Attachments, previews(m)...)
+	if out.pics == nil {
+		out.pics = map[string]string{}
+	}
+	out.Attachments = append(out.Attachments, previews(m, out.pics)...)
 	if other.Blocks != nil {
 		out.Attachments = append(out.Attachments, other)
 	}
@@ -729,33 +732,6 @@ func filesOf(m rawMessage) []slack.File {
 		name := say("Meeting recording", "Gravação da reunião")
 		out = append(out, slack.File{ID: slackID("F", m.ID+"recording"), Name: name + ".mp4", Title: name, Filetype: "mp4", PrettyType: "MP4",
 			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link})
-	}
-	return out
-}
-
-// previews are the link previews Teams made, without their pictures: those
-// are on other sites.
-func previews(m rawMessage) []slack.Attachment {
-	var list []struct {
-		URL     string `json:"url"`
-		Enabled *bool  `json:"previewenabled"`
-		Preview struct {
-			Title       string `json:"title"`
-			Description string `json:"description"`
-		} `json:"preview"`
-	}
-	inner(m.Properties["links"], &list)
-	var out []slack.Attachment
-	for _, l := range list {
-		if l.Preview.Title == "" || !safeURL(l.URL) || l.Enabled != nil && !*l.Enabled {
-			continue
-		}
-		site := l.URL
-		if u, err := url.Parse(l.URL); err == nil {
-			site = strings.TrimPrefix(u.Hostname(), "www.")
-		}
-		out = append(out, slack.Attachment{ID: 100 + len(out), Title: l.Preview.Title, TitleLink: l.URL, FromURL: l.URL, OriginalURL: l.URL, ServiceName: site,
-			Text: escape(l.Preview.Description), Fallback: l.Preview.Title})
 	}
 	return out
 }

@@ -462,6 +462,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	if m.ThreadTS != "" && thread == "" {
 		content = b.quoted(ch, m.ThreadTS) + content
 	}
+	ctx = context.WithValue(ctx, linksKey{}, b.links(ctx, content))
 	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(demo.SelfID), ms, attached, try)
 	if unsure(err) {
 		b.keepTry(key, try)

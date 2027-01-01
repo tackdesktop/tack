@@ -152,6 +152,14 @@ type Remote interface {
 	Read(ch, ts string)
 }
 
+// Linker is a Remote whose messages carry the previews of their links.
+type Linker interface {
+	// Drafted is told of a message being written. It must not block.
+	Drafted(blocks json.RawMessage)
+	// Unpreview takes the previews out of a message.
+	Unpreview(ch, ts string) error
+}
+
 // remote is the service to ask before a write, nil when there is none.
 func (w *World) remote() Remote {
 	if w.custom == nil {
@@ -160,11 +168,31 @@ func (w *World) remote() Remote {
 	return w.custom.Remote
 }
 
+// unpreview is chat.deleteAttachment: a link's preview leaves the viewer's message.
+func (w *World) unpreview(l Linker, f url.Values) any {
+	ch, ts, id := f.Get("channel"), f.Get("ts"), f.Get("attachment")
+	w.mu.Lock()
+	m, ok := w.findLocked(ch, ts)
+	w.mu.Unlock()
+	if !ok {
+		return failMap("message_not_found")
+	}
+	preview := func(a slack.Attachment) bool { return a.FromURL != "" }
+	if m.User != SelfID || !slices.ContainsFunc(m.Attachments, func(a slack.Attachment) bool { return preview(a) && strconv.Itoa(a.ID) == id }) {
+		return failMap("cant_update_message")
+	}
+	if l.Unpreview(ch, ts) != nil {
+		return failMap("cant_update_message")
+	}
+	w.change(ch, ts, func(m *slack.Message) { m.Attachments = slices.DeleteFunc(slices.Clone(m.Attachments), preview) })
+	return okMap()
+}
+
 // remoteDoes are the writes Remote has a method for.
 func remoteDoes(method string) bool {
 	switch method {
 	case "chat.postMessage", "chat.update", "chat.delete", "reactions.add", "reactions.remove", "pins.add", "pins.remove", "conversations.open",
-		"files.getUploadURL", "files.completeUpload", "files.share":
+		"files.getUploadURL", "files.completeUpload", "files.share", "chat.deleteAttachment":
 		return true
 	}
 	return strings.HasPrefix(method, "upload/")
@@ -233,6 +261,14 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if changes(method) && !writes(method) && !keptHere(method) && !channelsDo(method) && !settingsDo(method) && !(method == "calendar.event.rsvp") {
 		log.Printf("teams: %s não existe aqui", method)
 		return failMap("restricted_action"), true
+	}
+	if l, ok := w.custom.Remote.(Linker); ok {
+		switch method {
+		case "drafts.create", "drafts.update":
+			l.Drafted(json.RawMessage(f.Get("blocks")))
+		case "chat.deleteAttachment":
+			return w.unpreview(l, f), true
+		}
 	}
 	if out, ok := w.laterAPI(method, f); ok {
 		return out, true
