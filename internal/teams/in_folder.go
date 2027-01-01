@@ -20,7 +20,7 @@ type FolderEntry struct {
 	ID     string
 	Folder bool
 	Inside int
-	Below  bool // found further down than in the folder that was asked about
+	Below  bool // what has the words is further down than in the folder that was asked about
 	File   slack.File
 }
 
@@ -84,7 +84,7 @@ func (b *Bridge) InFolder(ctx context.Context, ch, id, words, next string) (list
 		return nil, "", "", err
 	}
 	for _, it := range got.Value {
-		e := FolderEntry{ID: it.ID, Below: it.In.ID != "" && !strings.HasSuffix(at, "/items/"+url.PathEscape(it.In.ID))}
+		e := FolderEntry{ID: it.ID, Below: words != "" && it.In.ID != "" && !strings.HasSuffix(at, "/items/"+url.PathEscape(it.In.ID))}
 		if it.Folder != nil {
 			e.Folder, e.Inside, it.driveItem.Folder = true, it.Folder.Inside, new(struct{})
 		}

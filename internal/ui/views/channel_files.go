@@ -56,6 +56,7 @@ import (
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -84,6 +85,8 @@ type cfFileBrowser struct {
 	page  int // the last page loaded (0: none yet)
 	pages int
 	sort  core.ChannelFilesSort
+	asked string // the words of what was asked last
+	words string // and of items
 }
 
 func (b *cfFileBrowser) loading() bool { _, ok, _ := b.data.get(); return !ok || b.data.busy() }
@@ -98,6 +101,8 @@ type cfLinkBrowser struct {
 	page  int
 	pages int
 	sort  core.ChannelFilesSort
+	asked string
+	words string
 }
 
 func (b *cfLinkBrowser) loading() bool { _, ok, _ := b.data.get(); return !ok || b.data.busy() }
@@ -148,6 +153,7 @@ type ChannelFiles struct {
 	cells []cfCell // last frame's media cells (keyboard)
 	gridW int
 	seen  time.Time
+	drawn uint64 // the window's frame then
 
 	sug       cfSuggest // the search's suggestions (channel_files_more.go)
 	gridColsN int       // the media grid's columns last frame
@@ -195,6 +201,7 @@ func (v *ChannelFiles) loadFiles(b *cfFileBrowser, media bool, page int) {
 	if page == 1 {
 		b.page, b.pages = 0, 0
 	}
+	b.asked = v.query
 	asked := v.asked || page > 1
 	b.data.load(v.h, page > 1, func(ctx context.Context) (core.FilePage, error) { return a.ChannelFiles(clicked(ctx, asked), o) })
 }
@@ -217,6 +224,7 @@ func (v *ChannelFiles) loadLinks(page int) {
 	if page == 1 {
 		v.links.page, v.links.pages = 0, 0
 	}
+	v.links.asked = q
 	asked := v.asked || page > 1
 	v.links.data.load(v.h, page > 1, func(ctx context.Context) (core.ChannelLinkPage, error) {
 		return a.ChannelLinks(clicked(ctx, asked), ch, q, s, page)
@@ -226,9 +234,16 @@ func (v *ChannelFiles) loadLinks(page int) {
 // apply folds an arrived page into its browser (page 1 replaces).
 func (b *cfFileBrowser) apply(fv *Files) {
 	p, ok, err := b.data.get()
-	if !ok || err != nil || b.data.busy() || p.Page == 0 || p.Page == b.page {
+	if !ok || b.data.busy() {
 		return
 	}
+	if err != nil && b.asked != b.words { // what other words had isn't what these have
+		b.items, b.words = nil, b.asked
+	}
+	if err != nil || p.Page == 0 || p.Page == b.page {
+		return
+	}
+	b.words = b.asked
 	items := fv.cleanTitles(p.Files)
 	if p.Page <= 1 {
 		b.items = items
@@ -248,9 +263,16 @@ func (b *cfFileBrowser) apply(fv *Files) {
 
 func (b *cfLinkBrowser) apply() {
 	p, ok, err := b.data.get()
-	if !ok || err != nil || b.data.busy() || p.Page == 0 || p.Page == b.page {
+	if !ok || b.data.busy() {
 		return
 	}
+	if err != nil && b.asked != b.words {
+		b.links, b.words = nil, b.asked
+	}
+	if err != nil || p.Page == 0 || p.Page == b.page {
+		return
+	}
+	b.words = b.asked
 	if p.Page <= 1 {
 		b.links = nil
 	}
@@ -354,11 +376,14 @@ func (v *ChannelFiles) rowOf(key string) *cfRowClicks {
 
 func (v *ChannelFiles) update(gtx C) {
 	v.fv.drainDone()
-	if !v.started || !v.seen.IsZero() && gtx.Now.Sub(v.seen) > 2*time.Second {
+	// opened (again): the browsers refetch. A window that had nothing to draw for a while
+	// didn't leave the tab: what was asked meanwhile is what just came.
+	frame := slackc.FrameSeq()
+	if !v.started || frame-v.drawn > 1 && gtx.Now.Sub(v.seen) > 2*time.Second {
 		v.started = true
-		v.Refresh() // opened (again): the browsers refetch
+		v.Refresh()
 	}
-	v.seen = gtx.Now
+	v.seen, v.drawn = gtx.Now, frame
 	v.media.apply(v.fv)
 	v.files.apply(v.fv)
 	v.links.apply()
@@ -681,8 +706,9 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 			}
 			return mixed[i].ts > mixed[j].ts
 		})
+		missing := v.failed(cfFiles) || v.failed(cfLinks) || v.failed(cfMedia)
 		if len(mixed) == 0 && (!exclude || len(media) == 0) {
-			if v.failed(cfFiles) || v.failed(cfLinks) || v.failed(cfMedia) {
+			if missing {
 				return append(rows, failedRow)
 			}
 			if v.query != "" {
@@ -711,6 +737,9 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 		}
 		if len(cards) > 0 {
 			rows = append(rows, cfRow{key: "more-results-by-type", kind: cfrMoreTypes, cards: cards})
+		}
+		if missing { // one of the three
+			rows = append(rows, failedRow)
 		}
 	case cfMedia:
 		switch {

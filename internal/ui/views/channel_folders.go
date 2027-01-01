@@ -24,6 +24,9 @@ const cfFolders = "folders"
 // cfInFolder begins the IDs of its rows: the same file can be in another browser too.
 const cfInFolder = "in:"
 
+// cfPagesAgain is how many pages are read at once, to have as much as there was.
+const cfPagesAgain = 20
+
 // cfPlace is a folder on the way to the one shown.
 type cfPlace struct {
 	id, name, web string
@@ -82,7 +85,7 @@ func (v *ChannelFiles) loadFolder(next string) {
 	b.asked, b.taken = next, false
 	b.data.load(v.h, next != "", func(ctx context.Context) (core.FolderPage, error) {
 		p, err := a.InFolder(ctx, ask)
-		for err == nil && p.Next != "" && len(p.Items) < again {
+		for n := 1; err == nil && p.Next != "" && len(p.Items) < again && n < cfPagesAgain; n++ {
 			ask.Next = p.Next
 			more, err := a.InFolder(ctx, ask)
 			if err != nil {
@@ -332,6 +335,11 @@ func (v *ChannelFiles) wayRow(gtx C) D {
 		case i == 0 || i >= from:
 			crumb(p, p.name, i == len(b.way)-1)
 		case i == from-1:
+			for j := i; j > 0 && p.gap; j-- { // the last of them that can be gone to
+				if !b.way[j].gap {
+					p = b.way[j]
+				}
+			}
 			crumb(p, "…", false)
 		}
 	}

@@ -3,18 +3,23 @@ package views
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"gioui.org/f32"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -224,17 +229,21 @@ func TestChannelFilesFailed(t *testing.T) {
 	v, _, e, fs := cfView(t, false)
 	idle := func() bool { return !v.media.loading() && !v.files.loading() && !v.links.loading() }
 	kind := func() int { r := v.rowsFor(); return r[len(r)-1].kind }
+	e.frame()
+	e.until(t, "what the channel has", func() bool {
+		return idle() && len(v.files.items) > 0 && len(v.links.links) > 0 && len(v.media.items) > 0
+	})
 	asked := []string{"search.modules.files", "conversations.searchLinks"}
 	for _, m := range asked {
 		fs.SetFault(m, fakeslack.Fault{Error: "internal_error"})
 	}
 	v.runSearch("nothing has these words")
 	e.until(t, "the lists that fail", idle)
+	e.frame()
 	for _, typ := range []string{cfAll, cfMedia, cfFiles, cfLinks} {
 		v.setType(typ)
 		e.until(t, typ, idle)
-		v.media.items, v.files.items, v.links.links = nil, nil, nil
-		if kind() != cfrFailed {
+		if r := v.rowsFor(); len(r) != 2 || kind() != cfrFailed {
 			t.Errorf("%s that failed: %v", typ, cfKinds(v.rowsFor()))
 		}
 	}
@@ -260,6 +269,30 @@ func TestFolderWayFits(t *testing.T) {
 	for i := range 4 {
 		v.folders.way = append(v.folders.way, &cfPlace{id: "c", name: strings.Repeat("longa ", 4) + string(rune('1'+i))})
 	}
+	// one that isn't known among the hidden ones: "…" still goes to the one before it
+	v.folders.way[3] = &cfPlace{name: "…", gap: true}
+	e.size.X = 300
+	e.frame()
+	e.frame()
+	at, ok := image.Point{}, false
+	for y := cfListY; y < cfListY+80 && !ok; y += 4 {
+		for x := 0; x < e.size.X && !ok; x += 4 {
+			e.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(x), float32(y))})
+			e.frame()
+			at, ok = image.Pt(x, y), v.folders.way[2].crumb.Hovered()
+		}
+	}
+	if !ok {
+		t.Fatal("the hidden folders can't be gone to")
+	}
+	e.click(at)
+	if n := len(v.folders.way); n != 3 {
+		t.Errorf("… goes to the folder %d", n)
+	}
+	e.until(t, "that folder", func() bool { return v.folders.taken })
+	for i := 3; i < 5; i++ {
+		v.folders.way = append(v.folders.way, &cfPlace{id: "c", name: strings.Repeat("longa ", 4) + string(rune('0'+i))})
+	}
 	for _, w := range []int{1100, 700, 420, 300} {
 		e.size.X = w
 		e.frame()
@@ -272,5 +305,95 @@ func TestFolderWayFits(t *testing.T) {
 		if dots := slices.Contains(words, "…"); dots != (w < 1100) {
 			t.Errorf("%d wide: … is %v: %s", w, dots, all)
 		}
+	}
+}
+
+// A window with nothing to draw for a while is still on the tab: what took long to come is
+// shown, and nobody asks for it all again. Going to another tab and back does.
+func TestChannelFilesIdle(t *testing.T) {
+	v, h, e, _ := cfView(t, false)
+	var asks atomic.Int32
+	slow := make(chan time.Duration, 1)
+	slow <- 0
+	h.app.Folder = func(_ context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {
+		asks.Add(1)
+		d := <-slow
+		slow <- d
+		time.Sleep(d)
+		page := 0
+		_, _ = fmt.Sscan(q.Next, &page)
+		for i := range 3 {
+			id := fmt.Sprintf("%s%d-%d", q.ID, page, i)
+			out = append(out, core.FolderEntry{ID: id, Folder: true, File: slack.File{ID: "F" + id, Name: id, Title: id}})
+		}
+		if page < 2 {
+			next = fmt.Sprint(page + 1)
+		}
+		return out, next, "", nil
+	}
+	h.app.TeamOf = func(string) (string, bool, bool) { return "Team", true, true }
+	draw := e.draw
+	e.draw = func(gtx layout.Context) { slackc.Frame(gtx); draw(gtx) } // as the window does
+	// only what came draws
+	answer := func() {
+		for v.folders.data.busy() {
+			time.Sleep(5 * time.Millisecond)
+		}
+		e.frame()
+	}
+	v.setType(cfFolders)
+	e.frame()
+	answer()
+	<-slow
+	slow <- 2100 * time.Millisecond
+	v.loadMore.Click()
+	e.frame()
+	answer()
+	if n := len(v.folders.items); n != 6 || asks.Load() != 2 {
+		t.Errorf("a slow page: %d rows after %d requests", n, asks.Load())
+	}
+	v.openInFolder(&v.folders.items[0])
+	e.frame()
+	answer()
+	if n := len(v.folders.items); n != 3 || asks.Load() != 3 {
+		t.Errorf("a slow folder: %d rows after %d requests", n, asks.Load())
+	}
+
+	<-slow
+	slow <- 0
+	e.draw = func(gtx layout.Context) { slackc.Frame(gtx) } // another tab
+	for range 3 {
+		e.frame()
+	}
+	time.Sleep(2100 * time.Millisecond)
+	e.draw = func(gtx layout.Context) { slackc.Frame(gtx); draw(gtx) }
+	e.frame()
+	answer()
+	if asks.Load() != 4 {
+		t.Errorf("back on the tab: %d requests", asks.Load())
+	}
+}
+
+// A folder that goes on saying there is more, with nothing in it, doesn't keep the tab
+// asking.
+func TestFolderEmptyPages(t *testing.T) {
+	v, h, e, _ := cfView(t, false)
+	var asks atomic.Int32
+	h.app.Folder = func(_ context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {
+		asks.Add(1)
+		if q.Next == "" {
+			out = []core.FolderEntry{{ID: "a", File: slack.File{ID: "Fa", Name: "a"}}}
+		}
+		return out, "more", "", nil
+	}
+	h.app.TeamOf = func(string) (string, bool, bool) { return "Team", true, true }
+	v.setType(cfFolders)
+	e.until(t, "the folder", func() bool { return v.folders.taken })
+	v.folders.items = append(v.folders.items, make([]fileItem, 500)...)
+	was := asks.Load()
+	v.Refresh()
+	e.until(t, "it again", func() bool { return v.folders.taken && !v.folders.data.busy() })
+	if n := asks.Load() - was; n != cfPagesAgain {
+		t.Errorf("%d requests", n)
 	}
 }
