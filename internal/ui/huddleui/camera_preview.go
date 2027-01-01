@@ -89,6 +89,28 @@ func (p *cameraPreview) look(id string, on bool) {
 			p.c.Tweak(&o)
 		}
 		p.p = huddle.StartCameraPreview(o, id)
+		p.c.looking.Store(p.p)
+	}
+}
+
+// stopLooking closes the camera being previewed: the huddle is over, and the window the
+// preview is in may not be drawn again.
+func (c *Controller) stopLooking() {
+	if p := c.looking.Swap(nil); p != nil {
+		go p.Close()
+	}
+}
+
+// dropOverlays ends what was open over a window that is gone, a camera's preview with it.
+func (w *window) dropOverlays() {
+	w.mu.Lock()
+	ovs := w.overlays
+	w.overlays = nil
+	w.mu.Unlock()
+	for _, o := range ovs {
+		if p, ok := o.(*cameraPreview); ok {
+			p.Dismiss()
+		}
 	}
 }
 

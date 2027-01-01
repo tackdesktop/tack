@@ -22,6 +22,8 @@ type CameraFrame struct {
 	FullRange bool // 0..255 levels (else video range, 16..235)
 	HD        bool // the colours are BT.709's, as HD cameras and screens have them (else BT.601's)
 	At        time.Time
+
+	from uint64 // which opening of a camera it is of
 }
 
 // Camera is a video source. Start begins capture and returns without

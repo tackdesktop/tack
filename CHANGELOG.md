@@ -8,8 +8,11 @@
 - A shared screen takes the large window's stage, with the people beside it. Zoom into it with two fingers on a Mac's trackpad, the slider, the + and - keys, or Ctrl (⌘ on a Mac) and the wheel, and drag it around. A click on it leaves only the screen; its buttons come back when you move the pointer. It can fill the display.
 - In the small window a shared screen takes the whole width, with who is speaking in its corner, and a click opens the large one. It had been pushed aside by a column of tiny pictures.
 - A screen opened in a window of its own has the zoom too.
-- See your camera before the others do: **Video preview**, in the camera's menu, as in Slack. Any camera can be tried there without changing the one in use.
-- **Video background**, in the same menu: blur what is behind you, or put a picture there, one of Tack's or your own. It works in calls in Teams too, is done on your computer, and stays for the next huddle.
+- On a Mac, see your camera before the others do: **Video preview**, in the camera's menu, as in Slack. Any camera can be tried there without changing the one in use.
+- On a Mac, **Video background**, in the same menu: blur what is behind you, or put a picture there, one of Tack's or your own. It works in calls in Teams too, is done on your computer, and stays for the next huddle.
+- Leaving a huddle while the camera is still starting, or a screen share is, no longer leaves it on.
+- Another camera, picked in the middle of a huddle with the background blurred, doesn't show the room for a moment.
+- The window gives back the room it made for the chat when the chat closes.
 - Escape closes the list of people and the stickers.
 
 **Full screen**

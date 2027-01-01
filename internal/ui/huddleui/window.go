@@ -215,7 +215,7 @@ func (w *window) run() {
 		switch e := ev.(type) {
 		case app.ConfigEvent:
 			was, kept := w.sizes.full, w.sizes.kept
-			w.sizes.note(e.Config)
+			w.sizes.note(e.Config, time.Now())
 			if w.popout == "" && kept != w.sizes.kept {
 				w.keepSoon()
 			}
@@ -229,6 +229,7 @@ func (w *window) run() {
 			w.mu.Lock()
 			w.w = nil
 			w.mu.Unlock()
+			w.dropOverlays()
 			w.insp.close()
 			patch.Close()
 			slackc.LockFrame()
@@ -360,6 +361,7 @@ const (
 func (w *window) layout(gtx C) {
 	w.syncTheme() // your light or dark mode and theme colours (window_theme.go)
 	w.measure(gtx)
+	defer w.escape(gtx) // after all that may want the key
 	// what is written beside the huddle, over the captions when both are on
 	if pw := w.chatPanelWidth(gtx); pw > 0 {
 		if ss := w.c.Session(); ss != nil {

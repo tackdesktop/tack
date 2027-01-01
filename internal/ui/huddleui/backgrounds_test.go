@@ -222,6 +222,18 @@ func TestCameraPreview(t *testing.T) {
 	render(t, "camera-preview-small", 589, 351, e.w.layout)
 	h.click(8, 2*100)
 	waitFor(t, "it closes", func() bool { h.frame(); return h.top() == nil && cams.now() == "" })
+
+	// the window closed with it open, and then the huddle over, with no frame after
+	h.menu("Video preview")
+	p = h.top().(*cameraPreview)
+	waitFor(t, "a picture", shown)
+	e.w.dropOverlays()
+	waitFor(t, "the camera off with its window", func() bool { return cams.now() == "" })
+	h.menu("Video preview")
+	p = h.top().(*cameraPreview)
+	waitFor(t, "a picture", shown)
+	e.c.ended(nil)
+	waitFor(t, "the camera off with the huddle", func() bool { return cams.now() == "" })
 }
 
 type bgHost struct {
@@ -322,7 +334,7 @@ func TestPickBackground(t *testing.T) {
 	}
 	render(t, "background-yours", 900, 780, e.w.layout)
 	m.Press("Remove image")
-	if s.VideoEffect() != huddle.VideoEffectNone || len(Backgrounds.Yours()) != 0 {
+	if s.VideoEffect() != huddle.VideoEffectBlur || len(Backgrounds.Yours()) != 0 { // never the room
 		t.Errorf("removed: %q, %v", s.VideoEffect(), Backgrounds.Yours())
 	}
 	m.Press("Set Background")

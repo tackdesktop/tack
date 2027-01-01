@@ -201,10 +201,17 @@ func (s *Session) SwitchCamera() {
 		cam, err := s.openCamera()
 		if err == nil {
 			c.mu.Lock()
-			c.cam = cam
+			over := c.cam != old // the huddle ended meanwhile
+			if !over {
+				c.cam = cam
+			}
 			c.mu.Unlock()
+			if over {
+				cam.Close()
+				return
+			}
 			c.keyReq.Store(true)
-			err = cam.Start(s.onCameraFrame)
+			err = cam.Start(s.fromCamera())
 		}
 		if err == nil {
 			s.logf("huddle: camera switched")
@@ -245,7 +252,7 @@ func (s *Session) cameraOn(gen uint64) error {
 		}
 		c.keyReq.Store(true)
 		c.preview.start()
-		if err := cam.Start(s.onCameraFrame); err != nil {
+		if err := cam.Start(s.fromCamera()); err != nil {
 			return err
 		}
 	}
@@ -265,6 +272,14 @@ func (s *Session) openCamera() (Camera, error) { return openCameraWith(s.ctx, s.
 // openCameraWith is openCamera for a session's options or the join
 // preview's.
 func openCameraWith(ctx context.Context, o Options, logf func(string, ...any)) (Camera, error) {
+	cam, err := findCamera(ctx, o, logf)
+	if err != nil || cam == nil {
+		return nil, err
+	}
+	return &heldCamera{cam: cam}, nil
+}
+
+func findCamera(ctx context.Context, o Options, logf func(string, ...any)) (Camera, error) {
 	if o.OpenCamera != nil {
 		return o.OpenCamera(logf)
 	}
@@ -413,7 +428,7 @@ func (s *Session) closeCamera() {
 	}
 	c.closeEncoder()
 	c.preview.clear()
-	c.fx.close()
+	c.fx.end()
 }
 
 // cameraDesc is SUBSCRIBE's video send stream while the camera is
@@ -431,6 +446,20 @@ func (s *Session) cameraDesc() *streamDesc {
 
 // onCameraFrame runs on the camera's goroutine: the background effect,
 // the preview, then (when published) encode and send.
+// fromCamera is onCameraFrame for one opening of a camera.
+func (s *Session) fromCamera() func(*CameraFrame) {
+	n := openings.Add(1)
+	return func(f *CameraFrame) {
+		if f != nil {
+			f.from = n
+		}
+		s.onCameraFrame(f)
+	}
+}
+
+// openings counts the cameras opened.
+var openings atomic.Uint64
+
 func (s *Session) onCameraFrame(f *CameraFrame) {
 	c := &s.cam
 	if f == nil || f.W < 16 || f.H < 16 {

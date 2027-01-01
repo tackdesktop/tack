@@ -23,7 +23,7 @@ func TestSignOutOfTeams(t *testing.T) {
 			}
 		}
 	}
-	gone := []string{"browser/Default/Cookies", "messages/a", "agent/agent.json", "list.json", "state.json", "state-0a1b.json"}
+	gone := []string{"browser/Default/Cookies", "messages/a", "agent/agent.json", "backgrounds/a.jpg", "list.json", "state.json", "state-0a1b.json"}
 	stay := []string{"slack/a", "workspaces.json", "ui.json", "report.json"}
 	put(append(gone, stay...)...)
 	there := func(n string) bool { _, err := os.Stat(filepath.Join(dir, n)); return err == nil }

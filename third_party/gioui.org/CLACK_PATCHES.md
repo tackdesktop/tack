@@ -3578,7 +3578,7 @@ scroll it.
 Tests: `io/input/clack_pinch_test.go`, and `internal/ui/huddleui`
 (`TestSharedScreenByHand`) for what it does to a shared screen.
 
-## 72. app: full screen asked for while the window is on its way (macOS)
+## 72. app: into full screen and back (macOS, X11)
 
 `app/os_macos.m`, `app/os_macos.go`. AppKit ignores `toggleFullScreen:` while
 a window enters or leaves full screen, which takes about a second: the huddle
@@ -3589,7 +3589,8 @@ waits for the end of it (`GioView.fullScreenWanted`), as Electron's does
 don't say a mode leave a transition alone.
 
 `Windowed` from full screen no longer sets the size as well, unless an option
-gives one: the size known then is the display's.
+gives one: the size known then is the display's. The same on X11
+(`app/os_x11.go`), where the window manager gives the old size back.
 
 Test: `internal/ui/huddleui` (`TestMacHuddleWindow`), with
 `CLACK_MACOS_WINDOW_TESTS=1`; CI's runner goes into full screen and never out

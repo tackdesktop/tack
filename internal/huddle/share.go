@@ -440,6 +440,17 @@ func (s *Session) applyShare(gen uint64) {
 // openShare opens the capture: Options.OpenShare, the test screen
 // (CLACK_HUDDLE_TESTSCREEN), or the OS backend.
 func (s *Session) openShare(src ShareSource, audio bool) (ScreenCapture, error) {
+	scr, err := s.findShare(src, audio)
+	if err != nil || scr == nil {
+		return nil, err
+	}
+	if l, ok := scr.(interface{ limit(pixels int) }); ok && s.line != nil {
+		l.limit(linePixels)
+	}
+	return &heldScreen{scr: scr}, nil
+}
+
+func (s *Session) findShare(src ShareSource, audio bool) (ScreenCapture, error) {
 	if s.o.OpenShare != nil {
 		return s.o.OpenShare(src, audio, s.logf)
 	}
@@ -461,9 +472,6 @@ func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {
 		cc = newContentConn(s, audio)
 	} else {
 		audio = false // the call has one sound
-	}
-	if l, ok := capt.(interface{ limit(pixels int) }); ok && s.line != nil {
-		l.limit(linePixels)
 	}
 	still := newStillShare(func(f *CameraFrame) { s.onShareFrame(cc, f) })
 	p.mu.Lock()

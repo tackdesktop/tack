@@ -66,7 +66,8 @@ type liveRoom struct {
 // Controller owns the huddle you're in. Its exported methods run on the UI
 // goroutine unless noted.
 type Controller struct {
-	h Host
+	looking atomic.Pointer[huddle.Preview] // the camera preview that is open (camera_preview.go)
+	h       Host
 
 	// Client and SelfID override core's Slack client and user (the fake
 	// Chime demo, tests). Set before the first Start.
@@ -770,6 +771,7 @@ func (c *Controller) ended(err error) {
 	c.sessionEnded()
 	c.stopAloneTimer()
 	c.stopMicChecks()
+	c.stopLooking()
 	c.closePopouts()
 	c.shareEnded()
 	if w != nil {

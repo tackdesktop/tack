@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/app"
 	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -121,12 +122,52 @@ func (c *Controller) keepLayouts(l WindowLayouts) {
 
 // sizing is a huddle window's place, as the system last told it.
 type sizing struct {
-	kept   WindowLayouts
-	frame  image.Rectangle // on the screen; empty where that isn't told
-	disp   app.Display     // which it is on
-	size   image.Point     // in dp
-	beside int             // what of its width was made for a side panel, in dp
-	full   bool            // the system's full screen
+	kept     WindowLayouts
+	frame    image.Rectangle // on the screen; empty where that isn't told
+	disp     app.Display     // which it is on
+	size     image.Point     // in dp, this frame
+	full     bool            // the system's full screen
+	windowed bool            // neither that, nor maximized or minimized
+
+	// side is what of its size was made for a panel at its side, in dp. A size asked
+	// for comes some frames later, or never: next is side once it does.
+	side, next image.Point
+	asking     bool
+	asked      time.Time
+	askedAt    image.Point // its size then
+
+	// leaving is the whole display's size, until the one it had before is back
+	leaving image.Point
+	left    time.Time
+}
+
+// patience is how long a size asked for, or coming back, is waited for.
+const patience = 2 * time.Second
+
+// room asks for what a side panel takes, on top of the size there is (or, less than
+// nothing, gives it back) and returns the size to ask for.
+func (g *sizing) room(by image.Point, now time.Time) image.Point {
+	g.next, g.asking, g.asked, g.askedAt = g.side.Add(by), true, now, g.size
+	return g.size.Add(by)
+}
+
+// measured takes the size a frame has.
+func (g *sizing) measured(size image.Point, now time.Time) {
+	g.size = size
+	if g.asking && size != g.askedAt {
+		g.side, g.asking = g.next, false
+	} else if g.asking && now.Sub(g.asked) > patience { // it doesn't come
+		g.asking = false
+		if g.next.X < g.side.X { // the room is the call's now
+			g.side = g.next
+		}
+	}
+	if g.leaving != (image.Point{}) && (size != g.leaving || now.Sub(g.left) > patience) {
+		g.leaving = image.Point{}
+	}
+	if g.windowed && g.leaving == (image.Point{}) {
+		g.keep()
+	}
 }
 
 // opening are the options of a window that opens as it was left.
@@ -197,14 +238,20 @@ func keepOn(r, area image.Rectangle) image.Rectangle {
 	return image.Rect(x, y, x+w, y+h)
 }
 
-// note takes what the system says of the window, and remembers its place for the
-// size it has.
-func (g *sizing) note(cfg app.Config) {
-	g.full = cfg.Mode == app.Fullscreen
-	if b := cfg.Bounds(); !b.Empty() {
-		g.frame, g.disp = b, cfg.Display()
+// note takes what the system says of the window. Its size as it is drawn comes with the
+// next frame, which keeps both (measured); only moved, there may be none.
+func (g *sizing) note(cfg app.Config, now time.Time) {
+	if was := g.full; was && cfg.Mode != app.Fullscreen {
+		g.leaving, g.left = g.size, now
 	}
-	if cfg.Mode == app.Windowed {
+	g.full, g.windowed = cfg.Mode == app.Fullscreen, cfg.Mode == app.Windowed
+	b := cfg.Bounds()
+	if b.Empty() {
+		return
+	}
+	moved := b.Size() == g.frame.Size()
+	g.frame, g.disp = b, cfg.Display()
+	if moved && g.windowed && g.leaving == (image.Point{}) {
 		g.keep()
 	}
 }
@@ -214,7 +261,11 @@ func (g *sizing) keep() {
 	if !g.frame.Empty() {
 		f = WindowFrame{X: g.frame.Min.X, Y: g.frame.Min.Y, Width: g.frame.Dx(), Height: g.frame.Dy(), Placed: true}
 	}
-	f.Width -= scaled(g.beside, g.disp) // the chat's room goes with it
+	if d := f.Width - scaled(g.size.X, g.disp); f.Placed && max(d, -d) > scaled(40, g.disp) {
+		return // one of them is of before
+	}
+	f.Width -= scaled(g.side.X, g.disp) // the chat's room goes with it
+	f.Height -= scaled(g.side.Y, g.disp)
 	if f.Width <= 0 || f.Height <= 0 {
 		return
 	}
@@ -247,17 +298,44 @@ func (g *sizing) resized(large bool) app.Option {
 func (w *window) measure(gtx C) {
 	px := max(gtx.Metric.PxPerDp, .1)
 	sz := gtx.Constraints.Max
-	w.sizes.size = image.Pt(int(float32(sz.X)/px+.5), int(float32(sz.Y)/px+.5))
-	w.sizes.beside = 0
-	if w.chat.open && w.chat.widened {
-		w.sizes.beside += chatPanelW
+	kept := w.sizes.kept
+	w.sizes.measured(image.Pt(int(float32(sz.X)/px+.5), int(float32(sz.Y)/px+.5)), gtx.Now)
+	if w.popout == "" && w.w != nil && kept != w.sizes.kept {
+		w.keepSoon()
 	}
-	if w.panel.widened {
-		w.sizes.beside += ccPanelW
-	}
-	w.large = w.popout == "" && w.sizes.size.X-w.sizes.beside > compactMaxW
+	w.large = w.popout == "" && w.sizes.size.X-w.sizes.side.X > compactMaxW
 	if !w.large {
 		w.expanded = false
+	}
+	if g := &w.sizes; !g.asking && !w.chat.open && !w.panel.shown {
+		w.chat.widened, w.panel.widened = false, false
+		if g.windowed && g.side != (image.Point{}) { // the panel closed
+			w.askSize(g.room(image.Point{}.Sub(g.side), gtx.Now))
+		}
+	}
+}
+
+// askSize asks for a size in dp.
+func (w *window) askSize(size image.Point) {
+	if w.w != nil {
+		win := w.w
+		go win.Option(app.Size(unit.Dp(size.X), unit.Dp(size.Y))) // never from a frame (close)
+	}
+}
+
+// escape leaves full screen, where nothing else takes the key.
+func (w *window) escape(gtx C) {
+	if !w.sizes.full {
+		return
+	}
+	for {
+		e, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			return
+		}
+		if e, ok := e.(key.Event); ok && e.State == key.Press {
+			w.fullScreen(false)
+		}
 	}
 }
 
@@ -268,20 +346,26 @@ func (w *window) setLarge(large bool) {
 		return
 	}
 	win, opt := w.w, w.sizes.resized(large)
+	w.sizes.room(image.Point{}.Sub(w.sizes.side), time.Now()) // a size of its own, without the panel's room
+	w.chat.widened, w.panel.widened = false, false
 	go win.Option(opt) // never from a frame (close)
 }
 
 // resizeButton is HuddleWindowResizeButton, in the title bar's right.
 func (w *window) resizeButton(gtx C, titleH int) {
-	if w.sizes.full {
-		return
-	}
 	cl, b := w.click("resize"), gtx.Dp(resizeBtn)
 	if cl.Clicked(gtx) {
-		w.setLarge(!w.large)
+		if w.sizes.full {
+			w.fullScreen(false)
+		} else {
+			w.setLarge(!w.large)
+		}
 	}
 	icon, tip := "window-expand", nsHuddles.T("Show large window")
-	if w.large {
+	switch {
+	case w.sizes.full: // the screen that filled it may have gone, with its own button
+		icon, tip = "window-expand-filled", nsHuddles.T("Exit full screen")
+	case w.large:
 		icon, tip = "window-contract", nsHuddles.T("Show mini window")
 	}
 	r := image.Rect(0, 0, b, b).Add(image.Pt(gtx.Constraints.Max.X-b-gtx.Dp(8), (titleH-b)/2))
@@ -898,6 +982,9 @@ func (w *window) listen(gtx C, sz image.Point) {
 // shared screen on it.
 func (w *window) fullScreen(on bool) {
 	w.expanded, w.awake = on, time.Now()
+	if !on && w.leftFull != nil {
+		w.leftFull()
+	}
 	if w.w == nil {
 		return
 	}
@@ -911,6 +998,7 @@ func (w *window) fullScreen(on bool) {
 
 // largeUI is what the large window adds to one.
 type largeUI struct {
+	leftFull  func()   // tests
 	large     bool     // this frame's size
 	sizes     sizing   // large.go
 	onStage   string   // the screen share on the stage, by video key

@@ -3,11 +3,9 @@ package huddleui
 import (
 	"image"
 
-	"gioui.org/app"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
@@ -77,9 +75,7 @@ func (w *window) chatPanelWidth(gtx C) int {
 	}
 	if w.w != nil && !w.chat.widened { // room for it, once
 		w.chat.widened = true
-		px := max(gtx.Metric.PxPerDp, .1)
-		win, size := w.w, app.Size(unit.Dp(float32(full.X)/px+chatPanelW), unit.Dp(max(float32(full.Y)/px, 520)))
-		go win.Option(size) // never from a frame (close)
+		w.askSize(w.sizes.room(image.Pt(chatPanelW, max(0, 520-w.sizes.size.Y)), gtx.Now))
 	}
 	return max(0, full.X-gtx.Dp(ccCallMinW))
 }

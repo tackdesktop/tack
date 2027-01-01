@@ -5,12 +5,17 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/some-du6e/clack/internal/exif"
 )
 
 func TestYours(t *testing.T) {
@@ -69,6 +74,79 @@ func TestYours(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(s.Dir); len(es) != 1 {
 		t.Errorf("left behind: %v", es)
+	}
+}
+
+// A phone's photo is kept lying down, with a note of which way is up.
+func TestTurned(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 400, 300)) // stored: its left half red
+	for y := range 300 {
+		for x := range 400 {
+			c := color.RGBA{0, 0, 220, 255}
+			if x < 200 {
+				c = color.RGBA{220, 0, 0, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	s := Store{Dir: t.TempDir()}
+	for _, c := range []struct {
+		o, w, h  int
+		redAbove bool
+	}{{6, 300, 400, true}, {8, 300, 400, false}} {
+		key, err := s.Add(bytes.NewReader(exif.WithOrientation(b.Bytes(), c.o)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Open(key)
+		if err != nil || got.Bounds().Dx() != c.w || got.Bounds().Dy() != c.h {
+			t.Fatalf("turned %d: %v %v", c.o, got.Bounds(), err)
+		}
+		r, _, _, _ := got.At(c.w/2, 50).RGBA()
+		if (r>>8 > 128) != c.redAbove {
+			t.Errorf("turned %d: the top's red is %d", c.o, r>>8)
+		}
+	}
+}
+
+// An iPhone's format, which the Mac opens.
+func TestApples(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("a Mac's")
+	}
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "a.png"), filepath.Join(dir, "a.heic")
+	var b bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 640, 360))
+	for i := 0; i < len(img.Pix); i += 4 {
+		copy(img.Pix[i:], []byte{20, 160, 60, 255})
+	}
+	_ = png.Encode(&b, img)
+	if err := os.WriteFile(from, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("/usr/bin/sips", "-s", "format", "heic", from, "--out", to).CombinedOutput(); err != nil {
+		t.Skipf("this Mac doesn't make one: %v %s", err, out)
+	}
+	raw, err := os.ReadFile(to)
+	if err != nil {
+		t.Skip(err)
+	}
+	s := Store{Dir: filepath.Join(dir, "backgrounds")}
+	key, err := s.Add(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Open(key)
+	if err != nil || got.Bounds().Dx() != 640 {
+		t.Fatal(got.Bounds(), err)
+	}
+	if r, g, _, _ := got.At(300, 200).RGBA(); g>>8 < 130 || r>>8 > 60 {
+		t.Errorf("its green is %d, its red %d", g>>8, r>>8)
 	}
 }
 

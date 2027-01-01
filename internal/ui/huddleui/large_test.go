@@ -190,11 +190,121 @@ func TestHuddleWindowSizes(t *testing.T) {
 	if b := bounds(g.resized(false)); b != image.Rect(711, 100, 1300, 479) {
 		t.Errorf("made small, by its right edge: %v", b)
 	}
-	// with the chat beside it, it is the compact one still
-	g.frame, g.size, g.beside = image.Rect(100, 100, 100+589+chatPanelW, 480), image.Pt(589+chatPanelW, 352), chatPanelW
-	g.keep()
-	if g.kept.Large || g.kept.Compact.Width != 589 {
-		t.Errorf("with the chat: %+v", g.kept)
+}
+
+// What a side panel adds to the window is not part of either size, and goes when the
+// panel does; nor is the whole display's size, which the window still has for a while
+// after it leaves it.
+func TestHuddleWindowSideRoom(t *testing.T) {
+	d := app.Display{Bounds: image.Rect(0, 0, 1512, 982), WorkArea: image.Rect(0, 38, 1512, 944), Scale: 1, Primary: true}
+	now := time.Now()
+	// at is a change of size as macOS tells it: the place, then a frame of that size
+	at := func(g *sizing, mode app.WindowMode, r image.Rectangle) {
+		t.Helper()
+		var c app.Config
+		app.Bounds(r)(unit.Metric{PxPerDp: 1, PxPerSp: 1}, &c)
+		c.Mode = mode
+		g.note(c, now)
+		g.disp = d
+		g.measured(image.Pt(r.Dx(), r.Dy()-28), now)
+	}
+	large := WindowFrame{X: 50, Y: 60, Width: 1200, Height: 800, Placed: true}
+	g := sizing{kept: WindowLayouts{Expanded: large}, disp: d}
+	small := image.Rect(300, 100, 300+589, 480)
+	at(&g, app.Windowed, small)
+	if g.kept.Large || g.kept.Compact.rect() != small {
+		t.Fatalf("small: %+v", g.kept)
+	}
+	want := g.kept
+	if sz := g.room(image.Pt(chatPanelW, 168), now); sz != image.Pt(589+chatPanelW, 352+168) {
+		t.Errorf("with the chat it asks for %v", sz)
+	}
+	at(&g, app.Windowed, small) // drawn once more as it was
+	if g.kept != want {
+		t.Errorf("before it grows: %+v", g.kept)
+	}
+	wide := image.Rect(300, 100, 300+589+chatPanelW, 480+168)
+	at(&g, app.Windowed, wide)
+	if g.kept != want || g.side != image.Pt(chatPanelW, 168) {
+		t.Errorf("with the chat: %+v, beside it %v", g.kept, g.side)
+	}
+	if sz := g.room(image.Point{}.Sub(g.side), now); sz != image.Pt(589, 352) {
+		t.Errorf("without the chat it asks for %v", sz)
+	}
+	at(&g, app.Windowed, small)
+	if g.kept != want || g.side != (image.Point{}) {
+		t.Errorf("without the chat: %+v, beside it %v", g.kept, g.side)
+	}
+
+	// a desktop that gives no more room
+	g.room(image.Pt(chatPanelW, 0), now)
+	now = now.Add(patience + time.Second)
+	at(&g, app.Windowed, small)
+	if g.asking || g.side != (image.Point{}) {
+		t.Errorf("still waiting: %+v", g)
+	}
+
+	// the whole display, and back: where windows aren't placed the old size is drawn
+	// once more, after the mode
+	at(&g, app.Windowed, large.rect())
+	want = g.kept
+	at(&g, app.Fullscreen, d.Bounds)
+	g.note(app.Config{Mode: app.Windowed}, now)
+	g.measured(image.Pt(1512, 982-28), now)
+	if g.kept != want {
+		t.Errorf("the display's size was kept: %+v", g.kept)
+	}
+	at(&g, app.Windowed, large.rect())
+	if g.kept != want {
+		t.Errorf("back: %+v, was %+v", g.kept, want)
+	}
+}
+
+// Full screen can always be left: the screen that filled it may go, and the people are
+// then over the whole display.
+func TestLeaveFullScreen(t *testing.T) {
+	e, _, share := crowd(t, false, 5)
+	e.w.vids.set = map[string]paint.ImageOp{"share-1": testScreen()}
+	share(1)
+	h := &hand{t: t, e: e, r: new(input.Router), w: 1280, h: 800}
+	h.frame()
+	e.w.sizes.full, e.w.expanded = true, true
+	h.frame()
+	share()
+	h.frame()
+	render(t, "large-full-people", 1280, 800, e.w.layout)
+	left := 0
+	e.w.leftFull = func() { left++; e.w.sizes.full = false }
+	e.w.click("resize").Click()
+	h.frame()
+	if left != 1 {
+		t.Errorf("the button at the top: left %d times", left)
+	}
+
+	esc := func() {
+		h.r.Queue(key.Event{Name: key.NameEscape, State: key.Press}, key.Event{Name: key.NameEscape, State: key.Release})
+		h.frame()
+		h.frame()
+	}
+	e.w.sizes.full = true
+	h.frame()
+	e.w.openPeople(e.c.Session())
+	h.frame()
+	h.frame()
+	if e.w.people == nil {
+		t.Fatal("no list of people")
+	}
+	esc()
+	if left != 1 || e.w.people != nil {
+		t.Errorf("Escape with the people open: left %d times, the people open: %v", left, e.w.people != nil)
+	}
+	esc()
+	if left != 2 {
+		t.Errorf("Escape: left %d times", left)
+	}
+	esc()
+	if left != 2 {
+		t.Errorf("Escape in a window: left %d times", left)
 	}
 }
 

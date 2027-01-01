@@ -219,7 +219,7 @@ func (b *backgroundPicker) upload() {
 
 func (b *backgroundPicker) remove() {
 	key := b.pick
-	b.choose("")
+	b.choose("blur") // the room isn't shown until you say so
 	if err := Backgrounds.Remove(key); err != nil {
 		log.Printf("background picture: %v", err)
 	}

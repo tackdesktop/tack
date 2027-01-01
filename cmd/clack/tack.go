@@ -338,7 +338,7 @@ func finishSignOut(dir string) error {
 	if _, err := os.Stat(mark); err != nil {
 		return nil
 	}
-	names := []string{"browser", "messages", "calls", "agent", "cache", "list.json", "state.json"}
+	names := []string{"browser", "messages", "calls", "agent", "cache", "backgrounds", "list.json", "state.json"}
 	aside, _ := filepath.Glob(filepath.Join(dir, "state-*.json")) // of accounts that were here before
 	for _, f := range aside {
 		names = append(names, filepath.Base(f))

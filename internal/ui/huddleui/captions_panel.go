@@ -6,12 +6,10 @@ import (
 	"image/color"
 	"strconv"
 
-	"gioui.org/app"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/text"
-	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/taut"
@@ -58,6 +56,7 @@ type panelState struct {
 	list    widget.List
 	th      *theme.Theme // the app's theme, on this window's shapers
 	dark    bool
+	shown   bool // this frame
 	widened bool // the window grew to make room once
 	count   int  // events last frame (a new one scrolls to the end)
 }
@@ -77,7 +76,8 @@ func (w *window) captionsPanelW(gtx C) int {
 		return 0
 	}
 	v, ok := w.logView()
-	if !ok || !v.Enabled || !v.IsSideBySideEnabled {
+	w.panel.shown = ok && v.Enabled && v.IsSideBySideEnabled
+	if !w.panel.shown {
 		return 0
 	}
 	pw := gtx.Dp(ccPanelW)
@@ -95,12 +95,7 @@ func (w *window) widen(gtx C) {
 		return
 	}
 	w.panel.widened = true
-	px := gtx.Metric.PxPerDp
-	if px <= 0 {
-		px = 1
-	}
-	sz := gtx.Constraints.Max
-	w.w.Option(app.Size(unit.Dp(float32(sz.X)/px+ccPanelW), unit.Dp(float32(sz.Y)/px)))
+	w.askSize(w.sizes.room(image.Pt(ccPanelW, 0), gtx.Now))
 }
 
 // panelTheme is the app's theme on this window's shapers.

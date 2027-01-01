@@ -35,8 +35,8 @@ func (e VideoEffect) Picture() (key string, ok bool) {
 }
 
 // BackgroundPicture opens a picture by its key. The app sets it before any camera
-// opens; without one, or where it fails, what is behind you is blurred: whoever
-// chose a picture doesn't want it seen.
+// opens; without one, or where the picture is gone, what is behind you is blurred:
+// whoever chose a picture doesn't want the room seen.
 var BackgroundPicture func(key string) (image.Image, error)
 
 var errNoPictures = errors.New("no pictures here")
@@ -51,7 +51,10 @@ type videoFX struct {
 	runMu   sync.Mutex // the effect belongs to the camera goroutine
 	fx      *bgblur.Effect
 	shown   VideoEffect // what fx does
+	from    uint64      // whose pictures its mask is of
+	size    [2]int
 	failed  bool
+	ended   bool
 	applied atomic.Int64
 	took    atomic.Int64 // the last frame's processing time, ns
 }
@@ -74,6 +77,9 @@ func (v *videoFX) apply(f *CameraFrame, logf func(string, ...any)) {
 	want := v.get()
 	v.runMu.Lock()
 	defer v.runMu.Unlock()
+	if v.ended {
+		return
+	}
 	key, picture := want.Picture()
 	if want != VideoEffectBlur && !picture {
 		if v.fx != nil {
@@ -109,6 +115,11 @@ func (v *videoFX) apply(f *CameraFrame, logf func(string, ...any)) {
 		v.fx.SetPicture(img)
 		v.shown = want
 	}
+	// another camera's mask would leave you out and show the room
+	if at := [2]int{f.W, f.H}; v.from != f.from || v.size != at {
+		v.fx.Reset()
+		v.from, v.size = f.from, at
+	}
 	bf := bgblur.Frame{W: f.W, H: f.H, Y: f.Y, UV: f.UV, YStride: f.YStride, UVStride: f.UVStride, FullRange: f.FullRange, HD: f.HD, At: f.At}
 	t0 := time.Now()
 	v.fx.Apply(&bf)
@@ -116,13 +127,19 @@ func (v *videoFX) apply(f *CameraFrame, logf func(string, ...any)) {
 	v.applied.Add(1)
 }
 
-func (v *videoFX) close() {
+func (v *videoFX) close() { v.stop(false) }
+
+// end is close, for good: a frame that comes late doesn't load the model again.
+func (v *videoFX) end() { v.stop(true) }
+
+func (v *videoFX) stop(ended bool) {
 	v.runMu.Lock()
+	defer v.runMu.Unlock()
 	if v.fx != nil {
 		v.fx.Close()
 		v.fx = nil
 	}
-	v.runMu.Unlock()
+	v.ended = v.ended || ended
 }
 
 // SetVideoEffect changes your camera's background effect from the next

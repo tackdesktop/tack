@@ -31,6 +31,10 @@ type Preview struct {
 	camID   string // the one to open; "" is the picked one
 	closed  bool
 
+	rests   time.Duration // how long it goes on unseen; 0 is for good
+	askedAt time.Time     // the last Frame
+	resting bool
+
 	preview selfPreview
 	fx      videoFX // the background effect (Slack's join preview applies it too)
 }
@@ -52,13 +56,17 @@ func StartPreview(o Options, camera bool) *Preview {
 	return p
 }
 
+// unseenFor is how long a camera preview goes on with nobody looking.
+var unseenFor = 3 * time.Second
+
 // StartCameraPreview opens only the camera called id, whichever is picked, with o's
-// effect on it: what you would look like before turning it on.
+// effect on it: what you would look like before turning it on. It is on only while
+// its picture is being looked at.
 func StartCameraPreview(o Options, id string) *Preview {
 	if o.Logf == nil {
 		o.Logf = func(string, ...any) {}
 	}
-	p := &Preview{o: o, camID: id}
+	p := &Preview{o: o, camID: id, rests: unseenFor}
 	p.fx.set(o.VideoEffect)
 	p.ctx, p.cancel = context.WithCancel(context.Background())
 	p.SetCamera(true)
@@ -181,79 +189,110 @@ func (p *Preview) Talking() bool { return p.Level() > speakingLevel }
 // SetCamera turns the preview camera on or off; it returns at once.
 func (p *Preview) SetCamera(on bool) {
 	p.mu.Lock()
-	p.camWant = on
+	if on && (p.closed || p.cam != nil) {
+		p.mu.Unlock()
+		return
+	}
+	p.camWant, p.resting = on, false
 	p.camGen++
 	gen := p.camGen
 	cam := p.cam
 	if on {
-		if p.camSt.State != CameraOn {
-			p.camSt = CameraStatus{State: CameraStarting}
-		}
+		p.camSt = CameraStatus{State: CameraStarting}
 	} else {
 		p.camSt, p.cam = CameraStatus{}, nil
+		p.preview.clear()
 	}
 	p.mu.Unlock()
-	if !on {
-		if cam != nil {
-			cam.Close()
-		}
-		p.preview.clear()
-		p.changed()
-		return
+	if cam != nil {
+		cam.Close()
 	}
 	p.changed()
-	if cam != nil {
+	if on {
+		go p.openCamera(gen)
+	}
+}
+
+func (p *Preview) openCamera(gen uint64) {
+	c, err := openCameraWith(p.ctx, p.o, p.o.Logf)
+	current := func() bool { return gen == p.camGen && !p.closed } // under mu
+	p.mu.Lock()
+	if !current() {
+		p.mu.Unlock()
+		if c != nil {
+			c.Close()
+		}
 		return
 	}
-	go func() {
-		c, err := openCameraWith(p.ctx, p.o, p.o.Logf)
-		p.mu.Lock()
-		stale := gen != p.camGen || p.closed
-		if !stale {
-			if err != nil {
-				st := CameraStatus{State: CameraFailed, Err: err.Error()}
-				switch {
-				case errors.Is(err, ErrCameraUnsupported):
-					st.State = CameraUnsupported
-				case errors.Is(err, errCameraDenied):
-					st.State = CameraDenied
-				}
-				p.camSt, p.camWant = st, false
-			} else {
-				p.cam = c
-			}
-		}
-		p.mu.Unlock()
-		if stale {
-			if c != nil {
-				c.Close()
-			}
-			return
-		}
-		if err != nil {
-			p.changed()
-			return
-		}
+	if err == nil {
+		p.cam, p.askedAt = c, time.Now()
+		p.preview.start()
+	}
+	p.mu.Unlock()
+	if err == nil {
 		if one, ok := c.(interface{ Pick(id string) }); ok && p.camID != "" {
 			one.Pick(p.camID)
 		}
-		p.preview.start()
-		if err := c.Start(func(f *CameraFrame) {
-			if f != nil && f.W >= 16 && f.H >= 16 {
-				p.fx.apply(f, p.o.Logf)
-			}
-			p.preview.offer(f, p.changed)
-		}); err != nil {
-			p.SetCamera(false)
-			return
-		}
-		p.mu.Lock()
-		if gen == p.camGen {
-			p.camSt = CameraStatus{State: CameraOn}
-		}
+		from := openings.Add(1)
+		err = c.Start(func(f *CameraFrame) { p.onFrame(gen, from, f) })
+	}
+	p.mu.Lock()
+	if !current() {
 		p.mu.Unlock()
-		p.changed()
-	}()
+		return // whoever turned it off closed it
+	}
+	p.camSt = CameraStatus{State: CameraOn}
+	if err != nil {
+		p.camSt = CameraStatus{State: CameraFailed, Err: err.Error()}
+		switch {
+		case errors.Is(err, ErrCameraUnsupported):
+			p.camSt.State = CameraUnsupported
+		case errors.Is(err, errCameraDenied):
+			p.camSt.State = CameraDenied
+		}
+		p.cam, p.camWant = nil, false
+		p.preview.clear()
+	}
+	p.mu.Unlock()
+	p.changed()
+}
+
+// onFrame runs on the camera's goroutine.
+func (p *Preview) onFrame(gen, from uint64, f *CameraFrame) {
+	p.mu.Lock()
+	over := gen != p.camGen || p.closed
+	unseen := p.rests > 0 && time.Since(p.askedAt) > p.rests
+	p.mu.Unlock()
+	if over || f == nil {
+		return
+	}
+	if unseen {
+		go p.rest(gen) // a camera isn't closed from its own goroutine
+		return
+	}
+	if f.W >= 16 && f.H >= 16 {
+		f.from = from
+		p.fx.apply(f, p.o.Logf)
+	}
+	p.preview.offer(f, p.changed)
+}
+
+// rest turns the camera off while nobody looks at its picture: the window it was in
+// may be hidden, or gone. The next Frame turns it on again.
+func (p *Preview) rest(gen uint64) {
+	p.mu.Lock()
+	if gen != p.camGen || p.closed {
+		p.mu.Unlock()
+		return
+	}
+	cam := p.cam
+	p.camGen++
+	p.cam, p.resting, p.camSt = nil, true, CameraStatus{State: CameraStarting}
+	p.preview.clear()
+	p.mu.Unlock()
+	if cam != nil {
+		cam.Close()
+	}
 }
 
 // Camera is the preview camera's status.
@@ -264,7 +303,16 @@ func (p *Preview) Camera() CameraStatus {
 }
 
 // Frame is the latest mirrored camera picture (Img nil while off).
-func (p *Preview) Frame() VideoFrame { return p.preview.latest() }
+func (p *Preview) Frame() VideoFrame {
+	p.mu.Lock()
+	p.askedAt = time.Now()
+	wake := p.resting && !p.closed
+	p.mu.Unlock()
+	if wake {
+		p.SetCamera(true)
+	}
+	return p.preview.latest()
+}
 
 // Close stops the devices. The Device passed in Options is the caller's
 // (it may become the session's) and isn't closed.
@@ -277,6 +325,7 @@ func (p *Preview) Close() {
 	p.closed = true
 	mic, cam := p.micDev, p.cam
 	p.micDev, p.cam = nil, nil
+	p.preview.clear()
 	p.mu.Unlock()
 	p.cancel()
 	if mic != nil && mic != p.o.Device {
@@ -285,6 +334,5 @@ func (p *Preview) Close() {
 	if cam != nil {
 		cam.Close()
 	}
-	p.preview.clear()
-	p.fx.close()
+	p.fx.end()
 }

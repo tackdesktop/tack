@@ -3,25 +3,27 @@
 package backdrop
 
 import (
-	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
-	_ "image/gif" // what a picked file may be
 	"image/jpeg"
-	_ "image/png"
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
+
+	"github.com/some-du6e/clack/internal/exif"
+	"github.com/some-du6e/clack/internal/imgcache"
 )
 
 // Made are the ones drawn here, by key, in the order they are offered.
@@ -32,7 +34,6 @@ const (
 	maxW   = 1920
 	maxH   = 1080
 	maxIn  = 50 << 20 // of a file to read
-	maxPx  = 100e6
 )
 
 // ErrNotPicture is a file that isn't a picture it can read.
@@ -79,6 +80,90 @@ func valid(key string) bool {
 	return ok && len(id) == 16 && strings.Trim(id, "0123456789abcdef") == ""
 }
 
+// cover is the picture in raw as it is meant to be seen (a phone's are often kept lying
+// down), large enough for a camera's. Opened, a photo is a hundred times its file: what
+// that takes comes out of the same memory as the app's other pictures.
+func cover(raw []byte) (*image.RGBA, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if apples(raw) {
+		jpg, err := fromApple(ctx, raw)
+		if err != nil {
+			return nil, errors.Join(ErrNotPicture, err)
+		}
+		raw = jpg
+	}
+	var out *image.RGBA
+	err := imgcache.WithBudget(ctx, func(b *imgcache.Budget) error {
+		img, err := imgcache.DecodeBudget(raw, imgcache.MaxPixels, imgcache.MaxSide, b)
+		if err != nil {
+			if !errors.Is(err, imgcache.ErrTooBig) && !errors.Is(err, imgcache.ErrBusy) {
+				err = errors.Join(ErrNotPicture, err)
+			}
+			return err
+		}
+		o, in := exif.Orientation(raw), img.Bounds()
+		w, h := in.Dx(), in.Dy()
+		lw, lh := maxW, maxH
+		if exif.Swaps(o) {
+			lw, lh = lh, lw
+		}
+		k := min(1, max(float64(lw)/float64(w), float64(lh)/float64(h))) // it covers the camera's picture
+		w, h = max(1, int(float64(w)*k)), max(1, int(float64(h)*k))
+		if err := imgcache.ChargeFunc(b)(3 * 4 * int64(w) * int64(h)); err != nil {
+			return err
+		}
+		small := image.NewRGBA(image.Rect(0, 0, w, h))
+		if err := imgcache.ScaleInto(small, img, in, b); err != nil {
+			return err
+		}
+		size := image.Pt(w, h)
+		if exif.Swaps(o) {
+			size = image.Pt(h, w)
+		}
+		out = image.NewRGBA(image.Rectangle{Max: size})
+		for y := range size.Y {
+			for x := range size.X {
+				sx, sy := exif.Source(o, w, h, x, y)
+				p, q := small.Pix[small.PixOffset(sx, sy):][:4], out.Pix[out.PixOffset(x, y):][:4]
+				for i := range 3 { // over white, what shows through it
+					q[i] = p[i] + 255 - p[3]
+				}
+				q[3] = 255
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// apples reports whether raw is what an iPhone's camera makes.
+func apples(raw []byte) bool {
+	return len(raw) > 12 && string(raw[4:8]) == "ftyp" && slices.Contains([]string{"heic", "heix", "heim", "heis", "mif1", "msf1", "avif"}, string(raw[8:12]))
+}
+
+// fromApple has the Mac open what nothing here can.
+func fromApple(ctx context.Context, raw []byte) ([]byte, error) {
+	if runtime.GOOS != "darwin" {
+		return nil, errors.New("backdrop: only a Mac opens these")
+	}
+	dir, err := os.MkdirTemp("", "backdrop-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	from, to := filepath.Join(dir, "in.heic"), filepath.Join(dir, "out.jpg")
+	if err := os.WriteFile(from, raw, 0o600); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/sips", "-s", "format", "jpeg", "-s", "formatOptions", "95", from, "--out", to)
+	cmd.WaitDelay = time.Second
+	if msg, err := cmd.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("sips: %w: %s", err, strings.TrimSpace(string(msg)))
+	}
+	return os.ReadFile(to)
+}
+
 // Add keeps the picture in r, no larger than a camera's, and returns its key. The
 // same one twice is one.
 func (s Store) Add(r io.Reader) (string, error) {
@@ -89,22 +174,10 @@ func (s Store) Add(r io.Reader) (string, error) {
 	if len(raw) > maxIn {
 		return "", fmt.Errorf("backdrop: a file over %d MB", maxIn>>20)
 	}
-	c, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	out, err := cover(raw)
 	if err != nil {
-		return "", errors.Join(ErrNotPicture, err)
+		return "", err
 	}
-	if c.Width <= 0 || c.Height <= 0 || float64(c.Width)*float64(c.Height) > maxPx {
-		return "", fmt.Errorf("backdrop: %d×%d pixels", c.Width, c.Height)
-	}
-	img, _, err := image.Decode(bytes.NewReader(raw))
-	if err != nil {
-		return "", errors.Join(ErrNotPicture, err)
-	}
-	b := img.Bounds()
-	k := min(1, max(maxW/float64(b.Dx()), maxH/float64(b.Dy()))) // it covers the camera's picture
-	out := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*k)), max(1, int(float64(b.Dy())*k))))
-	draw.Draw(out, out.Bounds(), image.White, image.Point{}, draw.Src)
-	draw.CatmullRom.Scale(out, out.Bounds(), img, b, draw.Over, nil)
 	sum := sha256.Sum256(raw)
 	key := custom + hex.EncodeToString(sum[:8])
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
