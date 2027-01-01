@@ -233,6 +233,44 @@ func testSearchRowsChannels(t *testing.T) {
 	}
 }
 
+// A private channel asks before it is left, as everywhere else: there is no way
+// back in without somebody in it.
+func testSearchRowsLeavePrivate(t *testing.T) {
+	e := srNewEnv(t, false)
+	ch := e.fs.ChannelIDs()[1]
+	v, d := srView(t, e, strings.Split(e.h.a.ConvRef(ch).Name, "-")[0], false)
+	v.setTab(srTabChannels)
+	d.until(t, "channels", func() bool { return !v.loading && len(v.chans) > 0 })
+	i := srChanAt(t, e, v)
+	v.chans[i].Kind = "private"
+	d.frame()
+	gtx := srTestGtx()
+	px := v.padX(gtx, d.size.X)
+	cw := d.size.X - 2*px
+	y0, ok := v.srChanRowY(gtx, i)
+	if !ok {
+		t.Fatalf("row %d isn't on screen", i)
+	}
+	srMoveTo(d, px+cw/2, y0+40)
+	b := v.chanButtons(gtx, e.h.Theme(), i, cw, v.chanState(v.chans[i]), "Joined")
+	srClickAt(d, px+b.join.Min.X+b.join.Dx()/2, y0+b.join.Min.Y+b.join.Dy()/2)
+	e.h.mu.Lock()
+	var ask *Modal
+	if n := len(e.h.shown); n > 0 {
+		ask, _ = e.h.shown[n-1].(*Modal)
+	}
+	e.h.mu.Unlock()
+	if n := e.fs.CallCount("conversations.leave"); ask == nil || n != 0 || v.chanUIOf(v.chans[i].ID).busy {
+		t.Fatalf("left %d times, asked with %v", n, ask)
+	}
+	for _, b := range ask.o.Buttons {
+		if b.Label == "Leave Channel" {
+			b.Do()
+		}
+	}
+	d.until(t, "conversations.leave", func() bool { return e.fs.CallCount("conversations.leave") == 1 && !v.chans[i].IsMember })
+}
+
 // #general: "Required" and its tooltip instead of the buttons.
 func testSearchRowsChannelRequired(t *testing.T) {
 	e := srNewEnv(t, false)

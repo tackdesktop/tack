@@ -1,8 +1,11 @@
 package teams
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -74,16 +77,20 @@ func whyRefused(err error) error {
 	if err == nil {
 		return nil
 	}
-	code := refusedOther
+	return &demo.Refusal{Code: codeOf(err), Err: err}
+}
+
+func codeOf(err error) string {
 	var said teamsNo
-	if errors.As(err, &said) && teamsCodes[said.code] != "" {
-		code = teamsCodes[said.code]
-	} else if isStatus(err, http.StatusForbidden) || errors.Is(err, errNotAllowed) {
-		code = refusedRights
-	} else if isStatus(err, http.StatusTooManyRequests) {
-		code = refusedBusy
+	switch {
+	case errors.As(err, &said) && teamsCodes[said.code] != "":
+		return teamsCodes[said.code]
+	case isStatus(err, http.StatusForbidden) || errors.Is(err, errNotAllowed):
+		return refusedRights
+	case isStatus(err, http.StatusTooManyRequests):
+		return refusedBusy
 	}
-	return &demo.Refusal{Code: code, Err: err}
+	return refusedOther
 }
 
 // private is a private channel of a team's, whose people are its own.
@@ -112,10 +119,25 @@ func (b *Bridge) learnRole(ch string, owners []string) {
 	if slices.Contains(owners, b.tenant.Self) {
 		role = roleOwner
 	}
-	if c, _, ok := b.private(ch); !ok || c.Role == role {
+	c, _, ok := b.private(ch)
+	if !ok || c.Role == role {
 		return
 	}
 	b.setChannel(ch, func(c *channelInfo) { c.Role = role })
+	if c.Role != roleUnknown || role == roleOwner { // what was said before is no longer so
+		b.rightsChanged(ch)
+	}
+}
+
+// refused is what the app is told of err, a change of ch's people. Where it is
+// that the viewer may not, their role may have changed elsewhere: it is asked again.
+func (b *Bridge) refused(ch string, err error) error {
+	err = whyRefused(logged(err))
+	var r *demo.Refusal
+	if errors.As(err, &r) && r.Code == refusedRights {
+		go b.managers(ch)
+	}
+	return err
 }
 
 // OnRights has to told of the channels where what the viewer may do changed.
@@ -181,8 +203,9 @@ type peopleAnswer struct {
 		} `json:"updatedUsers"`
 	} `json:"value"`
 	Each []struct {
-		ID   string `json:"id"`
-		Code string `json:"statusSubCode"`
+		ID     string `json:"id"`
+		Status any    `json:"status"` // an HTTP one
+		Code   string `json:"statusSubCode"`
 	} `json:"multipleStatus"`
 }
 
@@ -209,6 +232,10 @@ func (a peopleAnswer) refused(asked []string) map[string]string {
 		}
 	}
 	for _, u := range a.Each {
+		status := fmt.Sprint(u.Status)
+		if strings.HasPrefix(status, "2") || u.Status == nil && u.Code == "" {
+			continue
+		}
 		note(u.ID, u.Code)
 	}
 	return out
@@ -225,10 +252,19 @@ func (b *Bridge) addToChannel(ch string, users []string) error {
 		return whyRefused(logged(errNotAllowed))
 	}
 	byMRI, mris := map[string]string{}, []string{}
+	var came, left []string
+	var why error
+	several := false // reasons: none is said of all
+	no := func(id string, err error) {
+		left = append(left, id)
+		several = several || why != nil && codeOf(why) != codeOf(err)
+		why = err
+	}
 	for _, id := range users {
 		u, ok := b.person(id)
 		if !ok || !strings.HasPrefix(u.MRI, "8:orgid:") {
-			return &demo.Refusal{Code: RefusedGuest, Err: logged(errNotHere), Failed: []string{id}}
+			no(id, teamsNo{"adicionar ao canal", "MemberForbidden"})
+			continue
 		}
 		byMRI[u.MRI] = id
 		mris = append(mris, u.MRI)
@@ -236,9 +272,10 @@ func (b *Bridge) addToChannel(ch string, users []string) error {
 	ctx, cancel := b.writing()
 	defer cancel()
 	target, aud := b.remote.channelPeople(t, c.Channel, "")
-	var came, left []string
-	var why error
-	for part := range slices.Chunk(mris, addMost) {
+	parts := slices.Collect(slices.Chunk(mris, addMost))
+	for len(parts) > 0 {
+		part := parts[0]
+		parts = parts[1:]
 		method, body := http.MethodPut, obj{}
 		if c.Substrate != "" {
 			method, body = http.MethodPost, b.remote.fabricUsers(part, roleMember)
@@ -250,19 +287,24 @@ func (b *Bridge) addToChannel(ch string, users []string) error {
 			body["value"] = value
 		}
 		raw, err := b.remote.manage(ctx, "adicionar ao canal", method, aud, target, body)
-		if err != nil && refusalCode(err) != alreadyThere {
-			why = err
+		if code := refusalCode(err); code == alreadyThere && len(part) == 1 {
+			raw, err = nil, nil
+		} else if err != nil {
+			if len(part) > 1 && (code == alreadyThere || teamsCodes[code] == RefusedNotInTeam || teamsCodes[code] == RefusedGuest) {
+				parts = append(parts, slices.Collect(slices.Chunk(part, 1))...) // it is one of them, and it doesn't say who
+				continue
+			}
 			for _, m := range part {
-				left = append(left, byMRI[m])
+				no(byMRI[m], err)
 			}
 			continue
 		}
 		var said peopleAnswer
 		_ = json.Unmarshal(raw, &said) // nothing to say is a success
-		no := said.refused(part)
+		out := said.refused(part)
 		for _, m := range part {
-			if code, refused := no[m]; refused {
-				left, why = append(left, byMRI[m]), teamsNo{"adicionar ao canal", code}
+			if code, refused := out[m]; refused {
+				no(byMRI[m], teamsNo{"adicionar ao canal", code})
 			} else {
 				came = append(came, byMRI[m])
 			}
@@ -272,10 +314,12 @@ func (b *Bridge) addToChannel(ch string, users []string) error {
 	if why == nil {
 		return nil
 	}
-	err := whyRefused(logged(why))
+	err := b.refused(ch, why)
 	var r *demo.Refusal
 	if errors.As(err, &r) {
-		r.Failed = left
+		if r.Failed = left; several {
+			r.Code = refusedOther
+		}
 	}
 	return err
 }
@@ -292,8 +336,27 @@ func (b *Bridge) takeOut(ch, mri, what string) error {
 	ctx, cancel := b.writing()
 	defer cancel()
 	target, aud := b.remote.channelPeople(t, c.Channel, mri)
-	_, err := b.remote.manage(ctx, what, http.MethodDelete, aud, target, nil)
-	return whyRefused(logged(err))
+	raw, err := b.remote.manage(ctx, what, http.MethodDelete, aud, target, nil)
+	if err == nil {
+		var said peopleAnswer
+		_ = json.Unmarshal(raw, &said)
+		if code, refused := said.refused([]string{mri})[mri]; refused {
+			err = teamsNo{what, code}
+		}
+	}
+	if teamsCodes[refusalCode(err)] == RefusedNotInTeam && !b.stillIn(ctx, c.ID, mri) {
+		err = nil // an earlier try did it, and its answer was lost
+	}
+	if err == nil {
+		return nil
+	}
+	return b.refused(ch, err)
+}
+
+// stillIn reports whether Teams lists mri in conv. It doesn't to who is out of it.
+func (b *Bridge) stillIn(ctx context.Context, conv, mri string) bool {
+	in, err := b.remote.members(ctx, conv)
+	return slices.Contains(in, mri) || err != nil && !isStatus(err, http.StatusForbidden) && !isStatus(err, http.StatusNotFound)
 }
 
 // Quit takes the viewer out of a private channel, for good: an owner has to
@@ -331,6 +394,16 @@ func (b *Bridge) forget(ch string) {
 // goneFor is how long Teams' list may still have what forget dropped.
 const goneFor = 5 * time.Minute
 
+// backByNow reports, once for each, whether what forget dropped may be listed
+// because somebody brought the viewer back.
+func (b *Bridge) backByNow() bool {
+	b.umu.Lock()
+	defer b.umu.Unlock()
+	n := len(b.dropped)
+	maps.DeleteFunc(b.dropped, func(_ string, at time.Time) bool { return time.Since(at) >= goneFor })
+	return len(b.dropped) < n
+}
+
 // SetManager makes somebody of a private channel one of its owners, or one of
 // its people again.
 func (b *Bridge) SetManager(ch, user string, on bool) error {
@@ -363,7 +436,7 @@ func (b *Bridge) SetManager(ch, user string, on bool) error {
 		}
 	}
 	if err != nil {
-		return whyRefused(logged(err))
+		return b.refused(ch, err)
 	}
 	if u.MRI == b.tenant.Self { // what the viewer may do there went with it
 		b.setChannel(ch, func(c *channelInfo) { c.Role = role })

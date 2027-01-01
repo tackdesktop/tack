@@ -182,6 +182,9 @@ func (g *sizing) giveBack(now time.Time) (image.Point, bool) {
 
 // measured takes the size a frame has.
 func (g *sizing) measured(size image.Point, now time.Time) {
+	if size != g.size && now.Before(g.calm) { // another step of the way
+		g.calm = now.Add(calmAfter)
+	}
 	g.size = size
 	if g.asking && size != g.askedAt {
 		g.side, g.asking = g.next, false

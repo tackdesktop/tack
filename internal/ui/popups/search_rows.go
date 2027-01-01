@@ -920,7 +920,7 @@ func (v *SearchView) handleChannels(gtx layout.Context) {
 			s := v.chanState(ch)
 			switch {
 			case ch.IsMember && s.canLeave:
-				v.leaveChannel(ch.ID)
+				MaybeLeaveChannel(v.h, ch.Name, ch.Kind, s.general, func() { v.leaveChannel(ch.ID) })
 			case !ch.IsMember:
 				v.joinChannel(ch.ID, "")
 			}
@@ -1013,13 +1013,17 @@ func (v *SearchView) leaveChannel(id string) {
 	ch := v.chans[i]
 	seq := v.seq
 	v.chanUIOf(id).busy = true
-	run(v.h, func(ctx context.Context) (struct{}, error) { return struct{}{}, c.Leave(ctx, id) },
+	runFor(v.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) { return struct{}{}, c.Leave(ctx, id) },
 		func(_ struct{}, err error) {
 			i := v.chanIndex(id)
 			if seq != v.seq || i < 0 {
 				return
 			}
 			v.chanUIOf(id).busy = false
+			if err != nil && c.PeopleRefusal(err, id, c.Self().ID) != "" {
+				LeaveFailed(v.h, id, ch.Name, err, func(ctx context.Context) error { return c.Leave(ctx, id) })
+				return
+			}
 			if err != nil {
 				v.h.Toast(nsSearch.T("Couldn’t leave {channelName}.", "channelName", "#"+ch.Name) + " " +
 					nsSearch.T("This could be a connection issue, or just a little blip."))

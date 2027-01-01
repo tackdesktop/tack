@@ -5,14 +5,14 @@
 **Channels**
 
 - In a private channel of Teams that you manage, add people, remove them, and make somebody else a Channel Manager or stop being one, as in Slack: **Add people**, and the ⋮ of each person in the channel's details. Only people of the team can be in it, and the dialog says so. When Teams says no, it says why: who isn't in the team, or that a channel can't be without a manager.
-- Leaving a private channel leaves it, as the warning before it says. It was only hidden, and you were still in it.
+- Leaving a private channel leaves it, as the warning before it says. It was only hidden, and you were still in it. **Leave**, in the search's list of channels, asks first too.
 - Renaming and describing a private channel is offered to who manages it, and deleting it to them and the team's owners, as Teams has it. It was offered to people Teams then refused.
 - Who can't add people to a channel is told who can, in the dialog, before picking anybody.
 - A second try right after a refusal, in adding, removing, joining or leaving, asks again at once. It repeated the first answer for a while.
 
 **Huddles**
 
-- A chat closed while the window is maximized no longer leaves it with the wrong size.
+- A chat closed while the window is maximized, or in full screen, no longer leaves it with the wrong size.
 
 ## 0.9.15
 

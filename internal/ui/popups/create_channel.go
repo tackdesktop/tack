@@ -840,6 +840,7 @@ func (p *AddPeopleModal) Add() {
 					return in
 				})
 				p.sync()
+				ids = left
 			}
 			if why := a.PeopleRefusal(err, p.ch.ID, ids...); why != "" {
 				p.h.Toast(why)

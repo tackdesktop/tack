@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
 )
@@ -216,6 +217,165 @@ func TestPrivateChannelRole(t *testing.T) {
 	if _, _, may := b.TeamOf(ch); !may {
 		t.Error("the list took it back")
 	}
+
+	// the app hears of a role the list doesn't say, whoever finds it out
+	heard := make(chan string, 4)
+	b.OnRights(func(ch string) { heard <- ch })
+	p.set("/v1/threads/19:new@thread.tacv2/members?", `{"members":[{"id":"8:orgid:`+anaOID+`","role":"Admin"}]}`)
+	p.set("POST /channels/OID:", "null")
+	p.mu.Lock()
+	p.hook = func(method, _, _ string, _ bool) (int, string) {
+		if method == "POST" {
+			return 403, "null"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	if r := call("conversations.invite", "channel", ch, "users", "UANA"); r["error"] != "restricted_action" {
+		t.Errorf("no longer one of the owners: %v", r)
+	}
+	select {
+	case got := <-heard:
+		if got != ch || len(allowedIn(call, ch)) != 0 {
+			t.Errorf("told of %s, may %v", got, allowedIn(call, ch))
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("nobody heard the role is gone")
+	}
+	b.setChannel(ch, func(c *channelInfo) { c.Role = roleUnknown })
+	b.learnRole(ch, []string{b.tenant.Self})
+	b.learnRole(ch, []string{b.tenant.Self})
+	if n := len(heard); n != 1 {
+		t.Errorf("found to be one of the owners: told %d times", n)
+	}
+}
+
+// Of several people asked for, each is told apart: those Teams took are in the
+// channel and no other is, whatever it answers of them together.
+func TestPrivateChannelSeveral(t *testing.T) {
+	const ana, bob = "8:orgid:" + anaOID, "8:orgid:" + bobOID
+	for _, c := range []struct {
+		name, asked string
+		answer      func(people []string) (int, string)
+		in          []string
+		code        string
+		left        []string
+		requests    int
+	}{
+		{"an app among them", "UANA,UBOT", func([]string) (int, string) { return 200, "null" }, []string{"UANA"}, RefusedGuest, []string{"UBOT"}, 1},
+		{"somebody unknown", "UNOBODY,UANA", func([]string) (int, string) { return 200, "null" }, []string{"UANA"}, RefusedGuest, []string{"UNOBODY"}, 1},
+		{"one was in it", "UANA,UBOB", func(people []string) (int, string) {
+			if slices.Contains(people, ana) {
+				return 409, `{"errorCode":"UserAlreadyExists"}`
+			}
+			return 403, `{"errorCode":"MemberForbidden"}`
+		}, []string{"UANA"}, RefusedGuest, []string{"UBOB"}, 3},
+		{"one was in it, in a success", "UANA,UBOB", func(people []string) (int, string) {
+			if slices.Contains(people, ana) {
+				return 200, `{"errorCode":"UserAlreadyExists"}`
+			}
+			return 200, "null"
+		}, []string{"UANA", "UBOB"}, "", nil, 3},
+		{"one isn't in the team", "UANA,UBOB", func(people []string) (int, string) {
+			if slices.Contains(people, bob) {
+				return 404, `{"errorCode":"UserNotFoundInSkypeTeam"}`
+			}
+			return 200, "null"
+		}, []string{"UANA"}, RefusedNotInTeam, []string{"UBOB"}, 3},
+		{"a status each", "UANA,UBOB", func([]string) (int, string) {
+			return 207, `{"multipleStatus":[{"id":"OID:` + anaOID + `@t","status":200,"statusSubCode":"Success"},{"id":"OID:` + bobOID + `@t","status":404,"statusSubCode":"UserNotFoundInTeamRoster"}]}`
+		}, []string{"UANA"}, RefusedNotInTeam, []string{"UBOB"}, 1},
+		{"a reason each", "UANA,UBOB,UBOT", func([]string) (int, string) {
+			return 207, `{"multipleStatus":[{"id":"OID:` + anaOID + `@t","status":200},{"id":"OID:` + bobOID + `@t","status":404,"statusSubCode":"UserNotFoundInTeamRoster"}]}`
+		}, []string{"UANA"}, refusedOther, []string{"UBOB", "UBOT"}, 1},
+		{"none, and no reason", "UANA,UBOB", func([]string) (int, string) { return 502, "null" }, nil, refusedOther, []string{"UANA", "UBOB"}, 1},
+	} {
+		_, p, call, chans := privately(t, `,"memberRole":2`)
+		for kind, ch := range chans {
+			var asked atomic.Int32
+			p.mu.Lock()
+			p.hook = func(method, u, body string, _ bool) (int, string) {
+				if !strings.Contains(u, "/channels/") || method == "GET" {
+					return 0, ""
+				}
+				asked.Add(1)
+				var people []string
+				for _, m := range []string{ana, bob} {
+					if strings.Contains(body, strings.TrimPrefix(m, "8:orgid:")) {
+						people = append(people, m)
+					}
+				}
+				return c.answer(people)
+			}
+			p.mu.Unlock()
+			r := call("conversations.invite", "channel", ch, "users", c.asked)
+			var left []string
+			each, _ := r["errors"].([]any)
+			for _, e := range each {
+				left = append(left, e.(map[string]any)["user"].(string))
+			}
+			slices.Sort(left)
+			if code, _ := r["error"].(string); code != c.code || (r["ok"] == true) != (c.code == "") || !slices.Equal(left, c.left) {
+				t.Errorf("%s, %s: %v", c.name, kind, r)
+			}
+			members, _ := call("conversations.members", "channel", ch)["members"].([]any)
+			for _, id := range []string{"UANA", "UBOB", "UBOT", "UNOBODY"} {
+				if got, want := slices.Contains(members, any(id)), slices.Contains(c.in, id); got != want {
+					t.Errorf("%s, %s: %s is shown in it: %v", c.name, kind, id, got)
+				}
+			}
+			if n := int(asked.Load()); n != c.requests {
+				t.Errorf("%s, %s: %d requests, not %d", c.name, kind, n, c.requests)
+			}
+		}
+	}
+}
+
+// Somebody is out of a channel when Teams says so, or no longer lists them: not
+// because it answered, nor still in because an earlier answer was lost.
+func TestTakeOutOfPrivateChannel(t *testing.T) {
+	b, p, call, chans := privately(t, `,"memberRole":2`)
+	for kind, ch := range chans {
+		c, _, _ := b.channel(ch)
+		has := func() bool { return call("conversations.info", "channel", ch)["ok"] == true }
+		answer, status, roster, listed := "", 0, 200, `{"members":[{"id":"8:orgid:`+meOID+`","role":"Admin"}]}`
+		p.mu.Lock()
+		p.hook = func(method, u, _ string, _ bool) (int, string) {
+			switch {
+			case method == "DELETE":
+				return status, answer
+			case strings.Contains(u, "/v1/threads/"+c.ID+"/members?"):
+				return roster, listed
+			}
+			return 0, ""
+		}
+		p.mu.Unlock()
+		for _, no := range []string{
+			`{"value":{"updatedUsers":[{"resultCode":"Error","errorType":"OperationDeniedAsMemberIsLastAdminInChannel","value":{"mri":"8:orgid:` + meOID + `"}}]}}`,
+			`{"multipleStatus":[{"id":"OID:` + meOID + `@t","status":400,"statusSubCode":"OperationDeniedAsMemberIsLastAdminInChannel"}]}`,
+		} {
+			status, answer = 200, no
+			if r := call("conversations.leave", "channel", ch); r["error"] != RefusedLastOwner || !has() {
+				t.Errorf("%s: refused in a success: %v", kind, r)
+			}
+		}
+		const gone = `{"errorCode":"UserNotFoundInTeamRoster"}`
+		status, answer = 404, gone
+		if r := call("conversations.leave", "channel", ch); r["ok"] == true || !has() {
+			t.Errorf("%s: Teams still lists the viewer: %v", kind, r)
+		}
+		if r := call("conversations.kick", "channel", ch, "user", "UANA"); r["ok"] != true {
+			t.Errorf("%s: somebody gone already: %v", kind, r)
+		}
+		status, answer = 504, "null"
+		if r := call("conversations.leave", "channel", ch); r["error"] != refusedOther || !has() {
+			t.Errorf("%s: no answer: %v", kind, r)
+		}
+		status, answer, roster, listed = 404, gone, 403, "null"
+		if r := call("conversations.leave", "channel", ch); r["ok"] != true || has() {
+			t.Errorf("%s: it had been done: %v", kind, r)
+		}
+	}
 }
 
 // A private channel is renamed and described by its owners, and deleted by them or
@@ -349,5 +509,26 @@ func TestWithReason(t *testing.T) {
 		if !isStatus(err, 403) || refusalCode(err) != want || !errors.As(err, new(statusError)) {
 			t.Errorf("%s: %v, %q", body, err, refusalCode(err))
 		}
+	}
+}
+
+// Who was brought back to a channel doesn't wait for the next reading of the list.
+func TestBackInPrivateChannel(t *testing.T) {
+	b, _, _, chans := privately(t, `,"memberRole":1`)
+	ch := chans["older"]
+	c, _, _ := b.channel(ch)
+	b.forget(ch)
+	if b.backByNow() {
+		t.Error("at once")
+	}
+	b.umu.Lock()
+	b.dropped[c.ID] = time.Now().Add(-goneFor)
+	b.umu.Unlock()
+	if !b.backByNow() || b.backByNow() {
+		t.Error("the list isn't read again once, after a while")
+	}
+	b.refreshChannels(context.Background())
+	if _, _, ok := b.channel(ch); !ok {
+		t.Error("not back")
 	}
 }

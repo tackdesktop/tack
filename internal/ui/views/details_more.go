@@ -1755,7 +1755,7 @@ func (d *ChannelDetails) updateLeave() {
 		return
 	}
 	d.x.leaveCount = async[core.MemberCounts]{}
-	if err == nil && mc.People == 1 {
+	if err == nil && mc.People == 1 && !d.h.Core().NotSlack { // nothing is archived elsewhere
 		d.openDialog(cdDlgLeaveArchive)
 		return
 	}

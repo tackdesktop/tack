@@ -332,6 +332,27 @@ func TestGiveBack(t *testing.T) {
 		t.Errorf("kept %+v", l)
 	}
 
+	// by steps that take longer than it settles in
+	with(image.Pt(chatPanelW, 168))
+	frame(969, 519)
+	w.sizes.note(app.Config{Mode: app.Fullscreen}, now)
+	frame(1512, 982)
+	w.chat.open = false
+	w.sizes.note(app.Config{Mode: app.Windowed}, now)
+	for x := 1500; x > 969; x -= 50 {
+		now = now.Add(calmAfter / 4)
+		frame(x, 519+(x-969)/2)
+	}
+	frame(969, 519)
+	if len(asked) != 0 {
+		t.Fatalf("halfway back it asked for %v", asked)
+	}
+	now = now.Add(calmAfter)
+	frame(969, 519)
+	if want := image.Pt(969-chatPanelW, 519-168); len(asked) != 1 || asked[0] != want {
+		t.Fatalf("after many steps it asked for %v, not %v", asked, want)
+	}
+
 	// a maximized window is the display's too; and a chat closed and opened again there
 	// has its room still
 	with(image.Pt(chatPanelW, 168))

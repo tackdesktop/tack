@@ -389,6 +389,16 @@ func testDetailsLastMemberLeaveArchives(t *testing.T) {
 	e.until("closed", func() bool { return e.d.closed })
 }
 
+// Outside Slack nothing is archived: the last one leaves as anybody does, and is
+// told if they can't.
+func testDetailsLastMemberElsewhere(t *testing.T) {
+	e := newCDTestEnv(t, &cdTestServer{people: 1}, "C9")
+	e.d.h.Core().NotSlack = true
+	e.until("info", e.loaded)
+	e.d.leaveRow.Click()
+	e.until("leave dialog", func() bool { return e.d.x.dlg.kind == cdDlgLeave })
+}
+
 // Another member left in a private channel: LeaveChannel's confirmation.
 func testDetailsPrivateLeaveConfirms(t *testing.T) {
 	srv := &cdTestServer{people: 4}
@@ -745,6 +755,7 @@ func TestDetailsManaging(t *testing.T) {
 		{"ArchiveModalErrors", testArchiveModalErrors},
 		{"ConvertToPublic", testDetailsConvertToPublic},
 		{"PrivateLeaveConfirms", testDetailsPrivateLeaveConfirms},
+		{"LastMemberElsewhere", testDetailsLastMemberElsewhere},
 		{"LastMemberLeaveArchives", testDetailsLastMemberLeaveArchives},
 	} {
 		t.Run(c.name, c.run)

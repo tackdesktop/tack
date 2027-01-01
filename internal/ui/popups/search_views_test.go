@@ -43,6 +43,7 @@ func TestSearchViews(t *testing.T) {
 	t.Run("searchRowsFileText", testSearchRowsFileText)
 	t.Run("searchRowsFiles", testSearchRowsFiles)
 	t.Run("searchRowsChannels", testSearchRowsChannels)
+	t.Run("searchRowsLeavePrivate", testSearchRowsLeavePrivate)
 	t.Run("searchRowsChannelRequired", testSearchRowsChannelRequired)
 	t.Run("searchRowsShots", testSearchRowsShots)
 	t.Run("searchPopoverBlankSlate", testSearchPopoverBlankSlate)
