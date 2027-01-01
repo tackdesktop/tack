@@ -15,6 +15,8 @@ const orgEmojiType = "http://schema.skype.com/CustomEmoji"
 
 var orgEmojiRe = regexp.MustCompile(`^([^;"<>]+);([A-Za-z0-9-]+)$`)
 
+var orgEmojiHeaders = obj{"x-ms-client-type": "web", "x-ms-client-version": "1415/1.0.0.2018090100"}
+
 func (r *Remote) orgEmoji(ctx context.Context) ([]string, error) {
 	var res struct {
 		Categories []struct {
@@ -24,7 +26,7 @@ func (r *Remote) orgEmoji(ctx context.Context) ([]string, error) {
 			} `json:"emoticons"`
 		} `json:"categories"`
 	}
-	err := r.ask(ctx, request{what: "emojis da empresa", method: "GET", aud: audCSA, url: r.csa + "/api/v1/customemoji/metadata", headers: obj{"x-ms-client-type": "web", "x-ms-client-version": "1415/1.0.0.2018090100"}}, &res)
+	err := r.ask(ctx, request{what: "emojis da empresa", method: "GET", aud: audCSA, url: r.csa + "/api/v1/customemoji/metadata", headers: orgEmojiHeaders}, &res)
 	if isStatus(err, 403) || isStatus(err, 404) { // the organisation has none
 		return nil, nil
 	}

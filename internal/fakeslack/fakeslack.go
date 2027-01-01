@@ -1516,6 +1516,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 				form.Set(photoBytesKey, multipartFileSize(r.Header.Get("Content-Type"), body, "image"))
 			}
 		}
+		if method == "emoji.add" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+			form = photoUploadForm(r.Header.Get("Content-Type"), body)
+		}
 		if strings.HasPrefix(method, "upload/") && r.Header.Get("Cookie") != "" {
 			form.Set(uploadCookieKey, "1")
 		}

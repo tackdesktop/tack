@@ -387,8 +387,10 @@ const (
 	photoTypeKey  = "_fake_image_type"
 )
 
-// The fake's form keys for a users.preparePhoto image part, for tests.
+// The fake's form keys for a users.preparePhoto or emoji.add image part, for tests and for a
+// workspace that isn't made up.
 const (
+	PhotoDataKey     = photoDataKey
 	PhotoFilenameKey = photoNameKey
 	PhotoTypeKey     = photoTypeKey
 	PhotoBytesKey    = photoBytesKey

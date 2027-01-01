@@ -43,9 +43,7 @@ func TestTakeFile(t *testing.T) {
 			Content    string
 			Properties map[string]any
 		}
-		p.mu.Lock()
-		last := p.sent[len(p.sent)-1]
-		p.mu.Unlock()
+		last := p.lastOf("PUT", "/messages/"+id)
 		if err := json.Unmarshal([]byte(last), &body); err != nil {
 			t.Fatal(err)
 		}

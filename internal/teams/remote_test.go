@@ -86,6 +86,7 @@ type fakePage struct {
 	answer map[string]string // a part of the URL -> body
 	asked  []string
 	sent   []string // bodies
+	went   []went   // the same, each with what was asked
 	// hook, when set, answers first; status 0 leaves it to answer
 	hook func(method, url, body string, fresh bool) (status int, answer string)
 	// pages is what the service of previews tells of a link, after about
@@ -101,7 +102,35 @@ type fakePage struct {
 	// docs is the pieces of the documents that were sent, as "from/total", and their bytes
 	docs  []string
 	doced []byte
+	// stored is the pictures sent to the service of media, which answers with storing
+	stored  []storedPicture
+	storing int
 }
+
+type went struct{ to, body string }
+
+// lastOf is the body of the last request of method to an address that has part in it. What
+// is read in the background meanwhile may come after it.
+func (p *fakePage) lastOf(method, part string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i := len(p.went) - 1; i >= 0; i-- {
+		if to := p.went[i].to; (method == "" || strings.HasPrefix(to, method+" ")) && strings.Contains(to, part) {
+			return p.went[i].body
+		}
+	}
+	return ""
+}
+
+type storedPicture struct {
+	reader, mode, name string
+	data               []byte
+}
+
+// storedAs is the id the service of media gives a picture.
+const storedAs = "0-novo-d1-aa"
+
+var storeArgs = regexp.MustCompile(`const args = (\{"base":.*\});`)
 
 var mediaArgs = regexp.MustCompile(`const args = (\{"at":.*\});`)
 
@@ -109,6 +138,22 @@ var docArgs = regexp.MustCompile(`const args = (\{"from":.*\});\s*const bytes = 
 
 // takes answers what is sent to the service of media, and a document's pieces.
 func (p *fakePage) takes(expr string, out any) (error, bool) {
+	if m := storeArgs.FindStringSubmatch(expr); m != nil {
+		var a struct{ Reader, Mode, Name string }
+		if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
+			return err, true
+		}
+		_, b64, _ := strings.Cut(expr, "atob('")
+		b64, _, _ = strings.Cut(b64, "'")
+		body, _ := base64.StdEncoding.DecodeString(b64)
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.storing != 0 {
+			return json.Unmarshal([]byte(`{"results":[{"status":`+strconv.Itoa(p.storing)+`,"body":null}]}`), out), true
+		}
+		p.stored = append(p.stored, storedPicture{a.Reader, a.Mode, a.Name, body})
+		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":{"id":"`+storedAs+`"}}]}`), out), true
+	}
 	if m := docArgs.FindStringSubmatch(expr); m != nil {
 		var a struct{ From, Total int }
 		if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
@@ -248,6 +293,7 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 	defer p.mu.Unlock()
 	p.asked = append(p.asked, a.Requests[0].Method+" "+u)
 	p.sent = append(p.sent, a.Requests[0].Body)
+	p.went = append(p.went, went{a.Requests[0].Method + " " + u, a.Requests[0].Body})
 	p.version = a.Requests[0].Headers["if-match"]
 	if p.hook != nil {
 		if status, body := p.hook(a.Requests[0].Method, u, a.Requests[0].Body, a.ForceRefresh); status != 0 {

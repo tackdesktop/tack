@@ -479,6 +479,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 	var out outage
 	var cut marooned
 	var openAt, seenAt, beatAt, looseAt, cardsAt, unsentAt time.Time
+	emojiAt := time.Now() // Belongings has just read them
 	listedAt := time.Now()
 	for {
 		b.mu.Lock()
@@ -530,22 +531,26 @@ func (b *Bridge) Follow(ctx context.Context) {
 				b.notice(say("Teams didn't take the status you scheduled: ", "O Teams não aceitou o status que você agendou: ") + refused)
 			}
 		}
-		if err == nil && focused && now.Sub(cardsAt) > time.Minute {
+		if reached == nil && focused && now.Sub(cardsAt) > time.Minute {
 			cardsAt = now
 			b.reconsider(ctx)
 		}
 		seen := now.Sub(seenAt)
-		if err == nil && (focused && (seen > time.Minute && !up || seen > 15*time.Minute) || seen > owedAgain && b.owesFree()) {
+		if reached == nil && (focused && (seen > time.Minute && !up || seen > 15*time.Minute) || seen > owedAgain && b.owesFree()) {
 			seenAt = now
 			if e := b.presences(ctx); e != nil {
 				log.Printf("teams: %v", e)
 				seenAt = now.Add(10 * time.Minute) // not essential: try again much later
 			}
 		}
-		if err == nil && focused && (now.Sub(listedAt) > 30*time.Minute || now.Sub(listedAt) > time.Minute && b.backByNow()) { // names, and what was shown or hidden elsewhere
+		if reached == nil && focused && (now.Sub(listedAt) > 30*time.Minute || now.Sub(listedAt) > time.Minute && b.backByNow()) { // names, and what was shown or hidden elsewhere
 			listedAt = now
 			b.refreshChannels(ctx)
 			b.Tags(ctx)
+		}
+		if reached == nil && focused && now.Sub(emojiAt) > time.Hour { // one somebody else made
+			emojiAt = now
+			b.loadEmoji(ctx)
 		}
 		if now.Sub(beatAt) > 4*time.Minute {
 			beatAt, looseAt = now, now

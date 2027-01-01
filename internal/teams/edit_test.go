@@ -116,13 +116,11 @@ func TestEditSendsTheFilesAgain(t *testing.T) {
 	if r := call("chat.update", "channel", ch, "ts", "1700000001.000000", "text", "novo texto"); r["ok"] != true {
 		t.Fatal(r)
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	var body struct {
 		Content    string
 		Properties map[string]string
 	}
-	if err := json.Unmarshal([]byte(p.sent[len(p.sent)-1]), &body); err != nil {
+	if err := json.Unmarshal([]byte(p.lastOf("PUT", "/messages/"+id)), &body); err != nil {
 		t.Fatal(err)
 	}
 	if body.Content != "<p>novo texto</p>" || body.Properties["files"] != `[{"fileName":"plano.xlsx"}]` || body.Properties["edittime"] == "" {

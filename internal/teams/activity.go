@@ -336,17 +336,31 @@ const (
 // upload puts a picture on Teams' media service, readable by one
 // conversation, and returns its address.
 func (r *Remote) upload(ctx context.Context, conv, name string, data []byte) (string, error) {
-	base, err := url.Parse(r.media)
-	if !r.write || err != nil || base.Scheme != "https" || !mediaHost(base.Hostname()) || (r.only != "" && conv != r.only) {
+	id, host, err := r.store(ctx, conv, "Inline", name, data)
+	if err != nil {
+		return "", err
+	}
+	src := "https://" + host + "/v1/objects/" + id + "/views/imgpsh_fullsize"
+	if !allowedMedia(src) {
 		return "", errNotHere
 	}
-	args, _ := json.Marshal(obj{"base": "https://" + base.Hostname() + "/v1/objects/", "conversation": conv, "name": name})
+	return src, nil
+}
+
+// store puts a picture on Teams' media service for reader, a conversation or a whole
+// organisation, and returns its id there and the service's host.
+func (r *Remote) store(ctx context.Context, reader, mode, name string, data []byte) (id, host string, err error) {
+	base, err := url.Parse(r.media)
+	if !r.write || err != nil || base.Scheme != "https" || !mediaHost(base.Hostname()) || (r.only != "" && reader != r.only) {
+		return "", "", errNotHere
+	}
+	args, _ := json.Marshal(obj{"base": "https://" + base.Hostname() + "/v1/objects/", "reader": reader, "mode": mode, "name": name})
 	expr := `(async () => {
 		` + mediaToken() + `
 		const args = ` + string(args) + `;
 		const auth = {Authorization: 'skype_token ' + cache.token, 'x-ms-client-version': '1415/1.0.0.2018090100'};
 		const made = await fetch(args.base, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json', Accept: 'application/json'},
-			body: JSON.stringify({type: 'pish/image', permissions: {[args.conversation]: ['read']}, sharingMode: 'Inline', filename: args.name})});
+			body: JSON.stringify({type: 'pish/image', permissions: {[args.reader]: ['read']}, sharingMode: args.mode, filename: args.name})});
 		if (!made.ok) return {results: [{status: made.status, body: null}]};
 		const id = (await made.json()).id;
 		const bytes = Uint8Array.from(atob('` + b64(data) + `'), (c) => c.charCodeAt(0));
@@ -358,14 +372,15 @@ func (r *Remote) upload(ctx context.Context, conv, name string, data []byte) (st
 		ID string `json:"id"`
 	}
 	if err := r.runFor(ctx, sending(len(data)), "envio de imagem", expr, &res); err != nil {
-		return "", err
+		return "", "", err
 	}
-	src := "https://" + base.Hostname() + "/v1/objects/" + res.ID + "/views/imgpsh_fullsize"
-	if !allowedMedia(src) {
-		return "", errNotHere
+	if !mediaID.MatchString(res.ID) {
+		return "", "", errNotHere
 	}
-	return src, nil
+	return res.ID, base.Hostname(), nil
 }
+
+var mediaID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // enclose uploads files for a message in conv: the pictures and the clips as what its text
 // ends with, the documents as sendDocuments returns them.

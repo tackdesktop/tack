@@ -1418,7 +1418,7 @@ func (p *EmojiPicker) layoutFooter(gtx layout.Context, th *theme.Theme, cl *Colo
 	}
 	if !ok {
 		p.prevID = -1
-		if c := p.h.Core(); c != nil && c.NotSlack {
+		if c := p.h.Core(); c != nil && c.NotSlack && !c.TakesEmoji {
 			return
 		}
 		if p.addBtn.Clicked(gtx) {

@@ -283,6 +283,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if out, ok := w.actionCall(method, f); ok {
 		return out, true
 	}
+	if method == "emoji.add" {
+		return w.newEmoji(f), true
+	}
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
 	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil) && !(groupsDo(method) && w.groups() != nil)) {
 		return failMap("restricted_action"), true

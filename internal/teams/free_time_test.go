@@ -142,14 +142,7 @@ func TestLookForATime(t *testing.T) {
 	if res, err := ix.SubmitView(ctx, id, json.RawMessage(values(ana, "day~1", on, "time~1", "09:00"))); err != nil || len(res.Errors) > 0 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	last := p.sent[len(p.sent)-1]
-	for i, a := range p.asked {
-		if strings.HasPrefix(a, "POST ") && strings.HasSuffix(a, "/me/events") {
-			last = p.sent[i]
-		}
-	}
+	last := p.lastOf("POST", "/me/events")
 	if !strings.Contains(last, on+"T09:00:00") || !strings.Contains(last, "Revisão") || !strings.Contains(last, "ana@contoso.example") {
 		t.Errorf("made %s", last)
 	}

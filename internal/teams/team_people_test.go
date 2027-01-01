@@ -46,9 +46,7 @@ func TestAddToTeam(t *testing.T) {
 	if !add(ch, "UANA") {
 		t.Fatal("not added")
 	}
-	p.mu.Lock()
-	last := p.sent[len(p.sent)-1]
-	p.mu.Unlock()
+	last := p.lastOf("", "bulkUpdateRoledMembers")
 	if !strings.Contains(last, `"mri":"8:orgid:ana"`) || !strings.Contains(last, `"role":0`) || !strings.Contains(last, `"groupId":"g"`) {
 		t.Errorf("sent %s", last)
 	}

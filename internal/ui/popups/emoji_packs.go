@@ -218,7 +218,9 @@ func (s *emojiAddModal) prepare(gtx layout.Context) {
 		}
 	default:
 		o.Title, o.Header, o.HeadH, o.FooterLeft, o.AutoFocus = nsEmojiList.T("Add emoji"), nil, 0, nil, nil
-		o.HeaderBelow, o.HeaderBelowPad = s.tabsBelow, 16
+		if o.HeaderBelow, o.HeaderBelowPad = s.tabsBelow, 16; s.plain { // no packs to go to
+			o.HeaderBelow = nil
+		}
 		if s.tab == 1 {
 			o.Buttons = nil
 			if a := s.h.Core(); a != nil && !p.mounted {

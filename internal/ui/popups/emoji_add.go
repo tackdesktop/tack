@@ -9,6 +9,7 @@ import (
 	_ "image/gif" // decoders for image.Decode
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"net/url"
 	"os"
 	"os/exec"
@@ -27,9 +28,11 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache" // registers WebP for image.DecodeConfig
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uiguard"
 )
@@ -85,6 +88,7 @@ type emojiAddCmd struct {
 type emojiAddModal struct {
 	h     Host
 	modal *Modal
+	plain bool // not Slack's workspace: no packs, and the service's own words
 
 	tab    int
 	tabBtn [2]widget.Clickable
@@ -111,6 +115,7 @@ type emojiAddModal struct {
 	name     string
 	taken    map[string]struct{} // nil until built
 	saving   bool
+	failed   string // why the last Save didn't (apiErrorText)
 
 	packs packsState // the Emoji packs tab (emoji_packs.go)
 }
@@ -125,7 +130,7 @@ func NewAddEmojiModal(h Host) *Modal { return newEmojiAdd(h, 0).modal }
 func NewAddEmojiPacksModal(h Host) *Modal { return newEmojiAdd(h, 1).modal }
 
 func newEmojiAdd(h Host, tab int) *emojiAddModal {
-	s := &emojiAddModal{h: h, tab: tab}
+	s := &emojiAddModal{h: h, tab: tab, plain: h.Core() != nil && h.Core().NotSlack}
 	s.ed.SingleLine = true
 	s.ed.Submit = true
 	s.ed.MaxLen = emojiAddMaxName
@@ -141,7 +146,11 @@ func newEmojiAdd(h Host, tab int) *emojiAddModal {
 		default:
 		}
 	}
-	s.words = emojiAddWords(team, bold)
+	if s.plain {
+		s.words = emojiAddOwnWords(team, bold)
+	} else {
+		s.words = emojiAddWords(team, bold)
+	}
 	// The PATH lookup is file I/O: it runs once in the background. Until it
 	// answers, "Upload Image" shows (the usual case) and pick waits for it.
 	s.chooser, s.hasChooser = emojiChooserCached()
@@ -149,15 +158,13 @@ func newEmojiAdd(h Host, tab int) *emojiAddModal {
 		Title: nsEmojiList.T("Add emoji"),
 		Body:  s.layout,
 		// .p-add_emoji_dialog: max-height 700px, the tabs in the header
-		MaxHeight:      700,
-		HeaderBelow:    s.tabsBelow,
-		HeaderBelowPad: 16,
-		Prepare:        s.prepare,
+		MaxHeight: 700,
+		Prepare:   s.prepare,
 		Buttons: []*ModalButton{
 			{Label: nsEmojiList.T("Cancel"), Kind: BtnOutline},
-			{Label: nsEmojiList.T("Save"), Kind: BtnPrimary, Enabled: s.canSave, Do: func() bool {
+			{Label: nsEmojiList.T("Save"), Kind: BtnPrimary, Enabled: s.canSave, Loading: func() bool { return s.saving }, Do: func() bool {
 				s.save()
-				return true
+				return false
 			}},
 		},
 	})
@@ -167,6 +174,25 @@ func newEmojiAdd(h Host, tab int) *emojiAddModal {
 }
 
 func emojiAddWords(team string, bold bool) []emojiAddWord {
+	// "Your custom emoji will be available in every <b>{orgName}</b>
+	// workspace. …" (custom_emoji_list): the org name bold, wherever the
+	// locale puts it
+	return emojiAddSplit(nsEmojiList.RT("Your custom emoji will be available in every <b>{orgName}</b> workspace. You’ll find it in the custom tab of the emoji picker. (Hint: it’s the one with the Slack icon!)", "orgName", team), bold)
+}
+
+// emojiAddOwnWords is emojiAddWords outside Slack, where only who runs the
+// organization takes one away.
+func emojiAddOwnWords(team string, bold bool) []emojiAddWord {
+	who := i18n.Own("Everybody in <b>{orgName}</b>", "Todo mundo em <b>{orgName}</b>")
+	if !bold {
+		who = i18n.Own("Everybody in your organization", "Todo mundo na sua organização")
+	}
+	return emojiAddSplit(nsEmojiList.RT(who+i18n.Own(
+		" will be able to use your emoji, here and in Teams. You’ll find it in the custom tab of the emoji picker. To take it away later, ask whoever runs Teams there.",
+		" vai poder usar o seu emoji, aqui e no Teams. Ele fica na aba personalizada do seletor de emojis. Para apagar depois, fale com quem administra o Teams."), "orgName", team), bold)
+}
+
+func emojiAddSplit(parts []i18n.Part, bold bool) []emojiAddWord {
 	var out []emojiAddWord
 	spaceAfter := true // the text so far ends in whitespace
 	add := func(txt string, b bool) {
@@ -188,10 +214,7 @@ func emojiAddWords(team string, bold bool) []emojiAddWord {
 			}
 		}
 	}
-	// "Your custom emoji will be available in every <b>{orgName}</b>
-	// workspace. …" (custom_emoji_list): the org name bold, wherever the
-	// locale puts it
-	for _, p := range nsEmojiList.RT("Your custom emoji will be available in every <b>{orgName}</b> workspace. You’ll find it in the custom tab of the emoji picker. (Hint: it’s the one with the Slack icon!)", "orgName", team) {
+	for _, p := range parts {
 		add(p.Text, bold && p.Tag == "b")
 	}
 	return out
@@ -226,20 +249,39 @@ func (s *emojiAddModal) loadTaken() {
 
 // ---- name ----
 
-// emojiAddCleanName lowercases ASCII letters, turns spaces into
-// underscores and drops colons (they're drawn around the field).
+// emojiAddCleanName lowercases ASCII letters, turns spaces into hyphens
+// (onEmojiNameChange) and drops colons (they're drawn around the field).
 func emojiAddCleanName(t string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r >= 'A' && r <= 'Z':
 			return r + ('a' - 'A')
 		case r == ' ':
-			return '_'
+			return '-'
 		case r == ':':
 			return -1
 		}
 		return r
 	}, t)
+}
+
+// emojiAddFileName is the name a file suggests (convertFileNameToEmojiName): its
+// own, without the extension and the punctuation, and here without accents either.
+func emojiAddFileName(file string) string {
+	if i := strings.LastIndexByte(file, '.'); i > 0 {
+		file = file[:i]
+	}
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(file)) {
+		switch {
+		case unicode.IsSpace(r):
+			b.WriteByte('-')
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_':
+			b.WriteRune(r)
+		}
+	}
+	n := b.String()
+	return n[:min(len(n), emojiAddMaxName)]
 }
 
 func emojiAddNameValid(n string) bool {
@@ -260,10 +302,10 @@ func (s *emojiAddModal) nameErr() string {
 		return ""
 	}
 	if !emojiAddNameValid(s.name) {
-		return "Names can only contain lowercase letters, numbers, hyphens and underscores."
+		return nsEmojiList.T("Names must be lowercase, and can’t contain spaces, periods, or most punctuation.")
 	}
 	if _, ok := s.taken[s.name]; ok {
-		return "That name is already taken"
+		return nsEmojiList.T("An emoji with this name already exists. Check if the existing emoji is a duplicate, or try a different name.")
 	}
 	return ""
 }
@@ -299,8 +341,52 @@ func (s *emojiAddModal) save() {
 		return
 	}
 	h, name, data := s.h, s.name, s.data
-	s.saving = true
-	do(h, "Emoji added", func(ctx context.Context) error { return cxAddEmoji(ctx, h, name, data) })
+	s.saving = true // what the last one said stays until this one is answered, as in onSubmit
+	runFor(h, writeTimeout(h.Core()), func(ctx context.Context) (struct{}, error) {
+		a, err := cxApp(h)
+		if err == nil {
+			err = a.AddEmoji(ctx, name, data)
+		}
+		return struct{}{}, err
+	}, func(_ struct{}, err error) {
+		s.saving = false
+		if err != nil { // the dialog stays, and says why
+			log.Printf("popups: emoji.add: %v", err)
+			s.failed = s.refusal(err, name)
+			h.Invalidate()
+			return
+		}
+		s.modal.Dismiss()
+		h.Toast(strings.TrimSpace(i18n.Plain(nsEmojiList.RT("{emoji} :{newEmojiName}: has been added and is ready for use.", "emoji", "", "newEmojiName", name))))
+	})
+}
+
+// refusal is what the dialog says of err.
+func (s *emojiAddModal) refusal(err error, name string) string {
+	var se *slack.Error
+	if errors.As(err, &se) {
+		switch se.Code {
+		case "error_bad_upload":
+			return nsEmojiList.T("Something happened that prevented your file from being uploaded. Try again?")
+		case "error_bad_format":
+			return nsEmojiList.T("Please make sure your file is a GIF, JPEG, PNG, or WEBP.")
+		case "resized_but_still_too_large", "too_many_frames", "too_large", "error_too_big":
+			return nsEmojiList.T("This image is a bit too big, even after resizing. A smaller file might help?")
+		case "error_name_taken_i18n":
+			return i18n.Plain(nsEmojiList.RT("Unfortunately, the international emoji set already includes an emoji named <b>{newEmojiName}</b>. Mind trying a different name?", "newEmojiName", name))
+		case "error_name_taken":
+			return i18n.Plain(nsEmojiList.RT("The name <b>{newEmojiName}</b> is already in use by another emoji.", "newEmojiName", name))
+		case "error_bad_name", "error_bad_name_i18n", "invalid_name":
+			return nsEmojiList.T("Names must be lowercase, and can’t contain spaces, periods, or most punctuation.")
+		case "emoji_limit_reached":
+			return i18n.Own("There is no room for another emoji here: whoever runs the workspace has to take one away first.",
+				"Não cabe mais nenhum emoji aqui: quem administra precisa apagar algum antes.")
+		case "not_allowed", "restricted_action", "missing_scope", "no_permission", "not_enough_rights":
+			return i18n.Own("You can’t add emoji here. Whoever runs the workspace decides who can.",
+				"Você não pode adicionar emojis aqui. Quem administra decide quem pode.")
+		}
+	}
+	return i18n.T("general", "Something went wrong. Please try again.")
 }
 
 // ---- image ----
@@ -463,6 +549,11 @@ func (s *emojiAddModal) applyFile(f emojiAddFile, err error) {
 	case err != nil:
 		s.imgErr = err.Error()
 	case f.data != nil:
+		if n := emojiAddFileName(f.name); n != "" && (s.name == "" || s.name == emojiAddFileName(s.file)) {
+			s.ed.SetText(n)
+			s.ed.SetCaret(len(n), len(n))
+			s.onNameChange()
+		}
 		s.file, s.data, s.img, s.imgErr = f.name, f.data, f.op, ""
 	}
 	s.h.Invalidate()
@@ -544,8 +635,6 @@ func (s *emojiAddModal) events(gtx layout.Context) {
 		case widget.SubmitEvent:
 			if s.canSave() {
 				s.save()
-				s.modal.Dismiss()
-				return
 			}
 		}
 	}
@@ -580,6 +669,10 @@ func (s *emojiAddModal) layout(gtx layout.Context) layout.Dimensions {
 		return s.packsLayout(gtx, th, cl, w)
 	}
 	y := 0
+	if s.failed != "" { // renderErrorMessage, above all of it
+		y += at(gtx, image.Point{}, func(gtx layout.Context) layout.Dimensions { return srAlert(gtx, th, cl, s.failed, w) }).Size.Y
+		y += dp(gtx, 16)
+	}
 	y += s.intro(gtx, th, cl, w, y)
 	y += dp(gtx, 25)
 

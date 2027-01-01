@@ -57,6 +57,8 @@ type App struct {
 	// GroupsIn is set where user groups are each in a part of the workspace
 	// (group_places.go).
 	GroupsIn Groups
+	// TakesEmoji is set where the workspace takes emoji of its own though it isn't Slack's.
+	TakesEmoji bool
 	// TeamOf is the team ch is in, whether people added to ch join all of it,
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.

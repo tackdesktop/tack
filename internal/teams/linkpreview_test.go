@@ -245,9 +245,7 @@ func TestShowAndRemoveLinkPreview(t *testing.T) {
 	if r := remove(); r["ok"] != true {
 		t.Fatal(r)
 	}
-	p.mu.Lock()
-	sent := p.sent[len(p.sent)-1]
-	p.mu.Unlock()
+	sent := p.lastOf("PUT", "/messages/"+id)
 	for _, want := range []string{`"links":"[]"`, `"importance":"high"`, `"mentions":"[{\"itemid\":0}]"`, `itemid=\"0\"`} {
 		if !strings.Contains(strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(sent), want) {
 			t.Errorf("%s isn't in %s", want, sent)

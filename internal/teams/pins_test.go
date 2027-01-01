@@ -82,7 +82,7 @@ func TestChatPins(t *testing.T) {
 		t.Fatal(r)
 	}
 	var body map[string]any
-	_ = json.Unmarshal([]byte(p.sent[len(p.sent)-1]), &body)
+	_ = json.Unmarshal([]byte(p.lastOf("POST", "/pinbar")), &body)
 	if body["pinbarOperation"] != "add" || body["pinbarItemId"] != plainMsg || body["pinbarParentItemId"] != "" {
 		t.Errorf("sent %v", body)
 	}
@@ -110,7 +110,7 @@ func TestChatPins(t *testing.T) {
 		t.Fatal(r)
 	}
 	body = nil
-	_ = json.Unmarshal([]byte(p.sent[len(p.sent)-1]), &body)
+	_ = json.Unmarshal([]byte(p.lastOf("DELETE", "/pinbar")), &body)
 	if body["pinbarOperation"] != "remove" || body["pinbarParentItemId"] != "pasta" {
 		t.Errorf("sent %v", body)
 	}

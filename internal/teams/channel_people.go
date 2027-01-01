@@ -491,6 +491,9 @@ func withReason(st statusError, body json.RawMessage) error {
 	if code := saidOfTags(body); code != "" {
 		return refusedWith{st, teamsNo{st.what, code}}
 	}
+	if emojiFull.Match(body) {
+		return refusedWith{st, teamsNo{st.what, emojiTooMany}}
+	}
 	if json.Unmarshal(body, &said) != nil {
 		return st
 	}

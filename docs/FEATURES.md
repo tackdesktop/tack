@@ -60,6 +60,7 @@
 | Replies in chats, as a quote | ✅ from a thread; 🧪 **Reply with quote**, straight in the conversation |
 | Add and remove reactions, see who reacted | ✅ |
 | An organization's own emoji, in messages and reactions | 🧪 the list and pictures are checked |
+| Adding an emoji to the organization | 🧪 |
 
 ## Reading and notifications
 

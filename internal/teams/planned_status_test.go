@@ -223,9 +223,7 @@ func TestPlannedStatusTrouble(t *testing.T) {
 	}
 	w.StartStatus(now.Add(61 * time.Minute))
 	prof, _ := call("users.profile.get")["profile"].(map[string]any)
-	p.mu.Lock()
-	last := p.sent[len(p.sent)-1]
-	p.mu.Unlock()
+	last := p.lastOf("PUT", "/publishnote")
 	if s, _ := prof["status_text"].(string); s != "" || !strings.Contains(last, `"message":""`) {
 		t.Errorf("deleted meanwhile, it stayed: %q, %s", s, last)
 	}

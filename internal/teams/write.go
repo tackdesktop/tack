@@ -38,7 +38,7 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	if threadsPath.MatchString(u.EscapedPath()) {
 		return method == "POST" && u.RawQuery == "" && r.only == ""
 	}
-	if r.only == "" && (allowedApps(method, u) || allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u) || allowedFolders(method, u) || allowedTags(method, u)) {
+	if r.only == "" && (allowedApps(method, u) || allowedSettings(method, u) || allowedChannels(method, u) || allowedLater(method, u) || allowedFolders(method, u) || allowedTags(method, u) || allowedEmoji(method, u)) {
 		return true
 	}
 	if ok, known := r.allowedPins(method, u); known {

@@ -211,3 +211,47 @@ func TestPausedKeepsTheNews(t *testing.T) {
 		t.Error("the client isn't told of its new hours")
 	}
 }
+
+// A conversation that Teams never gives doesn't hold what else is asked from time to time:
+// who came back is told of all the same.
+func TestAwaitWithOneRefused(t *testing.T) {
+	old := owedAgain
+	owedAgain = 0
+	t.Cleanup(func() { owedAgain = old })
+	b, p, call := serveRemote(t)
+	b.introduce([]string{ana})
+	w, who := b.Session().World, b.userID(ana)
+	call("conversations.history", "channel", b.byConv[chatID])
+	p.set("POST /presence/getpresence/", `[{"mri":"`+ana+`","presence":{"availability":"Available","activity":"Available"}}]`)
+	p.set("/v1/users/ME/conversations?", `{"conversations":[{"id":"`+chatID+`","lastMessage":{"id":"1900000000000","messagetype":"Text","content":"oi","from":"8:orgid:ana"}}]}`)
+	b.setPresence(ana, "Busy", false)
+	b.Await(who, true)
+	w.Stand(false, time.Now().Add(time.Hour))
+	b.setPresence(ana, "Available", false) // in the pause
+	w.Stand(false, time.Time{})
+	p.mu.Lock()
+	p.hook = func(_, url, _ string, _ bool) (int, string) {
+		if strings.Contains(url, "/messages") {
+			return 403, "{}"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	n := timesPushed(t, b, "desktop_notification", func() {
+		go func() { b.Follow(ctx); close(done) }()
+		eventually(t, "nobody is told", func() bool {
+			select {
+			case b.wake <- struct{}{}:
+			default:
+			}
+			return !w.Awaited(who)
+		})
+	})
+	cancel()
+	<-done
+	if n != 1 || p.count("/messages") == 0 {
+		t.Errorf("told %d times, the conversation asked for %d", n, p.count("/messages"))
+	}
+}

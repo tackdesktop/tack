@@ -180,6 +180,7 @@ func tackWindow(t *testing.T, lang string, size image.Point, scale float32) (e *
 	}
 	svc.Standing = func() core.Standing { return core.Standing(b.Standing()) }
 	svc.Stand, svc.WorkFrom = b.Stand, b.WorkFrom
+	svc.TakesEmoji = true
 	svc.Awaits = core.Await{State: b.AwaitState, Ask: b.Await}
 	svc.Places = func() (out []core.ChannelPlace) {
 		for _, p := range b.Places() {

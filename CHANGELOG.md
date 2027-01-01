@@ -14,8 +14,15 @@
 - The page's menus open at their buttons. With the sidebar in view they opened over it, far to the left.
 - Filters that are only of Slack aren't offered with Teams: canvases, lists, snippets, what a message's buttons do.
 
+**Emoji**
+
+- **Add Emoji**, at the foot of the emoji picker, as in Slack: a picture and a name, and everybody in the organization can use it, here and in Teams. Who may add one is the organization's choice; where it isn't you, the dialog says so. A picture that isn't square gets room around it, as Teams would squeeze it, and a big one is made smaller.
+- The dialog stays open when an emoji couldn't be added, and says why. It closed with "Something went wrong". The name comes from the file's, and a space in it is a hyphen, as in Slack.
+- An emoji that somebody else adds shows up within the hour. It waited for Tack to be opened again.
+
 **Fixed**
 
+- One conversation that Teams refused to give held what Tack asks from time to time: who is available, and the list of channels.
 - Escape closes a conversation's details at once, also when the caret was in **Find a conversation**.
 - In Portuguese, **Date** among the filters was **Dados**, and the favorites among those of Activity were **Starred**.
 
