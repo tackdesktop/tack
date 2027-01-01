@@ -215,6 +215,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Come back by itself when the network or the hidden browser fails, or after the computer sleeps | ✅ |
 | Open again by itself when an error closes it (macOS) | ✅ |
 | Real Slack workspaces next to Teams, in the same switcher | 🟡 signing in and staying connected to both is checked |
-| Notifications from the workspace that isn't open | 🧪 |
+| Notifications from the workspace that isn't open, which say what workspace they are of | 🧪 |
+| Each workspace as you left it: what you were writing, its open dialog, its sidebar, its searches and its pause | 🧪 |
 | Linux | 🟡 [built from source](LINUX.md): it opens and starts the sign-in; not used with an account yet |
 | Windows | ⬜ |
