@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,12 +49,18 @@ func TestMacVideoClip(t *testing.T) {
 	home := t.TempDir()
 	cache := filepath.Join(home, "cache")
 	views := make(chan uintptr, 1)
+	var frames atomic.Int64
 	a := New(Options{ConfigDir: home, NoRealtime: true, Started: time.Now(), OnWindowEvent: func(e event.Event) {
-		if e, ok := e.(app.AppKitViewEvent); ok && e.View != 0 {
-			select {
-			case views <- e.View:
-			default:
+		switch e := e.(type) {
+		case app.AppKitViewEvent:
+			if e.View != 0 {
+				select {
+				case views <- e.View:
+				default:
+				}
 			}
+		case app.FrameEvent:
+			frames.Add(1)
 		}
 	}}, imgcache.New(fs.Fetch, "", nil))
 	a.Attach(core.New(slack.New(fs.Creds()), store.New(cache)), cache)
@@ -126,9 +133,18 @@ func TestMacVideoClip(t *testing.T) {
 		t.Errorf("the panel is at %v on a screen of %v", at, scr)
 	}
 	shot("here-recording")
+	s := state()
+	t.Logf("in the Dock: visible %v, shows %v, %d frames", s.Visible, s.OcclusionVisible, frames.Load())
 	rec.Stop()
 	until("the clip", func() bool { _, ok := rec.File(); return ok })
+	drawn := frames.Load()
 	until("the window back", func() bool { s := state(); return s.Visible && !s.Miniaturized })
+	until("a frame once it is back", func() bool { return frames.Load() > drawn })
+	for range 6 {
+		s := state()
+		t.Logf("back: visible %v, shows %v, %d frames", s.Visible, s.OcclusionVisible, frames.Load()-drawn)
+		time.Sleep(500 * time.Millisecond)
+	}
 	until("the panel gone", func() bool { return hud.ClipPanelAt() == image.Rectangle{} })
 	shot("here-after")
 	onUI(a.CloseVideoClip)
