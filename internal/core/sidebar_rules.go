@@ -808,11 +808,12 @@ func anySectionConv(out []Section, f func(id string) bool) bool {
 }
 
 // standardSections counts the custom sections (lJBI's
-// standardChannelSectionsCount, m1KW's filter on the ordered list).
-func standardSections(ordered []slack.Section) int {
+// standardChannelSectionsCount, m1KW's filter on the ordered list): the ones
+// the viewer made.
+func (a *App) standardSections(ordered []slack.Section) int {
 	n := 0
 	for _, s := range ordered {
-		if s.Type == "standard" {
+		if s.Type == "standard" && !a.SectionFixed(s.ID) {
 			n++
 		}
 	}
@@ -837,7 +838,7 @@ func (a *App) emptyStarredShown(ordered []slack.Section) bool {
 	if a.viewerFrontline() {
 		return false
 	}
-	return len(a.VIPs()) == 0 && standardSections(ordered) < 3
+	return len(a.VIPs()) == 0 && a.standardSections(ordered) < 3
 }
 
 // starredBanner is showEmptyStarredSectionBanner (boot-shared m1KW l):
@@ -856,12 +857,12 @@ func (a *App) starredBanner(ordered []slack.Section, isStar map[string]bool) boo
 	if paidTeam && len(a.VIPs()) > 0 {
 		return false
 	}
-	if standardSections(ordered) >= 3 {
+	if a.standardSections(ordered) >= 3 {
 		return false
 	}
 	first := ""
 	for _, s := range ordered {
-		if !clientLocalSection(s.ID) {
+		if !clientLocalSection(s.ID) && (!a.NotSlack || s.Type != "recent_apps") { // elsewhere the apps are over everything
 			first = s.Type
 			break
 		}

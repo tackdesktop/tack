@@ -71,6 +71,9 @@ func (a *App) channelSections(ch string) chSectionState {
 			}
 			st.sections = append(st.sections, s)
 		case "standard":
+			if s.Fixed { // where the channel belongs, not where it was put
+				continue
+			}
 			if st.custom == nil && secHas(s, ch) {
 				st.custom = s
 			}
@@ -196,6 +199,9 @@ func (a *App) moveToMenuItems(ids []string, o moveMenuOpts) []MenuItem {
 			stars = s
 			list = append(list, s)
 		case "standard":
+			if s.Fixed {
+				continue
+			}
 			custom = true
 			list = append(list, s)
 		}
@@ -285,7 +291,7 @@ func (a *App) removeFromSectionItem(ids []string, stars *sbSection) (MenuItem, b
 			continue
 		}
 		for i := range m.Sections {
-			if s := &m.Sections[i]; s.Type == "standard" && secHas(s, id) {
+			if s := &m.Sections[i]; custom(s) && secHas(s, id) {
 				add(s, id)
 			}
 		}

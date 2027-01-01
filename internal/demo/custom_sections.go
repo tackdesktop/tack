@@ -13,6 +13,8 @@ type Sections interface {
 	CreateSection(name, emoji string) (id string, err error)
 	RenameSection(id, name, emoji string) error
 	DeleteSection(id string) error
+	// PlaceSection puts a section right before next, or at the end.
+	PlaceSection(id, next string) error
 	// File puts a conversation in a section (StarsSection: the favourites),
 	// out of the one it was in, or takes it out.
 	File(ch, section string, in bool) error
@@ -46,7 +48,10 @@ func (w *World) file(s Sections, method string, f url.Values) any {
 		return okMap("channel_section_id", id)
 	case "users.channelSections.set":
 		if !f.Has("name") { // its place in the list
-			return refused
+			if !f.Has("next_channel_section_id") || s.PlaceSection(id, f.Get("next_channel_section_id")) != nil {
+				return refused
+			}
+			return okMap()
 		}
 		if name == "" || s.RenameSection(id, name, emoji) != nil {
 			return refused

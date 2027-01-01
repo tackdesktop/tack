@@ -12,6 +12,13 @@
 - A reply in a thread that you follow notifies you: one under a post of yours, or where you answered or were mentioned. Only a reply that mentioned you did. **Thread replies**, in Preferences, **Notifications**, turns it off.
 - What was written while the computer slept, and what you read on the phone before Tack heard of it, doesn't make a sound. It counts, as in Slack. Each of those messages rang when the computer woke up, also with nothing left to read.
 
+**Sidebar**
+
+- Drag a conversation to another section or to your favorites, and a section's name to another place, as in Slack. Several conversations go together in **Edit all sections**. The order of your own sections is the one in Teams too; the teams', the meetings' and the direct messages' place among them is kept on this computer.
+- A conversation that you move is there at once. It took as long as Teams did to answer.
+- Favorites with nothing in them are there, with **Drag and drop important stuff here**, while you have fewer than three sections of your own. They came up only with the first favorite.
+- The section of a team has no **Rename**, **Delete section** or **Manage conversations**, and isn't in **Move to…**: it is the team, and Teams refused. The same for deleting the favorites.
+
 **Messages**
 
 - A file that got to Teams though its answer was lost on the way is one message, as a text is.

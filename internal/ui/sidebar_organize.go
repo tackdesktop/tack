@@ -548,6 +548,9 @@ func (a *App) moveManyTo(ids []string, to *sbSection) {
 		case "stars":
 			stars = s
 		case "standard":
+			if s.Fixed {
+				continue
+			}
 			for _, id := range ids {
 				if secHas(s, id) {
 					removeBy[s.ID] = append(removeBy[s.ID], id)
@@ -618,7 +621,7 @@ func (a *App) moveMany(ids []string, insert, remove []core.SectionItems, run fun
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := sectionWrite(c)
 		defer cancel()
 		var mv core.SectionMove
 		var err error

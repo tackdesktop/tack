@@ -686,7 +686,7 @@ func (b *backend) apply(a *App, s core.Snapshot) {
 	m.Sections = m.Sections[:0]
 	for _, sec := range s.Sections {
 		ss := sbSection{ID: sec.ID, Name: sec.Name, Type: sec.Type, Emoji: sec.Emoji, EmojiURL: sec.EmojiURL, Collapsed: sec.Collapsed,
-			Filter: sec.Filter, Sort: sec.Sort, StarredBanner: sec.StarredBanner}
+			Filter: sec.Filter, Sort: sec.Sort, StarredBanner: sec.StarredBanner, Fixed: sec.Fixed}
 		known := func(ids []string) []string {
 			var out []string
 			for _, id := range ids {

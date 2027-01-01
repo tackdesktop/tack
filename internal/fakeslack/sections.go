@@ -18,7 +18,8 @@ import (
 //   - users.channelSections.create {name, emoji, next_channel_section_id}
 //     → {channel_section_id}; the new section goes before next (first
 //     without one).
-//   - users.channelSections.set {channel_section_id, name, emoji}.
+//   - users.channelSections.set {channel_section_id, name, emoji}, or
+//     {channel_section_id, next_channel_section_id}: its place.
 //   - users.channelSections.delete {channel_section_id}, or
 //     section_not_found.
 //   - users.channelSections.createLink {section_name, emoji, channels} →
@@ -208,10 +209,23 @@ func (s *Server) handleSections(method string, f url.Values) (any, bool) {
 		id := f.Get("channel_section_id")
 		s.secs.mu.Lock()
 		defer s.secs.mu.Unlock()
-		for _, x := range s.sectionsLocked() {
+		l := s.sectionsLocked()
+		for i, x := range l {
 			if x.ID == id {
 				if _, has := f["name"]; has {
 					x.Name, x.Emoji = f.Get("name"), f.Get("emoji")
+				}
+				if f.Has("next_channel_section_id") {
+					l = append(append([]*fakeSection(nil), l[:i]...), l[i+1:]...)
+					at := len(l)
+					for j, y := range l {
+						if y.ID == f.Get("next_channel_section_id") {
+							at = j
+						}
+					}
+					l = append(l[:at], append([]*fakeSection{x}, l[at:]...)...)
+					relink(l)
+					s.secs.list = l
 				}
 				return ok(), true
 			}

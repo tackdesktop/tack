@@ -5312,6 +5312,7 @@
  "{count, plural, =1 {# person is} other {# people are}} requesting to join": "{count, plural, =1 {# pessoa quer} other {# pessoas querem}} entrar",
  "{count, plural, =1 {# person} other {# people}}": "{count, plural, =1 {# pessoa} other {# pessoas}}",
  "{count, plural, =1 {# reply} other {# replies}}": "{count, plural, =1 {# resposta} other {# respostas}}",
+ "{count, plural, =1 {# selected} other {# selected}}": "{count, plural, =1 {# selecionado} other {# selecionados}}",
  "{count, plural, =1 {# unread DM} other {# unread DMs}}": "{count, plural, =1 {# mensagem direta não lida} other {# mensagens diretas não lidas}}",
  "{count, plural, =1 {# unread mention} other {# unread mentions}}": "{count, plural, =1 {# menção não lida} other {# menções não lidas}}",
  "{count, plural, =1 {# unread thread} other {# unread threads}}": "{count, plural, =1 {# thread não lida} other {# threads não lidas}}",

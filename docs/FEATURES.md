@@ -108,7 +108,7 @@
 
 | | |
 |---|---|
-| Your sections and favorites, kept in Teams | ✅ reading, making, renaming and deleting them; 🧪 moving conversations between them |
+| Your sections and favorites, kept in Teams | ✅ reading, making, renaming and deleting them; 🧪 moving conversations between them, by dragging too, and changing their order |
 | A conversation's files and links, in a tab next to its messages | 🧪 as far back as you scroll |
 | A channel's folder in SharePoint, in its Files tab | ✅ the 200 changed last |
 | The folders in it: going into them and back, searching from there down, downloading | 🧪 |

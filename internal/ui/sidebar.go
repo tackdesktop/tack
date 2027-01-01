@@ -113,6 +113,7 @@ type sidebarState struct {
 	// (sidebar_organize.go)
 	kb   sbKeys
 	edit sbEdit
+	drag sbDrag // sidebar_drag.go
 	// origin is the sidebar's top-left in window coordinates; listTop the
 	// list's top in the sidebar
 	origin  image.Point
@@ -478,15 +479,17 @@ func (a *App) layoutSidebarNative(gtx layout.Context, p slackc.Props) layout.Dim
 		s.kb.listH = listH
 		a.sbBeforeList(gtx)
 		a.sbListEvents(gtx)
+		a.sbDragEvents(gtx)
+		defer a.layoutSbDrag(gtx)
 		area := a.sbListFocusArea(gtx, gtx.Constraints.Max)
 		defer area.Pop()
 		if shown != nil {
 			return s.list.List.Layout(gtx, len(shown), func(gtx layout.Context, i int) layout.Dimensions {
-				return a.layoutSidebarRow(gtx, &s.rows[shown[i]])
+				return a.layoutSidebarItem(gtx, i, &s.rows[shown[i]])
 			})
 		}
 		return s.list.List.Layout(gtx, len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
-			return a.layoutSidebarRow(gtx, &s.rows[i])
+			return a.layoutSidebarItem(gtx, i, &s.rows[i])
 		})
 	})
 	// the Home header's divider (.p-ia4_home_header--with_divider: box-shadow
@@ -631,18 +634,21 @@ func (a *App) layoutSidebarRow(gtx layout.Context, r *sbRow) layout.Dimensions {
 	if a.sbBBMBox(r) {
 		sel = false // "--selected" is only added outside the mode (Jbto: n&&!w)
 	}
+	if sel && a.sidebar.sbDropsIn(r.section) { // --channel_sides.--selected: no tile of its own
+		sel, col = false, c.SidebarTextUnread
+	}
 	btn := r.btn
 	if btn == nil {
 		btn = a.clicks.get(clickPrefix + r.key)
 	}
-	hovered := btn.Hovered()
+	hovered := btn.Hovered() && !a.sidebar.drag.dragging
 	var headHov *gesture.Hover
 	if r.kind == sbHeading {
 		// a heading's :hover is the whole row's, its ⋯ and + buttons
 		// included (registered over them below): the row's own button
 		// loses the pointer to them
 		headHov = a.sidebar.headingHover(r.key)
-		hovered = headHov.Update(gtx.Source)
+		hovered = headHov.Update(gtx.Source) && !a.sidebar.drag.dragging
 	}
 	if hovered && !sel && !r.disabled && col == c.SidebarText && (conv != nil || r.kind == sbLink) {
 		// :hover keeps content-inv-sec, translucent: the browser mixes it
@@ -718,7 +724,7 @@ func (a *App) layoutSidebarRow(gtx layout.Context, r *sbRow) layout.Dimensions {
 		area.Pop()
 		pass.Pop()
 	}
-	if clicked(btn) {
+	if clicked(btn) && !a.sidebar.drag.swallow { // a drop isn't a click
 		switch r.kind {
 		case sbLink:
 			if !r.disabled { // organize mode's disabled page links do nothing
@@ -877,6 +883,7 @@ func (a *App) sidebarRowBody(gtx layout.Context, r *sbRow, btn *widget.Clickable
 				hovered = true
 			}
 		}
+		hovered = hovered && !a.sidebar.drag.dragging
 		switch {
 		case box:
 			// border 1px theme-otl-inv-pry, radius 4, the

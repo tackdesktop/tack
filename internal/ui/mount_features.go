@@ -194,7 +194,7 @@ func init() {
 			st := a.channelSections(ch)
 			custom := false
 			for _, s := range st.sections {
-				custom = custom || s.Type == "standard"
+				custom = custom || s.Type == "standard" // the viewer's: channelSections has no other
 			}
 			return toPopupItems(a.moveToItems(ch, st)), custom
 		}

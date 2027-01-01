@@ -16,6 +16,7 @@ type folderServer struct {
 	folders  []rawFolder
 	conflict bool // the next write finds somebody else's change
 	deaf     bool // writes are taken and forgotten
+	order    []string
 }
 
 func (s *folderServer) answer(method, url, body string, _ bool) (int, string) {
@@ -26,16 +27,17 @@ func (s *folderServer) answer(method, url, body string, _ bool) (int, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if method == "GET" {
-		raw, _ := json.Marshal(map[string]any{"folderHierarchyVersion": fmt.Sprint(s.version), "conversationFolders": s.folders})
+		raw, _ := json.Marshal(map[string]any{"folderHierarchyVersion": fmt.Sprint(s.version), "conversationFolders": s.folders, "conversationFolderOrder": s.order})
 		return 200, string(raw)
 	}
 	var w struct {
 		Version int    `json:"folderHierarchyVersion"`
 		Name    string `json:"folderName"`
 		Actions []struct {
-			Action string `json:"action"`
-			Folder string `json:"folderId"`
-			Item   string `json:"itemId"`
+			Action string   `json:"action"`
+			Folder string   `json:"folderId"`
+			Item   string   `json:"itemId"`
+			Order  []string `json:"newFoldersOrder"`
 		} `json:"actions"`
 	}
 	_ = json.Unmarshal([]byte(body), &w)
@@ -60,6 +62,10 @@ func (s *folderServer) answer(method, url, body string, _ bool) (int, string) {
 	for _, a := range w.Actions {
 		if a.Action == "AddFolder" {
 			s.folders = append(s.folders, rawFolder{ID: "new", Name: w.Name, Type: "UserCreated"})
+			continue
+		}
+		if a.Action == "ReorderFolders" {
+			s.order = a.Order
 			continue
 		}
 		i := slices.IndexFunc(s.folders, func(f rawFolder) bool { return f.ID == a.Folder })

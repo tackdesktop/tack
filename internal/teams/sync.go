@@ -403,6 +403,7 @@ func (b *Bridge) Keep(path string) (others bool) {
 	if err == nil {
 		err = w.Restore(raw)
 		b.saved = raw
+		w.SetSections(b.sections()) // where the viewer put them is in there
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("teams: preferências: %v", err)

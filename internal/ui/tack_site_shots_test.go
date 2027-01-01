@@ -171,6 +171,7 @@ func tackWindow(t *testing.T, lang string, size image.Point, scale float32) (e *
 	svc.SetExperimentGroup("session_channels", "off")
 	svc.NotSlack = true
 	svc.TeamOf = b.TeamOf
+	svc.FixedSection, svc.HomeSection = b.FixedSection, b.HomeSection
 	svc.Folder = func(ctx context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {
 		list, next, web, err := b.InFolder(ctx, q.Channel, q.ID, q.Words, q.Next)
 		for _, f := range list {

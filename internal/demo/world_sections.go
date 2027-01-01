@@ -98,6 +98,14 @@ func (w *World) sectionCall(method string, f url.Values) (any, []any) {
 		if _, has := f["name"]; has {
 			s.Name, s.Emoji = f.Get("name"), f.Get("emoji")
 		}
+		if f.Has("next_channel_section_id") {
+			w.sections = append(w.sections[:i:i], w.sections[i+1:]...)
+			at := find(f.Get("next_channel_section_id"))
+			if at < 0 {
+				at = len(w.sections)
+			}
+			w.sections = append(w.sections[:at:at], append([]*liveSection{s}, w.sections[at:]...)...)
+		}
 		return okMap(), upsert(s)
 	case "users.channelSections.delete":
 		i := find(f.Get("channel_section_id"))

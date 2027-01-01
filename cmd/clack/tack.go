@@ -428,6 +428,7 @@ func (t *tackRun) session(cacheDir string) session {
 		return "https://teams.microsoft.com/"
 	}
 	svc.TeamOf = t.bridge.TeamOf
+	svc.FixedSection, svc.HomeSection = t.bridge.FixedSection, t.bridge.HomeSection
 	svc.Stored, svc.CantJoin = t.bridge.DocumentFrom, t.bridge.CantJoin
 	svc.Folder = func(ctx context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {
 		list, next, web, err := t.bridge.InFolder(ctx, q.Channel, q.ID, q.Words, q.Next)

@@ -64,6 +64,7 @@ type sbSection struct {
 	// the open, empty section's banner row and its heading's "New" badge
 	// (sidebar_starred.go)
 	StarredBanner bool
+	Fixed         bool // it stands for something of the service's own (core.Section)
 }
 
 type convInfo struct {

@@ -40,6 +40,7 @@ type Bridge struct {
 	said       bool                      // the language of what is shown: Portuguese
 	unhook     func()                    // of the language's changes
 	fileMu     sync.Mutex                // one change of the sections at a time
+	placing    sync.Mutex                // and one of their order (section_order.go); before fileMu
 	joins      map[string]string         // Slack id -> its meeting's link
 	coded      map[meetingCode]meetingAt // where the meetings opened by code are (umu)
 	emojiByHex map[string]string
@@ -391,7 +392,7 @@ func (b *Bridge) sections() []demo.Section {
 		}
 	}
 	rest(demo.Section{ID: meetingsID, Name: tr("Reuniões"), Type: "standard"}, meetings)
-	return append(first, teams...)
+	return b.arranged(append(first, teams...))
 }
 
 // conversation is a chat as a DM or a group DM.

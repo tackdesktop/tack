@@ -110,7 +110,8 @@ Implementation: `core` `sections` (app.go). Tests: `TestConnectSectionPref`, `Te
 ## Not ported
 
 - Programmable-sidebar experiments (`programmable_sidebar*`), which are off for the test account.
-- Starred's banner as a drop target, with its drag looks. Clack's sidebar has no drag and drop.
+- Dragging documents, entities and threads into a section, and pinning by dragging (`pinnedIndex`). Conversations and sections are dragged (`sidebar_drag.go`).
+- Starred's banner's own drag looks: it lights up with the rest of its section.
 - The banner's tooltip, which shows only on a cut label; the label fits two lines at every sidebar width.
 - The hidden-row lists for the heading menus are worked out after the filter. Slack fills them inside it, so a row that is both muted and dormant goes only to Inactive channels there, and a muted row hidden for being read also goes to Muted conversations.
 

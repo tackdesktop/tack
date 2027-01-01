@@ -11,6 +11,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
@@ -134,7 +135,8 @@ func sectionHeading(s *sbSection) *MenuItem {
 	return miData(MenuItem{Key: popups.LabelKey(s.Name), Header: true, Label: sectionLabel(s)})
 }
 
-func custom(sec *sbSection) bool { return sec.Type == "standard" }
+// custom is a section the viewer made.
+func custom(sec *sbSection) bool { return sec.Type == "standard" && !sec.Fixed }
 
 // online is Slack's isClientOnline gate (Rename, Create a new section and
 // Delete section are disabled offline). Clack has no network-offline
@@ -237,7 +239,7 @@ func (a *App) createSectionItem(sec *sbSection) *MenuItem {
 }
 
 func (a *App) manageConversationsItem(sec *sbSection) *MenuItem {
-	if sec.Type != "standard" && sec.Type != "stars" {
+	if !custom(sec) && sec.Type != "stars" {
 		return nil
 	}
 	id := sec.ID
@@ -393,7 +395,7 @@ func (a *App) muteAllItem(sec *sbSection) *MenuItem {
 }
 
 func (a *App) deleteSectionItem(sec *sbSection) *MenuItem {
-	if sec.Type != "standard" && sec.Type != "stars" {
+	if !custom(sec) && (sec.Type != "stars" || a.Core() != nil && a.Core().NotSlack) { // elsewhere the favourites are always there
 		return nil
 	}
 	id, name, n := sec.ID, sec.Name, len(sec.All)
@@ -552,6 +554,18 @@ func sectionLogged(what string) func(error) {
 	return func(err error) { log.Printf("ui: %s: %v", what, err) }
 }
 
+// sectionWrite is what a change of the sections runs under. It is asked for by
+// hand: again right after a failure is on purpose. Another service may take
+// longer than Slack.
+func sectionWrite(c *core.App) (context.Context, context.CancelFunc) {
+	ctx, d := slack.NoBackoff(context.Background()), 30*time.Second
+	if c.NotSlack {
+		d = 45 * time.Second
+		ctx = slack.Patient(ctx, d)
+	}
+	return context.WithTimeout(ctx, d)
+}
+
 // sectionRun runs a core write off the UI goroutine; fail (UI goroutine)
 // takes an error, done (UI goroutine) runs on success.
 func (a *App) sectionRun(fail func(error), work func(ctx context.Context, c *core.App) error, done func()) {
@@ -561,7 +575,7 @@ func (a *App) sectionRun(fail func(error), work func(ctx context.Context, c *cor
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := sectionWrite(c)
 		defer cancel()
 		err := work(ctx, c)
 		a.Post(func() {

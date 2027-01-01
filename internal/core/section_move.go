@@ -248,13 +248,29 @@ func (a *App) MoveMany(ctx context.Context, insert, remove []SectionItems) (Sect
 	}
 	a.S.RUnlock()
 	var stdIns, stdRem []SectionItems
+	var star, unstar []string
 	for _, it := range rem {
 		switch typeOf[it.Section] {
 		case "standard":
 			stdRem = append(stdRem, it)
 		case "stars":
+			unstar = append(unstar, it.Channels...)
+		}
+	}
+	for _, it := range ins {
+		switch typeOf[it.Section] {
+		case "standard":
+			stdIns = append(stdIns, it)
+		case "stars":
+			star = append(star, it.Channels...)
+		}
+	}
+	back := a.moveHere(star, unstar, stdIns, stdRem)
+	for _, it := range rem {
+		if typeOf[it.Section] == "stars" {
 			for _, ch := range it.Channels {
 				if err := a.Star(ctx, ch, false); err != nil {
+					back(m)
 					return m, err
 				}
 				m.Unstarred = append(m.Unstarred, ch)
@@ -263,12 +279,10 @@ func (a *App) MoveMany(ctx context.Context, insert, remove []SectionItems) (Sect
 		}
 	}
 	for _, it := range ins {
-		switch typeOf[it.Section] {
-		case "standard":
-			stdIns = append(stdIns, it)
-		case "stars":
+		if typeOf[it.Section] == "stars" {
 			for _, ch := range it.Channels {
 				if err := a.Star(ctx, ch, true); err != nil {
+					back(m)
 					return m, err
 				}
 				m.Starred = append(m.Starred, ch)
@@ -278,6 +292,7 @@ func (a *App) MoveMany(ctx context.Context, insert, remove []SectionItems) (Sect
 	}
 	if len(stdIns)+len(stdRem) > 0 {
 		if err := a.bulkUpdateSections(ctx, stdIns, stdRem); err != nil {
+			back(m)
 			return m, err
 		}
 		m.Insert, m.Remove = stdIns, stdRem

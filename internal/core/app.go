@@ -63,6 +63,12 @@ type App struct {
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.
 	TeamOf func(ch string) (team string, whole, may bool)
+	// FixedSection reports the sections which stand for something of the
+	// service's own (Tack: a team, the meetings), and HomeSection the one ch is
+	// in while none of the viewer's has it ("": its kind's), and whether it can
+	// be put in another (section_place.go). nil: Slack's.
+	FixedSection func(id string) bool
+	HomeSection  func(ch string) (id string, moves bool)
 	// Folder reads the folder a channel keeps its files in (folders.go). nil: there is none.
 	Folder func(ctx context.Context, ask FolderAsk) (list []FolderEntry, next, web string, err error)
 	// CantJoin says of users which can't be added to ch, each with its reason's
@@ -2293,7 +2299,7 @@ func (a *App) sections(convs []Conv) []Section {
 				continue
 			}
 		}
-		sv := Section{ID: s.ID, Name: s.Name, Type: s.Type, Emoji: s.Emoji, Channels: []string{}, Collapsed: a.sectionCollapsed(s)}
+		sv := Section{ID: s.ID, Name: s.Name, Type: s.Type, Emoji: s.Emoji, Channels: []string{}, Collapsed: a.sectionCollapsed(s), Fixed: a.SectionFixed(s.ID)}
 		if s.Type == "priority" { // VIP unreads: hidden while empty
 			if len(prio) == 0 {
 				continue

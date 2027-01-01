@@ -24,10 +24,10 @@ import (
 //     (.spacer__euZCI), then .banner__kYRUH (40px, padding 0 12px 0 24px,
 //     align-items start) with "Drag and drop important stuff here" in
 //     .label__H84QF (13px regular, two lines at most, ellipsized), in the
-//     sidebar's colour (.p-channel_sidebar: theme-content-inv-sec). Its
-//     drop-target looks (isHovered) follow a drag, and Clack's sidebar has
-//     no drag and drop; the Truncate tooltip only shows on a cut label,
-//     and the label fits two lines at every sidebar width.
+//     sidebar's colour (.p-channel_sidebar: theme-content-inv-sec). Under
+//     a drag it lights up with its section (sidebar_drag.go); the Truncate
+//     tooltip only shows on a cut label, and the label fits two lines at
+//     every sidebar width.
 //   - The "New" badge (boot-render MGQu, iNkd SectionMenuNewInternal):
 //     with the banner's condition and the megaphone's generic_new_badge
 //     listing starred_section_new_badge, the Starred heading carries

@@ -140,9 +140,7 @@ func shownFolders(l folderList) []Folder {
 		for _, it := range f.Items {
 			x.Convs = append(x.Convs, it.Conversation)
 		}
-		if len(x.Convs) > 0 || !x.Favorites {
-			out = append(out, x)
-		}
+		out = append(out, x)
 	}
 	return out
 }

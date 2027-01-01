@@ -327,6 +327,8 @@ type Section struct {
 	// drop important stuff here" while it has no rows, and its heading may
 	// carry the "New" badge (starred_section_new_badge).
 	StarredBanner bool
+	// Fixed is a section that stands for something of the service's own (App.FixedSection).
+	Fixed bool
 }
 
 // Count is a conversation's unread state. DMs count every unread message
