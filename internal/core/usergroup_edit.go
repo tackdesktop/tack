@@ -252,6 +252,9 @@ type UsergroupUpdate struct {
 	// any (isInternalSpacesEnabled, client-boot O2By Ow).
 	AdditionalChannels []string
 	EnableSection      bool // isUserGroupSectionEnabled
+	// Was is the group as it was shown to who changes it. Where groups are in places
+	// what they left as it was isn't sent, for somebody else may have changed it.
+	Was *Usergroup
 }
 
 // UpdateUsergroup is updateUserGroup (boot-shared 55+m, "Upsert changes
@@ -263,7 +266,12 @@ type UsergroupUpdate struct {
 // comes back in subteam_updated.
 func (a *App) UpdateUsergroup(ctx context.Context, u UsergroupUpdate) error {
 	p := url.Values{"usergroup": {u.ID}}
-	if u.Name != "" {
+	sameName := u.Was != nil && a.GroupsInPlaces() && u.Name == strings.TrimSpace(u.Was.Name)
+	samePurpose := u.Was != nil && a.GroupsInPlaces() && u.Description == u.Was.Description
+	if sameName && samePurpose {
+		return nil
+	}
+	if u.Name != "" && !sameName {
 		p.Set("name", u.Name)
 	}
 	if u.Handle != "" {
@@ -279,20 +287,28 @@ func (a *App) UpdateUsergroup(ctx context.Context, u UsergroupUpdate) error {
 	if a.experiment("internal_spaces") == "on" && len(u.AdditionalChannels) > 0 {
 		p.Set("additional_channels", strings.Join(u.AdditionalChannels, ","))
 	}
-	p.Set("description", u.Description)
+	if !samePurpose {
+		p.Set("description", u.Description)
+	}
 	if err := a.C.Call(slack.NoBackoff(ctx), "usergroups.update", p, nil); err != nil {
 		return err
 	}
-	a.S.SetUsergroupDescription(u.ID, u.Description)
+	if !samePurpose {
+		a.S.SetUsergroupDescription(u.ID, u.Description)
+	}
 	return nil
 }
 
 // SetUsergroupUsers is bulkEditUserGroupMembers (9CgL), Edit members'
 // Save: usergroups.users.update {usergroup, users, team_id?}; the
 // answer's usergroup.users replace the group's members
-// (bulkAddMembersToGroup).
-func (a *App) SetUsergroupUsers(ctx context.Context, g Usergroup, users []string) error {
+// (bulkAddMembersToGroup). shown are those who were shown to who changed them: where
+// groups are in places only they can go, for there may be others by then.
+func (a *App) SetUsergroupUsers(ctx context.Context, g Usergroup, users, shown []string) error {
 	p := url.Values{"usergroup": {g.ID}, "users": {strings.Join(users, ",")}}
+	if a.GroupsInPlaces() {
+		p.Set("shown", strings.Join(shown, ","))
+	}
 	if g.TeamID != "" {
 		p.Set("team_id", g.TeamID)
 	}
@@ -377,7 +393,7 @@ func (a *App) CreateUsergroup(ctx context.Context, c UsergroupCreate) (Usergroup
 	} else if len(c.Users) > 0 {
 		// Slack dispatches it without waiting or a catch: a failure shows
 		// nothing (the group stays, without members); it is only logged
-		if err := a.SetUsergroupUsers(ctx, Usergroup{ID: g.ID}, c.Users); err != nil {
+		if err := a.SetUsergroupUsers(ctx, Usergroup{ID: g.ID}, c.Users, nil); err != nil {
 			log.Printf("user groups: create %s: usergroups.users.update: %v", logtag.ID(g.ID), err)
 		}
 	}

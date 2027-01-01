@@ -3,7 +3,6 @@ package teams
 import (
 	"context"
 	"log"
-	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -163,6 +162,14 @@ func (b *Bridge) Tags(ctx context.Context) {
 	b.readTagRules(ctx)
 }
 
+// handleOf is a tag's name as a handle. One with none of our letters is its own.
+func handleOf(t Tag) string {
+	if s := slug(t.Name); s != "" {
+		return s
+	}
+	return strings.ToLower(strings.Join(strings.Fields(t.Name), "-"))
+}
+
 func tagID(team, tag string) string { return slackID("S", team+"/"+tag) }
 
 // groups are the tags as Slack's user groups. Two teams may have a tag with
@@ -175,23 +182,25 @@ func (b *Bridge) groups() []fakeslack.UsergroupFixture {
 		b.tagging.mu.Unlock()
 	}()
 	b.tagging.mu.Lock()
-	ended := maps.Clone(b.tagging.ended)
+	ended := map[string][]Tag{}
+	for team, tags := range b.tagging.ended {
+		ended[team] = slices.Clone(tags)
+	}
 	b.tagging.mu.Unlock()
 	b.umu.RLock()
 	defer b.umu.RUnlock()
 	times := map[string]int{}
 	for _, t := range b.tenant.Teams {
 		for _, g := range t.Tags {
-			times[slug(g.Name)]++
+			times[handleOf(g)]++
 		}
 	}
 	out := []fakeslack.UsergroupFixture{} // not nil: that stands for the made-up ones
 	for _, t := range b.tenant.Teams {
-		for _, g := range slices.Concat(t.Tags, ended[t.ID]) {
-			handle := slug(g.Name)
-			if handle == "" {
-				continue
-			}
+		for _, g := range slices.Concat(t.Tags, slices.DeleteFunc(ended[t.ID], func(g Tag) bool {
+			return slices.ContainsFunc(t.Tags, sameTag(g.ID)) // it is back, and the list of those that ended is late
+		})) {
+			handle := handleOf(g)
 			if n := times[handle]; n > 1 || n > 0 && !g.ended.IsZero() { // one that was deactivated leaves its name to the others
 				handle += "-" + slug(t.Name)
 			}

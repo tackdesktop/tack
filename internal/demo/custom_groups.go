@@ -18,8 +18,10 @@ type Groups interface {
 	// GroupHome is where a group is.
 	GroupHome(id string) (GroupHome, bool)
 	NewGroup(place, name, about string, users []string) (id string, err error)
-	EditGroup(id, name, about string) error
-	SetGroupUsers(id string, users []string) error
+	// EditGroup changes the name, what it says of itself, or both: nil is as it is.
+	EditGroup(id string, name, about *string) error
+	// SetGroupUsers has who was shown in the group be users: the others in it stay.
+	SetGroupUsers(id string, shown, users []string) error
 	EndGroup(id string) error
 	ReopenGroup(id string) error
 	// EndedGroups brings in the groups that were deactivated; LookAtGroup one's people.
@@ -94,13 +96,25 @@ func (w *World) groupAPI(method string, f url.Values) (out any, handled bool) {
 		}
 		id, err = g.NewGroup(f.Get("place"), name, strings.TrimSpace(f.Get("description")), users)
 	case "usergroups.update":
-		err = g.EditGroup(id, strings.TrimSpace(f.Get("name")), strings.TrimSpace(f.Get("description")))
+		var name, about *string
+		if v := strings.TrimSpace(f.Get("name")); v != "" {
+			name = &v
+		}
+		if f.Has("description") {
+			v := strings.TrimSpace(f.Get("description"))
+			about = &v
+		}
+		err = g.EditGroup(id, name, about)
 	case "usergroups.users.update":
 		users := idsIn(f.Get("users"))
 		if len(users) == 0 {
 			return failMap("no_users_provided"), true
 		}
-		err = g.SetGroupUsers(id, append(users, w.unseenIn(id, users)...))
+		shown := idsIn(f.Get("shown"))
+		if !f.Has("shown") {
+			shown = w.seenIn(id)
+		}
+		err = g.SetGroupUsers(id, shown, users)
 	case "usergroups.disable":
 		err = g.EndGroup(id)
 	case "usergroups.enable":
@@ -137,21 +151,18 @@ func (w *World) groupNamed(g Groups, place, name string) bool {
 	})
 }
 
-// unseenIn are the people of a group who aren't shown in it, as their accounts are
-// closed, and who aren't in users: nobody asked for them to go.
-func (w *World) unseenIn(id string, users []string) (out []string) {
+// seenIn are the people of a group for who doesn't say whom they saw: all but those whose
+// accounts are closed, who are in no list, and whom nobody asked to go.
+func (w *World) seenIn(id string) (out []string) {
 	w.mu.Lock()
-	var members []string
 	for _, g := range w.ws.Usergroups {
 		if g.Group.ID == id {
-			members = g.Members
+			out = slices.Clone(g.Members)
 		}
 	}
 	w.mu.Unlock()
-	for _, m := range members {
-		if u, ok := w.fs.User(m); ok && u.Deleted && !slices.Contains(users, m) {
-			out = append(out, m)
-		}
-	}
-	return out
+	return slices.DeleteFunc(out, func(m string) bool {
+		u, ok := w.fs.User(m)
+		return ok && u.Deleted
+	})
 }

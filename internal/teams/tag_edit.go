@@ -313,8 +313,21 @@ func (b *Bridge) reread(ctx context.Context, team string) error {
 		log.Printf("teams: %v", err)
 		return err
 	}
+	b.introduce(membersOf(got)) // one who isn't known isn't shown
 	b.putTags(team, got, before)
 	return nil
+}
+
+func membersOf(tags []Tag) (out []string) {
+	for _, t := range tags {
+		out = append(out, t.Members...)
+	}
+	return out
+}
+
+// checking is a time to see what became of a change: its own may be over.
+func (b *Bridge) checking() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(b.ctx, 8*time.Second)
 }
 
 func (b *Bridge) tagChanges(team string) int {
@@ -374,10 +387,12 @@ func (b *Bridge) tellGroups() {
 
 // tagDone is the end of a change Teams may have made without its answer
 // arriving: the team is read again, and is says whether it is done.
-func (b *Bridge) tagDone(ctx context.Context, team string, err error, is func([]Tag) bool) error {
+func (b *Bridge) tagDone(team string, err error, is func([]Tag) bool) error {
 	if err == nil || !unsure(err) {
 		return err
 	}
+	ctx, cancel := b.checking()
+	defer cancel()
 	got, e := b.remote.tags(ctx, team)
 	if e != nil || !is(got) {
 		return err
@@ -405,16 +420,13 @@ func (b *Bridge) NewGroup(place, name, about string, users []string) (string, er
 	err := b.remote.do(ctx, "criar grupo", "POST", audCSA, b.remote.tagsOf(t.ID)+"/tags",
 		obj{"threadId": t.ID, "tagName": name, "tagDescription": about, "memberIds": who}, &made)
 	tag := made.tag()
-	if err != nil || tag.ID == "" {
-		got, e := b.remote.tags(ctx, t.ID) // it may be there all the same
-		i := slices.IndexFunc(got, func(g Tag) bool { return strings.EqualFold(g.Name, name) })
-		if e != nil || i < 0 || err != nil && !unsure(err) {
-			if err == nil {
-				err = errors.New("teams: criar grupo: resposta sem o grupo")
-			}
+	if err == nil && tag.ID == "" {
+		err = noTag{}
+	}
+	if err != nil {
+		if tag, err = b.madeAnyway(t, name, who, err); err != nil {
 			return "", whyRefused(logged(err))
 		}
-		tag = got[i]
 	}
 	if tag.Name == "" {
 		tag.Name, tag.About = name, about
@@ -427,6 +439,34 @@ func (b *Bridge) NewGroup(place, name, about string, users []string) (string, er
 	log.Printf("teams: grupo criado, com %d pessoas", len(who))
 	return tagID(t.ID, tag.ID), nil
 }
+
+// madeAnyway is the group that was made and whose answer didn't arrive, or err. One that
+// somebody else made meanwhile by that name isn't it, and is shown.
+func (b *Bridge) madeAnyway(t Team, name string, who []string, err error) (Tag, error) {
+	ctx, cancel := b.checking()
+	defer cancel()
+	before := b.tagChanges(t.ID)
+	got, e := b.remote.tags(ctx, t.ID)
+	if e != nil {
+		return Tag{}, err
+	}
+	i := slices.IndexFunc(got, func(g Tag) bool {
+		return strings.EqualFold(g.Name, name) && !slices.ContainsFunc(t.Tags, sameTag(g.ID)) &&
+			same(slices.DeleteFunc(slices.Clone(g.Members), func(m string) bool { return m == b.tenant.Self && !slices.Contains(who, m) }), who)
+	})
+	if i >= 0 && (unsure(err) || errors.As(err, new(noTag))) {
+		return got[i], nil
+	}
+	b.introduce(membersOf(got))
+	b.putTags(t.ID, got, before)
+	b.tellGroups()
+	return Tag{}, err
+}
+
+// noTag is an answer that says a group was made, and not which.
+type noTag struct{}
+
+func (noTag) Error() string { return "teams: criar grupo: resposta sem o grupo" }
 
 // mris are users as Teams knows them, and whether it was all of them. Some of those
 // it may be are given: who is in a group may be somebody nothing else is known of.
@@ -450,8 +490,9 @@ func (b *Bridge) mris(users []string, some ...string) (out []string, all bool) {
 	return out, all
 }
 
-// EditGroup changes a group's name and what it says of itself.
-func (b *Bridge) EditGroup(id, name, about string) error {
+// EditGroup changes a group's name, what it says of itself, or both. What isn't changed
+// here stays as it is in Teams.
+func (b *Bridge) EditGroup(id string, name, about *string) error {
 	t, tag, done, err := b.changing(id)
 	if err != nil {
 		return err
@@ -459,51 +500,67 @@ func (b *Bridge) EditGroup(id, name, about string) error {
 	defer done()
 	ctx, cancel := b.writing()
 	defer cancel()
-	if name == "" {
-		name = tag.Name
-	}
-	if name == tag.Name && about == tag.About {
-		return nil
-	}
 	var now rawTag
-	patch := func(version string) error {
-		now = rawTag{}
+	var asked Tag
+	patch := func(was Tag) error {
+		now, asked = rawTag{}, was
+		if name != nil {
+			asked.Name = *name
+		}
+		if about != nil {
+			asked.About = *about
+		}
+		if asked.Name == was.Name && asked.About == was.About {
+			now.Version = version(was.Version)
+			return nil
+		}
 		return b.remote.ask(ctx, request{what: "editar grupo", method: "PATCH", aud: audCSA, url: b.remote.tagsOf(t.ID) + "/tags/" + url.PathEscape(tag.ID),
-			headers: obj{"if-match": version}, body: obj{"tagName": name, "tagDescription": about}}, &now)
+			headers: obj{"if-match": was.Version}, body: obj{"tagName": asked.Name, "tagDescription": asked.About}}, &now)
 	}
 	if tag.Version != "" {
-		err = patch(tag.Version)
+		err = patch(tag)
 	}
 	if old := (teamsNo{}); tag.Version == "" || errors.As(err, &old) && old.code == oldTag { // somebody changed it since: the people, or the rest
-		got, e := b.remote.tags(ctx, t.ID)
-		i := slices.IndexFunc(got, sameTag(tag.ID))
-		switch {
-		case e != nil:
-			err = e
-		case i < 0:
-			return &demo.Refusal{Code: refusedNoGroup, Err: errors.New("teams: o grupo não existe mais")}
-		default:
-			err = patch(got[i].Version)
+		var is Tag
+		if is, err = b.tagNow(ctx, t.ID, tag.ID); err == nil {
+			err = patch(is)
 		}
 	}
-	if err = b.tagDone(ctx, t.ID, err, func(got []Tag) bool {
+	if err = b.tagDone(t.ID, err, func(got []Tag) bool {
 		i := slices.IndexFunc(got, sameTag(tag.ID))
-		return i >= 0 && got[i].Name == name && got[i].About == about
+		return i >= 0 && got[i].Name == asked.Name && got[i].About == asked.About
 	}); err != nil {
 		return whyRefused(logged(err))
 	}
 	b.retag(t.ID, func(tags, ended []Tag) ([]Tag, []Tag) {
 		if i := slices.IndexFunc(tags, sameTag(tag.ID)); i >= 0 {
-			tags[i].Name, tags[i].About, tags[i].Version = name, about, string(now.Version) // without one it is asked for
+			tags[i].Name, tags[i].About, tags[i].Version = asked.Name, asked.About, string(now.Version) // without one it is asked for
 		}
 		return tags, ended
 	})
 	return nil
 }
 
-// SetGroupUsers has a group be of users, who were shown those it had here. It is
-// what they changed of that which changes: who came or went elsewhere stays so.
-func (b *Bridge) SetGroupUsers(id string, users []string) error {
+// tagNow is a tag as it is in Teams, with everybody in it.
+func (b *Bridge) tagNow(ctx context.Context, team, id string) (Tag, error) {
+	got, err := b.remote.tags(ctx, team)
+	if err != nil {
+		return Tag{}, err
+	}
+	i := slices.IndexFunc(got, sameTag(id))
+	if i < 0 {
+		return Tag{}, &demo.Refusal{Code: refusedNoGroup, Err: errors.New("teams: o grupo não existe mais")}
+	}
+	is := got[i]
+	if is.partial {
+		is.Members, err = b.remote.tagMembers(ctx, b.remote.tagsOf(team), id)
+	}
+	return is, err
+}
+
+// SetGroupUsers has who was shown in a group be users. It is what they changed of that which
+// changes: who came or went elsewhere, or wasn't shown, stays so.
+func (b *Bridge) SetGroupUsers(id string, shown, users []string) error {
 	t, tag, done, err := b.changing(id)
 	if err != nil {
 		return err
@@ -515,31 +572,31 @@ func (b *Bridge) SetGroupUsers(id string, users []string) error {
 	ctx, cancel := b.writing()
 	defer cancel()
 	base := b.remote.tagsOf(t.ID)
-	has, err := b.remote.tagMembers(ctx, base, tag.ID)
+	is, err := b.tagNow(ctx, t.ID, tag.ID) // people are put in it by its name, which may be another by now
 	if err != nil {
 		return whyRefused(logged(err))
 	}
-	want, all := b.mris(users, slices.Concat(has, tag.Members, []string{b.tenant.Self})...)
+	has := is.Members
+	known := slices.Concat(has, tag.Members, []string{b.tenant.Self})
+	want, all := b.mris(users, known...)
 	if !all {
 		return &demo.Refusal{Code: RefusedNotInTeam, Err: errors.New("teams: pessoa desconhecida")}
 	}
-	shown := tag.Members
-	if tag.Mine && !slices.Contains(shown, b.tenant.Self) {
-		shown = append(slices.Clone(shown), b.tenant.Self)
-	}
+	were, _ := b.mris(shown, known...)
 	var add, del []string
 	for _, m := range want {
-		if !slices.Contains(shown, m) && !slices.Contains(has, m) {
+		if !slices.Contains(were, m) && !slices.Contains(has, m) {
 			add = append(add, m)
 		}
 	}
-	for _, m := range shown {
+	for _, m := range were {
 		if !slices.Contains(want, m) && slices.Contains(has, m) {
 			del = append(del, m)
 		}
 	}
-	if len(add) == 0 && !slices.ContainsFunc(has, func(m string) bool { return !slices.Contains(del, m) }) {
-		add = want // nobody would be left, and Teams ends a tag nobody is in
+	nobody := !slices.ContainsFunc(has, func(m string) bool { return !slices.Contains(del, m) })
+	if len(add) == 0 && nobody {
+		add = want // Teams ends a tag nobody is in
 	}
 	left := slices.Concat(slices.DeleteFunc(slices.Clone(has), func(m string) bool { return slices.Contains(del, m) }), add)
 	change := func(what, action string, who []string, of obj) error {
@@ -549,10 +606,15 @@ func (b *Bridge) SetGroupUsers(id string, users []string) error {
 		of["memberIds"] = who
 		return b.remote.do(ctx, what, "POST", audCSA, base+"/memberTags?tagType=team&action="+action, of, nil)
 	}
-	if err = change("pôr pessoas no grupo", "add", add, obj{"tagNames": []string{tag.Name}}); err == nil {
+	if err = change("pôr pessoas no grupo", "add", add, obj{"tagNames": []string{is.Name}}); err == nil && nobody {
+		err = b.inTag(ctx, base, tag.ID, add) // else taking the others out would end it
+	}
+	if err == nil {
 		err = change("tirar pessoas do grupo", "delete", del, obj{"tagIds": []string{tag.ID}})
 	}
 	if err != nil { // some of it may be done
+		ctx, cancel := b.checking()
+		defer cancel()
 		got, e := b.remote.tagMembers(ctx, base, tag.ID)
 		if e != nil {
 			return whyRefused(logged(err))
@@ -562,14 +624,36 @@ func (b *Bridge) SetGroupUsers(id string, users []string) error {
 		}
 		left = got
 	}
+	b.introduce(left)
 	b.retag(t.ID, func(tags, ended []Tag) ([]Tag, []Tag) {
 		if i := slices.IndexFunc(tags, sameTag(tag.ID)); i >= 0 {
+			tags[i].Name, tags[i].About = is.Name, is.About
 			tags[i].Members, tags[i].Mine, tags[i].partial, tags[i].Version = left, slices.Contains(left, b.tenant.Self), false, ""
 		}
 		return tags, ended
 	})
 	return whyRefused(logged(err))
 }
+
+// inTag waits a moment for who to be in a tag.
+func (b *Bridge) inTag(ctx context.Context, base, tag string, who []string) error {
+	for try := range 4 {
+		if try > 0 {
+			time.Sleep(inTagAgain)
+		}
+		got, err := b.remote.tagMembers(ctx, base, tag)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(who, func(m string) bool { return !slices.Contains(got, m) }) {
+			return nil
+		}
+	}
+	return errors.New("teams: quem foi posto no grupo não está nele")
+}
+
+// inTagAgain is how long until it is asked again. A var for tests.
+var inTagAgain = 700 * time.Millisecond
 
 // same reports whether a and b are the same people.
 func same(a, b []string) bool {
@@ -586,7 +670,7 @@ func (b *Bridge) EndGroup(id string) error {
 	ctx, cancel := b.writing()
 	defer cancel()
 	err = b.remote.do(ctx, "desativar grupo", "DELETE", audCSA, b.remote.tagsOf(t.ID)+"/tags/"+url.PathEscape(tag.ID), nil, nil)
-	if err = b.tagDone(ctx, t.ID, err, func(got []Tag) bool { return !slices.ContainsFunc(got, sameTag(tag.ID)) }); err != nil && !isStatus(err, http.StatusNotFound) {
+	if err = b.tagDone(t.ID, err, func(got []Tag) bool { return !slices.ContainsFunc(got, sameTag(tag.ID)) }); err != nil && !isStatus(err, http.StatusNotFound) {
 		return whyRefused(logged(err))
 	}
 	tag.ended = time.Now()
@@ -606,7 +690,7 @@ func (b *Bridge) ReopenGroup(id string) error {
 	ctx, cancel := b.writing()
 	defer cancel()
 	err = b.remote.do(ctx, "reativar grupo", "POST", audCSA, b.remote.tagsOf(t.ID)+"/tags/"+url.PathEscape(tag.ID)+"/restore", nil, nil)
-	if err = b.tagDone(ctx, t.ID, err, func(got []Tag) bool { return slices.ContainsFunc(got, sameTag(tag.ID)) }); err != nil {
+	if err = b.tagDone(t.ID, err, func(got []Tag) bool { return slices.ContainsFunc(got, sameTag(tag.ID)) }); err != nil {
 		return whyRefused(logged(err))
 	}
 	tag.ended, tag.Version = time.Time{}, ""

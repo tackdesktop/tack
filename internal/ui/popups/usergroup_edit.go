@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/png"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -206,9 +207,10 @@ type UserGroupMembersModal struct {
 	g       core.Usergroup
 	m       *Modal
 	sel     *ugSelect
-	loaded  bool // haveUpsertedExistingMembers
-	noUsers bool // displayNoMemberError
-	off     bool // disableGoButton
+	loaded  bool     // haveUpsertedExistingMembers
+	shown   []string // who was in it, as it was shown
+	noUsers bool     // displayNoMemberError
+	off     bool     // disableGoButton
 	saving  bool
 	save    *ModalButton
 	refused string          // why the last Save didn't do it, where it is told (GroupsInPlaces)
@@ -296,6 +298,7 @@ func (d *UserGroupMembersModal) fetch() {
 			d.sel.SetPicked(ugMemberOptions(stored))
 			d.sel.notify()
 		}
+		d.shown = slices.Clone(d.sel.IDs())
 		d.sel.Focus() // focusOnMount
 		d.h.Invalidate()
 	})
@@ -335,8 +338,10 @@ func (d *UserGroupMembersModal) Save() {
 		return
 	}
 	d.saving = true
-	g := d.g
-	runFor(d.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) { return struct{}{}, c.SetUsergroupUsers(ctx, g, ids) },
+	g, shown := d.g, d.shown
+	runFor(d.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, c.SetUsergroupUsers(ctx, g, ids, shown)
+	},
 		func(_ struct{}, err error) {
 			d.saving, d.refused = false, ""
 			if err != nil { // onUpsertFailure only logs
@@ -666,7 +671,7 @@ func (e *UserGroupEditModal) Save() {
 		e.pending = true
 		runFor(e.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, c.UpdateUsergroup(ctx, core.UsergroupUpdate{ID: g.ID, TeamID: g.TeamID, Name: strings.TrimSpace(name),
-				Handle: handle, Description: purpose, Channels: chans, AdditionalChannels: g.AdditionalChannels, EnableSection: section})
+				Handle: handle, Description: purpose, Channels: chans, AdditionalChannels: g.AdditionalChannels, EnableSection: section, Was: &g.Usergroup})
 		}, func(_ struct{}, err error) {
 			e.pending = false
 			if err != nil { // onSubmitFailure: setApiError(e.name ?? e)

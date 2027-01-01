@@ -73,8 +73,8 @@ var teamsCodes = map[string]string{
 
 // whyRefused is err with what the app is told of it.
 func whyRefused(err error) error {
-	if err == nil {
-		return nil
+	if err == nil || errors.As(err, new(*demo.Refusal)) { // it says why already
+		return err
 	}
 	return &demo.Refusal{Code: codeOf(err), Err: err}
 }

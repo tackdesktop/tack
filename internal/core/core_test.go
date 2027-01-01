@@ -650,7 +650,7 @@ func TestUsergroupWritesLikeSlack(t *testing.T) {
 
 	// Edit members' Save: users and team_id; the answer's members are stored
 	g := a.StoredUsergroup(ws.ID)
-	if err := a.SetUsergroupUsers(ctx, g, []string{fakeslack.SelfID, fakeslack.ProfileID, "U0FAKE00009"}); err != nil {
+	if err := a.SetUsergroupUsers(ctx, g, []string{fakeslack.SelfID, fakeslack.ProfileID, "U0FAKE00009"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if f := e.last("usergroups.users.update"); f.Get("users") != fakeslack.SelfID+","+fakeslack.ProfileID+",U0FAKE00009" || f.Get("team_id") != fakeslack.TeamID {

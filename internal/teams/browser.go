@@ -549,12 +549,12 @@ func (b *Browser) withWindows(ctx context.Context) (turned bool, err error) {
 }
 
 // Again ends the browser and opens another as it was, and reports whether it did: not while
-// somebody signs in in it, nor when it is on its way up already.
+// somebody signs in in it or is in a call in its window, nor when it is on its way up already.
 func (b *Browser) Again(ctx context.Context) bool {
 	b.turning.Lock()
 	defer b.turning.Unlock()
 	b.mu.Lock()
-	if b.reviving || b.closing || b.signing || b.cmd == nil || b.dead != nil || b.back == nil {
+	if b.reviving || b.closing || b.signing || b.callWin != "" || b.cmd == nil || b.dead != nil || b.back == nil {
 		b.mu.Unlock()
 		return false
 	}

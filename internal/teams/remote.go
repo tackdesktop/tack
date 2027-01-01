@@ -144,6 +144,16 @@ func (e signInError) ofSite() bool {
 
 var errOffline = errors.New("sem renovar a sessão do Teams agora")
 
+// offlineError is errOffline with why. answered: the sign-in service was reached, and is in
+// trouble.
+type offlineError struct {
+	code     string
+	answered bool
+}
+
+func (e offlineError) Error() string { return errOffline.Error() + " (" + e.code + ")" }
+func (e offlineError) Unwrap() error { return errOffline }
+
 // offline reports whether the session wasn't renewed because the sign-in
 // service couldn't be reached or was in trouble, as when the Mac wakes
 // before its network.
@@ -290,7 +300,7 @@ func (r *Remote) runFor(ctx context.Context, limit time.Duration, what, expr str
 	if res.NoToken || len(res.Results) == 0 {
 		code, _, _ := strings.Cut(res.RefreshError, ":")
 		if offline(res.RefreshError) { // the session may be fine: nobody could tell
-			return fmt.Errorf("%w (%s)", errOffline, code)
+			return offlineError{code, strings.HasPrefix(code, "HTTP ") || code == "temporarily_unavailable"}
 		}
 		return signInError{code}
 	}

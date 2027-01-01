@@ -30,6 +30,7 @@ type teamGroups struct {
 	home   map[string]core.GroupHome
 	refuse string
 	forms  []string
+	last   url.Values
 }
 
 func (g *teamGroups) put(id, name, about string, home core.GroupHome, users ...string) {
@@ -49,6 +50,7 @@ func (g *teamGroups) answer(method string, f url.Values) (any, bool) {
 		return map[string]any{"ok": true}, true
 	}
 	g.forms = append(g.forms, method+" "+f.Get("place")+" "+f.Get("usergroup")+" "+f.Get("name")+" "+f.Get("users"))
+	g.last = f
 	if g.refuse != "" {
 		return map[string]any{"ok": false, "error": g.refuse}, true
 	}
@@ -59,7 +61,14 @@ func (g *teamGroups) answer(method string, f url.Values) (any, bool) {
 		id = "SNOVO"
 		g.put(id, f.Get("name"), f.Get("description"), core.GroupHome{Place: core.GroupPlace{ID: f.Get("place"), Name: map[string]string{"t1": "Engenharia", "t2": "Vendas"}[f.Get("place")]}, ID: "tag-novo", May: true}, users...)
 	case "usergroups.update":
-		g.put(id, f.Get("name"), f.Get("description"), g.home[id], g.groups[i].Members...)
+		was := g.groups[i].Group
+		if f.Has("name") {
+			was.Name = f.Get("name")
+		}
+		if f.Has("description") {
+			was.Description = f.Get("description")
+		}
+		g.put(id, was.Name, was.Description, g.home[id], g.groups[i].Members...)
 	case "usergroups.users.update":
 		g.put(id, g.groups[i].Group.Name, g.groups[i].Group.Description, g.home[id], users...)
 	case "usergroups.disable", "usergroups.enable":
@@ -208,6 +217,9 @@ func TestTackGroups(t *testing.T) {
 	dialog().SetName("Plantão 2")
 	dialog().Save()
 	shows("its new name", []string{"Plantão 2 @plantão 2 2 membros"}, "Editar grupo de usuários")
+	if g.last.Has("description") {
+		t.Errorf("the purpose wasn't changed, and is sent: %v", g.last)
+	}
 	popups.OpenUserGroupMembers(a, stored().Usergroup)
 	var people *popups.UserGroupMembersModal
 	e.until("its people", 10*time.Second, func() bool {
@@ -231,6 +243,9 @@ func TestTackGroups(t *testing.T) {
 	})
 	if f := asked(); f != "usergroups.users.update  SPLANTAO  "+demo.SelfID {
 		t.Errorf("asked: %q", f)
+	}
+	if shown := strings.Split(g.last.Get("shown"), ","); len(shown) != 2 || !slices.Contains(shown, ana) {
+		t.Errorf("who was shown: %v", shown)
 	}
 
 	// deactivate it, and have it back
