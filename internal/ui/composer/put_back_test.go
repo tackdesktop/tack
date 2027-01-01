@@ -25,9 +25,9 @@ func (p *paneSend) refused(t *testing.T, words string) (cid string) {
 	t.Helper()
 	p.refuses(true)
 	p.submit(words)
-	p.e.until(15*time.Second, "it back", p.frame, func() bool { return p.c.back != nil && !p.c.ed.Empty() })
+	p.e.until(15*time.Second, "it back", p.frame, func() bool { return p.c.one.back != nil && !p.c.ed.Empty() })
 	p.refuses(false)
-	return p.c.back.cid
+	return p.c.one.back.cid
 }
 
 // The conversation was put away meanwhile: another composer has the text, and empties it
@@ -81,8 +81,8 @@ func TestPutBackGif(t *testing.T) {
 	p.c.att.addGif(testGif("a").Selected(true))
 	refuse(true)
 	p.submit("look")
-	p.e.until(15*time.Second, "it back", p.frame, func() bool { return p.c.back != nil && p.c.att.gifCount() == 1 })
-	cid := p.c.back.cid
+	p.e.until(15*time.Second, "it back", p.frame, func() bool { return p.c.one.back != nil && p.c.att.gifCount() == 1 })
+	cid := p.c.one.back.cid
 	if _, err := p.c.api.a.Resend(t.Context(), p.c.ch, cid); err == nil {
 		t.Fatal("it went")
 	}
@@ -97,7 +97,7 @@ func TestPutBackGif(t *testing.T) {
 	if _, err := p.c.api.a.Resend(t.Context(), p.c.ch, cid); err != nil {
 		t.Fatal(err)
 	}
-	p.e.until(15*time.Second, "the field without it", p.frame, func() bool { return p.c.ed.Empty() && p.c.back == nil })
+	p.e.until(15*time.Second, "the field without it", p.frame, func() bool { return p.c.ed.Empty() && p.c.one.back == nil })
 	if n := p.c.att.gifCount(); n != 1 {
 		t.Errorf("%d GIFs: the one that was put there since is the only one", n)
 	}
@@ -192,14 +192,14 @@ func TestPutBackGifInAnother(t *testing.T) {
 	}
 }
 
-// The draft is the conversation's, and what was written last in any field of it: emptying
-// the one that has the message that went leaves it, now and once that field is closed.
+// What was written since in another field of the conversation is in both, and stays when the
+// first message arrives, and when either is closed.
 func TestPutBackAndMoreInAnother(t *testing.T) {
 	p := newPaneSend(t)
 	cid := p.refused(t, "look at this")
 	first := p.c
-	p.c = New(p.e.h, tChGen, "")
-	second := p.c
+	second := New(p.e.h, tChGen, "")
+	p.c = second
 	p.turns(5)
 	n := second.ed.Doc().Len()
 	second.ed.SetSelection(n, n)
@@ -209,6 +209,11 @@ func TestPutBackAndMoreInAnother(t *testing.T) {
 	deleted := len(p.e.slack.called("drafts.delete"))
 	kept := func(when string) {
 		t.Helper()
+		for name, c := range map[string]*Composer{"first": first, "second": second} {
+			if got := strings.TrimSpace(c.DocText()); !c.closed && got != "look at this and more" {
+				t.Errorf("%s: the %s has %q", when, name, got)
+			}
+		}
 		if d := loadDraft(tChGen, ""); d == nil || strings.TrimSpace(d.Text()) != "look at this and more" {
 			t.Errorf("%s: the draft is %v", when, d)
 		}
@@ -217,22 +222,11 @@ func TestPutBackAndMoreInAnother(t *testing.T) {
 		}
 	}
 	p.again(t, cid, func() {})
-	p.c = first
 	p.turns(50)
-	if p.holds() != "" {
-		t.Errorf("it went, and the first has %q", p.holds())
-	}
 	kept("after it went")
-	p.c = second
-	if p.turns(5); p.holds() != "look at this and more" {
-		t.Errorf("the second has %q", p.holds())
-	}
 	second.Close()
 	p.c = first
 	p.turns(50)
-	if p.holds() != "look at this and more" {
-		t.Errorf("with the second closed the first has %q", p.holds())
-	}
 	kept("with the second closed")
 	first.Close()
 	kept("with both closed")
@@ -258,8 +252,8 @@ func TestPutBackClosedWhenItArrives(t *testing.T) {
 func TestPutBackWhileAsked(t *testing.T) {
 	p := newPaneSend(t)
 	cid := p.refused(t, "look at this")
-	o := &outgoing{doc: p.c.ed.Doc().Clone(), was: p.c.back, wasHad: p.c.backHad}
-	p.c.back = nil
+	o := &outgoing{doc: p.c.ed.Doc().Clone(), was: p.c.one.back, wasHad: p.c.one.had}
+	p.c.one.back = nil
 	p.c.clearForSend()()
 	p.again(t, cid, func() {})
 	p.c.restoreSend(o)

@@ -1359,6 +1359,7 @@ type attView struct {
 	preparing bool
 	failed    bool
 	asImage   bool
+	kind      attKind
 	// pendingVideo, draftVideo and audio are maybeRenderImageFile's media
 	// tiles (attach_media.go): a video File uploaded this session, a
 	// restored playable video, a restored playable audio file
@@ -1394,7 +1395,7 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 		}
 		views[i] = attView{c: c, name: c.name, title: c.title, typ: c.fileTypeLocked(), server: c.server, thumb: c.thumb, thumbPx: c.thumbPx,
 			preparing: c.preparing, failed: c.prepErr != nil && c.prepared == nil,
-			asImage: asImage, size: c.size(), loading: c.loading, gone: c.gone,
+			asImage: asImage, kind: c.kind, size: c.size(), loading: c.loading, gone: c.gone,
 			pendingVideo: !asImage && c.pendingVideoLocked(), draftVideo: draftVideo,
 			audio: !asImage && c.clip == nil && c.restoredAudioLocked()}
 	}
@@ -1624,7 +1625,7 @@ func (a *attachments) drawThumb(gtx layout.Context, th *theme.Theme, v attView, 
 }
 
 func (a *attachments) drawCard(gtx layout.Context, th *theme.Theme, v attView, r image.Rectangle, rad int) {
-	k := v.c.kind
+	k := v.kind
 	fillRRect(gtx, r, rad, th.C.Bg)
 	strokeRRect(gtx, r, rad, max(1, gtx.Dp(1)), th.C.Border)
 	// c-pillow_file's 1px border and 12px padding: the icon 13px in, the

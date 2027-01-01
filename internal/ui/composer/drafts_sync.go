@@ -249,7 +249,7 @@ func (c *Composer) syncDraftSoon() {
 // syncDraftNow saves (or deletes, when empty) the server draft for what is
 // in the editor now (UI goroutine; the network work runs in draftOps).
 func (c *Composer) syncDraftNow() {
-	if !c.noDraft() && c.attachGen != attachGenOf(c.key()) {
+	if !c.noDraft() && c.one.gen != attachGenOf(c.key()) {
 		return // a composer from before a picked draft took the slot (stash_draft.go)
 	}
 	if c.ed.Version() == c.dsync.synced && c.attVer == c.dsync.syncedAtt {
@@ -359,7 +359,7 @@ func (c *Composer) deleteServerDraft(reason string) {
 	if c.dsync.timer != nil {
 		c.dsync.timer.Stop()
 	}
-	if !c.noDraft() && c.attachGen != attachGenOf(c.key()) {
+	if !c.noDraft() && c.one.gen != attachGenOf(c.key()) {
 		return // the slot is another draft's now (stash_draft.go)
 	}
 	c.dsync.synced, c.dsync.syncedAtt = c.ed.Version(), c.attVer

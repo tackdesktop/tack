@@ -12,7 +12,6 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
@@ -28,7 +27,6 @@ var nsQuote = i18n.NS("quote")
 
 type quoting struct {
 	ts, who, text string
-	off           widget.Clickable
 }
 
 // quoteMost is how much of a message its quote has.
@@ -52,25 +50,25 @@ func (c *Composer) Quote(m core.Message) {
 	if q.text = string(text); q.text == "" {
 		q.text = nsQuote.T("Attachment")
 	}
-	c.quote = q
+	c.one.quote = q
 	c.Focus()
 	c.h.Invalidate()
 }
 
 // takeQuote is the quote for the message being sent, which leaves the bar.
 func (c *Composer) takeQuote() json.RawMessage {
-	q := c.quote
+	q := c.one.quote
 	if q == nil {
 		return nil
 	}
-	c.quote = nil
+	c.one.quote = nil
 	return slack.QuoteBlock(q.ts, q.who, q.text)
 }
 
 func (c *Composer) layoutQuoteBar(gtx layout.Context) layout.Dimensions {
-	q := c.quote
-	if q.off.Clicked(gtx) {
-		c.quote = nil
+	q := c.one.quote
+	if c.quoteOff.Clicked(gtx) {
+		c.one.quote = nil
 		c.h.Invalidate()
 	}
 	th := c.h.Theme()
@@ -94,9 +92,9 @@ func (c *Composer) layoutQuoteBar(gtx layout.Context) layout.Dimensions {
 		defer op.Offset(image.Pt(w-pad-side, (h-side)/2)).Push(gtx.Ops).Pop()
 		g := gtx
 		g.Constraints = layout.Exact(image.Pt(side, side))
-		q.off.Layout(g, func(gtx layout.Context) layout.Dimensions {
+		c.quoteOff.Layout(g, func(gtx layout.Context) layout.Dimensions {
 			pointer.CursorPointer.Add(gtx.Ops)
-			if q.off.Hovered() {
+			if c.quoteOff.Hovered() {
 				paint.FillShape(gtx.Ops, withAlpha(th.C.Fg, 0x14), clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Max}, gtx.Dp(6)).Op(gtx.Ops))
 			}
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

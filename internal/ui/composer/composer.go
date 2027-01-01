@@ -10,7 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"weak"
 
 	"gioui.org/font"
 	"gioui.org/io/key"
@@ -164,16 +163,12 @@ type Composer struct {
 	// them; touched is set once the user (or a restore) filled the
 	// composer, after which server drafts no longer restore into it;
 	// srvGen is the core.DraftsGen last looked at.
-	attVer uint64
-	// back is the message that failed and was put back in the field, and
-	// backHad what the field had then (holds)
-	back       *outgoing
-	backHad    string
-	backSought bool // whether there is one was asked (adoptBack)
-	theirs     bool // the conversation's draft is another field's (takeBack)
-	touched    bool
-	srvGen     uint64
-	closed     bool // Close ran
+	attVer   uint64
+	one      *oneDraft        // what it shares with the draft's other open fields
+	quoteOff widget.Clickable // the quote bar's button (quote.go)
+	touched  bool
+	srvGen   uint64
+	closed   bool // Close ran
 	// the drafts button's count (draftsCount, draft_button.go) and what
 	// it was counted for
 	dmN   int
@@ -213,9 +208,6 @@ type Composer struct {
 	wPane, wInput layout.Widget
 	wEditor, wAtt layout.Widget
 	keyS, draftS  string
-	// attachGen is the key's swap count when this composer took its slot
-	// (stash_draft.go): behind, its saves belong to a stashed draft
-	attachGen uint64
 }
 
 // plainTextLocal is the "Format messages with markup" choice made in
@@ -311,40 +303,11 @@ func New(h Host, channelID, threadTS string) *Composer {
 		c.ed.SetDoc(d)
 	}
 	c.lastVer = c.ed.Version()
-	liveComposers.Store(c.key(), weak.Make(c))
+	c.join()
 	if _, dirty := draftKeyBusy(c.key()); dirty {
 		c.syncDraftSoon() // the text an earlier composer couldn't save
 	}
 	return c
-}
-
-// liveComposers is the open composer of each draft key (the last one
-// opened), for a pick that finds the slot open (SelectStashedDraft). It
-// holds them weakly: a composer its view dropped without Close (a session
-// ended, signed out) goes with its App (TestFinishedSessionIsCollected).
-var liveComposers sync.Map // draftKey → weak.Pointer[Composer]
-
-func liveComposer(key string) *Composer {
-	if v, ok := liveComposers.Load(key); ok {
-		if c := v.(weak.Pointer[Composer]).Value(); c != nil && !c.closed {
-			return c
-		}
-	}
-	return nil
-}
-
-// forgetLive drops a finished session's composers from liveComposers
-// (ForgetCore), so no pick finds one. Their timers are left to run out:
-// ForgetCore runs off the UI goroutine (a sign-out's), which owns them,
-// and what one queues after the session's Release is dropped (laterFor);
-// the retry's and the hint's hold their composer weakly.
-func forgetLive(a *core.App) {
-	liveComposers.Range(func(k, v any) bool {
-		if c := v.(weak.Pointer[Composer]).Value(); c == nil || c.api.a == a {
-			liveComposers.CompareAndDelete(k, v)
-		}
-		return true
-	})
 }
 
 // stopTimers stops what would wake the composer later (Close): its sync's
@@ -485,7 +448,7 @@ func (c *Composer) init() {
 	}
 	typingHub(c.h.Core()).addHost(c.h) // listen for typing events
 	c.initIDs()
-	c.attachGen = attachGenOf(c.key())
+	c.one = &oneDraft{}
 	c.wPane, c.wInput = c.layoutPaneBody, c.layoutInputBody
 	c.setBroadcastFn = c.setBroadcast
 	c.wEditor, c.wAtt = c.layoutEditor, c.att.Layout
@@ -548,11 +511,9 @@ func (c *Composer) Close() {
 	c.stopTimers()
 	c.closed = true
 	if !c.noDraft() {
-		liveComposers.CompareAndDelete(c.key(), weak.Make(c))
+		c.part()
 	}
-	if !c.theirs {
-		c.saveDraft()
-	}
+	c.saveDraft()
 	c.ac.Close()
 	c.closeClip() // a recording in progress goes with it (clips.go)
 }
@@ -654,7 +615,6 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	c.pane = slackc.CurrentPane()
 	c.maybeRestoreServerDraft()
 	c.adoptBack()
-	c.takeOver()
 	syncHooks()
 	th := c.h.Theme()
 	// the style's colours are the theme's: rebuild them when it changes
@@ -1711,10 +1671,10 @@ func (c *Composer) submit() {
 		o.attachments = gifAttachments(o.gifs, gifPickerOn(c.api.a))
 	}
 	if !o.command {
-		o.quoting = c.quote
+		o.quoting = c.one.quote
 		o.quote = c.takeQuote()
 	}
-	o.was, o.wasHad, c.back = c.back, c.backHad, nil
+	o.was, o.wasHad, c.one.back = c.one.back, c.one.had, nil
 	after := c.clearForSend()
 	switch {
 	case c.sendJS.ID != 0:
@@ -2206,6 +2166,7 @@ func (c *Composer) clearForSend() (after func()) {
 	c.broadcast = false
 	c.lastTyping = time.Time{}
 	clearDraft(c.ch, c.ts)
+	c.share()
 	c.h.Invalidate()
 	return func() {
 		c.deleteServerDraft("message_sent")
@@ -2225,15 +2186,15 @@ func (c *Composer) restoreSend(o *outgoing) {
 	if o.orig != nil {
 		d = o.orig // P.setContents(O): the input as it was
 	}
-	c.restoreWith(d, func() {
+	c.restoreWith(d, func(c *Composer) {
 		c.att.putBackGifs(o.gifs)
-		if c.quote == nil {
-			c.quote = o.quoting
+		if c.one.quote == nil {
+			c.one.quote = o.quoting
 		}
 		if o.cid != "" {
 			c.putBack(o)
 		} else if o.was != nil { // it didn't get to be sent
-			if c.back, c.backHad = o.was, o.wasHad; o.was.arrived {
+			if c.one.back, c.one.had = o.was, o.wasHad; o.was.arrived {
 				c.takeBack(o.was)
 			}
 		}
@@ -2243,7 +2204,7 @@ func (c *Composer) restoreSend(o *outgoing) {
 // putBack notes that o, which failed, is in the field as it was written.
 func (c *Composer) putBack(o *outgoing) {
 	if a := c.api.a; a != nil {
-		c.back, c.backHad = o, c.holds()
+		c.one.back, c.one.had = o, c.holds()
 		a.PutBack(o.cid, c.ed.Doc().RichTextBlocks(), func() {
 			c.later(func() {
 				o.arrived = true
@@ -2256,12 +2217,12 @@ func (c *Composer) putBack(o *outgoing) {
 // adoptBack does it for a composer that got its text from the one before it, which was
 // closed with its conversation.
 func (c *Composer) adoptBack() {
-	if c.backSought || c.ed.Empty() {
+	if c.one.sought || c.ed.Empty() {
 		return
 	}
-	c.backSought = true
+	c.one.sought = true
 	a := c.api.a
-	if a == nil || c.back != nil || c.noDraft() {
+	if a == nil || c.one.back != nil || c.noDraft() {
 		return
 	}
 	if cid, went := a.WasPutBack(c.ch, c.ts, slack.Said("", c.ed.Doc().RichTextBlocks())); cid != "" {
@@ -2283,78 +2244,42 @@ func docKey(d *Doc) string {
 
 // takeBack empties the field of o, which failed, was put back in it and arrived after all,
 // sent again with the list's Retry: from the field it would go a second time. What was
-// written since stays, and so does a file or an answer that was added to it. The
-// conversation's draft is what was last written in any field of it, and goes only when
-// it is o too.
+// written since stays, and so does a file or an answer that was added to it.
 func (c *Composer) takeBack(o *outgoing) {
-	if c.back != o {
+	if c.one.back != o {
 		return
 	}
-	c.back = nil
-	d := loadDraft(c.ch, c.ts)
-	ours := d != nil && docKey(d) == c.backHad
-	if c.closed {
-		if ours && len(o.gifs) == 0 && o.quoting == nil && !storedFiles(c.key()) {
-			clearDraft(c.ch, c.ts)
-			c.deleteServerDraft("message_sent")
-		}
-		return
-	}
-	if c.holds() != c.backHad {
+	c.one.back = nil
+	had := c.one.had
+	if c = c.keeper(); c.holds() != had {
 		return
 	}
 	c.att.dropGifs(o.gifs)
-	if c.quote == o.quoting {
-		c.quote = nil
+	if c.one.quote == o.quoting || c.closed { // an answer goes with its field
+		c.one.quote = nil
 	}
-	if ours && c.att.Len() == 0 && c.att.gifCount() == 0 && c.quote == nil {
+	if c.att.Len() == 0 && c.att.gifCount() == 0 && c.one.quote == nil {
 		c.clearForSend()()
 		return
 	}
 	c.ed.SetDoc(NewDoc())
 	c.lastVer = c.ed.Version()
 	c.h.Invalidate()
-	if !ours { // another field has written over it, or has sent it
-		if c.dsync.timer != nil {
-			c.dsync.timer.Stop()
-		}
-		c.dsync.synced, c.theirs = c.lastVer, true
-		return
-	}
 	c.saveDraft()
 	c.touched = true
 	c.syncDraftSoon()
 }
 
-// takeOver has a field that was emptied for another's draft show it once that one is closed.
-func (c *Composer) takeOver() {
-	if !c.theirs || !c.ed.Empty() {
-		return
-	}
-	drafts.Lock()
-	by := drafts.by[draftKey(c.ch, c.ts)].Value()
-	drafts.Unlock()
-	if by != nil && by != c && !by.closed {
-		return
-	}
-	liveComposers.Store(c.key(), weak.Make(c))
-	c.theirs = false
-	if d := loadDraft(c.ch, c.ts); d != nil {
-		c.ed.SetDoc(d)
-		c.lastVer = c.ed.Version()
-		c.dsync.synced = c.lastVer
-	}
-}
-
 // restoreWith is restore, running also (UI goroutine) once the message
-// is back.
-func (c *Composer) restoreWith(d *Doc, also func()) {
+// is back, with the field it is back in (keeper).
+func (c *Composer) restoreWith(d *Doc, also func(c *Composer)) {
 	c.later(func() {
+		c := c.keeper()
 		if c.ed.Empty() {
 			c.ed.SetDoc(d)
 			c.lastVer = c.ed.Version()
 			if also != nil {
-				also()
+				also(c)
 			}
 			c.saveDraft()
 			c.touched = true
@@ -2614,8 +2539,7 @@ func forgetLater(a *core.App) {
 
 var drafts struct {
 	sync.Mutex
-	m  map[string]*Doc
-	by map[string]weak.Pointer[Composer] // the field each was last written in
+	m map[string]*Doc
 }
 
 func draftKey(ch, ts string) string { return ch + "/" + ts }
@@ -2629,26 +2553,22 @@ func loadDraft(ch, ts string) *Doc {
 	return nil
 }
 
+// saveDraft keeps what the field has as the conversation's, for its other fields too.
 func (c *Composer) saveDraft() {
 	if c.noDraft() {
 		return
 	}
-	c.theirs = false
 	drafts.Lock()
-	defer drafts.Unlock()
 	if drafts.m == nil {
 		drafts.m = map[string]*Doc{}
 	}
-	if drafts.by == nil {
-		drafts.by = map[string]weak.Pointer[Composer]{}
-	}
-	k := draftKey(c.ch, c.ts)
-	drafts.by[k] = weak.Make(c)
-	if c.ed.Empty() {
+	if k := draftKey(c.ch, c.ts); c.ed.Empty() {
 		delete(drafts.m, k)
-		return
+	} else {
+		drafts.m[k] = c.ed.Doc().Clone()
 	}
-	drafts.m[k] = c.ed.Doc().Clone()
+	drafts.Unlock()
+	c.share()
 }
 
 func clearDraft(ch, ts string) {

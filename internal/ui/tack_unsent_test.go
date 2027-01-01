@@ -495,3 +495,74 @@ func TestTackRefusedAndNextBeside(t *testing.T) {
 		t.Errorf("the split view has %q", got)
 	}
 }
+
+// A conversation open on both sides is one draft: its two fields have the same, what is
+// sent from one leaves the other, and nothing of it is lost with a file, a refusal, a
+// Retry or one of them closed.
+func TestTackOneDraftBeside(t *testing.T) {
+	r := refuses(t)
+	two := r.beside()
+	main := r.e.channelComposer(r.ch)
+	sides := map[string]composerBox{"main": main, "split": two}
+	both := func(when, want string, files int) {
+		t.Helper()
+		for side, c := range sides {
+			if wrote(c) != want || c.Attached() != files {
+				t.Errorf("%s: the %s view has %q and %d files", when, side, wrote(c), c.Attached())
+			}
+		}
+		if want != "" {
+			r.keeps(when, want)
+		} else if got := r.kept(); len(got) != 0 {
+			t.Errorf("%s: closing keeps %q", when, got)
+		}
+		if ds := r.s.FS.KeptDrafts(); files > 0 && (len(ds) != 1 || len(ds[0].FileIDs) != files) {
+			t.Errorf("%s: %d drafts are kept, %+v", when, len(ds), ds)
+		}
+	}
+	enter := func(c composerBox) {
+		t.Helper()
+		c.Focus()
+		r.e.frame()
+		r.e.press(key.NameReturn, 0)
+		r.e.until("it left the field", 10*time.Second, func() bool { return wrote(c) == "" })
+		r.e.settle(2 * time.Second)
+	}
+	two.InsertText("antes")
+	r.e.settle(2 * time.Second)
+	both("written on the right", "antes", 0)
+	enter(two)
+	both("sent from the right", "", 0)
+
+	main.InsertText("outro assunto")
+	r.e.settle(time.Second)
+	main.AttachFile("notas.txt", []byte("as notas"))
+	r.e.settle(3 * time.Second)
+	both("with a file on the left", "outro assunto", 1)
+	enter(main)
+	r.e.until("the file went", 20*time.Second, func() bool { return main.Attached() == 0 })
+	r.e.settle(2 * time.Second)
+	both("sent with its file", "", 0)
+
+	r.refuse.Store(true)
+	main.InsertText("uma mensagem")
+	r.e.settle(time.Second)
+	main.Focus()
+	r.e.frame()
+	r.e.press(key.NameReturn, 0)
+	r.e.until("refused and back", 10*time.Second, func() bool {
+		q := r.e.a.Core().Queued()
+		return len(q) == 1 && q[0].Back && wrote(main) == "uma mensagem"
+	})
+	r.refuse.Store(false)
+	r.e.settle(2 * time.Second)
+	both("refused", "uma mensagem", 0)
+	r.e.a.CloseSplit()
+	delete(sides, "split")
+	r.e.settle(time.Second)
+	if err := r.retries(); err != nil {
+		t.Fatal(err)
+	}
+	r.e.settle(2 * time.Second)
+	both("sent with Retry", "", 0)
+}

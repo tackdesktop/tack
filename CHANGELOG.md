@@ -6,6 +6,21 @@
 
 - **Notify me when available**, in somebody's menu and in that of your conversation with them: Tack tells you, once, when they can talk. It is offered while they are busy, away or in a meeting. It is kept here, in Tack, and waits while your own notifications are paused.
 
+**Messages**
+
+- A conversation open on both sides, or a thread open in its pane and in **Threads**, has one draft: what you write in one field is in the other, with its files and what it answers. Each had its own, and sending from one, or adding a file, could lose what was written in the other.
+
+**In Portuguese**
+
+- Pages in the history menu, the bar of a channel you are reading without having joined, the sign-in card, some empty lists and what Tack says of a command it doesn't know were still in English.
+- Who is there is **Ativo**, which doesn't contradict **Ocupado** beside it. The time of a forwarded message is the clock you use, and the one of a list of people ends with **e**.
+
+**Fixed**
+
+- A group with a name has it in the list of direct messages too, which had the names of its people.
+- A search that came from somebody's profile had its address as its title in the search box and the history.
+- Reacting from under a message could, rarely, draw a wrong count for a moment.
+
 ## 0.9.24
 
 **Groups**

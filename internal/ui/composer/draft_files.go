@@ -66,11 +66,10 @@ func ForgetCore(c *core.App) {
 		}
 	}
 	attStore.Unlock()
-	forgetLive(c)  // its open composers (liveComposers)
+	forgetLive(c)  // its open composers (openFields)
 	forgetLater(c) // what it queued for the UI (restoreQ)
 	drafts.Lock()
 	clear(drafts.m)
-	clear(drafts.by)
 	drafts.Unlock()
 	serverDraftIDs.Range(func(k, _ any) bool {
 		serverDraftIDs.Delete(k)
@@ -226,6 +225,7 @@ func (a *attachments) thumbBytes(c *attChip) []byte {
 // (locally and to Slack).
 func (c *Composer) attChanged() {
 	c.later(func() {
+		c := c.keeper()
 		c.attVer++
 		c.touched = true
 		c.syncDraftSoon()

@@ -26,7 +26,7 @@ import (
 // server draft id (drafts_sync.go). Saves for a key run in order, so the
 // flush runs under the old id and the swap after it. A composer that was
 // closed with a save still pending must not write over the new draft: its
-// attach generation is behind (attachGen) and its saves are dropped.
+// attach generation is behind (oneDraft.gen) and its saves are dropped.
 
 // attachGens counts each key's swaps (draftKey → uint64).
 var attachGens sync.Map
@@ -67,6 +67,11 @@ func SelectStashedDraft(h Host, live *Composer, ch, ts string, d core.Draft) boo
 	}
 	if live == nil {
 		live = liveComposer(key)
+	}
+	for _, c := range fieldsOf(key) { // the one that has to save what they have
+		if live != nil && c.edit == nil && c.api.a == live.api.a && c.unsaved() {
+			live = c
+		}
 	}
 	if live != nil && (live.edit != nil || live.closed) {
 		live = nil
@@ -202,7 +207,7 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 	if live == nil {
 		return
 	}
-	live.attachGen = gen
+	live.one.gen = gen
 	if doc == nil {
 		doc = NewDoc()
 	}
@@ -215,6 +220,7 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 		live.broadcast = d.Broadcast // the draft's own "Also send to #channel"
 	}
 	live.touched = true
+	live.share()
 	live.h.Invalidate()
 }
 

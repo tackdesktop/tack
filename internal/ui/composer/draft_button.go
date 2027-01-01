@@ -254,7 +254,7 @@ func (c *Composer) saveAsDraft() {
 	}
 	args := c.draftArgs()
 	args.DateStashed = time.Now().UnixMilli()
-	v, av, gen := c.ed.Version(), c.attVer, c.attachGen
+	v, av, gen := c.ed.Version(), c.attVer, c.one.gen
 	c.dsync.stashing = true
 	queueDraftOp(c.key(), draftOp{api: c.api, stash: &args, keep: c.ts == "", done: func(err error) {
 		c.later(func() { c.stashed(v, av, gen, err) })
@@ -278,7 +278,7 @@ func (c *Composer) stashed(v, av, gen uint64, err error) {
 		return
 	}
 	key := c.key()
-	if c.closed || c.attachGen != gen || c.ed.Version() != v || c.attVer != av {
+	if c.closed || c.one.gen != gen || c.ed.Version() != v || c.attVer != av {
 		// changed since (or closed): what the slot holds now stays, saved
 		// as a draft of its own (a conversation's slot let its draft go
 		// with the stash)
@@ -293,8 +293,9 @@ func (c *Composer) stashed(v, av, gen uint64, err error) {
 	c.lastVer = c.ed.Version()
 	c.att.Clear() // the files went with the draft
 	clearDraft(c.ch, c.ts)
-	c.clearLiveDraft()
 	c.broadcast = false
+	c.share()
+	c.clearLiveDraft()
 	c.typingStopped()
 	if c.ts != "" {
 		c.deleteServerDraft("composer_cleared") // the thread draft it held: the stash made its own
