@@ -506,15 +506,16 @@ func (b *Bridge) refreshChannels(ctx context.Context) {
 	var all struct {
 		Teams   []rawTeam       `json:"teams"`
 		Folders json.RawMessage `json:"conversationFolders"`
+		Order   []string        `json:"conversationFolderOrder"`
 	}
 	q := request{what: "lista de canais", method: "GET", aud: audCSA, url: b.remote.csa + "/api/v3/teams/users/me?isPrefetch=false&enableMembershipSummary=true",
-		pick: `(body) => ({conversationFolders: body.conversationFolders, teams: (body.teams || []).map((team) => ({...team, channels: (team.channels || []).map(({lastMessage, ...rest}) => rest)}))})`}
+		pick: `(body) => ({conversationFolders: body.conversationFolders, conversationFolderOrder: body.conversationFolderOrder, teams: (body.teams || []).map((team) => ({...team, channels: (team.channels || []).map(({lastMessage, ...rest}) => rest)}))})`}
 	if err := b.remote.ask(ctx, q, &all); err != nil {
 		log.Printf("teams: %v", err)
 		return
 	}
 	b.applyTeams(teamsOf(all.Teams))
-	if st := parseFolders(all.Folders); len(st.Folders) > 0 {
+	if st := parseFolders(all.Folders, all.Order...); len(st.Folders) > 0 {
 		b.filed(st)
 	}
 }

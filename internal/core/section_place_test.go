@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -233,6 +234,102 @@ func TestSectionTakes(t *testing.T) {
 	} {
 		if got := a.SectionTakes(c.id, c.typ, c.ch); got != c.want {
 			t.Errorf("%s in %s: %v", c.ch, c.id, got)
+		}
+	}
+}
+
+// Two moves, one after the other, are both refused, and a third one that
+// another device made meanwhile is not: the sidebar is what Slack has.
+func TestRefusedMovesLeaveTheRest(t *testing.T) {
+	fs, a := bootFake(t)
+	a.SetRealtime(true)
+	ctx := slack.NoBackoff(context.Background())
+	s, _ := a.rawSection("L0FAKE01")
+	ids := s.ChannelIDsPage.ChannelIDs
+	one, two, three := ids[0], ids[1], ids[2]
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal(what)
+			}
+		}
+	}
+	until("no socket", func() bool { return fs.Sockets() > 0 })
+	in := func(sec, ch string) bool {
+		s, _ := a.rawSection(sec)
+		return slices.Contains(s.ChannelIDsPage.ChannelIDs, ch)
+	}
+	gate := map[string]chan struct{}{one: make(chan struct{}), two: make(chan struct{})}
+	out := make(chan string, 2)
+	fs.SetHook(answering("users.channelSections.channels.bulkUpdate", func(f url.Values) (any, bool) {
+		for ch, g := range gate {
+			if strings.Contains(f.Get("insert"), ch) {
+				out <- ch
+				<-g
+				return map[string]any{"ok": false, "error": "restricted_action"}, true
+			}
+		}
+		return nil, false
+	}))
+	done := make(chan error, 2)
+	for _, ch := range []string{one, two} {
+		go func() {
+			_, err := a.MoveMany(ctx, []SectionItems{{"L0FAKE03", []string{ch}}}, []SectionItems{{"L0FAKE01", []string{ch}}})
+			done <- err
+		}()
+		<-out
+	}
+	if !in("L0FAKE03", one) || !in("L0FAKE03", two) {
+		t.Error("the moves don't show while they are on their way")
+	}
+	phone := slack.New(a.C.Creds)
+	if err := phone.Call(ctx, "users.channelSections.channels.bulkUpdate", url.Values{"insert": {`[{"channel_section_id":"L0FAKE03","channel_ids":["` + three + `"]}]`}, "remove": {`[{"channel_section_id":"L0FAKE01","channel_ids":["` + three + `"]}]`}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	fs.Push(map[string]any{"type": "channel_sections_channels_upserted"})
+	time.Sleep(100 * time.Millisecond)
+	if !in("L0FAKE03", one) || !in("L0FAKE03", two) {
+		t.Error("a list read meanwhile took the moves back")
+	}
+	for _, ch := range []string{one, two} {
+		close(gate[ch])
+		if err := <-done; err == nil {
+			t.Error("not refused")
+		}
+		if in("L0FAKE03", ch) || !in("L0FAKE01", ch) || in("L0FAKE03", two) != (ch == one) || in("L0FAKE03", one) {
+			t.Errorf("%s isn't back where it was", ch)
+		}
+	}
+	until("the phone's move never came", func() bool { return in("L0FAKE03", three) && !in("L0FAKE01", three) })
+	if in("L0FAKE03", one) || in("L0FAKE03", two) || !in("L0FAKE01", one) || !in("L0FAKE01", two) {
+		t.Error("a refused one is somewhere else")
+	}
+}
+
+func TestPutBack(t *testing.T) {
+	list := func(ids ...string) (out []slack.Section) {
+		for i, id := range ids {
+			s := slack.Section{ID: id}
+			if i+1 < len(ids) {
+				s.Next = ids[i+1]
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	for _, c := range []struct{ now, was, id, want string }{
+		{"b c a", "a b c", "a", "a b c"},
+		{"c a b", "a b c", "c", "a b c"},
+		{"b n c a", "a b c", "a", "a b n c"}, // n came meanwhile
+		{"b c a", "a b c", "gone", ""},
+	} {
+		var got []string
+		for _, s := range putBack(list(strings.Fields(c.now)...), list(strings.Fields(c.was)...), c.id) {
+			got = append(got, s.ID)
+		}
+		if g := strings.Join(got, " "); g != c.want {
+			t.Errorf("%s back from %q: %q, want %q", c.id, c.now, g, c.want)
 		}
 	}
 }

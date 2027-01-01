@@ -395,7 +395,7 @@ func (m *CreateSectionModal) Create() {
 	}
 	m.pending = true
 	name, emoji, next, srt, def := m.ed.Text(), m.emoji, m.o.Next, m.sortVal, m.o.DefaultSort
-	run(m.h, func(ctx context.Context) (string, error) {
+	runFor(m.h, writeTimeout(m.h.Core()), func(ctx context.Context) (string, error) {
 		a := m.h.Core()
 		if a == nil {
 			return "", context.Canceled

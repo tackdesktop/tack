@@ -88,6 +88,11 @@ func TestThisDevice(t *testing.T) {
 	b.lines.on["one"] = call
 	b.lines.mu.Unlock()
 	since(1, 0, `"activity":"InACall"`, "in a huddle")
+	here(false)
+	since(0, 0, "", "only listening to it")
+	later(2 * time.Minute)
+	since(0, 1, `"isActive":true`, "and two minutes later")
+	here(true)
 	call.close()
 	eventually(t, "the huddle is over, and Teams isn't told", func() bool { return strings.Contains(p.lastOf("PUT", "/endpoints/"), `"activity":"Available"`) })
 	since(1, 0, "", "after the huddle")

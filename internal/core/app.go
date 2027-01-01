@@ -197,6 +197,7 @@ type App struct {
 	savedMeta map[string]SavedMeta      // their saved metadata (saved_meta.go)
 	starred   map[string]bool           // starred conversation ids (stars.list)
 	starsOK   bool                      // starred was loaded
+	held      sectionsHeld              // section changes on their way (section_place.go)
 	// starEdits/savedEdits, non-nil while loadStars/loadSaved is in
 	// flight, record the stars and saves made meanwhile (Star, star_added,
 	// Save), so the list read before them doesn't undo them.

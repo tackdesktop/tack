@@ -30,6 +30,7 @@ type sidebarModel struct {
 	r     *rand.Rand
 	chats []string // the conversations, here
 	done  []string
+	no    int                // the write that Teams refuses next: 1 is the first (p.mu)
 	known map[[2]string]bool // of what Teams has no order for: whether one comes before another
 }
 
@@ -150,6 +151,12 @@ func (m *sidebarModel) teams(f func()) {
 	m.s.mu.Unlock()
 }
 
+func (m *sidebarModel) refuse(nth int) {
+	m.p.mu.Lock()
+	m.no = nth
+	m.p.mu.Unlock()
+}
+
 // step is one thing that happens, by name.
 func (m *sidebarModel) step() string {
 	ctx := slack.NoBackoff(context.Background())
@@ -177,14 +184,22 @@ func (m *sidebarModel) step() string {
 	switch k := m.r.Intn(12); {
 	case k < 4: // what the menus and a drop do
 		to := m.pick(append([]string{starsID}, own...))
+		chs := slices.Clone(m.chats)
+		m.r.Shuffle(len(chs), func(i, j int) { chs[i], chs[j] = chs[j], chs[i] })
+		chs = chs[:1+m.r.Intn(len(chs))]
+		ch = strings.Join(chs, "+")
 		var rem []core.SectionItems
 		_, in := m.shown()
 		for id, l := range in {
-			if slices.Contains(l, ch) && !m.b.FixedSection(id) {
-				rem = append(rem, core.SectionItems{Section: id, Channels: []string{ch}})
+			if of := only(chs, func(ch string) bool { return slices.Contains(l, ch) }); len(of) > 0 && !m.b.FixedSection(id) {
+				rem = append(rem, core.SectionItems{Section: id, Channels: of})
 			}
 		}
-		mv, err := m.svc.MoveMany(ctx, []core.SectionItems{{Section: to, Channels: []string{ch}}}, rem)
+		if m.r.Intn(3) == 0 {
+			m.refuse(1 + m.r.Intn(4))
+			defer m.refuse(0)
+		}
+		mv, err := m.svc.MoveMany(ctx, []core.SectionItems{{Section: to, Channels: chs}}, rem)
 		if err == nil && m.r.Intn(3) == 0 {
 			err = m.svc.UndoSectionMove(ctx, mv)
 			return say("move "+ch+" to "+to+" and back", err)
@@ -282,8 +297,16 @@ func sidebarRound(t *testing.T, seed int64) {
 	b, p, _ := serveRemoteAs(t, true)
 	s := &folderServer{version: 7, folders: []rawFolder{{ID: "fav", Type: "Favorites"}, {ID: "f1", Name: "Uma", Type: "UserCreated"}, {ID: "sys", Type: "RecentChats"}, {ID: "f2", Name: "Outra", Type: "UserCreated"}},
 		order: []string{"fav", "f1", "sys", "f2"}}
+	m := &sidebarModel{t: t, b: b, p: p, s: s, r: rand.New(rand.NewSource(seed))}
 	p.mu.Lock()
-	p.hook = s.answer
+	p.hook = func(method, u, body string, again bool) (int, string) {
+		if method != "GET" && strings.Contains(u, "/conversationFolders") && m.no > 0 {
+			if m.no--; m.no == 0 {
+				return 403, "null"
+			}
+		}
+		return s.answer(method, u, body, again)
+	}
 	p.mu.Unlock()
 	l, err := b.remote.readFolders(t.Context())
 	if err != nil {
@@ -305,7 +328,7 @@ func sidebarRound(t *testing.T, seed int64) {
 	}
 	svc.SetRealtime(true)
 	eventually(t, "no socket", func() bool { return b.Session().FS.Sockets() > 0 })
-	m := &sidebarModel{t: t, b: b, p: p, s: s, svc: svc, r: rand.New(rand.NewSource(seed))}
+	m.svc = svc
 	for _, conv := range []string{chatID, "19:m@thread.v2", "19:t@thread.tacv2"} {
 		if id, ok := b.idOf(conv); ok {
 			m.chats = append(m.chats, id)

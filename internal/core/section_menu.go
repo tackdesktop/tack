@@ -140,6 +140,9 @@ func (a *App) rawSection(id string) (slack.Section, bool) {
 // while this read is out (store/journal.go).
 func (a *App) refreshSections(ctx context.Context) {
 	a.S.NoteSectionsChanged()
+	if a.sectionsLater() {
+		return
+	}
 	since := a.S.Seq()
 	secs, err := a.C.SectionsAll(ctx)
 	if err != nil {

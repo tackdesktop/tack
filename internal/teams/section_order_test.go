@@ -137,3 +137,44 @@ func TestWhereAConversationBelongs(t *testing.T) {
 		}
 	}
 }
+
+// The general list, read every half an hour, has the folders too. However it
+// says their order, or when it doesn't, what the viewer dragged stays.
+func TestDraggedOrderOutlivesTheList(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	s := &folderServer{version: 7, folders: []rawFolder{{ID: "fav", Type: "Favorites"}, {ID: "f1", Name: "Uma", Type: "UserCreated"}, {ID: "sys", Type: "RecentChats"}, {ID: "f2", Name: "Outra", Type: "UserCreated"}},
+		order: []string{"fav", "f1", "sys", "f2"}}
+	shape := ""
+	p.mu.Lock()
+	p.hook = func(method, u, body string, again bool) (int, string) {
+		if method != "GET" || !strings.Contains(u, "/api/v3/teams/users/me?") {
+			return s.answer(method, u, body, again)
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		teams := `"teams":[{"id":"19:t@thread.tacv2","displayName":"Time","channels":[{"id":"19:t@thread.tacv2","displayName":"General"}]}]`
+		folders, order := jsonOf(s.folders), jsonOf(s.order)
+		switch shape {
+		case "inside":
+			return 200, `{` + teams + `,"conversationFolders":{"folderHierarchyVersion":9,"conversationFolders":` + folders + `,"conversationFolderOrder":` + order + `}}`
+		case "beside":
+			return 200, `{` + teams + `,"conversationFolders":` + folders + `,"conversationFolderOrder":` + order + `}`
+		}
+		return 200, `{` + teams + `,"conversationFolders":` + folders + `}`
+	}
+	p.mu.Unlock()
+	l, err := b.remote.readFolders(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.filed(l)
+	if r := call("users.channelSections.set", "channel_section_id", slackID("L", "f2"), "next_channel_section_id", slackID("L", "f1")); r["ok"] != true {
+		t.Fatal(r)
+	}
+	for _, shape = range []string{"inside", "beside", "nowhere"} {
+		b.refreshChannels(t.Context())
+		if got := only(sectionNames(call), func(n string) bool { return n == "Uma" || n == "Outra" }); !slices.Equal(got, []string{"Outra", "Uma"}) {
+			t.Errorf("the order is %s: %v", shape, got)
+		}
+	}
+}

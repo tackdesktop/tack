@@ -158,16 +158,17 @@ func (w *World) FocusAlong(until time.Time) {
 	if !until.IsZero() {
 		at, pause = until.Unix(), until
 	}
-	w.mu.Lock()
-	has := w.snooze
-	w.mu.Unlock()
-	if time.Until(has) > 0 {
+	if !w.FocusIsAlong() { // else what it pauses is its own, from before the app started again
+		w.mu.Lock()
+		has := w.snooze
+		w.mu.Unlock()
+		if time.Until(has) <= 0 {
+			has = time.Time{}
+		}
 		w.goesUnder(has)
-	} else {
-		w.goesUnder(time.Time{})
 	}
-	if has.After(pause) {
-		pause = has
+	if under := time.Unix(w.endsAt(focusUnder), 0); under.After(pause) {
+		pause = under
 	}
 	w.fs.SetPrefs(map[string]any{focusPref: int(at), focusAsked: 0, focusAlong: true})
 	w.fs.Push(map[string]any{"type": "pref_change", "name": focusPref, "value": at})

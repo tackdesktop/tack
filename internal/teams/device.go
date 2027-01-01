@@ -47,7 +47,8 @@ func (b *Bridge) tellDevice() {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
-	on, calling := b.present(), b.lines.talking()
+	calling := b.lines.talking()
+	on := b.present() || calling // somebody who only listens is there
 	for range 2 {
 		if d.id != id || d.calling != calling {
 			if d.id != id && !on && !calling {

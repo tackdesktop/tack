@@ -303,3 +303,37 @@ func TestFocusTime(t *testing.T) {
 		t.Error("the focus time is over, and not here")
 	}
 }
+
+// Tack starts again in the calendar's focus time, with a state chosen by hand in
+// Teams: what focus mode pauses is still its own, and ends with it.
+func TestFocusTimeAfterARestart(t *testing.T) {
+	first, p, call := serveRemoteAs(t, true)
+	inFocus := func(b *Bridge, p *fakePage) {
+		p.set("PUT /v1/me/forceavailability/", "null")
+		p.set("/me/calendarView", `{"value":[]}`)
+		p.set("/v1/presence/getpresence/", `[{"mri":"`+b.tenant.Self+`","presence":{"availability":"DoNotDisturb","activity":"Focusing","forcedAvailability":{"availability":"Busy","expiry":"`+time.Now().Add(20*time.Hour).UTC().Format(time.RFC3339)+`"}}}]`)
+		b.readOwn(t.Context())
+	}
+	call("users.prefs.set", "name", "tack_focus_calendar", "value", "true")
+	inFocus(first, p)
+	if call("dnd.info")["snooze_enabled"] != true {
+		t.Fatal("the focus time didn't pause")
+	}
+	kept, err := first.sess.World.State(first.tenant.Self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, p, call := serveRemoteAs(t, true)
+	if err := b.sess.World.Restore(kept); err != nil {
+		t.Fatal(err)
+	}
+	inFocus(b, p)
+	inFocus(b, p)
+	call("users.prefs.set", "name", "focus_mode_expiration_ts", "value", "0")
+	if r := call("dnd.info"); r["snooze_enabled"] != false {
+		t.Errorf("turned off by hand, it is still paused: %v", r)
+	}
+	if got := p.lastOf("PUT", "forceavailability"); strings.Contains(got, "DoNotDisturb") {
+		t.Errorf("and Teams was asked for %s", got)
+	}
+}

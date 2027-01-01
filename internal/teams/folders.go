@@ -86,11 +86,16 @@ func (l folderList) find(match func(rawFolder) bool) (rawFolder, bool) {
 }
 
 // parseFolders reads a list that came on its own, or as a list's part.
-func parseFolders(raw json.RawMessage) folderList {
+//
+// Some lists have the order beside the folders, and not with them: order.
+func parseFolders(raw json.RawMessage, order ...string) folderList {
 	var l folderList
 	if json.Unmarshal(raw, &l) != nil || len(l.Folders) == 0 {
 		l = folderList{}
 		_ = json.Unmarshal(raw, &l.Folders)
+	}
+	if len(l.Order) == 0 {
+		l.Order = order
 	}
 	l.Folders = slices.DeleteFunc(l.Folders, func(f rawFolder) bool { return f.Deleted })
 	at := map[string]int{}
@@ -102,8 +107,8 @@ func parseFolders(raw json.RawMessage) folderList {
 }
 
 // folders are what raw, the chat list's part, has of them, or Teams' answer.
-func (r *Remote) folders(ctx context.Context, raw json.RawMessage) folderList {
-	if l := parseFolders(raw); len(l.Folders) > 0 {
+func (r *Remote) folders(ctx context.Context, raw json.RawMessage, order []string) folderList {
+	if l := parseFolders(raw, order...); len(l.Folders) > 0 {
 		return l
 	}
 	l, err := r.readFolders(ctx)
@@ -223,6 +228,15 @@ func (b *Bridge) refile(plan func(folderList) (*folderWrite, error)) (was, now f
 func (b *Bridge) filed(l folderList) {
 	shown := shownFolders(l)
 	b.umu.Lock()
+	if len(l.Order) == 0 { // it doesn't say: they stay as they are
+		at := func(f Folder) int {
+			if i := slices.IndexFunc(b.tenant.Folders, func(x Folder) bool { return x.ID == f.ID }); i >= 0 {
+				return i
+			}
+			return len(b.tenant.Folders)
+		}
+		slices.SortStableFunc(shown, func(x, y Folder) int { return at(x) - at(y) })
+	}
 	same := slices.EqualFunc(b.tenant.Folders, shown, func(x, y Folder) bool {
 		return x.ID == y.ID && x.Name == y.Name && x.Favorites == y.Favorites && slices.Equal(x.Convs, y.Convs)
 	})
@@ -354,12 +368,13 @@ func (b *Bridge) File(ch, section string, in bool) error {
 
 // homeOf is the section ch is in when no folder has it.
 func (b *Bridge) homeOf(ch string) string {
-	if c, _, ok := b.channel(ch); ok {
-		return b.sectionOf(c.team)
-	}
+	c, _, inTeam := b.channel(ch)
 	conv, _ := b.convOf(ch)
 	b.umu.RLock()
 	defer b.umu.RUnlock()
+	if inTeam {
+		return b.sectionOf(c.team)
+	}
 	if slices.ContainsFunc(b.tenant.Chats, func(c Chat) bool { return c.ID == conv && c.Meeting }) {
 		return meetingsID
 	}

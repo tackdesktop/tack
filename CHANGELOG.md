@@ -15,8 +15,8 @@
 **Sidebar**
 
 - Drag a conversation to another section or to your favorites, and a section's name to another place, as in Slack. Several conversations go together in **Edit all sections**. The order of your own sections is the one in Teams too; the teams', the meetings' and the direct messages' place among them is kept on this computer.
-- A conversation that you move is there at once. It took as long as Teams did to answer.
-- A favorite that you add or take out in Teams is one here, or isn't, in the same moment. It took a restart of Tack.
+- A conversation that you move is there at once, and back where it was if Teams refuses it. It took as long as Teams did to answer.
+- A favorite that you add or take out in Teams gets here within half an hour. It took a restart of Tack.
 - **Create section**, in a section's menu, makes the new one right over it, as in Slack.
 - Favorites with nothing in them are there, with **Drag and drop important stuff here**, while you have fewer than three sections of your own. They came up only with the first favorite.
 - The section of a team has no **Rename**, **Delete section** or **Manage conversations**, and isn't in **Move to…**: it is the team, and Teams refused. The same for deleting the favorites.

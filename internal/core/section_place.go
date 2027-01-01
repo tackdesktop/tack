@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"sync"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -105,7 +106,9 @@ func placed(secs []slack.Section, id, by string, after bool) ([]slack.Section, e
 // updateChannelSection's users.channelSections.set {channel_section_id,
 // next_channel_section_id}. The sidebar has it at once, and back where it was
 // when it is refused.
-func (a *App) PlaceSection(ctx context.Context, id, by string, after bool) error {
+func (a *App) PlaceSection(ctx context.Context, id, by string, after bool) (err error) {
+	a.holdSections()
+	defer func() { a.letSections(ctx, err) }()
 	a.S.RLock()
 	was := slices.Clone(a.S.Sections)
 	a.S.RUnlock()
@@ -122,12 +125,32 @@ func (a *App) PlaceSection(ctx context.Context, id, by string, after bool) error
 	a.S.SetSections(l)
 	a.emit(Event{Type: "sidebar_changed"})
 	if err := a.C.Call(ctx, "users.channelSections.set", url.Values{"channel_section_id": {id}, "next_channel_section_id": {next}}, nil); err != nil {
-		a.S.SetSections(was)
-		a.emit(Event{Type: "sidebar_changed"})
+		a.S.RLock()
+		now := slices.Clone(a.S.Sections)
+		a.S.RUnlock()
+		if l := putBack(now, was, id); l != nil {
+			a.S.SetSections(l)
+			a.emit(Event{Type: "sidebar_changed"})
+		}
 		return err
 	}
 	a.refreshSections(ctx)
 	return nil
+}
+
+// putBack is secs with id by the one it was next to in was.
+func putBack(secs, was []slack.Section, id string) []slack.Section {
+	old := orderSections(was)
+	i := slices.IndexFunc(old, func(s slack.Section) bool { return s.ID == id })
+	if i < 0 || len(old) < 2 {
+		return nil
+	}
+	by, after := old[max(i-1, 0)].ID, true
+	if i == 0 {
+		by, after = old[1].ID, false
+	}
+	l, _ := placed(secs, id, by, after)
+	return l
 }
 
 // moveHere has the sidebar show a move before the service has it
@@ -194,8 +217,74 @@ func (a *App) moveHere(star, unstar []string, ins, rem []SectionItems) (back fun
 			}
 		}
 		if moves {
-			a.S.SetSections(was)
+			a.S.RLock()
+			secs := slices.Clone(a.S.Sections)
+			a.S.RUnlock()
+			a.S.SetSections(asBefore(secs, was, (SectionMove{Insert: ins, Remove: rem}).Channels()))
 		}
 		a.emit(Event{Type: "sidebar_changed"})
 	}
+}
+
+// asBefore is secs with chs, and only them, in the sections where was has them:
+// the rest may have changed since.
+func asBefore(secs, was []slack.Section, chs []string) []slack.Section {
+	for i := range secs {
+		s := &secs[i]
+		at := slices.IndexFunc(was, func(o slack.Section) bool { return o.ID == s.ID })
+		if s.Type != "standard" || at < 0 {
+			continue
+		}
+		old := was[at].ChannelIDsPage.ChannelIDs
+		ids := slices.DeleteFunc(slices.Clone(s.ChannelIDsPage.ChannelIDs), func(id string) bool { return slices.Contains(chs, id) })
+		for n, id := range old {
+			if slices.Contains(chs, id) {
+				ids = slices.Insert(ids, min(n, len(ids)), id)
+			}
+		}
+		s.ChannelIDsPage.ChannelIDs, s.ChannelIDsPage.Count = ids, len(ids)
+	}
+	return secs
+}
+
+// sectionsHeld counts the changes that the sidebar shows and the service doesn't
+// have yet. A list read meanwhile lacks some of them, so none is: it is read
+// after the last one.
+type sectionsHeld struct {
+	mu   sync.Mutex
+	n    int
+	late bool // somebody wanted it meanwhile
+}
+
+func (a *App) holdSections() {
+	a.held.mu.Lock()
+	a.held.n++
+	a.held.mu.Unlock()
+}
+
+// letSections ends a holdSections. After a change that failed the list is read
+// whoever wanted it: part of it may have been made.
+func (a *App) letSections(ctx context.Context, err error) {
+	a.held.mu.Lock()
+	a.held.n--
+	a.held.late = a.held.late || err != nil
+	read := a.held.n == 0 && a.held.late
+	if read {
+		a.held.late = false
+	}
+	a.held.mu.Unlock()
+	switch {
+	case read && err != nil: // ctx may be over, and the failure is to be told now
+		go a.refreshSections(a.bg)
+	case read:
+		a.refreshSections(ctx)
+	}
+}
+
+// sectionsLater reports that the list isn't to be read now.
+func (a *App) sectionsLater() bool {
+	a.held.mu.Lock()
+	defer a.held.mu.Unlock()
+	a.held.late = a.held.late || a.held.n > 0
+	return a.held.n > 0
 }

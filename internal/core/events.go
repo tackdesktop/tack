@@ -377,6 +377,9 @@ func (a *App) handle(ev slack.Event) {
 			// reread queued before it, and a second sections event's newer
 			// list was always thrown away
 			a.pumpLater(func(ctx context.Context) {
+				if a.sectionsLater() {
+					return
+				}
 				since := a.S.Seq()
 				if secs, err := a.C.SectionsAll(ctx); err == nil && a.S.SetSectionsSince(secs, since) {
 					a.emit(Event{Type: "sidebar_changed"})

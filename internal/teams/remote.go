@@ -874,6 +874,7 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		Teams   []rawTeam       `json:"teams"`
 		Chats   []rawChat       `json:"chats"`
 		Folders json.RawMessage `json:"conversationFolders"`
+		Order   []string        `json:"conversationFolderOrder"`
 	}
 	query := "/teams/users/me?isPrefetch=false&enableMembershipSummary=true"
 	if err := r.do(ctx, "lista de conversas", "GET", audCSA, r.csa+"/api/v3"+query, nil, &all); err != nil {
@@ -939,7 +940,7 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		return all.Chats[i].Last.ID > all.Chats[j].Last.ID
 	})
 	foldered := map[string]bool{}
-	for _, f := range shownFolders(r.folders(ctx, all.Folders)) {
+	for _, f := range shownFolders(r.folders(ctx, all.Folders, all.Order)) {
 		t.Folders = append(t.Folders, f)
 		for _, c := range f.Convs {
 			foldered[c] = true

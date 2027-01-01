@@ -155,7 +155,9 @@ func (a *App) bulkUpdateSections(ctx context.Context, ins, rem []SectionItems) e
 
 // UndoSectionMove is moveManyChannels' undo: the custom sections' move
 // reversed in one bulkUpdate, the stars put back.
-func (a *App) UndoSectionMove(ctx context.Context, m SectionMove) error {
+func (a *App) UndoSectionMove(ctx context.Context, m SectionMove) (err error) {
+	a.holdSections()
+	defer func() { a.letSections(ctx, err) }()
 	if len(m.Insert)+len(m.Remove) > 0 {
 		if err := a.bulkUpdateSections(ctx, m.Remove, m.Insert); err != nil {
 			return err
@@ -203,7 +205,9 @@ func (m SectionMove) Merge(o SectionMove) SectionMove {
 // the distinct conversations left moving. (Slack also opens a closed DM
 // moved into a section; Clack's sidebar lists open DMs only, so there is
 // none to open.)
-func (a *App) MoveMany(ctx context.Context, insert, remove []SectionItems) (SectionMove, error) {
+func (a *App) MoveMany(ctx context.Context, insert, remove []SectionItems) (m SectionMove, err error) {
+	a.holdSections()
+	defer func() { a.letSections(ctx, err) }()
 	removing := map[string]map[string]bool{} // channel -> sections it leaves
 	for _, it := range remove {
 		for _, ch := range it.Channels {
@@ -240,7 +244,6 @@ func (a *App) MoveMany(ctx context.Context, insert, remove []SectionItems) (Sect
 		return out
 	}
 	rem, ins := keep(remove), keep(insert)
-	var m SectionMove
 	typeOf := map[string]string{}
 	a.S.RLock()
 	for _, s := range a.S.Sections {
