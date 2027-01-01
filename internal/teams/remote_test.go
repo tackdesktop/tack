@@ -95,7 +95,7 @@ type fakePage struct {
 	clipWhole bool
 }
 
-var rangeRe = regexp.MustCompile(`Range: 'bytes=(\d+)-'`)
+var rangeRe = regexp.MustCompile(`from = (\d+), stop`)
 
 var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
 

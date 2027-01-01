@@ -6,6 +6,9 @@
 
 - A message forwarded in Teams is a card with who wrote it, when and where, its pictures and its files, and a click goes to it. It was a quote that said none of that.
 - Tables, titles and dividers that come from Teams are Slack's own. A table was lines with its cells side by side.
+- A title or a divider that you write goes to Teams as one. The whole message went as plain text, with asterisks, and its mentions as codes.
+- Forwarding a message that has a table, or that forwards another, takes all of it.
+- People who came or left no longer count as unread messages.
 - A video clip recorded in Teams plays in the conversation. It was only the words "Video-Clip".
 - A voice message sent from the phone plays as Slack's audio clips do, when it is where Tack can read it.
 - An announcement in a channel has its title and its picture, which were missing. A piece of code of the former Teams says its name, its language and how many lines it has, and a Loop component has its link.

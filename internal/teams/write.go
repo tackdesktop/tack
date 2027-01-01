@@ -321,6 +321,9 @@ func preview(m slack.Message) string {
 	if len(text) == 0 && len(m.Files) > 0 {
 		return m.Files[0].Name
 	}
+	if len(text) == 0 && len(m.Attachments) > 0 && m.Attachments[0].IsShare { // it only forwards another
+		return preview(slack.Message{Text: m.Attachments[0].Text, Files: m.Attachments[0].Files})
+	}
 	return string(text)
 }
 

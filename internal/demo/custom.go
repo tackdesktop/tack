@@ -183,7 +183,7 @@ func (w *World) unpreview(l Linker, f url.Values) any {
 	if !ok {
 		return failMap("message_not_found")
 	}
-	preview := func(a slack.Attachment) bool { return a.FromURL != "" }
+	preview := func(a slack.Attachment) bool { return a.FromURL != "" && !a.IsShare }
 	if m.User != SelfID || !slices.ContainsFunc(m.Attachments, func(a slack.Attachment) bool { return preview(a) && strconv.Itoa(a.ID) == id }) {
 		return failMap("cant_update_message")
 	}

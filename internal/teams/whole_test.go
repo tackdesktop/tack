@@ -1,0 +1,211 @@
+package teams
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/some-du6e/clack/internal/slack"
+)
+
+// What is sent again or to somebody else carries the whole of a message: these
+// are the kinds that lost something.
+
+const wholeID, wholeTS = "1700000009000", "1700000009.000000"
+
+// put has the message made of content and props in the chat, as it came and
+// as Teams answers with it; puts are what is sent of it.
+func put(t *testing.T, b *Bridge, p *fakePage, content string, props map[string]any) (ch string, m slack.Message, puts *[]string) {
+	t.Helper()
+	m = forwardedIn(t, b, chatID, content, props)
+	m.User = b.userID(b.tenant.Self)
+	ch, _ = b.idOf(chatID)
+	b.sess.World.Merge(ch, []slack.Message{m}, nil)
+	raw, _ := json.Marshal(map[string]any{"id": wholeID, "from": "8:orgid:me", "conversationLink": "https://x/conversations/" + chatID, "messagetype": "RichText/Html", "content": content, "properties": props})
+	puts = new([]string)
+	p.mu.Lock()
+	p.hook = func(method, url, body string, _ bool) (int, string) {
+		switch {
+		case method == "GET" && strings.Contains(url, "/messages/"+wholeID):
+			return 200, string(raw)
+		case method == "PUT":
+			var sent struct{ Content string }
+			_ = json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(body, "["), "]")), &sent)
+			*puts = append(*puts, sent.Content)
+			return 200, "{}"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	return ch, m, puts
+}
+
+func TestEditWhole(t *testing.T) {
+	typed := func(s string) string {
+		return `{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"` + s + `"}]}]}`
+	}
+	from := map[string]any{"originalMessageContext": map[string]any{"originalSender": "8:orgid:ana", "messageId": "1700000001000", "originalThreadId": chatID}}
+	quote := forwardStart + `><p>dela</p></blockquote>`
+	called := `<span itemscope="" itemtype="` + mentionType + `" itemid="0">Ana Modelo</span>`
+	for _, c := range []struct {
+		name, content string
+		props         map[string]any
+		blocks, want  string // want "": it is refused
+	}{
+		{"the word video", "<p>video</p>", nil, typed("certo"), "<p>certo</p>"},
+		{"the word video in bold", "<p>manda o <strong>video</strong></p>", nil, typed("certo"), "<p>certo</p>"},
+		{"a title and a rule, as the editor has them", "<h2>Tempo</h2><p>antes</p><hr><p>depois</p>", nil,
+			`{"type":"header","text":{"type":"plain_text","text":"Tempo :tada: <1> :nada:","emoji":true},"level":2},` + typed("antes!") + `,{"type":"divider"},` + typed("depois"),
+			"<h2>Tempo 🎉 &lt;1&gt; :nada:</h2><p>antes!</p><hr><p>depois</p>"},
+		{"what follows what it forwards", "<p>nota</p>" + quote + "<p>fim</p>", from, typed("certo"), "<p>certo</p>" + quote},
+		{"a quote that doesn't say where it is from", "<p>nota</p>" + quote, nil, typed("certo"), "<p>certo</p>"},
+		{"somebody called in what it forwards", "<p>nota</p>" + forwardStart + "><p>oi " + called + "</p></blockquote>", from, typed("certo"), "<p>certo</p>" + forwardStart + "><p>oi Ana Modelo</p></blockquote>"},
+		{"a video of another kind", `<p>nota</p><video src="https://eu-api.asm.skype.com/v1/objects/0-x/views/video" itemtype="http://schema.skype.com/Other">Video-Clip</video>`, nil, typed("certo"), ""},
+	} {
+		b, p, _ := serveRemoteAs(t, true)
+		ch, _, puts := put(t, b, p, c.content, c.props)
+		err := b.Edit(ch, wholeTS, slack.Message{Text: "certo", Blocks: json.RawMessage("[" + c.blocks + "]")})
+		if got := strings.Join(*puts, "|"); got != c.want || (err != nil) != (c.want == "") {
+			t.Errorf("%s: %q, not %q (%v)", c.name, got, c.want, err)
+		}
+	}
+}
+
+// A card goes only with its message: what would send it again without is refused.
+func TestUnpreviewKeepsCards(t *testing.T) {
+	link := `<p><a href="https://site.example/a">https://site.example/a</a></p>`
+	for name, card := range map[string]string{
+		"":             "",
+		"announcement": `{"contentType":"` + bannerCard + `","content":"{\"colorTheme\":\"blue\"}"}`,
+		"component":    `{"contentType":"` + loopCard + `","content":{"componentUrl":"https://site.example/a"}}`,
+		"voice":        `{"contentType":"` + audioCard + `","content":{"duration":"PT9S","media":[{"url":"https://eu-api.asm.skype.com/v1/objects/0-a/views/audio"}]}}`,
+	} {
+		b, p, _ := serveRemoteAs(t, true)
+		props := map[string]any{"links": `[{"url":"https://site.example/a","preview":{"title":"Título","description":"d"}}]`}
+		if card != "" {
+			props["cards"] = "[" + card + "]"
+		}
+		ch, _, puts := put(t, b, p, link, props)
+		if err := b.Unpreview(ch, wholeTS); (err != nil) != (card != "") || (len(*puts) == 0) != (card != "") {
+			t.Errorf("%q: %v, %v", name, err, *puts)
+		}
+	}
+}
+
+func TestForwardWhole(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	table := `<table><tr><td>Rota</td><td style="text-align: right">Tempo</td></tr><tr><td>busca</td><td style="text-align: right">340</td></tr></table>`
+	for _, c := range []struct {
+		name, content string
+		props         map[string]any
+		want          []string
+	}{
+		{"a table", table, nil, []string{"Alex Exemplo", "<table>", "busca", `<td style="text-align:right">`}},
+		{"a title", "<h1>Tempo</h1><p>de resposta</p>", nil, []string{"<h1>Tempo</h1><p>de resposta</p>"}},
+		{"what forwards another", "<p>veja</p>" + forwardStart + `><p>dela</p></blockquote>`, map[string]any{
+			"originalMessageContext": map[string]any{"originalSender": "8:orgid:ana", "messageId": "1700000001000", "originalThreadId": chatID,
+				"files": `[{"fileName":"plano.xlsx","objectUrl":"https://contoso.example/plano.xlsx"}]`}},
+			[]string{"Alex Exemplo", "veja", "Ana Modelo", "dela", "FILES plano.xlsx"}},
+		{"a clip", clipOf, nil, []string{"veja", "l/message/" + chatID + "/" + wholeID}},
+	} {
+		ch, m, _ := put(t, b, p, c.content, c.props)
+		got, files, err := b.forwarded(context.Background(), chatID, `<p><a href="https://`+b.tenant.Domain+`.slack.com/archives/`+ch+`/p`+strings.Replace(wholeTS, ".", "", 1)+`">x</a></p>`)
+		if strings.Contains(files, "plano.xlsx") {
+			got += "FILES plano.xlsx"
+		}
+		for _, w := range c.want {
+			if !strings.Contains(got, w) || err != nil {
+				t.Errorf("%s: no %q in %q, %v", c.name, w, got, err)
+			}
+		}
+		if strings.Contains(files, "asm.skype.com") {
+			t.Errorf("%s: a file nobody can open: %s", c.name, files)
+		}
+		if len(m.Attachments) > 0 && m.Attachments[0].IsShare {
+			only, _, _ := put(t, b, p, forwardStart+`><p>dela</p></blockquote>`, c.props)
+			if q := b.quoted(only, wholeTS); !strings.Contains(q, ">dela<") {
+				t.Errorf("an answer to it quotes nothing: %s", q)
+			}
+		}
+	}
+}
+
+// The words of a table's own tags are words in it.
+func TestTableOfTags(t *testing.T) {
+	for _, w := range []string{"td", "tr", "table"} {
+		_, blocks := toSlack(`<table><tr><td>Tag</td><td>Uso</td></tr><tr><td>`+w+`</td><td>x</td></tr></table>`, nil)
+		var bs []slackBlock
+		if json.Unmarshal(blocks, &bs) != nil || len(bs) != 1 || len(bs[0].Rows) != 2 || len(bs[0].Rows[1]) != 2 {
+			t.Errorf("%s: %s", w, blocks)
+		}
+	}
+}
+
+// A conversation whose last message is of people nobody told us about opens all
+// the same, and they have a name as soon as the directory gives it.
+func TestEventAtTheStart(t *testing.T) {
+	for _, kind := range []string{"DeleteMember", "AddMember"} {
+		p, tag := newFakePage(), strings.ToLower(kind)
+		key, was := "/api/csa/amer/api/v3/teams/users/me", `{"id":"1700000000500","messageType":"ThreadActivity/AddMember"}`
+		if !strings.Contains(p.answer[key], was) {
+			t.Fatal("no such message")
+		}
+		p.answer[key] = strings.Replace(p.answer[key], was, `{"id":"1700000000500","messageType":"ThreadActivity/`+kind+`","from":"19:m@thread.v2","content":"<`+tag+`><initiator>8:orgid:ana</initiator><target>8:orgid:foi1</target><target>8:orgid:foi2</target></`+tag+`>"}`, 1)
+		r := &Remote{page: p, write: true}
+		tn, err := r.tenant(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tn.Users = tn.Users[:1] // as when the directory didn't answer
+		b := New(tn, func(string, string, any) {})
+		b.remote = r
+		ln, err := Listen()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Serve(ln); err != nil {
+			t.Fatal(err)
+		}
+		c, err := b.Session().NewClient()
+		if err != nil {
+			t.Fatal(err)
+		}
+		us, err := c.UsersInfo(context.Background(), []string{b.userID("8:orgid:foi1"), b.userID("8:orgid:foi2")})
+		if err != nil {
+			t.Error(err)
+		}
+		named := map[string]bool{}
+		for _, u := range us {
+			named[u.ID] = u.RealName != ""
+		}
+		for _, mri := range []string{"8:orgid:foi1", "8:orgid:foi2"} {
+			if !named[b.userID(mri)] {
+				t.Errorf("%s: %s isn't anybody", kind, mri)
+			}
+		}
+		b.Close()
+	}
+}
+
+func TestEventNamesAndCounts(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	p.set("/beta/users/fetchShortProfile", `{"value":[{"mri":"8:orgid:bia","displayName":"Bia Modelo"},{"mri":"8:orgid:caio","displayName":"Caio Modelo"}]}`)
+	ch := b.byConv[chatID]
+	b.sess.World.SetRead(ch, "1700000004.000000")
+	raw := event("AddMember", "<addmember><initiator>8:orgid:ana</initiator><target>8:orgid:bia</target><target>8:orgid:caio</target><target>8:orgid:sumiu</target></addmember>")
+	for range 2 {
+		if err := b.sync(ch, []rawMessage{raw}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if bia, caio, gone := b.nameOf(b.userID("8:orgid:bia")), b.nameOf(b.userID("8:orgid:caio")), b.nameOf(b.userID("8:orgid:sumiu")); bia != "Bia Modelo" || caio != "Caio Modelo" || gone != unknownName {
+		t.Errorf("%q, %q and %q", bia, caio, gone)
+	}
+	if n := p.count("fetchShortProfile"); n > 2 { // the start's, and one for the event
+		t.Errorf("the directory was asked %d times", n)
+	}
+	if n := call("client.counts")["ims"].([]any)[0].(map[string]any)["mention_count"]; n != 0.0 {
+		t.Errorf("people who came are %v unread messages", n)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -53,8 +54,8 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	}
 	subject := ""
 	_ = json.Unmarshal(old.Properties["subject"], &subject)
-	at := strings.Index(old.Content, forwardStart)
-	if at >= 0 && old.MessageType != "Text" {
+	_, forwards := old.forwards()
+	if len(forwards) > 0 {
 		maps.Copy(props, forwardProps(old))
 		if subject != "" { // the forwarded message's
 			props["subject"], subject = subject, ""
@@ -65,6 +66,9 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 		props["subject"] = subject
 	}
 	quotes, pictures := partsOf(old)
+	if slices.ContainsFunc(pictures, func(n *html.Node) bool { return n.Data == "video" && !playsHere(n) }) { // shown as words, and would be saved as them
+		return "", nil, errors.New("teams: mensagem com vídeo que não toca aqui não pode ser editada aqui")
+	}
 	missing := ""
 	kept := false
 	for _, q := range quotes {
@@ -81,11 +85,15 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	for _, p := range pictures {
 		content += "<p>" + outer(p) + "</p>"
 	}
-	if at >= 0 && old.MessageType != "Text" { // what it forwards stays at its end
-		content += old.Content[at:]
+	for _, f := range forwards { // what it forwards stays at its end
+		content += uncalled.ReplaceAllString(f.raw, "$1")
 	}
 	return content, props, nil
 }
+
+// uncalled is a mention in what a message forwards: its number is of a list
+// that an edit writes anew, and it calls nobody.
+var uncalled = regexp.MustCompile(`(?s)<span[^>]*itemtype="` + regexp.QuoteMeta(mentionType) + `"[^>]*>(.*?)</span>`)
 
 // carded reports whether m has a card, shown as one here or not.
 func carded(m rawMessage) bool {
@@ -166,12 +174,13 @@ func without(old rawMessage, f slack.File) (string, obj, error) {
 		return "", nil, errNoSuchFile
 	}
 	var out strings.Builder
-	found, clip := false, false // clip: in the one that leaves
+	found, clip, read := false, false, 0 // clip: in the one that leaves
 	for z := html.NewTokenizer(strings.NewReader(old.Content)); ; {
 		if z.Next() == html.ErrorToken {
 			break
 		}
 		raw := string(z.Raw())
+		read += len(raw)
 		t := z.Token()
 		if clip {
 			clip = t.Type != html.EndTagToken || t.Data != "video"
@@ -184,7 +193,7 @@ func without(old rawMessage, f slack.File) (string, obj, error) {
 					src = pictureAt(src)
 				}
 				if a.Key == "src" && src != "" && slackID("F", old.ID+src) == f.ID {
-					found, clip, raw = true, t.Data == "video", ""
+					found, clip, raw = true, t.Data == "video" && strings.Contains(old.Content[read:], "</video"), ""
 				}
 			}
 		}
@@ -219,6 +228,7 @@ func partsOf(m rawMessage) (quotes, pictures []*html.Node) {
 	walk = func(n *html.Node) {
 		kind := attr(n, "itemtype")
 		switch {
+		case n.Type == html.TextNode:
 		case n.Data == "blockquote":
 			if kind == replyType {
 				quotes = append(quotes, n)

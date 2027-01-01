@@ -308,7 +308,7 @@ func (b *Bridge) Unpreview(ch, ts string) error {
 	if err != nil {
 		return logged(err)
 	}
-	if len(cards(old)) > 0 || old.MessageType != "RichText/Html" {
+	if carded(old) || old.MessageType != "RichText/Html" {
 		return logged(errNotHere)
 	}
 	props := sameProps(old)

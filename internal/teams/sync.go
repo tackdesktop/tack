@@ -189,6 +189,9 @@ func (b *Bridge) translate(raw rawMessage) (m slack.Message, root string, delete
 		return m, "", false, false
 	}
 	b.meet(mriOf(tm.From), tm.IMDisplayName)
+	for _, mri := range tm.with {
+		b.meet(mri, "")
+	}
 	m, ok, err := b.message(tm)
 	if err != nil || !ok {
 		return m, "", false, false
@@ -212,7 +215,6 @@ func (b *Bridge) alongside(m slack.Message, mris []string) []slack.Message {
 	}
 	out := make([]slack.Message, len(mris))
 	for i, mri := range mris {
-		b.meet(mri, "")
 		t, was := at-int64(len(mris)-i), m.User
 		out[i] = m
 		out[i].User, out[i].TS = b.userID(mri), fmt.Sprintf("%d.%06d", t/1e6, t%1e6)
@@ -230,8 +232,42 @@ func (b *Bridge) alongsideIn(raw rawMessage, m slack.Message) []slack.Message {
 	return b.alongside(m, tm.with)
 }
 
+// presents asks the directory who the people of raws' events are, those it
+// wasn't asked about: an event has their ids, and nobody's name.
+func (b *Bridge) presents(raws []rawMessage) {
+	if b.remote == nil {
+		return
+	}
+	var ask []string
+	for _, raw := range raws {
+		if raw.MessageType != "ThreadActivity/AddMember" && raw.MessageType != "ThreadActivity/DeleteMember" {
+			continue
+		}
+		tm, _, _ := raw.message()
+		for _, mri := range append(tm.others(), mriOf(tm.From)) {
+			if b.nameless(mri) && !slices.Contains(ask, mri) {
+				ask = append(ask, mri)
+			}
+		}
+	}
+	b.introduce(ask)
+}
+
+// nameless reports a person to ask the directory about: one not known, or whose
+// name it wasn't asked for yet.
+func (b *Bridge) nameless(mri string) bool {
+	if mri == b.tenant.Self || !strings.HasPrefix(mri, "8:") && !strings.HasPrefix(mri, "28:") {
+		return false
+	}
+	u, known := b.person(b.userID(mri))
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !known || u.Name == unknownName && !b.asked[mri]
+}
+
 // merge stores a page and returns the thread roots it lacks.
 func (b *Bridge) merge(ch string, raws []rawMessage) (missing []string) {
+	b.presents(raws)
 	var posts []slack.Message
 	replies, have := map[string][]slack.Message{}, map[string]bool{}
 	seen, over := map[string]bool{}, began(raws)
@@ -281,7 +317,9 @@ func (b *Bridge) meet(mri, name string) {
 	b.umu.Lock()
 	b.users[id] = u
 	b.umu.Unlock()
-	b.sess.World.PutUser(b.user(u))
+	if b.sess != nil {
+		b.sess.World.PutUser(b.user(u))
+	}
 }
 
 // localZone is this Mac's time zone, by name.
@@ -653,7 +691,7 @@ func (b *Bridge) managers(ch string) []string {
 func (b *Bridge) introduce(mris []string) {
 	var ask []string
 	for _, m := range mris {
-		if _, known := b.person(b.userID(m)); !known {
+		if _, known := b.person(b.userID(m)); !known || b.nameless(m) {
 			ask = append(ask, m)
 		}
 	}
@@ -664,6 +702,11 @@ func (b *Bridge) introduce(mris []string) {
 	if err != nil {
 		log.Printf("teams: %v", err)
 	}
+	b.mu.Lock()
+	for _, m := range ask {
+		b.asked[m] = err == nil // one it doesn't name isn't asked about at every event
+	}
+	b.mu.Unlock()
 	for _, m := range ask {
 		b.meet(m, got[m].Name)
 		if u, ok := got[m]; ok {
@@ -830,6 +873,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			later[raw.ID] = true
 		}
 	}
+	b.presents(raws)
 	seen, pinned, over, moved := map[string]bool{}, (*rawMessage)(nil), began(raws), false
 	var ms []slack.Message
 	for _, raw := range raws {

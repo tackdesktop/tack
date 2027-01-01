@@ -869,6 +869,9 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		if msg, _, ok := m.message(); ok && m.ID != "" && rootOf(msg) == "" {
 			t.Messages[conv] = []Message{msg}
 			see(mriOf(m.From), m.IMDisplayName)
+			for _, mri := range append(msg.others(), mriOf(msg.From)) { // an event's
+				see(mri, "")
+			}
 		}
 		if unread && horizon > 0 {
 			t.LastRead[conv] = int64(horizon)

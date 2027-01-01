@@ -16,6 +16,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // The viewer's own settings in Teams: availability, status message, what is
@@ -406,10 +407,30 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 		if !ok {
 			return tr("(mensagem que não foi possível encaminhar)")
 		}
-		for _, f := range m.Files {
+		files, text := m.Files, ""
+		if m.Text != "" || len(files) > 0 || !slices.ContainsFunc(m.Attachments, func(a slack.Attachment) bool { return a.IsShare }) {
+			text = b.passed(m.User, m.Blocks, m.Text)
+		}
+		for _, a := range m.Attachments { // what it forwards
+			if !a.IsShare {
+				continue
+			}
+			var blocks json.RawMessage
+			if len(a.MessageBlocks) > 0 {
+				blocks = a.MessageBlocks[0].Message.Blocks
+			}
+			files, text = append(slices.Clone(files), a.Files...), text+b.passed(a.AuthorID, blocks, a.Text)
+		}
+		for _, f := range files {
 			key, picture := strings.CutPrefix(f.URLPrivate, b.base+"img/teams/media/")
 			switch {
 			case err != nil:
+			case isClip(f.URLPrivate): // it plays only where it is
+				text += `<p>` + html.EscapeString(f.Title)
+				if at := b.linkTo(p[1], p[2]+"."+p[3]); at != "" {
+					text += ` (<a href="` + html.EscapeString(at) + `">` + say("open in Teams", "abrir no Teams") + `</a>)`
+				}
+				text += `</p>`
 			case picture:
 				var html string
 				if html, err = b.copyPicture(ctx, conv, key, f.Name); err == nil {
@@ -419,9 +440,7 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 				docs = append(docs, document{Name: f.Name, URL: f.URLPrivate, UID: uuid()}.property())
 			}
 		}
-		text, _ := toTeams(m.Blocks, m.Text, b.who, b.emojiHTML)
-		text = pictureLink.ReplaceAllString(spans.ReplaceAllString(text, ""), "")
-		return `<blockquote><p><strong>` + html.EscapeString(b.nameOf(m.User)) + `</strong></p>` + text + `</blockquote>`
+		return `<blockquote>` + text + `</blockquote>`
 	})
 	if err != nil {
 		return "", "", err
@@ -431,6 +450,16 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 		files = string(raw)
 	}
 	return text + pics, files, nil
+}
+
+// passed is what somebody wrote, to be sent in another message: their name, and
+// the text without what only works where it was.
+func (b *Bridge) passed(user string, blocks json.RawMessage, text string) string {
+	content := ""
+	if text != "" || len(blocks) > 0 {
+		content, _ = toTeams(blocks, text, b.who, b.emojiHTML)
+	}
+	return `<p><strong>` + html.EscapeString(b.nameOf(user)) + `</strong></p>` + pictureLink.ReplaceAllString(spans.ReplaceAllString(content, ""), "")
 }
 
 // copyPicture sends a picture a message showed to another conversation.

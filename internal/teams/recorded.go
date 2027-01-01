@@ -32,20 +32,24 @@ const (
 )
 
 var (
-	clipPath   = regexp.MustCompile(`^/v1/objects/[A-Za-z0-9._-]+/views/(?:video|audio|original)$`)
+	clipPath   = regexp.MustCompile(`^/v1/objects/[A-Za-z0-9][A-Za-z0-9._-]*/views/(?:video|audio|original)$`)
+	clipHost   = regexp.MustCompile(`^[a-z0-9-]+(?:\.[a-z0-9-]+)+$`)
 	clipLength = regexp.MustCompile(`^PT(?:(\d{1,3})H)?(?:(\d{1,4})M)?(?:(\d{1,5})(?:\.\d+)?S)?$`)
 )
 
 // isClip reports the address of a clip's video or sound.
 func isClip(link string) bool {
 	u, err := url.Parse(link)
-	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && mediaHost(u.Hostname()) && clipPath.MatchString(u.Path)
+	return err == nil && u.Scheme == "https" && u.User == nil && clipHost.MatchString(u.Host) && mediaHost(u.Host) && clipPath.MatchString(u.Path)
 }
+
+// playsHere reports whether n is a clip that is shown as a file.
+func playsHere(n *html.Node) bool { return attr(n, "itemtype") == clipType && isClip(attr(n, "src")) }
 
 // clip is the one in n as Slack's video clips are.
 func (b *Bridge) clip(msg string, n *html.Node) (f slack.File, ok bool) {
 	src := attr(n, "src")
-	if attr(n, "itemtype") != clipType || !isClip(src) {
+	if !playsHere(n) {
 		return f, false
 	}
 	still := strings.TrimSuffix(src, "video") + "thumbnail"
@@ -145,8 +149,9 @@ func (r *Remote) clipPiece(ctx context.Context, at string, off int64) (p clipPie
 	link, _ := json.Marshal(at)
 	expr := `(async () => {
 		` + mediaToken() + `
-		const stop = new AbortController();
-		const response = await fetch(` + string(link) + `, {signal: stop.signal, headers: {Authorization: 'skype_token ' + cache.token, 'x-ms-client-version': '1415/1.0.0.2018090100', Range: 'bytes=` + strconv.FormatInt(off, 10) + `-'}});
+		const link = ` + string(link) + `, from = ` + strconv.FormatInt(off, 10) + `, stop = new AbortController();
+		const ask = (range, signal) => fetch(link, {signal, headers: {Authorization: 'skype_token ' + cache.token, 'x-ms-client-version': '1415/1.0.0.2018090100', Range: 'bytes=' + range}});
+		const response = await ask(from + '-', stop.signal);
 		if (response.status === 401) cache.token = '';
 		if (!response.ok || !response.body) return {results: [{status: response.ok ? 502 : response.status, body: null}]};
 		const whole = response.status !== 206, most = whole ? ` + strconv.Itoa(wholeClip) + ` : ` + strconv.Itoa(pieceOfClip) + `;
@@ -159,9 +164,18 @@ func (r *Remote) clipPiece(ctx context.Context, at string, off int64) (p clipPie
 		}
 		if (!ended) stop.abort();
 		if (whole && !ended) return {results: [{status: 413, body: null}]};
+		// how much there is from here on. A service may give less than what was asked
+		// for, and only this header tells; when the page can't read it, one more byte is asked for
+		const all = /\/(\d+)\s*$/.exec(response.headers.get('Content-Range') || '');
+		let left = all ? Number(all[1]) - from : ended ? size : Number(response.headers.get('Content-Length')) || 0;
+		if (!whole && !all && ended) {
+			const more = await ask((from + size) + '-' + (from + size));
+			if (more.body) more.body.cancel();
+			if (more.status !== 416) left = 0;
+		}
 		let text = '';
 		for (const part of parts) for (let i = 0; i < part.length; i += 0x8000) text += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
-		return {results: [{status: 200, body: {base64: btoa(text), whole, left: ended ? size : Number(response.headers.get('Content-Length')) || 0}}]};
+		return {results: [{status: 200, body: {base64: btoa(text), whole, left}}]};
 	})()`
 	if err = r.run(ctx, "vídeo", expr, &p); err != nil {
 		return p, nil, err

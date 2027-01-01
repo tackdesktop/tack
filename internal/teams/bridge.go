@@ -489,7 +489,7 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		switch m.Event {
 		case "channel_join":
 			out.Text = "<@" + out.User + tr("> entrou")
-			if _, known := b.person(b.userID(m.by)); known && m.by != m.From && strings.HasPrefix(m.by, "8:") {
+			if who, known := b.person(b.userID(m.by)); known && who.Name != unknownName && m.by != m.From && strings.HasPrefix(m.by, "8:") {
 				out.Inviter = b.userID(m.by)
 			}
 		case "channel_leave":
@@ -588,6 +588,14 @@ func (b *Bridge) history(ws *demo.Workspace, id, conv string) error {
 	at := map[string]int{}
 	replies := map[string][]slack.Message{}
 	for _, tm := range b.tenant.Messages[conv] {
+		for _, mri := range append([]string{mriOf(tm.From)}, tm.with...) {
+			if _, known := b.person(b.userID(mri)); !known {
+				b.meet(mri, "")
+				if u, ok := b.person(b.userID(mri)); ok {
+					ws.Users = append(ws.Users, b.user(u))
+				}
+			}
+		}
 		m, ok, err := b.message(tm)
 		if err != nil {
 			return err
@@ -621,12 +629,17 @@ func (b *Bridge) history(ws *demo.Workspace, id, conv string) error {
 		p.ReplyUsersN = len(p.ReplyUsers)
 		replies[rts] = append(replies[rts], m)
 	}
-	if n := b.tenant.Unread[conv]; n > 0 && n <= len(posts) {
-		u := demo.Unread{LastRead: "0000000001.000000"}
-		if n < len(posts) {
-			u.LastRead = posts[len(posts)-n-1].TS
+	if n := b.tenant.Unread[conv]; n > 0 {
+		u, from := demo.Unread{LastRead: "0000000001.000000"}, len(posts)
+		for ; from > 0 && (n > 0 || !strings.HasSuffix(posts[from-1].TS, "000")); from-- { // the others of an event go with it
+			if strings.HasSuffix(posts[from-1].TS, "000") {
+				n--
+			}
 		}
-		for _, m := range posts[len(posts)-n:] {
+		if from > 0 {
+			u.LastRead = posts[from-1].TS
+		}
+		for _, m := range posts[from:] {
 			if strings.Contains(m.Text, "<@"+demo.SelfID+">") {
 				u.Mentions++
 			}

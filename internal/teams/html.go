@@ -230,9 +230,7 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 		w.children(n, st, link)
 		w.cur = append(w.cur, textEl("  ", style{}, ""))
 	case "video":
-		switch src := attr(n, "src"); {
-		case attr(n, "itemtype") == clipType && isClip(src) && !quoted(n): // shown as a file (videoclip.go)
-		default: // its text is for who can't play it
+		if !playsHere(n) || quoted(n) { // else shown as a file (recorded.go); its text is for who can't play it
 			w.cur = append(w.cur, textEl("🎬 "+say("Video clip", "Clipe de vídeo"), st, link))
 		}
 	case "img", "emoji":
@@ -531,10 +529,28 @@ type slackEl struct {
 	Elements []slackEl       `json:"elements"`
 }
 
-// toTeams translates the composer's rich_text blocks to Teams' message
-// HTML and its mentions property.
+// slackBlock is a block of a message: rich text, or one of those that stand
+// between its parts.
+type slackBlock struct {
+	Type     string          `json:"type"`
+	Elements json.RawMessage `json:"elements"`
+	Text     json.RawMessage `json:"text"` // a header's
+	Level    int             `json:"level"`
+	Rows     [][]struct {
+		Text     string    `json:"text"`
+		Elements []slackEl `json:"elements"`
+	} `json:"rows"` // a table's
+	Columns []struct {
+		Align string `json:"align"`
+	} `json:"column_settings"`
+}
+
+var shortcode = regexp.MustCompile(`:[a-z0-9_+'-]+(?:::skin-tone-[2-6])?:`)
+
+// toTeams translates the composer's blocks to Teams' message HTML and its
+// mentions property.
 func toTeams(blocks json.RawMessage, text string, who func(slackID string) (person, bool), emoji func(name string) string) (string, []Mention) {
-	var bs []slackEl
+	var bs []slackBlock
 	if json.Unmarshal(blocks, &bs) != nil || len(bs) == 0 {
 		return "<p>" + strings.ReplaceAll(html.EscapeString(text), "\n", "<br>") + "</p>", nil
 	}
@@ -613,11 +629,14 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 		return b.String()
 	}
 	var out strings.Builder
-	for _, b := range bs {
-		if b.Type != "rich_text" {
-			continue
+	titled := func(level int, s string) {
+		if s != "" {
+			h := "h" + strconv.Itoa(min(max(level, 1), 3))
+			out.WriteString("<" + h + ">" + s + "</" + h + ">")
 		}
-		for _, e := range b.Elements {
+	}
+	rich := func(els []slackEl) {
+		for _, e := range els {
 			switch e.Type {
 			case "rich_text_list":
 				tag := "ul"
@@ -647,15 +666,47 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 			case "rich_text_divider":
 				out.WriteString("<hr>")
 			case "rich_text_header":
-				if s := inline(e.Elements); s != "" {
-					h := "h" + strconv.Itoa(min(max(e.Level, 1), 3))
-					out.WriteString("<" + h + ">" + s + "</" + h + ">")
-				}
+				titled(e.Level, inline(e.Elements))
 			default:
 				if s := inline(e.Elements); s != "" {
 					out.WriteString("<p>" + s + "</p>")
 				}
 			}
+		}
+	}
+	for _, b := range bs {
+		switch b.Type {
+		case "rich_text":
+			var els []slackEl
+			_ = json.Unmarshal(b.Elements, &els)
+			rich(els)
+		case "header":
+			var t struct{ Text string }
+			_ = json.Unmarshal(b.Text, &t)
+			titled(b.Level, shortcode.ReplaceAllStringFunc(html.EscapeString(t.Text), func(s string) string {
+				if name := strings.Trim(s, ":"); emojiText(name) != s {
+					return emoji(name)
+				}
+				return s
+			}))
+		case "divider":
+			out.WriteString("<hr>")
+		case "table":
+			out.WriteString("<table><tbody>")
+			for _, r := range b.Rows {
+				out.WriteString("<tr>")
+				for i, c := range r {
+					open := "<td>"
+					if i < len(b.Columns) && (b.Columns[i].Align == "center" || b.Columns[i].Align == "right") {
+						open = `<td style="text-align:` + b.Columns[i].Align + `">`
+					}
+					out.WriteString(open + html.EscapeString(c.Text))
+					rich(c.Elements)
+					out.WriteString("</td>")
+				}
+				out.WriteString("</tr>")
+			}
+			out.WriteString("</tbody></table>")
 		}
 	}
 	return out.String(), mentions

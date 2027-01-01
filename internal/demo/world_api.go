@@ -640,6 +640,10 @@ func (w *World) mark(ch, ts string) any {
 	return okMap()
 }
 
+// quietly are the messages that leave a conversation of another service as read
+// as it was: nobody wrote them.
+var quietly = []string{"huddle_thread", "channel_join", "channel_leave"}
+
 // unreadLocked counts a conversation's unread messages and mentions:
 // messages from others after the read cursor. In a DM or group DM each
 // one counts as a mention (Slack's badge); in a channel the live ones
@@ -651,7 +655,7 @@ func (w *World) unreadLocked(c *slack.Conversation) (unread, mentions int) {
 		if !tsBefore(lr, m.TS) {
 			break
 		}
-		if m.User == SelfID || m.Hidden || w.custom != nil && m.Subtype == "huddle_thread" {
+		if m.User == SelfID || m.Hidden || w.custom != nil && slices.Contains(quietly, m.Subtype) {
 			continue
 		}
 		unread++

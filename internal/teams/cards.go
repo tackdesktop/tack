@@ -632,14 +632,21 @@ func clip(s string, n int) string {
 
 // openInTeams shows a card's message in Teams, signed in as here.
 func (b *Bridge) openInTeams(ch, ts string) {
+	if link := b.linkTo(ch, ts); link != "" && b.OpenCall != nil {
+		b.OpenCall(link)
+	}
+}
+
+// linkTo is a message's address in Teams.
+func (b *Bridge) linkTo(ch, ts string) string {
 	conv, ok := b.convOf(ch)
-	if !ok || b.OpenCall == nil {
-		return
+	if !ok {
+		return ""
 	}
 	id := teamsID(ts)
 	link := "https://teams.microsoft.com/l/message/" + url.PathEscape(conv) + "/" + id
 	if m, ok := b.sess.World.Message(ch, ts); ok && m.ThreadTS != "" && m.ThreadTS != ts {
 		link += "?parentMessageId=" + teamsID(m.ThreadTS)
 	}
-	b.OpenCall(link)
+	return link
 }

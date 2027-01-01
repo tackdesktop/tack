@@ -18,6 +18,9 @@ func (w *blockWriter) table(n *html.Node) bool {
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode {
+				continue
+			}
 			switch c.Data {
 			case "table":
 				nested = true

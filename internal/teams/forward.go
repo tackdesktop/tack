@@ -32,6 +32,7 @@ type forward struct {
 	Files   json.RawMessage `json:"files"`
 
 	content string
+	raw     string // with the quote's own tags
 }
 
 // forwards takes the messages that m forwards out of its content: rest is what
@@ -52,7 +53,7 @@ func (m rawMessage) forwards() (rest string, out []forward) {
 			break
 		}
 		size, inside := quoteAt(rest[at:])
-		f := forward{content: inside}
+		f := forward{content: inside, raw: rest[at : at+size]}
 		inner(m.Properties[name], &f)
 		if size == 0 || f.Sender == "" {
 			break

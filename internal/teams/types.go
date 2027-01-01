@@ -39,6 +39,14 @@ type Message struct {
 	with        []string // the others of the same event, MRIs, before From
 }
 
+// others are who an event of people names besides From.
+func (m Message) others() []string {
+	if m.by == "" {
+		return m.with
+	}
+	return append([]string{m.by}, m.with...)
+}
+
 // Properties are the message properties the bridge reads. Mentions is a
 // JSON array inside a string, as Teams sends it.
 type Properties struct {

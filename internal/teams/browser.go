@@ -750,9 +750,9 @@ func (b *Browser) call(ctx context.Context, session, method string, params, out 
 // send is call, for a browser that is only starting too.
 func (b *Browser) send(ctx context.Context, session, method string, params, out any) error {
 	b.mu.Lock()
-	if b.dead != nil {
+	if dead := b.dead; dead != nil {
 		b.mu.Unlock()
-		return b.dead
+		return dead
 	}
 	b.next++
 	id, ch := b.next, make(chan cdpReply, 1)
