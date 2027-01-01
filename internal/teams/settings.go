@@ -469,8 +469,8 @@ func inLines(s string) string { return strings.ReplaceAll(html.EscapeString(s), 
 // dated is a date in a card. In a text it can't say "tomorrow": it is read later.
 var dated = regexp.MustCompile(`<!date\^[^|>]*\|([^>]*)>`)
 
-// cardText is a card's words and links, for where the card itself can't go. What was
-// said already isn't said again.
+// cardText is a card's words and links, for where the card itself can't go, but for
+// what it begins with that was said already.
 func (b *Bridge) cardText(blocks json.RawMessage, already string) string {
 	var list []any
 	if json.Unmarshal(blocks, &list) != nil {
@@ -503,16 +503,30 @@ func (b *Bridge) cardText(blocks json.RawMessage, already string) string {
 		return ""
 	}
 	doc := richtext.FromMessage(cardNames{b}, &slack.Message{Blocks: raw})
-	var lines []string
-	for _, l := range strings.Split(richtext.PlainText(doc), "\n") {
-		if t := strings.TrimSpace(l); t != "" && (slices.Contains(lines, l) || strings.Contains("\n"+already+"\n", "\n"+t+"\n")) {
-			continue
+	for i := range doc.Blocks {
+		if bl := &doc.Blocks[i]; bl.Kind == richtext.Context { // it has its words twice
+			bl.Children = nil
 		}
-		lines = append(lines, l)
 	}
-	said := strings.TrimSpace(strings.Join(lines, "\n"))
+	var to []string // the addresses, out of the way of the escaping
+	said := richtext.PlainTextWith(doc, func(s richtext.Span) (string, bool) {
+		if s.Kind != richtext.Link || !safeURL(s.URL) || s.Text == "" {
+			return "", false
+		}
+		to = append(to, `<a href="`+html.EscapeString(s.URL)+`">`+html.EscapeString(s.Text)+`</a>`)
+		return "\x02" + strconv.Itoa(len(to)-1) + "\x02", true
+	})
+	said = strings.TrimSpace(said)
+	if rest, ok := strings.CutPrefix(said, strings.TrimSpace(already)); ok && (rest == "" || rest[0] == '\n') {
+		said = strings.TrimSpace(rest)
+	}
 	if said != "" {
-		said = "<p>" + inLines(said) + "</p>"
+		said = "<p>" + mdKept.ReplaceAllStringFunc(inLines(said), func(m string) string {
+			if n, err := strconv.Atoi(strings.Trim(m, "\x02")); err == nil && n < len(to) {
+				return to[n]
+			}
+			return ""
+		}) + "</p>"
 	}
 	return said + links
 }

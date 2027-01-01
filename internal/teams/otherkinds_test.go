@@ -3,6 +3,7 @@ package teams
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
@@ -117,6 +118,10 @@ func TestMarkdownLinks(t *testing.T) {
 		{`<a href="javascript:alert(1)">aqui</a>`, "aqui", ""},
 		{"[aqui](javascript:alert(1))", "[aqui](javascript:alert(1))", ""},
 		{"xhttps://site.example", "xhttps://site.example", ""},
+		{"“" + a + "” —" + a, "“" + a + "” —" + a, a},
+		{"https://... e https://", "https://... e https://", ""},
+		{"[`file.go`](" + a + ") e `x`", "file.go e x", a},
+		{"```\n[`file.go`](" + a + ")\n```", "[`file.go`](" + a + ")", ""},
 	} {
 		raw := rawOf(c.said, nil)
 		raw.MessageType = markdownKind
@@ -140,9 +145,23 @@ func TestMarkdownLinks(t *testing.T) {
 			t.Errorf("%s: %d links in %s", c.said, n, m.Blocks)
 		}
 	}
-	raw := rawOf("corpo", map[string]any{"subject": "R&D"})
+	calls := `[{"@type":"http://schema.skype.com/Mention","itemid":0,"mri":"8:orgid:ana","mentionType":"person","displayName":"Ana"}]`
+	raw := rawOf(`[<at id="0">Ana</at> e R&amp;D &lt;x&gt;](`+a+`)`, map[string]any{"mentions": calls})
 	raw.MessageType = markdownKind
 	m, _, _, _ := b.translate(raw)
+	if got := richtext.PlainText(richtext.FromMessage(cardNames{b}, &slack.Message{Blocks: m.Blocks})); got != "@Ana Modelo e R&D <x>" {
+		t.Errorf("somebody called in a link: %q", got)
+	}
+	for _, much := range []string{a + strings.Repeat(")", 200_000), strings.Repeat("`x` ", 50_000), strings.Repeat("[", 200_000), strings.Repeat("["+a+"](", 5000)} {
+		at := time.Now()
+		markdown(much, nil)
+		if d := time.Since(at); d > 2*time.Second {
+			t.Errorf("%.20s… took %v", much, d)
+		}
+	}
+	raw = rawOf("corpo", map[string]any{"subject": "R&D"})
+	raw.MessageType = markdownKind
+	m, _, _, _ = b.translate(raw)
 	if got := richtext.PlainText(richtext.FromMessage(cardNames{b}, &slack.Message{Blocks: m.Blocks})); got != "R&D\ncorpo" {
 		t.Errorf("with a subject: %q", got)
 	}

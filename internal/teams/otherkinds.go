@@ -92,8 +92,10 @@ var (
 	mdTag    = regexp.MustCompile(`</?(?:p|div|span|at|a|b|i|u|s|em|strong|code|pre|br|hr|ul|ol|li|h[1-6]|blockquote|table|thead|tbody|tr|t[dh]|img|del|su[bp])(?:\s[^>]*)?/?>`)
 
 	// Markdown's own links: [words](address), <address>, and one by itself
-	mdLinks = regexp.MustCompile(`(!?)\[([^\[\]\n]*(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\(<?(https?://(?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+"[^"\n]*")?\)|<(https?://[^\s<>|]+)>|https?://[^\s<>\[\]|\x02]+`)
+	mdLinks = regexp.MustCompile(`(!?)\[([^\[\]\n]*(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\(<?(https?://(?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+"[^"\n]*")?\)|<(https?://[^\s<>|]+)>|https?://[^\s<>\[\]|\x02“”‘’«»]+`)
 	mdKept  = regexp.MustCompile("\x02(\\d+)\x02")
+	mdBlock = regexp.MustCompile("(?s)```.*?(?:```|$)")
+	mdCoded = regexp.MustCompile("\\[`([^`\\[\\]\n]+)`\\]\\((https?://[^\\s<>]+)\\)")
 	// what Slack's reader of Markdown would take for emphasis in an address
 	mdPlain = strings.NewReplacer("*", "%2A", "__", "_%5F", "~~", "~%7E", "`", "%60", "|", "%7C")
 )
@@ -117,11 +119,11 @@ func markdown(s string, who func(itemid int, name string) string) (text string, 
 	words := func(s string) string { return html.UnescapeString(mdTag.ReplaceAllString(s, "")) }
 	link := func(to, label string) string {
 		label = strings.Join(strings.Fields(marks.ReplaceAllString(label, "")), " ")
-		if label = escape(label); strings.Contains(label, "\x02") { // somebody is called in it
+		if strings.Contains(label, "\x02") { // somebody is called in it
 			return label
 		}
 		if to = "<" + escape(mdPlain.Replace(to)); label != "" {
-			to += "|" + label
+			to += "|" + escape(label)
 		}
 		return keep(to + ">")
 	}
@@ -164,34 +166,52 @@ func markdown(s string, who func(itemid int, name string) string) (text string, 
 				b.WriteString(whole)
 			default:
 				to := addressOnly(whole)
-				b.WriteString(link(to, "") + whole[len(to):])
+				if _, host, _ := strings.Cut(to, "://"); host != "" {
+					b.WriteString(link(to, ""))
+				} else {
+					to = ""
+				}
+				b.WriteString(whole[len(to):])
 			}
 		}
 		return b.String() + s[at:]
 	}
-	out, at := "", 0
-	for _, c := range mdFence.FindAllStringIndex(s, -1) { // code is as it is
-		out, at = out+links(s[at:c[0]])+s[c[0]:c[1]], c[1]
-	}
-	out += links(s[at:])
+	// code is as it is, but for what is a link's words: that goes without its marks
+	s = between(s, mdBlock, func(s string) string { return mdCoded.ReplaceAllString(s, "[$1]($2)") })
+	out := between(s, mdFence, links)
 	blocks, _ = json.Marshal([]any{obj{"type": "markdown", "text": back(escape(out))}})
 	return back(escape(strings.TrimSpace(marks.ReplaceAllString(out, "")))), blocks
 }
 
+// between is s with f done to what is between the matches of re.
+func between(s string, re *regexp.Regexp, f func(string) string) string {
+	var b strings.Builder
+	at := 0
+	for _, m := range re.FindAllStringIndex(s, -1) {
+		b.WriteString(f(s[at:m[0]]))
+		b.WriteString(s[m[0]:m[1]])
+		at = m[1]
+	}
+	b.WriteString(f(s[at:]))
+	return b.String()
+}
+
 func isWord(c byte) bool {
-	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // addressOnly is an address by itself without what the sentence has after it: its full stop,
 // the end of a bold, the parenthesis it is in.
 func addressOnly(s string) string {
+	open, end := strings.Count(s, "("), strings.Count(s, ")")
 	for s != "" {
 		switch s[len(s)-1] {
 		case '.', ',', ';', ':', '!', '?', '\'', '"', '*', '_', '~', '`':
 		case ')':
-			if strings.Count(s, "(") >= strings.Count(s, ")") {
+			if open >= end {
 				return s
 			}
+			end--
 		default:
 			return s
 		}

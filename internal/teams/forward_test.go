@@ -275,7 +275,17 @@ func TestQuotedPosts(t *testing.T) {
 	if got, want := b.cardText(json.RawMessage(card), "Deploy ok"), `<p>em 🚀 produção</p><p><a href="https://site.example/d">🚀 Ver</a></p>`; got != want {
 		t.Errorf("a card: %s", got)
 	}
-	if got := b.passed("Ana", json.RawMessage(`[{"type":"markdown","text":"**Oi** <https://site.example/a|aqui>"}]`), "x"); !strings.Contains(got, "<p>Oi aqui</p>") {
+	// what is there twice because it is so stays twice
+	card = `[{"type":"section","fields":[{"type":"mrkdwn","text":"*Build*\nok"},{"type":"mrkdwn","text":"*Testes*\nfalhou"},{"type":"mrkdwn","text":"*Lint*\nok"},{"type":"mrkdwn","text":"*Deploy*\nfalhou"}]},{"type":"context","elements":[{"type":"mrkdwn","text":"No Teams: Aprovar"}]}]`
+	got := b.cardText(json.RawMessage(card), "ok")
+	if strings.Count(got, "ok") != 2 || strings.Count(got, "falhou") != 2 || strings.Count(got, "Aprovar") != 1 {
+		t.Errorf("a card of results: %s", got)
+	}
+	two, _ := json.Marshal([]any{obj{"type": "markdown", "text": "```\nif a {\nx()\n}\nif b {\nx()\n}\n```"}})
+	if code := b.passed("Ana", two, "x"); strings.Count(code, "x()") != 2 || strings.Count(code, "}") != 2 {
+		t.Errorf("code: %s", code)
+	}
+	if got := b.passed("Ana", json.RawMessage(`[{"type":"markdown","text":"**Oi** <https://site.example/a|aqui>"}]`), "x"); !strings.Contains(got, `<p>Oi <a href="https://site.example/a">aqui</a></p>`) {
 		t.Errorf("an agent's: %s", got)
 	}
 	withCard := map[string]any{"cards": `[{"contentType":"application/vnd.microsoft.card.hero","content":{"title":"R&D <2>","text":"x"}}]`}
