@@ -18,6 +18,7 @@ import (
 	"gioui.org/text"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -208,7 +209,7 @@ func (e *cssEditor) layout(gtx layout.Context, size image.Point) layout.Dimensio
 			m := op.Record(gtx.Ops)
 			_, b := e.label(gtx, cl.gutterFg, "x")
 			m.Stop()
-			e.labelAt(gtx, 0, b, cl.gutterFg, "/* your CSS */")
+			e.labelAt(gtx, 0, b, cl.gutterFg, i18n.L("/* your CSS */"))
 		}
 		draw := func(a, b int, col color.NRGBA, at widget.Region) {
 			e.labelAt(gtx, at.Bounds.Min.X, at.Bounds.Max.Y-at.Baseline, col, string(r[a:b]))

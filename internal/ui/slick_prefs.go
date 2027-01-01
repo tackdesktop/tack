@@ -1860,7 +1860,7 @@ func (p *slickPage) themeCard(gtx layout.Context, w int, t slick.ThemeCard) layo
 			return icons.Get("check")(gtx, 16, cl.hgl)
 		})
 	}
-	desc := t.Description // slick already appends " · Only in <mode> mode"
+	desc := i18n.L(t.Description) // slick already appends " · Only in <mode> mode"
 	if suf := " · Only in " + t.Mode + " mode"; t.Mode != "" && !strings.Contains(desc, suf) {
 		desc += suf
 	}
