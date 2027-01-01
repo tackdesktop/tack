@@ -24,6 +24,8 @@ type goingOut struct {
 	users  []string        // who is in its conversation, when it may not be one yet
 	try    string          // the service's name for it
 	failed time.Time       // when it was refused, zero until then: only what the client may not have
+	again  bool            // it was refused before, and put in the field, where it may be still
+	taken  time.Time       // when the service took it
 }
 
 // heldBack is one of the last run that nobody knows whether it arrived.
@@ -40,7 +42,7 @@ type Queued struct {
 	Blocks                    json.RawMessage
 	At                        time.Time // when it was sent
 	Failed                    bool
-	Back                      bool // it failed, and is in the field again: a draft, once that is saved
+	Back                      bool // it failed, and was put in the field again
 }
 
 // Unsent is a message that was on its way when the app closed.
@@ -69,6 +71,7 @@ func (w *World) going(ch string, m slack.Message, broadcast bool, ids []string) 
 		return func(error) {}
 	}
 	g := newGoing(ch, m, broadcast, ids)
+	g.again = slices.ContainsFunc(w.queue(), func(q Queued) bool { return q.ID != "" && q.ID == m.ClientMsgID && q.Back })
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	g.users = w.peopleLocked(ch)
@@ -88,6 +91,10 @@ func (w *World) going(ch string, m slack.Message, broadcast bool, ids []string) 
 			if !o.failed.IsZero() && w.ending.IsZero() && now.Sub(o.failed) > inTheField {
 				delete(w.onWay, k)
 			}
+		}
+		if ok && err == nil && g.again { // the field is emptied when it is next drawn, if it is
+			g.taken = now
+			w.took = append(w.took, g)
 		}
 		// the client has a text that was refused, and says so (Queued), unless it is closing
 		if ok && err != nil && (!w.ending.IsZero() || len(ids) > 0) {
@@ -194,7 +201,7 @@ func (w *World) queue() []Queued {
 }
 
 // waysOut are the messages the service didn't take, oldest first: on their way, in the
-// client's queue, or refused. back are those that are in the field again.
+// client's queue, or refused. back are those that were put in the field again.
 func (w *World) waysOut() (out, back []goingOut) {
 	queue := w.queue()
 	w.mu.Lock()
@@ -216,7 +223,7 @@ func (w *World) waysOut() (out, back []goingOut) {
 		g := newGoing(q.Channel, slack.Message{Text: q.Text, Blocks: q.Blocks, ThreadTS: q.Thread, ClientMsgID: q.ID}, q.Broadcast, nil)
 		g.users = w.peopleLocked(q.Channel)
 		g.since(q.At)
-		if q.Back {
+		if q.Failed && q.Back {
 			back = append(back, g)
 		} else {
 			out = append(out, g)
@@ -241,7 +248,12 @@ func (g goingOut) isDraft(d fakeslack.Draft) bool {
 	if len(g.draft.FileIDs) > 0 {
 		return slices.ContainsFunc(d.FileIDs, func(id string) bool { return slices.Contains(g.draft.FileIDs, id) })
 	}
-	return destOf(d) == destOf(g.draft) && g.says(d)
+	return len(d.FileIDs) == 0 && destOf(d) == destOf(g.draft) && g.says(d)
+}
+
+// inside reports whether what g says is in d, with more or not.
+func (g goingOut) inside(d fakeslack.Draft) bool {
+	return d.DateScheduled == 0 && destOf(d) == destOf(g.draft) && slack.Within(slack.Said("", g.draft.Blocks), slack.Said("", d.Blocks))
 }
 
 // says reports whether d has g's words.
@@ -273,15 +285,42 @@ func destOf(d fakeslack.Draft) (to struct{ Channel, Thread string }) {
 	return to
 }
 
+// stillOut are the messages of back that only the list has, with ways: what one says may be
+// in the field, as it was or in something longer, or in a message that went after it.
+func stillOut(ways, back []goingOut, drafts []fakeslack.Draft) []goingOut {
+	later := slices.Clone(ways)
+	for _, g := range slices.Backward(back) {
+		if !slices.ContainsFunc(drafts, g.inside) && !slices.ContainsFunc(later, func(o goingOut) bool {
+			return o.draft.LastUpdatedTS > g.draft.LastUpdatedTS && g.inside(o.draft)
+		}) {
+			ways = append(ways, g)
+		}
+		later = append(later, g)
+	}
+	return ways
+}
+
+// notTaken are drafts without what the service took from them, sent again with Retry: the
+// field is emptied when it is next drawn, and it may not be.
+func (w *World) notTaken(drafts []fakeslack.Draft) []fakeslack.Draft {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.took = slices.DeleteFunc(w.took, func(g goingOut) bool {
+		return time.Since(g.taken) > time.Minute && !slices.ContainsFunc(drafts, g.isDraft)
+	})
+	return slices.DeleteFunc(drafts, func(d fakeslack.Draft) bool {
+		return slices.ContainsFunc(w.took, func(g goingOut) bool {
+			at, err := strconv.ParseInt(d.LastUpdatedTS, 10, 64)
+			return g.isDraft(d) && err == nil && at <= g.taken.UnixMilli()
+		})
+	})
+}
+
 // keptDrafts are the drafts as the state has them: what the service didn't take too.
 func (w *World) keptDrafts() (out []keptDraft) {
 	ways, back := w.waysOut()
-	drafts := w.fs.KeptDrafts()
-	for _, g := range back {
-		if !slices.ContainsFunc(drafts, func(d fakeslack.Draft) bool { return d.DateScheduled == 0 && destOf(d) == destOf(g.draft) }) {
-			ways = append(ways, g) // the field's draft takes a moment
-		}
-	}
+	drafts := w.notTaken(w.fs.KeptDrafts())
+	ways = stillOut(ways, back, drafts)
 	back = append(back, ways...)
 	for _, d := range drafts {
 		k := w.noteDraft(d)

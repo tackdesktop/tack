@@ -235,22 +235,25 @@ func newPaneSend(t *testing.T) *paneSend {
 	clearDraft(tChGen, "")
 	c := New(e.h, tChGen, "")
 	t.Cleanup(func() { c.Close(); clearDraft(tChGen, "") })
+	p := &paneSend{e: e, c: c}
 	ops, r := new(op.Ops), new(input.Router)
 	frame := func() {
 		ops.Reset()
 		gtx := layout.Context{Ops: ops, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Constraints{Min: image.Pt(600, 0), Max: image.Pt(600, 400)}, Now: time.Now(), Source: r.Source()}
 		slackc.Frame(gtx)
-		c.LayoutIn(gtx, tChGen)
+		p.c.LayoutIn(gtx, tChGen)
 		r.Frame(ops)
 	}
+	p.frame = frame
 	e.until(10*time.Second, "the plugin's prepareAndSendMessage", frame, func() bool { return c.sendJS.ID != 0 })
 	rt, err := e.tt.JS()
 	if err != nil || rt == nil {
 		t.Fatalf("no JS runtime: %v", err)
 	}
 	t.Cleanup(func() { _ = rt.Do(func(*jsrt.Ctx) error { return nil }) })
-	return &paneSend{e: e, c: c, frame: frame, rt: rt}
+	p.rt = rt
+	return p
 }
 
 func (p *paneSend) mode(t *testing.T, m string) {

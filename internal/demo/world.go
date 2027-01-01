@@ -43,8 +43,9 @@ type World struct {
 	onWay   map[string]goingOut // by client_msg_id
 	ways    int
 	queued  func() []Queued
-	ending  time.Time // when the app began to close
-	leaving bool      // and nothing is waited for anymore
+	took    []goingOut // the service took them after they were refused, in order
+	ending  time.Time  // when the app began to close
+	leaving bool       // and nothing is waited for anymore
 	held    []heldBack
 	dug     map[string]*dig // what was looked for far back in a conversation (deepen)
 	hushed  map[string]bool // whose notifications are, by id (SetPresence)

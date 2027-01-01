@@ -167,11 +167,12 @@ type Composer struct {
 	attVer uint64
 	// back is the message that failed and was put back in the field, and
 	// backHad what the field had then (holds)
-	back    *outgoing
-	backHad string
-	touched bool
-	srvGen  uint64
-	closed  bool // Close ran
+	back       *outgoing
+	backHad    string
+	backSought bool // whether there is one was asked (adoptBack)
+	touched    bool
+	srvGen     uint64
+	closed     bool // Close ran
 	// the drafts button's count (draftsCount, draft_button.go) and what
 	// it was counted for
 	dmN   int
@@ -649,9 +650,7 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	// or the list's an edit composer or a Block Kit field is drawn inside
 	c.pane = slackc.CurrentPane()
 	c.maybeRestoreServerDraft()
-	if c.back != nil && c.ed.Empty() && c.att.gifCount() == 0 {
-		c.leaveBack(false) // emptied by hand: it is in the list only
-	}
+	c.adoptBack()
 	syncHooks()
 	th := c.h.Theme()
 	// the style's colours are the theme's: rebuild them when it changes
@@ -1711,9 +1710,6 @@ func (c *Composer) submit() {
 		o.quoting = c.quote
 		o.quote = c.takeQuote()
 	}
-	if c.back != nil {
-		c.leaveBack(strings.Contains(o.text, c.back.text))
-	}
 	after := c.clearForSend()
 	switch {
 	case c.sendJS.ID != 0:
@@ -2225,29 +2221,40 @@ func (c *Composer) restoreSend(o *outgoing) {
 		if c.quote == nil {
 			c.quote = o.quoting
 		}
-		if a := c.api.a; a != nil && o.cid != "" {
-			if c.back != nil {
-				c.leaveBack(false)
-			}
-			c.back, c.backHad = o, c.holds()
-			a.PutBack(o.cid, func() { c.later(func() { c.takeBack(o) }) })
+		if o.cid != "" {
+			c.putBack(o)
 		}
 	})
+}
+
+// putBack notes that o, which failed, is in the field as it was written.
+func (c *Composer) putBack(o *outgoing) {
+	if a := c.api.a; a != nil {
+		c.back, c.backHad = o, c.holds()
+		a.PutBack(o.cid, func() { c.later(func() { c.takeBack(o) }) })
+	}
+}
+
+// adoptBack does it for a composer that got its text from the one before it, which was
+// closed with its conversation.
+func (c *Composer) adoptBack() {
+	if c.backSought || c.ed.Empty() {
+		return
+	}
+	c.backSought = true
+	a := c.api.a
+	if a == nil || c.back != nil || c.edit != nil || c.noDraft() || c.att.gifCount() > 0 {
+		return
+	}
+	if cid := a.WasPutBack(c.ch, c.ts, slack.Said("", c.ed.Doc().RichTextBlocks())); cid != "" {
+		c.putBack(&outgoing{cid: cid})
+	}
 }
 
 // holds is what the field has written in it, to compare.
 func (c *Composer) holds() string {
 	b, _ := json.Marshal(c.ed.Doc().Delta())
 	return string(b)
-}
-
-// leaveBack ends the message that was put back: it isn't in the field anymore, sent from
-// there or not.
-func (c *Composer) leaveBack(sent bool) {
-	if a := c.api.a; a != nil {
-		a.LeftField(c.back.cid, sent)
-	}
-	c.back = nil
 }
 
 // takeBack empties the field of o, which failed, was put back in it and arrived after all,

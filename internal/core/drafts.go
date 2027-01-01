@@ -494,6 +494,9 @@ func (a *App) ScheduleMessage(ctx context.Context, o SendOpts, postAt int64) (Sc
 	if err != nil {
 		return ScheduledMessage{}, err
 	}
+	a.mu.Lock()
+	a.saidLocked(o, time.Now())
+	a.mu.Unlock()
 	return scheduledOf(d), nil
 }
 

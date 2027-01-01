@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -38,8 +39,8 @@ type pendingSend struct {
 	files   bool
 	release func()
 	at      time.Time // when it was first sent
-	back    bool      // it failed, and is in the field again
-	over    bool      // and went from there as another message
+	back    bool      // it failed, and was put in the field again
+	over    bool      // and what it says arrived from there, in another message
 	gone    func()    // called once it arrived, for the field not to have it anymore
 }
 
@@ -252,6 +253,7 @@ func (a *App) confirmPending(ch string, m *slack.Message) bool {
 	cid := m.ClientMsgID
 	a.retireLocal(p.ts, m.TS)
 	release, gone := p.release, p.gone
+	a.saidLocked(p.opts, p.at)
 	a.mu.Unlock()
 	if p.files {
 		log.Printf("upload: share %s confirmed", cid[:min(8, len(cid))])
@@ -430,7 +432,7 @@ type QueuedSend struct {
 	SendOpts
 	At     time.Time // when it was first sent
 	Failed bool      // it is in the list with its Retry
-	Back   bool      // and in the field again: what is there is the message now, once it is a draft
+	Back   bool      // it was put in the field again, where it may be still, or a part of what is there
 }
 
 // Queued are the messages that were sent here and didn't arrive, as far as is known,
@@ -445,7 +447,7 @@ func (a *App) Queued() []QueuedSend {
 	var all []sent
 	for cid, p := range a.pending {
 		if !p.confirmed && !p.over {
-			q := QueuedSend{SendOpts: p.opts, At: p.at, Failed: p.failed, Back: p.failed && p.back}
+			q := QueuedSend{SendOpts: p.opts, At: p.at, Failed: p.failed, Back: p.back}
 			q.ClientMsgID = cid
 			all = append(all, sent{p.ts, q})
 		}
@@ -464,22 +466,48 @@ func (a *App) Queued() []QueuedSend {
 }
 
 // PutBack says that a message that failed is in the field again. gone is called if it
-// arrives after all, sent again from the list.
+// arrives after all, sent again from the list. What becomes of the field from then on isn't
+// told: it may be emptied, written over, or sent and refused once more. The message goes on
+// being one that didn't arrive until what it says arrives in another, so whoever keeps
+// the messages compares it with the field's draft (slack.Within).
 func (a *App) PutBack(clientMsgID string, gone func()) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if p, ok := a.pending[clientMsgID]; ok && !p.confirmed {
-		p.back, p.over, p.gone = true, false, gone
+		p.back, p.gone = true, gone
 	}
 }
 
-// LeftField says that it isn't there anymore. sent: it went, as another message, and needn't
-// go again; else it is only in the list.
-func (a *App) LeftField(clientMsgID string, sent bool) {
+// WasPutBack is the message of a conversation or thread that failed, was put in the field
+// and says what the field has: "" for none.
+func (a *App) WasPutBack(ch, threadTS, said string) (clientMsgID string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if p, ok := a.pending[clientMsgID]; ok && !p.confirmed {
-		p.back, p.over, p.gone = false, sent && p.failed, nil
+	var last string
+	for cid, p := range a.pending {
+		if p.failed && p.back && !p.over && p.opts.Channel == ch && p.opts.ThreadTS == threadTS && !store.TSLess(p.ts, last) &&
+			said != "" && slack.Said(p.opts.Text, p.opts.Blocks) == said {
+			clientMsgID, last = cid, p.ts
+		}
+	}
+	return clientMsgID
+}
+
+// saidLocked notes that o, first sent at, was taken: what it says needn't be kept of the
+// messages that failed before it and were put in the field it came from. a.mu is held.
+func (a *App) saidLocked(o SendOpts, at time.Time) {
+	var said string
+	for _, p := range a.pending {
+		if !p.failed || !p.back || p.over || p.at.After(at) || p.opts.Channel != o.Channel || p.opts.ThreadTS != o.ThreadTS {
+			continue
+		}
+		if said == "" {
+			said = slack.Said(o.Text, o.Blocks)
+		}
+		words := slack.Said(p.opts.Text, p.opts.Blocks)
+		if slack.Within(words, said) || words == "" && len(p.opts.Attachments) > 0 && bytes.Equal(p.opts.Attachments, o.Attachments) {
+			p.over, p.gone = true, nil
+		}
 	}
 }
 

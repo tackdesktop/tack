@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"gioui.org/io/key"
 
 	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // A message that was on its way when the app closed isn't in the field until it is known
@@ -184,33 +186,136 @@ func TestTackRetryAndMore(t *testing.T) {
 	}
 }
 
-// Emptied by hand, or sent from the field as another message, it isn't there anymore.
-func TestTackRefusedLeavesTheField(t *testing.T) {
-	r := refuses(t)
-	queued := func() (n, back int) {
-		for _, q := range r.e.a.Core().Queued() {
-			if n++; q.Back {
-				back++
-			}
+// kept is what the next run would have, were the app closed now.
+func (r *refusing) kept() (out []string) {
+	r.Helper()
+	svc := r.e.a.Core()
+	r.s.World.SetQueue(func() (out []demo.Queued) {
+		for _, o := range svc.Queued() {
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks, At: o.At, Failed: o.Failed, Back: o.Back})
 		}
-		return n, back
+		return out
+	})
+	raw, err := r.s.World.State("")
+	if err != nil {
+		r.Fatal(err)
 	}
+	var st struct {
+		Drafts []struct{ Blocks json.RawMessage }
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		r.Fatal(err)
+	}
+	for _, d := range st.Drafts {
+		out = append(out, slack.Said("", d.Blocks))
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (r *refusing) keeps(when string, want ...string) {
+	r.Helper()
+	slices.Sort(want)
+	if got := r.kept(); !slices.Equal(got, want) {
+		r.Errorf("%s: closing keeps %q, want %q", when, got, want)
+	}
+}
+
+// over writes words in the place of everything in the field.
+func (r *refusing) over(words string) {
+	r.text()
+	r.e.press("A", key.ModShortcut)
+	if words == "" {
+		r.e.press(key.NameDeleteBackward, 0)
+	} else {
+		r.e.typeText(words)
+	}
+	r.e.until("it written", 10*time.Second, func() bool { return r.text() == words })
+	r.e.settle(2 * time.Second) // its draft
+}
+
+// What was refused is kept until what it says arrives: whatever is done with the field.
+func TestTackRefusedIsKept(t *testing.T) {
+	r := refuses(t)
 	r.sends("uma mensagem")
-	if n, back := queued(); n != 1 || back != 1 {
-		t.Errorf("in the field: %d, %d", n, back)
-	}
-	for range "uma mensagem" {
-		r.e.key(key.NameDeleteBackward, 0)
-	}
-	r.e.until("the field empty", 10*time.Second, func() bool { return r.text() == "" })
-	if n, back := queued(); n != 1 || back != 0 {
-		t.Errorf("emptied by hand: %d, %d", n, back)
-	}
-	r.e.a.Core().DiscardPending(r.ch, r.e.a.Core().Queued()[0].ClientMsgID)
-	r.e.until("no draft", 10*time.Second, func() bool { r.e.frame(); return len(r.s.FS.KeptDrafts()) == 0 })
-	r.sends("outra")
+	r.keeps("in the field", "uma mensagem")
+	r.over("")
+	r.keeps("emptied by hand", "uma mensagem")
+	r.over("outro assunto")
+	r.keeps("written over", "outro assunto", "uma mensagem")
+	r.over("uma mensagem e mais")
+	r.keeps("in something longer", "uma mensagem e mais")
 	r.e.press(key.NameReturn, 0)
-	r.e.until("it went", 10*time.Second, func() bool { r.e.frame(); n, _ := queued(); return n == 0 && r.text() == "" })
+	r.e.until("it went", 10*time.Second, func() bool { return r.text() == "" && len(r.e.a.Core().Queued()) == 0 })
+	r.e.settle(2 * time.Second)
+	r.keeps("sent in something longer")
+
+	r = refuses(t)
+	r.sends("sim")
+	r.over("simples assim")
+	r.e.press(key.NameReturn, 0)
+	r.e.until("it went", 10*time.Second, func() bool { return r.text() == "" })
+	r.e.settle(2 * time.Second)
+	r.keeps("another message went", "sim")
+	r.e.a.Core().DiscardPending(r.ch, r.e.a.Core().Queued()[0].ClientMsgID)
+	r.keeps("given up")
+}
+
+// It is held by the question before a whole channel is called, which is answered with no.
+func TestTackRefusedAndAsked(t *testing.T) {
+	r := refuses(t)
+	r.sends("reuniao hoje")
+	r.e.typeText(" @canal")
+	r.e.settle(time.Second) // the list, for the first Enter to choose from
+	r.e.press(key.NameReturn, 0)
+	r.e.settle(300 * time.Millisecond)
+	r.e.press(key.NameReturn, 0)
+	r.e.until("the question", 10*time.Second, r.e.a.overlayOpen)
+	r.keeps("asked", "reuniao hoje")
+	r.e.press(key.NameEscape, 0)
+	r.e.until("it back", 10*time.Second, func() bool { return !r.e.a.overlayOpen() && r.text() != "" })
+	r.e.settle(2 * time.Second)
+	r.keeps("not sent", "reuniao hoje channel")
+	r.over("")
+	r.keeps("emptied by hand", "reuniao hoje")
+}
+
+// It goes from the field with a file, and is refused again.
+func TestTackRefusedWithAFile(t *testing.T) {
+	r := refuses(t)
+	r.sends("segue o contrato")
+	r.s.FS.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m == "chat.postMessage" || strings.HasPrefix(m, "files.share") {
+			return map[string]any{"ok": false, "error": "restricted_action"}, true
+		}
+		return nil, false
+	})
+	box := r.e.channelComposer(r.ch)
+	box.AttachFile("notas.txt", []byte("as notas"))
+	r.e.settle(2 * time.Second)
+	r.text()
+	r.e.press(key.NameReturn, 0)
+	r.e.until("both back", 20*time.Second, func() bool { return r.text() != "" && box.Attached() == 1 })
+	if r.e.a.overlayOpen() {
+		r.e.press(key.NameEscape, 0)
+	}
+	r.e.settle(2 * time.Second)
+	r.keeps("refused with the file", "segue o contrato")
+	r.over("")
+	if got := r.kept(); !slices.Contains(got, "segue o contrato") {
+		t.Errorf("the words taken out: closing keeps %q", got)
+	}
+}
+
+// Sent as a command that there isn't, it didn't arrive.
+func TestTackRefusedAndCommand(t *testing.T) {
+	r := refuses(t)
+	r.sends("reuniao hoje")
+	r.over("/naoexiste reuniao hoje")
+	r.e.press(key.NameReturn, 0)
+	r.e.settle(3 * time.Second)
+	r.over("")
+	r.keeps("a command", "reuniao hoje")
 }
 
 // With something else in the field when it is refused, it stays in the list, and the client

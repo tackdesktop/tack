@@ -343,11 +343,46 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 			svc.PutBack("id-one", nil)
 		}, []string{"one and more", "two"}},
 		"put back, and not a draft yet": {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil) }, []string{"one", "two"}},
-		"put back and taken out": {func(c *closing, svc *core.App) {
+		"put back and taken out":        {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil) }, []string{"one", "two"}},
+		"put back and written over": {func(c *closing, svc *core.App) {
 			svc.PutBack("id-one", nil)
-			svc.LeftField("id-one", false)
 			c.writes("another thing")
 		}, []string{"one", "two", "another thing"}},
+		"put back and written over with its letters": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			c.writes("none of this")
+		}, []string{"one", "two", "none of this"}},
+		"put back, in a thread's field": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			if r := c.call("drafts.create", "client_msg_id", "m", "blocks", asField("one more", "field"), "file_ids", "[]", "destinations", `[{"channel_id":"`+c.dm+`","thread_ts":"1700000000.000100"}]`); r["ok"] != true {
+				c.Fatal(r)
+			}
+		}, []string{"one", "two", "one more"}},
+		"put back, and refused in another message": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			c.sends(svc, "one more")
+			eventually(c.T, "refused", func() bool { return failed(svc) == 3 })
+		}, []string{"two", "one more"}},
+		"put back both times": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			c.sends(svc, "one more")
+			eventually(c.T, "refused", func() bool { return failed(svc) == 3 })
+			svc.PutBack("id-one more", nil)
+		}, []string{"two", "one more"}},
+		"put back both times, and the last is in the field": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			c.sends(svc, "one more")
+			eventually(c.T, "refused", func() bool { return failed(svc) == 3 })
+			svc.PutBack("id-one more", nil)
+			c.writes("one more and more")
+		}, []string{"two", "one more and more"}},
+		"put back, and another thing went": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			c.answers(yes)
+			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "none of this", Blocks: json.RawMessage(asField("none of this", "x"))}); err != nil {
+				c.Error(err)
+			}
+		}, []string{"one", "two"}},
 		"with something else in the field": {func(c *closing, svc *core.App) { c.writes("another thing") }, []string{"one", "two", "another thing"}},
 		"with no time":                     {func(*closing, *core.App) {}, []string{"one", "two"}},
 		"sent again from the list": {func(c *closing, svc *core.App) {
@@ -367,9 +402,8 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 		}, []string{"one and more", "two"}},
 		"put back and sent from the field": {func(c *closing, svc *core.App) {
 			svc.PutBack("id-one", nil)
-			svc.LeftField("id-one", true)
 			c.answers(yes)
-			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "one", Blocks: json.RawMessage(asField("one", "again"))}); err != nil {
+			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "one, now", Blocks: json.RawMessage(asField("one, now", "again"))}); err != nil {
 				c.Error(err)
 			}
 		}, []string{"two"}},
@@ -387,6 +421,57 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 			c.then(cl, svc)
 			cl.again()
 			cl.has()
+			cl.b.unsent(context.Background())
+			if ds := cl.drafts(); !are(ds, c.want...) {
+				t.Errorf("drafts %v, want %v", ds, c.want)
+			}
+		})
+	}
+}
+
+// One that is in the field is sent again from the list, and arrives when the field isn't
+// drawn anymore: it isn't a draft in the next run. What is written there after it arrived is.
+func TestRetryArrivesAsItCloses(t *testing.T) {
+	for name, c := range map[string]struct {
+		field string
+		after bool
+		want  []string
+	}{
+		"as it was":         {"one", false, nil},
+		"with more":         {"one and more", false, []string{"one and more"}},
+		"written once more": {"one", true, []string{"one"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cl := closes(t, 3*time.Second)
+			svc := cl.client()
+			cl.answers(func() (int, string) { return 400, "null" })
+			cl.sends(svc, "one")
+			eventually(t, "refused", func() bool { return failed(svc) == 1 })
+			told := make(chan bool, 1)
+			svc.PutBack("id-one", func() { told <- true })
+			if !c.after {
+				cl.writes(c.field)
+			}
+			<-cl.names
+			cl.answers(func() (int, string) {
+				time.Sleep(300 * time.Millisecond)
+				return 201, `{"OriginalArrivalTime":1700000009000}`
+			})
+			res := make(chan error, 1)
+			go func() { _, err := svc.Resend(context.Background(), cl.dm, "id-one"); res <- err }()
+			name := <-cl.names
+			if c.after {
+				if err := <-res; err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(5 * time.Millisecond)
+				cl.writes(c.field)
+			}
+			cl.again()
+			if !<-told {
+				t.Error("the field wasn't told")
+			}
+			cl.has(name)
 			cl.b.unsent(context.Background())
 			if ds := cl.drafts(); !are(ds, c.want...) {
 				t.Errorf("drafts %v, want %v", ds, c.want)
