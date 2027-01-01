@@ -2,7 +2,6 @@ package composer
 
 import (
 	"context"
-	"maps"
 	"sync"
 	"time"
 
@@ -69,18 +68,14 @@ func ForgetCore(c *core.App) {
 	attStore.Unlock()
 	forgetLive(c)  // its open composers (openFields)
 	forgetLater(c) // what it queued for the UI (restoreQ)
-	// what is being written in another workspace goes on: a huddle's
-	// conversation is open with any of them in front
-	stays := openKeys()
-	drafts.Lock()
-	maps.DeleteFunc(drafts.m, func(k string, _ *Doc) bool { return !stays[k] })
-	drafts.Unlock()
-	serverDraftIDs.Range(func(k, _ any) bool {
-		if !stays[k.(string)] {
-			serverDraftIDs.Delete(k)
+	// what is being written in another workspace stays (behind.go)
+	draftsOf.Lock()
+	for k, of := range draftsOf.app {
+		if a := of.Value(); a == nil || a == c {
+			dropDraft(k)
 		}
-		return true
-	})
+	}
+	draftsOf.Unlock()
 }
 
 // storedFiles reports whether key's conversation has files attached

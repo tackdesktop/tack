@@ -586,7 +586,7 @@ func (b *backend) detachUI(a *App) {
 	richview.SetExpander(nil)     // the stores the views read: back to the process's own
 	messages.ForgetCore(b.core)
 	blockkit.ForgetCore(b.core)
-	composer.ForgetCore(b.core)
+	composer.Behind(b.core)
 	forgetCreditNames(b.core.S)
 	go closeTaut(s, t)
 }

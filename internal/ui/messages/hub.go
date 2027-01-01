@@ -207,6 +207,7 @@ type typingEntry struct {
 }
 
 type hub struct {
+	stop   func() // ends its subscription to core's events
 	h      Host
 	beside Host // the window beside the main one while it shows a list (beside.go)
 	app    *core.App
@@ -390,8 +391,12 @@ var (
 // entry kept the session reachable for good (ci-speed-3).
 func ForgetCore(app *core.App) {
 	hubsMu.Lock()
+	hb := hubs[app]
 	delete(hubs, app)
 	hubsMu.Unlock()
+	if hb != nil && hb.stop != nil {
+		hb.stop() // a session that went behind another goes on, and told it of everything for good
+	}
 	forgottenCores.Add(1) // and its lists, at the next one drawn
 }
 
@@ -409,7 +414,8 @@ func hubFor(h Host) *hub {
 	hb.shows(h)
 	hubs[app] = hb
 	if app != nil {
-		evs, _ := app.Subscribe()
+		evs, stop := app.Subscribe()
+		hb.stop = stop
 		go hb.run(evs)
 	}
 	return hb

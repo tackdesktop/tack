@@ -97,6 +97,7 @@ type draftOp struct {
 	// or attach the key's slot to this server draft (selectStashedDraft,
 	// stash_draft.go): the saves after it update that one
 	attach *string
+	was    string // the server draft the key had as it was queued (runDraftOp)
 	// or save this content as a composer draft of its own ("Save as
 	// draft", draft_button.go): keep updates the key's server draft
 	// (stashed under it, a conversation's), else a new one is made (a
@@ -110,6 +111,7 @@ type draftOp struct {
 }
 
 func queueDraftOp(key string, op draftOp) {
+	op.was = attachedDraftID(key)
 	v, _ := draftOps.LoadOrStore(key, &draftQueue{})
 	q := v.(*draftQueue)
 	q.mu.Lock()
@@ -167,6 +169,7 @@ func (q *draftQueue) run(key string) {
 			q.dirty = false // the slot is empty, or a draft Slack has
 		}
 		q.mu.Unlock()
+		leaves(key)
 		if op.done != nil {
 			op.done(err)
 		}
@@ -191,9 +194,9 @@ func runDraftOp(key string, op draftOp) error {
 		serverDraftIDs.Store(key, *op.attach)
 		return nil
 	}
-	cur := ""
-	if v, ok := serverDraftIDs.Load(key); ok {
-		cur = v.(string)
+	cur := attachedDraftID(key)
+	if !isOf(key, op.api.a) { // a conversation another workspace has too, and is in front
+		cur = op.was
 	}
 	// in order with the user's input (a dispatch's default, taut's
 	// inOrder): a plugin click after it can't go ahead (OwlMode decides in
@@ -228,7 +231,7 @@ func runDraftOp(key string, op draftOp) error {
 	args := *op.save
 	args.ID = cur
 	id, err := syncDraft(ctx, op.api, args)
-	if err == nil && id != "" {
+	if err == nil && id != "" && isOf(key, op.api.a) {
 		serverDraftIDs.Store(key, id)
 	}
 	return err

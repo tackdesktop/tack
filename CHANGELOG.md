@@ -10,6 +10,12 @@
 **Messages**
 
 - A message that fails in a conversation you haven't opened yet, as one answered from a notification, is there when you open it. It was nowhere.
+- What you type right before you change workspaces, or close Tack, is kept. The last second and a half of it was lost.
+- A channel that two of your workspaces share has a draft in each. One could take the other's place.
+
+**Speed**
+
+- Going back and forth between workspaces leaves nothing behind. Each time kept the conversations you had seen in memory, and went on working on them, until Tack was closed.
 
 ## 0.9.29
 

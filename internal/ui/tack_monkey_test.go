@@ -36,6 +36,8 @@ import (
 //
 //	TACK_MONKEY=20m TACK_MONKEY_SEED=7 TACK_MONKEY_DIR=/tmp/monkey go test ./internal/ui -run '^TestTackMonkey$' -timeout 0
 //
+// With TACK_MONKEY_TWO=1 a Slack workspace is beside Teams, and they trade places at any moment.
+//
 // A round has its own window and seed: TACK_MONKEY_SEED=<the round's> TACK_MONKEY=1s does it
 // again. What was found is in found.json, with pictures, and what was done in steps.txt.
 func TestTackMonkey(t *testing.T) {
@@ -114,15 +116,27 @@ type monkey struct {
 	drawn map[string]bool
 	told  map[string]bool // texts already looked at
 	chans []string
+	two   *tradingPlaces
+	was   *side // in front as the last step was taken
+	since int   // steps with it in front
 }
 
 func (m *monkey) round() {
 	t := m.t
 	lang := "pt-BR"
 	size := monkeySizes[m.rnd.IntN(len(monkeySizes))]
-	e, s, ids := tackWindow(t, lang, size, 1)
-	m.e, m.s, m.drawn, m.told = e, s, map[string]bool{}, map[string]bool{}
-	m.chans = slices.Sorted(maps.Values(ids))
+	m.drawn, m.told = map[string]bool{}, map[string]bool{}
+	var e *perfEnv
+	if os.Getenv("TACK_MONKEY_TWO") != "" {
+		m.two = newTradingPlaces(t, size)
+		e, m.s, m.was = m.two.perfEnv, m.two.demo, m.two.sides[0]
+		m.chans = m.two.chans()
+	} else {
+		var ids map[string]string
+		e, m.s, ids = tackWindow(t, lang, size, 1)
+		m.chans = slices.Sorted(maps.Values(ids))
+	}
+	m.e = e
 	e.setDark(m.rnd.IntN(2) == 0)
 	name := AppName
 	SetAppName("Tack")
@@ -144,7 +158,7 @@ func (m *monkey) round() {
 	for m.step = 1; m.step <= monkeySteps; m.step++ {
 		m.does()
 		m.looks()
-		if e.a.Core() == nil { // it signed out
+		if m.two != nil && !e.untilSoft(20*time.Second, func() bool { return e.a.Core() != nil }) || m.two == nil && e.a.Core() == nil { // it signed out
 			m.did("signed out")
 			break
 		}
@@ -243,6 +257,16 @@ var (
 
 func (m *monkey) does() {
 	e := m.e
+	if m.two != nil {
+		switch m.rnd.IntN(40) {
+		case 0, 1:
+			m.trades()
+			return
+		case 2, 3:
+			m.hears()
+			return
+		}
+	}
 	switch n := m.rnd.IntN(100); {
 	case n < 42:
 		p, what := m.point()
@@ -332,10 +356,68 @@ func (m *monkey) turns() {
 	}
 }
 
-// arrives is what others do meanwhile.
+// trades asks for the other workspace, whatever is going on.
+func (m *monkey) trades() {
+	f := m.two.front()
+	if f == nil {
+		return
+	}
+	to := m.two.sides[0]
+	if f == to {
+		to = m.two.sides[1]
+	}
+	m.did("the other workspace, %s", to.creds.Team)
+	m.e.a.requestSwitch(WorkspaceKey(to.core))
+	for range 1 + m.rnd.IntN(6) {
+		m.frame()
+	}
+}
+
+// hears is somebody writing in Slack's, in front or not.
+func (m *monkey) hears() {
+	s := m.two.sides[1]
+	ids, us := s.fs.ChannelIDs(), s.core.S.UserIDs()
+	if len(ids) == 0 || len(us) == 0 {
+		return
+	}
+	ch, w := ids[m.rnd.IntN(len(ids))], monkeyWords[m.rnd.IntN(len(monkeyWords))]
+	m.did("a message in Slack's %s: %q", ch, w)
+	_, ev := s.fs.PostQuiet(ch, us[m.rnd.IntN(len(us))], w)
+	s.fs.Push(ev)
+}
+
+// turned reports whether the last step is of two workspaces, one going and the other coming.
+func (m *monkey) turned() bool {
+	if m.two == nil {
+		return false
+	}
+	f := m.two.front()
+	if f == nil || f != m.was || !m.two.settled() {
+		if f != nil {
+			m.was, m.chans = f, m.two.chans()
+		}
+		m.since = 0
+		return true
+	}
+	m.since++
+	return m.since < 4
+}
+
+// arrives is what others do meanwhile, in Teams.
 func (m *monkey) arrives() {
-	ch := m.chans[m.rnd.IntN(len(m.chans))]
-	us := m.e.a.Core().S.UserIDs()
+	svc := m.e.a.Core()
+	if m.two != nil {
+		svc = m.two.sides[0].core
+	}
+	if svc == nil {
+		return
+	}
+	ids := m.chans
+	if m.two != nil {
+		ids = m.two.sides[0].chans()
+	}
+	ch := ids[m.rnd.IntN(len(ids))]
+	us := svc.S.UserIDs()
 	if len(us) == 0 {
 		return
 	}
@@ -343,7 +425,7 @@ func (m *monkey) arrives() {
 	w := monkeyWords[m.rnd.IntN(len(monkeyWords))]
 	m.did("a message of %s in %s: %q", u, ch, w)
 	msg := slack.Message{User: u, Text: w}
-	if tl := m.e.a.Core().S.Timeline(ch); tl != nil && len(tl.Msgs) > 0 && strings.HasPrefix(ch, "C") && m.rnd.IntN(2) == 0 {
+	if tl := svc.S.Timeline(ch); tl != nil && len(tl.Msgs) > 0 && strings.HasPrefix(ch, "C") && m.rnd.IntN(2) == 0 {
 		msg.ThreadTS = tl.Msgs[m.rnd.IntN(len(tl.Msgs))].TS
 	}
 	ts := m.s.World.Receive(ch, msg)
@@ -375,6 +457,21 @@ var unfilled = regexp.MustCompile(`\{[a-zA-Z_]+\}|%!|<nil>|\bNaN\b|\bundefined\b
 
 // looks reads what was drawn.
 func (m *monkey) looks() {
+	if m.turned() {
+		clear(m.drawn)
+		return
+	}
+	if m.two != nil {
+		if m.e.a.inCall() == nil { // which is of any of them
+			for _, s := range m.two.strangers(slices.Collect(maps.Keys(m.drawn))) {
+				m.find("of the other workspace: "+s, "", 0)
+			}
+		}
+		if m.was != m.two.sides[0] { // in its own language
+			clear(m.drawn)
+			return
+		}
+	}
 	for s := range m.drawn {
 		if m.told[s] {
 			delete(m.drawn, s)

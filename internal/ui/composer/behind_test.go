@@ -1,0 +1,198 @@
+package composer
+
+import (
+	"context"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/fakeslack"
+	"github.com/some-du6e/clack/internal/ui/theme"
+)
+
+// behindEnv is a workspace with a conversation's field in front.
+type behindEnv struct {
+	t   *testing.T
+	app *core.App
+	fs  *fakeslack.Server
+	c   *Composer
+}
+
+func newBehindEnv(t *testing.T) *behindEnv {
+	t.Helper()
+	app, fs := fakeslackApp(t)
+	if _, err := app.Drafts(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range fs.LiveDrafts() {
+		if err := app.DeleteDraft(context.Background(), d.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { ForgetCore(app) })
+	return &behindEnv{t: t, app: app, fs: fs}
+}
+
+func (e *behindEnv) open() {
+	e.c = New(&slickHost{app: e.app, th: theme.New(false)}, tChGen, "")
+	e.c.maybeRestoreServerDraft()
+}
+
+func (e *behindEnv) write(s string) {
+	e.c.ed.InsertText(s)
+	e.c.changed()
+}
+
+func (e *behindEnv) has() string { return strings.TrimSpace(e.c.DocText()) }
+
+// saved are the drafts the workspace has.
+func (e *behindEnv) saved() string {
+	var out []string
+	for _, d := range e.fs.LiveDrafts() {
+		_, s, _ := strings.Cut(string(d.Blocks), `"text":"`)
+		s, _, _ = strings.Cut(s, `"`)
+		out = append(out, strings.TrimSpace(s))
+	}
+	return strings.Join(out, "|")
+}
+
+func (e *behindEnv) until(what string, f func() bool) {
+	e.t.Helper()
+	for end := time.Now().Add(15 * time.Second); !f(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			e.t.Fatalf("timed out waiting for %s: saved %q", what, e.saved())
+		}
+		runRestores()
+	}
+}
+
+func syncsAfter(t *testing.T, d time.Duration) {
+	old := draftSyncDelay
+	draftSyncDelay = d
+	t.Cleanup(func() { draftSyncDelay = old })
+}
+
+// The last words before another workspace comes in front are saved, in the same draft; what
+// is written in it meanwhile on another device is what is there afterwards.
+func TestBehindSavesTheLastWords(t *testing.T) {
+	syncsAfter(t, 20*time.Millisecond)
+	e := newBehindEnv(t)
+	e.open()
+	e.write("chego em ")
+	e.until("the first words", func() bool { return e.saved() == "chego em" })
+	draftSyncDelay = time.Hour
+	e.write("cinco minutos")
+	Behind(e.app)
+	e.until("the last ones", func() bool { return e.saved() == "chego em cinco minutos" })
+	e.until("it to go from here", func() bool { return loadDraft(tChGen, "") == nil && attachedDraftID(draftKey(tChGen, "")) == "" })
+	if _, err := e.app.SaveDraft(context.Background(), core.DraftOpts{ID: e.fs.LiveDrafts()[0].ID, Channel: tChGen, Text: "chego em dez"}); err != nil {
+		t.Fatal(err)
+	}
+	e.open()
+	if e.has() != "chego em dez" {
+		t.Errorf("the field has %q", e.has())
+	}
+	e.write("!")
+	Behind(e.app)
+	e.until("one draft", func() bool { s := e.saved(); return s == "chego em dez!" || s == "!chego em dez" })
+}
+
+// What Slack refused is here when the workspace is in front again, and is saved then.
+func TestBehindKeepsWhatWasRefused(t *testing.T) {
+	syncsAfter(t, time.Hour)
+	e := newBehindEnv(t)
+	var refused atomic.Int32
+	e.fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		if method != "drafts.create" {
+			return nil, false
+		}
+		refused.Add(1)
+		return map[string]any{"ok": false, "error": "cannot_post"}, true
+	})
+	e.open()
+	e.write("sem rede")
+	Behind(e.app)
+	e.until("the refusal", func() bool { _, dirty := draftKeyBusy(draftKey(tChGen, "")); return refused.Load() > 0 && dirty })
+	e.fs.SetHook(nil)
+	draftSyncDelay = 20 * time.Millisecond
+	e.open()
+	if e.has() != "sem rede" {
+		t.Fatalf("the field has %q", e.has())
+	}
+	e.until("it", func() bool { return e.saved() == "sem rede" })
+}
+
+// A conversation that is in two workspaces (a shared channel has one id) has a draft in
+// each, also with the first one's still on its way.
+func TestBehindSharedConversation(t *testing.T) {
+	syncsAfter(t, time.Hour)
+	a, b := newBehindEnv(t), newBehindEnv(t)
+	arrived, let := make(chan struct{}), make(chan struct{})
+	var once atomic.Bool
+	a.fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		if method == "drafts.create" && once.CompareAndSwap(false, true) {
+			close(arrived)
+			<-let
+		}
+		return nil, false
+	})
+	a.open()
+	a.write("para a empresa")
+	Behind(a.app)
+	<-arrived
+	b.open()
+	if b.has() != "" {
+		t.Errorf("the other workspace's field has %q", b.has())
+	}
+	b.write("para o parceiro")
+	Behind(b.app)
+	close(let)
+	a.until("the first's", func() bool { return a.saved() == "para a empresa" })
+	b.until("the second's", func() bool { return b.saved() == "para o parceiro" })
+	for range 2 {
+		a.open()
+		if a.has() != "para a empresa" {
+			t.Errorf("the first has %q", a.has())
+		}
+		Behind(a.app)
+		b.open()
+		if b.has() != "para o parceiro" {
+			t.Errorf("the second has %q", b.has())
+		}
+		Behind(b.app)
+	}
+	if a.saved() != "para a empresa" || b.saved() != "para o parceiro" {
+		t.Errorf("saved %q and %q", a.saved(), b.saved())
+	}
+}
+
+// What was just written is saved as the app closes, which doesn't wait for long for a
+// workspace that doesn't answer.
+func TestQuitSavesTheLastWords(t *testing.T) {
+	syncsAfter(t, time.Hour)
+	e := newBehindEnv(t)
+	e.open()
+	e.write("até segunda")
+	Quit(10 * time.Second)
+	if e.saved() != "até segunda" {
+		t.Errorf("saved %q", e.saved())
+	}
+	let := make(chan struct{})
+	defer close(let)
+	e.fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		if method == "drafts.update" {
+			<-let
+		}
+		return nil, false
+	})
+	e.open()
+	e.write("!")
+	began := time.Now()
+	Quit(100 * time.Millisecond)
+	if d := time.Since(began); d > 3*time.Second {
+		t.Errorf("it took %v to close", d)
+	}
+}

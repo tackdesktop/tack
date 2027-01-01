@@ -1,0 +1,274 @@
+package ui
+
+import (
+	"fmt"
+	"image"
+	"os"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/fakeslack"
+	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/store"
+)
+
+// tradingPlaces is a window with Teams and a Slack workspace in it, both
+// connected, which trade places as cmd/clack has them do.
+type tradingPlaces struct {
+	*perfEnv
+	t      *testing.T
+	sides  [2]*side // Teams' and Slack's
+	demo   *demo.Session
+	world  *demo.World
+	center *fakeCenter
+	routes *BGRoutes
+	sink   *BGOSSink
+}
+
+type side struct {
+	creds slack.Creds
+	core  *core.App
+	cache string
+	fs    *fakeslack.Server
+	mon   *BGMonitor
+	names map[string]bool // of its conversations and people, and not of the other's
+}
+
+func newTradingPlaces(t *testing.T, size image.Point) *tradingPlaces {
+	t.Helper()
+	e, s, _ := tackWindow(t, "pt-BR", size, 1)
+	a := e.a
+	w := &tradingPlaces{perfEnv: e, t: t, demo: s, world: s.World, center: newFakeCenter(), routes: NewBGRoutes(a.OpenBackgroundNotification)}
+	a.notify = newMacNotifier(w.center)
+	fs := themeNewWorkspace(t)
+	creds := fs.Creds()
+	creds.Team = "T0SLACK001" // every fake has the same one
+	cache := t.TempDir()
+	w.sides[0] = &side{creds: a.Core().C.Creds, core: a.Core(), cache: t.TempDir(), fs: s.FS}
+	w.sides[1] = &side{creds: creds, core: core.New(slack.New(creds), store.New(cache)), cache: cache, fs: fs}
+	var err error
+	if w.sink, err = a.NewBGOSSink(w.routes, func(string) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	a.SetSwitchAccount(func(c slack.Creds) { t.Errorf("signed in again as %s", c.Team) })
+	a.SetCurrentWorkspaceID(func() string { return WorkspaceKey(a.Core()) })
+	a.SetWorkspaceHandlers(func() (out []Workspace) {
+		for i, s := range w.sides {
+			out = append(out, Workspace{ID: WorkspaceKey(s.core), Name: []string{"Contoso", "Fake Club"}[i]})
+		}
+		return out
+	}, nil, func(key string) { a.SwitchWorkspace(w.of(key).creds) })
+	a.SetBackgroundCores(func(key string) *core.App {
+		if s := w.of(key); s != nil && s.core != a.Core() {
+			return s.core
+		}
+		return nil
+	})
+	a.SetSwitchHandoff(func(target string, live *core.App) (SwitchOutcome, error) {
+		to := w.of(target)
+		return SwitchOutcome{Taken: true, Attach: func() {
+			to.core.SetBackgroundMode(false)
+			if live != nil {
+				live.SetBackgroundMode(true)
+			}
+			w.behind(to, false)
+			w.behind(w.of(WorkspaceKey(live)), true)
+			a.Attach(to.core, to.cache)
+			a.data.start(a)
+		}}, nil
+	})
+	t.Cleanup(func() {
+		for _, s := range w.sides {
+			w.behind(s, false)
+		}
+		for _, s := range w.sides {
+			if s.core != a.Core() {
+				_ = s.core.Close()
+			}
+		}
+	})
+	w.swap()
+	w.swap()
+	w.learn()
+	return w
+}
+
+func (w *tradingPlaces) of(key string) *side {
+	for _, s := range w.sides {
+		if s != nil && WorkspaceKey(s.core) == key {
+			return s
+		}
+	}
+	return nil
+}
+
+// behind has s's notifications come from behind the other, or not any more.
+func (w *tradingPlaces) behind(s *side, on bool) {
+	switch {
+	case s == nil || on == (s.mon != nil):
+	case on:
+		m, err := StartBGMonitor(BGMonitorConfig{Account: WorkspaceKey(s.core), Core: s.core, Sink: w.sink, Routes: w.routes, Gate: w.a.BackgroundNotifyGate(),
+			Huddle: w.a.BackgroundHuddle, OnUnread: w.a.SetBackgroundUnread})
+		if err != nil {
+			w.t.Error(err)
+			return
+		}
+		s.mon = m
+	default:
+		s.mon.Stop()
+		s.mon = nil
+		w.a.ClearBackgroundUnread(WorkspaceKey(s.core))
+	}
+}
+
+// front is the side in the window, nil between two.
+func (w *tradingPlaces) front() *side {
+	if c := w.a.Core(); c != nil {
+		return w.of(WorkspaceKey(c))
+	}
+	return nil
+}
+
+func (w *tradingPlaces) settled() bool {
+	return w.a.data != nil && !w.a.data.booted.IsZero() && w.a.login == nil
+}
+
+// chans are the channels of the one in front, which are in its sidebar.
+func (w *tradingPlaces) chans() []string {
+	if f := w.front(); f != nil {
+		return f.chans()
+	}
+	return nil
+}
+
+func (s *side) chans() (out []string) {
+	for _, id := range s.core.S.ConvIDs() {
+		if c, ok := s.core.Conv(id); ok && (c.Member || c.User != "") && !c.IsArchived {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// swap puts the other workspace in front.
+func (w *tradingPlaces) swap() {
+	w.t.Helper()
+	w.until("the workspace in front", 30*time.Second, w.settled)
+	to := w.sides[0]
+	if w.front() == to {
+		to = w.sides[1]
+	}
+	w.a.requestSwitch(WorkspaceKey(to.core))
+	w.until("the other workspace", 30*time.Second, func() bool { return w.a.Core() == to.core && w.settled() })
+}
+
+// learn notes what is of each and not of the other, to know it where it isn't.
+func (w *tradingPlaces) learn() {
+	all := [2]map[string]bool{}
+	for i, s := range w.sides {
+		all[i] = map[string]bool{}
+		for _, id := range s.core.S.ConvIDs() {
+			if c, ok := s.core.Conv(id); ok && len(c.Name) > 5 {
+				all[i][c.Name] = true
+			}
+		}
+		for _, id := range s.core.S.UserIDs() {
+			if u, ok := s.core.User(id); ok && len(u.Name) > 5 {
+				all[i][u.Name] = true
+			}
+		}
+	}
+	for i, s := range w.sides {
+		s.names = map[string]bool{}
+		for n := range all[i] {
+			if !all[1-i][n] {
+				s.names[n] = true
+			}
+		}
+	}
+}
+
+// strangers are the names drawn that are of the workspace behind.
+func (w *tradingPlaces) strangers(drawn []string) (out []string) {
+	f := w.front()
+	for _, s := range w.sides {
+		if f == nil || s == f {
+			continue
+		}
+		for _, d := range drawn {
+			if d = strings.TrimLeft(strings.TrimSpace(d), "#@"); s.names[d] {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
+}
+
+// Two workspaces that trade places again and again are each as they were: with
+// their own conversations, what was being written in them, and nothing of the
+// other's. And nothing is left behind by a trade.
+func TestBackAndForth(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	open := [2]string{}
+	for i, s := range w.sides {
+		for _, id := range s.core.S.ConvIDs() {
+			if c, ok := s.core.Conv(id); ok && c.Kind == "channel" && c.Member && open[i] == "" {
+				open[i] = id
+			}
+		}
+		if len(s.names) < 10 {
+			t.Fatalf("side %d has %d names of its own", i, len(s.names))
+		}
+	}
+	trades := 12
+	if n := os.Getenv("TACK_TRADES"); n != "" {
+		_, _ = fmt.Sscan(n, &trades)
+	}
+	texts, before := [2]string{}, 0
+	for n := range trades {
+		i := slices.Index(w.sides[:], w.front())
+		w.openChannel(open[i])
+		w.until("the field", 20*time.Second, func() bool {
+			cv := w.a.convos[open[i]+"/"]
+			return cv != nil && cv.comp != nil && !cv.compRect.Empty()
+		})
+		field := w.channelComposer(open[i])
+		said := func() string { return strings.TrimSpace(field.DocText()) }
+		if !w.untilSoft(10*time.Second, func() bool { return said() == texts[i] }) {
+			t.Fatalf("trade %d: the field says %q; what was being written is %q", n, said(), texts[i])
+		}
+		w.typeText(fmt.Sprint(n, " "))
+		w.until("the field to take it", 5*time.Second, func() bool { return said() != texts[i] })
+		texts[i] = said()
+		w.settle(300 * time.Millisecond)
+		if s := w.strangers(w.drawnFrame()); len(s) > 0 {
+			t.Errorf("trade %d: of the other workspace: %q", n, s)
+		}
+		w.swap()
+		if n == 3 {
+			w.settle(time.Second)
+			before = runtime.NumGoroutine()
+		}
+	}
+	w.settle(2 * time.Second)
+	stacks := make([]byte, 4<<20)
+	if n := strings.Count(string(stacks[:runtime.Stack(stacks, true)]), "messages.(*hub).run("); n > 2 {
+		t.Errorf("%d message hubs going, of two workspaces", n)
+	}
+	if n := runtime.NumGoroutine(); n > before+40 {
+		t.Errorf("%d goroutines, from %d after the first trades", n, before)
+	}
+	for i, s := range w.sides {
+		for _, d := range s.fs.LiveDrafts() {
+			if other := texts[1-i]; other != "" && strings.Contains(string(d.Blocks), other) {
+				t.Errorf("side %d keeps what was written in the other: %s", i, d.Blocks)
+			}
+		}
+	}
+}

@@ -297,6 +297,7 @@ func ShowFormatting() bool      { return showFormatting }
 // New returns the composer for a channel (threadTS "") or a thread.
 func New(h Host, channelID, threadTS string) *Composer {
 	c := &Composer{h: h, api: coreAPI{h.Core()}, ch: channelID, ts: threadTS}
+	take(draftKey(channelID, threadTS), c.api.a)
 	c.init()
 	if d := loadDraft(channelID, threadTS); d != nil {
 		c.ed.SetDoc(d)
@@ -506,6 +507,9 @@ func (c *Composer) InsertEmoji(name string) {
 
 // Close stores the draft and releases background work.
 func (c *Composer) Close() {
+	if c.closed {
+		return
+	}
 	if c.dsync.timer != nil && c.dsync.timer.Stop() {
 		c.syncDraftNow() // a save the pause was waiting on goes now
 	}

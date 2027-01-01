@@ -192,6 +192,7 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 		doc = NewDoc()
 		doc.Insert(0, d.Text, Attr{})
 	}
+	take(key, api.a)
 	drafts.Lock()
 	if drafts.m == nil {
 		drafts.m = map[string]*Doc{}
