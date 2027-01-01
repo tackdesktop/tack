@@ -44,6 +44,8 @@ type Source interface {
 	Writes() bool
 	// New, Move and Cancel open their form in the client that made token.
 	New(token string, at time.Time, length time.Duration)
+	// Huddle opens the form of a huddle for later, with guests (ids).
+	Huddle(token, title string, guests []string)
 	// Move's has the event at at for length already: the zero time leaves it
 	// where it is, and no length as long as it is.
 	Move(token, id string, at time.Time, length time.Duration)

@@ -25,6 +25,7 @@ import (
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/teams"
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/views"
 )
 
@@ -44,6 +45,9 @@ type writableAgenda struct {
 func (*writableAgenda) Writes() bool { return true }
 func (a *writableAgenda) New(token string, at time.Time, length time.Duration) {
 	a.made <- made{at, length}
+}
+func (a *writableAgenda) Huddle(_, title string, guests []string) {
+	a.did <- "huddle " + title + " " + strings.Join(guests, " ")
 }
 func (a *writableAgenda) Move(_, id string, at time.Time, length time.Duration) {
 	if at.IsZero() {
@@ -231,6 +235,73 @@ func TestCalendarPage(t *testing.T) {
 
 // A real Slack workspace has no calendar's tab, nor is one written in its
 // preferences.
+// A huddle for later, from the menu beside a conversation's Huddle button.
+func TestScheduleHuddleFromConversation(t *testing.T) {
+	e, src, _ := calendarEnv(t, false)
+	c := e.a.Core()
+	menu := func(ch string) (string, func()) {
+		var labels []string
+		var do func()
+		for _, it := range e.a.huddles().MenuItems(ch) {
+			labels = append(labels, it.Header+it.Label)
+			if it.Key == "external-huddle" {
+				do = it.Do
+			}
+		}
+		return strings.Join(labels, "|"), do
+	}
+	asked := func(ch string) string {
+		t.Helper()
+		got, do := menu(ch)
+		if got != "Huddle|Iniciar huddle||Agendar para depois|Agendar huddle" || do == nil {
+			t.Fatalf("the menu has %s", got)
+		}
+		do()
+		select {
+		case s := <-src.did:
+			return s
+		case <-time.After(5 * time.Second):
+			t.Fatal("no form")
+			return ""
+		}
+	}
+	for _, cv := range c.RecentSnapshot().Convs {
+		want := ""
+		switch {
+		case cv.Kind == "im" && !strings.HasPrefix(cv.Name, "Slack"):
+			want = "huddle  " + cv.User
+		case cv.Kind == "mpim":
+			name, _ := c.MpdmCustomName(cv.ID)
+			want = "huddle " + name + " " + strings.Join(cv.Members, " ")
+		case cv.Kind == "channel":
+			want = "huddle Huddle de #" + cv.Name + " "
+		default:
+			continue
+		}
+		if got := asked(cv.ID); got != want {
+			t.Errorf("%s: %q, want %q", cv.Name, got, want)
+		}
+	}
+	// it is told where it was asked for, once
+	tell := func(note string) bool {
+		said := false
+		theme.DrawHook = func(s string) { said = said || s == note }
+		defer func() { theme.DrawHook = nil }()
+		src.told(note)
+		e.settle(300 * time.Millisecond)
+		return said
+	}
+	if p := e.a.router.Current().Page(); p == "calendar" || p == "huddles" {
+		t.Fatalf("on the page %s", p)
+	}
+	if !tell("Huddle agendado.") {
+		t.Error("nothing says that it was made")
+	}
+	if tell("Reunião criada.") {
+		t.Error("what the calendar's conversation did is told here")
+	}
+}
+
 func TestCalendarOnlyWhereThereIsOne(t *testing.T) {
 	e, _, _ := calendarEnv(t, true)
 	c := e.a.Core()

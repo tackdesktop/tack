@@ -61,6 +61,37 @@ func (a *App) huddlesPage() View {
 type calendarPages struct {
 	page    atomic.Pointer[views.Calendar]
 	huddles atomic.Pointer[views.Huddles]
+	asked   bool // a form was opened from elsewhere, where its answer is told (UI goroutine)
+}
+
+// SchedulesHuddles is whether a huddle can be made for later in the service's
+// calendar.
+func (a *App) SchedulesHuddles() bool {
+	c, src := a.Core(), a.opts.Agenda
+	return c != nil && c.HasCalendar && src != nil && src.Writes()
+}
+
+// scheduleHuddle opens the calendar's form with who is in ch, and in a channel
+// with its name for title, as Slack's.
+func (a *App) scheduleHuddle(ch string) {
+	c, src := a.Core(), a.opts.Agenda
+	cv, ok := c.Conv(ch)
+	if !ok {
+		return
+	}
+	title, guests := "", cv.Members
+	switch cv.Kind {
+	case "im", "app":
+		guests = []string{cv.User}
+	case "mpim":
+		title, _ = c.MpdmCustomName(ch)
+	default: // who comes is for the viewer to say: it may be half the company
+		title, guests = i18n.F("{name} huddle", "name", "#"+cv.Name), nil
+	}
+	a.hearCalendar(src)
+	a.calendar.asked = true
+	token := c.Interactive().ClientToken()
+	go src.Huddle(token, title, guests)
 }
 
 func (a *App) hearCalendar(src agenda.Source) {
@@ -73,9 +104,11 @@ func (a *App) hearCalendar(src agenda.Source) {
 		}
 		if note != "" {
 			a.Post(func() {
-				if p := a.router.Current().Page(); p == "calendar" || p == "huddles" {
+				p := a.router.Current().Page()
+				if p == "calendar" || p == "huddles" || a.calendar.asked {
 					a.Toast(note)
 				}
+				a.calendar.asked = false
 			})
 		}
 	})

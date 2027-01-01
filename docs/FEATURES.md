@@ -160,6 +160,7 @@
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
 | Find a time when all the guests are free, from the meeting's form | 🧪 |
+| Schedule a huddle from a conversation, with who is in it | 🧪 |
 | Create, move or cancel a meeting | ✅ without guests; 🧪 moving and cancelling with guests |
 
 ## Apps

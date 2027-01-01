@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
 )
 
 // Making and moving meetings, from two buttons over the agenda. Each opens a
@@ -182,16 +184,40 @@ func (b *Bridge) meetingForm(token, action, of string, at time.Time, length int)
 	b.show(token, f.title, f.send, f.blocks(0, from), openedForm{ch: calConv, time: f, send: func(s formState) map[string]string { return b.moveMeeting(s, mine) }})
 }
 
+// planned is what the form of a new meeting starts with. A huddle's is made from
+// a conversation, and always has its link.
+type planned struct {
+	huddle bool
+	title  string
+	guests []string
+}
+
 // newMeeting opens the form of a new meeting, at at for length minutes.
 func (b *Bridge) newMeeting(token string, at time.Time, length int) {
+	b.plan(token, at, length, planned{})
+}
+
+func (b *Bridge) plan(token string, at time.Time, length int, p planned) {
 	length = slices.MinFunc(lengths, func(x, y int) int { return cmp.Compare(max(x-length, length-x), max(y-length, length-y)) })
 	teams := obj{"text": pt(tr("Reunião do Teams, com link"), 75), "value": "on"}
-	f := &timeForm{title: tr("Nova reunião"), send: tr("Criar"), at: at, blocks: func(turn int, at time.Time) []any {
-		return append(append([]any{field("title", tr("Título"), true, obj{"type": "plain_text_input", "max_length": 250}),
-			field("guests", tr("Convidados"), false, obj{"type": "multi_users_select", "placeholder": pt(tr("Escolha as pessoas"), 150)})},
-			append(whenFields(turn, at, length), freeButton())...),
-			field("online", tr("Onde"), false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}),
-			field("text", tr("Descrição"), false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
+	title := obj{"type": "plain_text_input", "max_length": 250}
+	if p.title != "" {
+		title["initial_value"] = pt(p.title, 250)["text"]
+	}
+	guests := obj{"type": "multi_users_select", "placeholder": pt(tr("Escolha as pessoas"), 150)}
+	if who := b.invitable(p.guests); len(who) > 0 {
+		guests["initial_users"] = who
+	}
+	head, send := tr("Nova reunião"), tr("Criar")
+	if p.huddle {
+		head, send = tr("Agendar huddle"), tr("Agendar")
+	}
+	f := &timeForm{title: head, send: send, at: at, blocks: func(turn int, at time.Time) []any {
+		out := append(append([]any{field("title", tr("Título"), true, title), field("guests", tr("Convidados"), false, guests)}, whenFields(turn, at, length)...), freeButton())
+		if !p.huddle {
+			out = append(out, field("online", tr("Onde"), false, obj{"type": "checkboxes", "options": []any{teams}, "initial_options": []any{teams}}))
+		}
+		return append(out, field("text", tr("Descrição"), false, obj{"type": "plain_text_input", "multiline": true, "max_length": 3000}))
 	}, with: func(ctx context.Context, s formState) ([]string, *calEvent, string) {
 		guests, missing := b.addresses(ctx, s["guests"]["v"].Users)
 		if missing != "" {
@@ -209,7 +235,18 @@ func (b *Bridge) newMeeting(token string, at time.Time, length int) {
 		n, _ := s.number("length")
 		return time.Duration(n) * time.Minute
 	}}
-	b.show(token, f.title, f.send, f.blocks(0, f.at), openedForm{ch: calConv, send: b.makeMeeting, time: f})
+	b.show(token, f.title, f.send, f.blocks(0, f.at), openedForm{ch: calConv, send: func(s formState) map[string]string { return b.makeMeeting(s, p.huddle) }, time: f})
+}
+
+// invitable are those of users who have an address to be invited at: no app, and
+// not the viewer.
+func (b *Bridge) invitable(users []string) (out []string) {
+	for _, id := range users {
+		if u, ok := b.person(id); ok && id != demo.SelfID && strings.HasPrefix(u.MRI, "8:") && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // formState is what a modal has in it, by block.
@@ -254,7 +291,7 @@ func calSpan(at time.Time, length time.Duration) obj {
 	return obj{"start": obj{"dateTime": at.Format(calWall), "timeZone": zone}, "end": obj{"dateTime": at.Add(length).Format(calWall), "timeZone": zone}}
 }
 
-func (b *Bridge) makeMeeting(s formState) map[string]string {
+func (b *Bridge) makeMeeting(s formState, huddle bool) map[string]string {
 	title := strings.TrimSpace(s["title"]["v"].Value)
 	if title == "" {
 		return map[string]string{"title": tr("Dê um título.")}
@@ -275,7 +312,7 @@ func (b *Bridge) makeMeeting(s formState) map[string]string {
 	}
 	body := calSpan(at, time.Duration(length)*time.Minute)
 	body["subject"], body["attendees"] = title, guests
-	online := len(s["online"]["v"].Many) > 0
+	online := huddle || len(s["online"]["v"].Many) > 0
 	if body["isOnlineMeeting"] = online; online {
 		body["onlineMeetingProvider"] = "teamsForBusiness"
 	}
@@ -288,7 +325,11 @@ func (b *Bridge) makeMeeting(s formState) map[string]string {
 	}
 	made.Subject, made.Mine = title, true
 	made.put(at, time.Duration(length)*time.Minute)
-	b.did(calDone{head: tr(":white_check_mark: *Reunião criada.*") + told(guests), event: made})
+	head := tr(":white_check_mark: *Reunião criada.*")
+	if huddle {
+		head = tr(":white_check_mark: *Huddle agendado.*")
+	}
+	b.did(calDone{head: head + told(guests), event: made})
 	return nil
 }
 

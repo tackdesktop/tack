@@ -7,6 +7,10 @@
 - **Notify me when available**, in somebody's menu and in that of your conversation with them: Tack tells you, once, when they can talk. It is offered while they are busy, away or in a meeting. It is kept here, in Tack, and waits while your own notifications are paused.
 - Somebody's **local time** is theirs, read from the working hours of their calendar. Everybody had yours, wherever they were. With it come the note that it is night for them, above the field of your conversation, and their morning among the times to send a message later. Somebody whose calendar doesn't say shows no clock.
 
+**Huddles**
+
+- **Schedule Huddle**, in the menu beside a conversation's **Huddle** button, as in Slack: the form opens with who is in the conversation, looks for a time when everybody is free, and the huddle goes into everybody's calendar with its link. In a channel you choose who comes.
+
 **Messages**
 
 - A conversation open on both sides, or a thread open in its pane and in **Threads**, has one draft: what you write in one field is in the other, with its files and what it answers. Each had its own, and sending from one, or adding a file, could lose what was written in the other.

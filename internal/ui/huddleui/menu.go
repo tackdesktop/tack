@@ -95,25 +95,33 @@ func (c *Controller) MenuItems(channel string) []popups.MenuItem {
 	other := !in && contains(c.headerPeople(channel), c.selfID())
 	showHuddle := !in || other // isCurrentUserInHuddle && !isUserOnAnotherDevice hides it
 	var items []popups.MenuItem
-	if app := c.h.Core(); app != nil && app.NotSlack { // a call has no link, and a meeting is made in the Calendar
+	notSlack := c.h.Core() != nil && c.h.Core().NotSlack // a call has no link there
+	if notSlack && !c.canSchedule(channel) {
 		if showHuddle {
 			items = append(items, c.huddleItem(channel, "", EntryHeaderMenu))
 		}
 		return items
 	}
-	if !c.ScheduledHuddles() {
+	if !notSlack && !c.ScheduledHuddles() {
 		if showHuddle {
 			items = append(items, c.huddleItem(channel, "", EntryHeaderMenu))
 		}
 		return append(items, c.copyItem(channel))
 	}
-	items = append(items, popups.MenuItem{Header: nsHuddles.T("Huddle")})
+	if showHuddle || !notSlack {
+		items = append(items, popups.MenuItem{Header: nsHuddles.T("Huddle")})
+	}
 	if showHuddle {
 		items = append(items, c.huddleItem(channel, "", EntryHeaderMenu))
 	}
-	items = append(items, c.copyItem(channel))
+	if !notSlack {
+		items = append(items, c.copyItem(channel))
+	}
 	if c.canSchedule(channel) {
-		items = append(items, popups.Sep(), popups.MenuItem{Header: nsHuddles.T("Schedule for later")},
+		if len(items) > 0 {
+			items = append(items, popups.Sep())
+		}
+		items = append(items, popups.MenuItem{Header: nsHuddles.T("Schedule for later")},
 			popups.MenuItem{Key: "external-huddle", Label: nsHuddles.T("Schedule Huddle"), Icon: "calendar", Do: func() {
 				if mh, ok := c.h.(menuHost); ok {
 					mh.ScheduleHuddle(channel)
@@ -140,6 +148,10 @@ func (c *Controller) canSchedule(channel string) bool {
 	app := c.h.Core()
 	if app == nil {
 		return false
+	}
+	if app.NotSlack { // it goes into the service's calendar
+		s, ok := c.h.(interface{ SchedulesHuddles() bool })
+		return ok && s.SchedulesHuddles()
 	}
 	if cv, ok := app.Conv(channel); ok && cv.IsShared {
 		return false

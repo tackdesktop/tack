@@ -5409,6 +5409,7 @@
  "{name} (you)": "{name} (você)",
  "{name} and {other} are typing": "{name} e {other} estão digitando",
  "{name} could not be added to VIP. You’ve reached the maximum number of VIPs.": "{name} não entrou nos VIPs. Você chegou ao limite de VIPs.",
+ "{name} huddle": "Huddle de {name}",
  "{name} is a folder. Only files can be uploaded.": "{name} é uma pasta. Só dá para enviar arquivos.",
  "{name} is already in {count, plural, one {that channel} other {those channels}}.": "{name} já está {count, plural, one {nesse canal} other {nesses canais}}.",
  "{name} is already taken by a channel, username, or user group.": "{name} já está em uso por um canal, nome de usuário ou grupo de usuários.",

@@ -219,6 +219,10 @@ func (a *App) CopyText(s string) {
 
 // ScheduleHuddle opens Slack's Schedule Huddle modal for a channel or DM.
 func (a *App) ScheduleHuddle(ch string) {
+	if a.SchedulesHuddles() {
+		a.scheduleHuddle(ch)
+		return
+	}
 	a.ShowOverlay(popups.NewHuddleScheduleModal(a, ch))
 }
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
 )
 
 func TestMeetings(t *testing.T) {
@@ -76,6 +78,30 @@ func TestMeetings(t *testing.T) {
 	if r := call("views.submit", "view_id", id, "state", state(tomorrow, "Revisão")); r["error"] != "view_not_found" || len(sent("POST", "/me/events")) != before+1 {
 		t.Errorf("made twice: %v", r)
 	}
+
+	// a huddle for later starts with who is in the conversation, and always has its link
+	b.Agenda().Huddle("web-1", "#deploys", []string{demo.SelfID, b.userID("8:orgid:ana"), b.userID("28:app"), "U0NOBODY"})
+	b.media1.Lock()
+	id = ""
+	for id = range b.forms {
+	}
+	form, _ := json.Marshal(b.forms[id].time.blocks(0, time.Now()))
+	b.media1.Unlock()
+	if f := string(form); !strings.Contains(f, `"initial_users":["`+b.userID("8:orgid:ana")+`"]`) || !strings.Contains(f, `"initial_value":"#deploys"`) || strings.Contains(f, `"online"`) {
+		t.Errorf("the huddle's form: %s", f)
+	}
+	p.set("POST graph.microsoft.com/v1.0/me/events", `{"id":"huddle"}`)
+	if r := call("views.submit", "view_id", id, "state", strings.Replace(state(tomorrow, "#deploys"), `[{"value":"on"}]`, "[]", 1)); r["ok"] != true {
+		t.Fatal(r)
+	}
+	made = sent("POST", "/me/events")
+	if m := made[len(made)-1]; m["isOnlineMeeting"] != true || m["subject"] != "#deploys" {
+		t.Errorf("the huddle %v", m)
+	}
+	if a := agenda(); !strings.Contains(a, "Huddle agendado") {
+		t.Errorf("nobody says it: %s", a)
+	}
+	p.set("POST graph.microsoft.com/v1.0/me/events", `{"id":"novo"}`)
 
 	// only what the viewer made moves, and keeps its length
 	at := time.Now().Add(time.Hour)

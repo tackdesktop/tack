@@ -79,6 +79,7 @@ func (a *madeUpAgenda) Details(id string) (agenda.Details, bool) {
 func (*madeUpAgenda) OnChange(func(string))                         {}
 func (*madeUpAgenda) Writes() bool                                  { return false }
 func (*madeUpAgenda) New(string, time.Time, time.Duration)          {}
+func (*madeUpAgenda) Huddle(string, string, []string)               {}
 func (*madeUpAgenda) Move(string, string, time.Time, time.Duration) {}
 func (*madeUpAgenda) Cancel(string, string)                         {}
 func (*madeUpAgenda) Answer(string, string) error                   { return errNotHere }
