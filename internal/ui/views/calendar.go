@@ -314,11 +314,16 @@ func (v *Calendar) actions(gtx C, now time.Time) {
 // next asks for a meeting at the next half hour, or in the morning of the day
 // shown.
 func (v *Calendar) next(now time.Time) {
-	at := now.Truncate(time.Minute).Add(time.Duration(30-now.Minute()%30) * time.Minute)
+	at := nextHalf(now)
 	if v.mode == calDay && !sameDay(v.at, now) && v.at.After(now) {
 		at = agenda.Day(v.at).Add(9 * time.Hour)
 	}
 	v.create(at, 30*time.Minute)
+}
+
+// nextHalf is the next half hour.
+func nextHalf(now time.Time) time.Time {
+	return now.Truncate(time.Minute).Add(time.Duration(30-now.Minute()%30) * time.Minute)
 }
 
 // calKeys are the page's keys: Google Calendar's, and the arrows. W goes from

@@ -151,7 +151,7 @@ Slack build `4d0c78085232` (2026-11-10): the route's view HuddlesNewUserPage (hu
 | Back to top | BackToTop: the 42px base-inv-hgl-2 square (radius 11) at the column's bottom right after a scroll, `Scroll to the top` | a fixed green square | **fixed** |
 | Loading | the page is its Loader until the first fetch; a failure throws to the page's error boundary | the view's own spinner and error | **fixed** (the loader). The boundary's screen is Clack's errorState |
 | Megaphone | HuddlesPageHeaderMegaphoneWrapper's notices (Miles Davis, Pro trial) | none | **open**: Clack has no megaphone API |
-| Upcoming | UpcomingHuddlesSection: calendar events, with external_huddles and MANAGE_EXTERNAL_HUDDLES | none | **open**: no calendar events in Clack (the account's external_huddles is unassigned, so Slack shows none either) |
+| Upcoming | UpcomingHuddlesSection: calendar events, with external_huddles and MANAGE_EXTERNAL_HUDDLES: the next three of seven days, `Starts in N mins` in the last ten minutes, `See all events in your calendar` | none | **fixed** for a service with a calendar of its own (huddles_upcoming.go). With Slack it stays **open**: no calendar events there |
 
 ## Notifications and ringing
 

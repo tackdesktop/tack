@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.20
+
+**Huddles**
+
+- The Huddles page has the next meetings of your calendar, as Slack's **Upcoming**: when each is, who goes, and in the last ten minutes a button that counts down and joins. With nothing ahead, it offers a new meeting.
+
 ## 0.9.19
 
 **Messages**

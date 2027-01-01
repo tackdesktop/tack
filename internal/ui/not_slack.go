@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"log"
+	"sync/atomic"
 
+	"github.com/some-du6e/clack/internal/agenda"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/i18n"
@@ -38,17 +40,45 @@ func (a *App) calendarPage() View {
 		return nil
 	}
 	v := views.NewCalendar(a, src)
+	a.calendar.page.Store(v)
+	a.hearCalendar(src)
+	return v
+}
+
+// huddlesPage is Slack's, with the calendar's next calls where there is one.
+func (a *App) huddlesPage() View {
+	v := views.NewHuddles(a)
+	if c, src := a.Core(), a.opts.Agenda; c != nil && c.HasCalendar && src != nil {
+		v.Upcoming(src)
+		a.calendar.huddles.Store(v)
+		a.hearCalendar(src)
+	}
+	return v
+}
+
+// calendarPages are who is told that the calendar changed: the last of each
+// page made.
+type calendarPages struct {
+	page    atomic.Pointer[views.Calendar]
+	huddles atomic.Pointer[views.Huddles]
+}
+
+func (a *App) hearCalendar(src agenda.Source) {
 	src.OnChange(func(note string) {
-		v.Changed()
+		if v := a.calendar.page.Load(); v != nil {
+			v.Changed()
+		}
+		if v := a.calendar.huddles.Load(); v != nil {
+			v.CalendarChanged()
+		}
 		if note != "" {
 			a.Post(func() {
-				if a.router.Current().Page() == "calendar" {
+				if p := a.router.Current().Page(); p == "calendar" || p == "huddles" {
 					a.Toast(note)
 				}
 			})
 		}
 	})
-	return v
 }
 
 func (a *App) releasesURL() string { return cmp.Or(a.opts.ReleasesURL, releasesPage) }

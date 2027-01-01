@@ -147,6 +147,7 @@
 | Drag a meeting to another time, or its lower edge to change how long it is | 🧪 |
 | Click or drag over free hours to make a meeting; open one to join, answer, move or cancel it | 🧪 |
 | Calendar: today and tomorrow, and the week in short, with the guests and the button to join | 🧪 reading it is checked |
+| The next meetings in the Huddles page, with a button that counts down and joins | 🧪 |
 | A message before each meeting starts | 🧪 |
 | Answer an invitation (yes, no, maybe) | 🧪 |
 | Find a time when all the guests are free, from the meeting's form | 🧪 |

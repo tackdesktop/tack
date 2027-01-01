@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/layout"
@@ -187,6 +188,9 @@ type Huddles struct {
 	heroOff bool                    // HeroBanner's showBanner, cleared by its close button
 
 	people async[[]core.User] // the People browser's first page (DM suggestions)
+
+	up      hdUpcoming
+	upStale atomic.Bool
 
 	list     widget.List
 	backTop  bool // showBackToTop
@@ -660,6 +664,7 @@ const (
 	hpHero      hpKind = iota // HuddlePageHero
 	hpActive                  // SuggestionsOrActiveContent → HuddlesActiveSection
 	hpDMs                     // SuggestionsOrActiveContent → HuddlesPageDmSuggestions
+	hpUpcoming                // UpcomingHuddlesSection
 	hpPastTitle               // PastHuddlesTitle
 	hpFilters                 // HuddlesPageFilters
 	hpSkeleton                // ListSkeleton
@@ -707,6 +712,9 @@ func (v *Huddles) rows(st pageState, now time.Time) []hpItem {
 		items = append(items, hpItem{kind: hpActive})
 	} else if !st.loading {
 		items = append(items, hpItem{kind: hpDMs})
+	}
+	if v.up.src != nil {
+		items = append(items, hpItem{kind: hpUpcoming})
 	}
 	if len(st.ended) > 0 || resettable || st.filterBusy {
 		if !enh {
@@ -852,6 +860,8 @@ func (v *Huddles) item(gtx C, st pageState, it hpItem) D {
 		return v.layoutActive(gtx, st)
 	case hpDMs:
 		return v.layoutDMSuggestions(gtx)
+	case hpUpcoming:
+		return v.layoutUpcoming(gtx)
 	case hpPastTitle:
 		return v.layoutPastTitle(gtx)
 	case hpFilters:

@@ -87,7 +87,7 @@ func init() {
 		case "files":
 			return views.NewFiles(a)
 		case "huddles":
-			return views.NewHuddles(a)
+			return a.huddlesPage()
 		case "later":
 			return views.NewLater(a)
 		case "calendar":

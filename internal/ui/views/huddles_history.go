@@ -211,7 +211,6 @@ func (v *Huddles) historyRow(gtx C, h *core.Huddle, first, last bool) D {
 	}
 
 	bg := v.tok("dt_color-base-pry") // sk_primary_background
-	line := v.tokOver("dt_color-otl-ter", bg)
 	ter := v.tok("dt_color-content-ter")
 	sec := v.tok("dt_color-content-sec")
 	imp := v.tok("dt_color-content-imp")
@@ -219,7 +218,6 @@ func (v *Huddles) historyRow(gtx C, h *core.Huddle, first, last bool) D {
 	if missed {
 		fg = imp
 	}
-	pad := gtx.Dp(12)
 	// the right side first: its width bounds the text
 	showFaces := !(enh && B < gtx.Dp(hdRowFacepile)) && !(!enh && B <= gtx.Dp(hdRowSmall))
 	showArtifacts := enh && B >= gtx.Dp(hdRowArtifacts)
@@ -273,15 +271,7 @@ func (v *Huddles) historyRow(gtx C, h *core.Huddle, first, last bool) D {
 		}
 		return row(gtx, layout.Middle, kids...)
 	})
-	moreW := gtx.Dp(28)
-	rightW := right.d.Size.X
-	if rightW > 0 && B > gtx.Dp(hdRowSmall) {
-		rightW += gtx.Dp(12) // margin-left 12
-	}
-	textW := max(0, B-2*pad-gtx.Dp(36)-gtx.Dp(12)-rightW-moreW)
-	if B <= gtx.Dp(hdRowSmall) {
-		textW = max(0, textW-gtx.Dp(12)) // __left's margin-right
-	}
+	textW := rowTextWidth(gtx, B, right.d.Size.X)
 	left := recordTo(gtx, func(gtx C) D {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(textW, 1<<20)}
 		return col(gtx,
@@ -291,6 +281,42 @@ func (v *Huddles) historyRow(gtx C, h *core.Huddle, first, last bool) D {
 			}),
 		)
 	})
+	var d D
+	rowC.Layout(gtx, func(gtx C) D {
+		pointerCursor(gtx)
+		d = v.rowBox(gtx, key, first, last, missed, left, right, moreC)
+		return d
+	})
+	if !rowHoverInner(faceC, threadC, filesC, notesC, moreC) {
+		// GoToTooltip: "Go to conversation" and the people (omit empty subtitle)
+		lines := []popups.TipLine{{Text: nsHuddles.T("Go to conversation")}}
+		if names := v.truncatedNames(h.History); names != "" {
+			lines = append(lines, popups.TipLine{Text: names, Subtitle: true})
+		}
+		popups.TooltipLines(gtx, v.th, v.tip(key), rowC.Hovered(), d.Size, popups.Above, lines)
+	}
+	return d
+}
+
+// rowTextWidth is what a row B wide leaves its text, with right of it taken.
+func rowTextWidth(gtx C, B, right int) int {
+	if right > 0 && B > gtx.Dp(hdRowSmall) {
+		right += gtx.Dp(12) // margin-left 12
+	}
+	w := B - 2*gtx.Dp(12) - gtx.Dp(36) - gtx.Dp(12) - right - gtx.Dp(28)
+	if B <= gtx.Dp(hdRowSmall) {
+		w -= gtx.Dp(12) // __left's margin-right
+	}
+	return max(0, w)
+}
+
+// rowBox is HuddlesListRow around a row's parts: the bordered strip, rounded
+// where the run starts and ends, the 36px headphones, the text, what is at its
+// right and the ⋯ (ellipsis-vertical-filled, "More actions" above it).
+func (v *Huddles) rowBox(gtx C, key string, first, last, missed bool, left, right recorded, moreC *widget.Clickable) D {
+	B, pad, moreW := gtx.Constraints.Max.X, gtx.Dp(12), gtx.Dp(28)
+	bg := v.tok("dt_color-base-pry") // sk_primary_background
+	line := v.tokOver("dt_color-otl-ter", bg)
 	contentH := max(left.d.Size.Y, right.d.Size.Y, gtx.Dp(36))
 	hgt := gtx.Dp(10) + contentH + gtx.Dp(10)
 	px1 := max(1, gtx.Dp(1))
@@ -306,60 +332,36 @@ func (v *Huddles) historyRow(gtx C, h *core.Huddle, first, last bool) D {
 		se = rad
 	}
 	r := image.Rect(0, 0, B, hgt)
-	rowC.Layout(gtx, func(gtx C) D {
-		pointerCursor(gtx)
-		func() {
-			defer clipRR(gtx, r, nw, nw, se, se).Pop()
-			fill(gtx, r, line)
-			in := image.Rect(px1, px1, B-px1, hgt)
-			if last {
-				in.Max.Y = hgt - px1
-			}
-			defer clipRR(gtx, in, max(0, nw-px1), max(0, nw-px1), max(0, se-px1), max(0, se-px1)).Pop()
-			fill(gtx, in, bg)
-		}()
-		// the icon tile
-		func() {
-			defer opOffset(gtx, image.Pt(pad, gtx.Dp(10))).Pop()
-			s := gtx.Dp(36)
-			tile := v.sk("sk_foreground_soft", 0x0f, bg) // rgba(foreground_soft, .06)
-			ic := v.tok("dt_color-content-pry")
-			if missed {
-				tile, ic = v.tok("dt_color-base-imp"), imp
-			}
-			rrect(gtx, image.Rect(0, 0, s, s), gtx.Dp(6), tile)
-			func() {
-				defer opOffset(gtx, image.Pt(gtx.Dp(8), gtx.Dp(8))).Pop()
-				v.icon(gtx, "headphones", 20, ic)
-			}()
-		}()
-		tx := pad + gtx.Dp(36) + gtx.Dp(12)
-		func() {
-			defer opOffset(gtx, image.Pt(tx, gtx.Dp(10)+(contentH-left.d.Size.Y)/2)).Pop()
-			left.call.Add(gtx.Ops)
-		}()
-		rx := B - pad - moreW - right.d.Size.X
-		func() {
-			defer opOffset(gtx, image.Pt(rx, gtx.Dp(10)+(contentH-right.d.Size.Y)/2)).Pop()
-			right.call.Add(gtx.Ops)
-		}()
-		// the ⋯ (ellipsis-vertical-filled, "More actions" above it)
-		func() {
-			s := moreW
-			defer opOffset(gtx, image.Pt(B-pad-s, (hgt-s)/2)).Pop()
-			v.iconButton(gtx, moreC, "ellipsis-vertical-filled", 28, 18, v.tok("dt_color-content-sec"))
-			popups.Tooltip(gtx, v.th, v.tip(key+":more"), moreC.Hovered(), image.Pt(s, s), popups.Above, nsHuddles.T("More actions"), "")
-		}()
-		return D{Size: image.Pt(B, hgt)}
-	})
-	if !rowHoverInner(faceC, threadC, filesC, notesC, moreC) {
-		// GoToTooltip: "Go to conversation" and the people (omit empty subtitle)
-		lines := []popups.TipLine{{Text: nsHuddles.T("Go to conversation")}}
-		if names := v.truncatedNames(h.History); names != "" {
-			lines = append(lines, popups.TipLine{Text: names, Subtitle: true})
+	func() {
+		defer clipRR(gtx, r, nw, nw, se, se).Pop()
+		fill(gtx, r, line)
+		in := image.Rect(px1, px1, B-px1, hgt)
+		if last {
+			in.Max.Y = hgt - px1
 		}
-		popups.TooltipLines(gtx, v.th, v.tip(key), rowC.Hovered(), image.Pt(B, hgt), popups.Above, lines)
+		defer clipRR(gtx, in, max(0, nw-px1), max(0, nw-px1), max(0, se-px1), max(0, se-px1)).Pop()
+		fill(gtx, in, bg)
+	}()
+	at := func(x, y int, w func()) {
+		defer opOffset(gtx, image.Pt(x, y)).Pop()
+		w()
 	}
+	at(pad, gtx.Dp(10), func() {
+		s := gtx.Dp(36)
+		tile := v.sk("sk_foreground_soft", 0x0f, bg) // rgba(foreground_soft, .06)
+		ic := v.tok("dt_color-content-pry")
+		if missed {
+			tile, ic = v.tok("dt_color-base-imp"), v.tok("dt_color-content-imp")
+		}
+		rrect(gtx, image.Rect(0, 0, s, s), gtx.Dp(6), tile)
+		at(gtx.Dp(8), gtx.Dp(8), func() { v.icon(gtx, "headphones", 20, ic) })
+	})
+	at(pad+gtx.Dp(36)+gtx.Dp(12), gtx.Dp(10)+(contentH-left.d.Size.Y)/2, func() { left.call.Add(gtx.Ops) })
+	at(B-pad-moreW-right.d.Size.X, gtx.Dp(10)+(contentH-right.d.Size.Y)/2, func() { right.call.Add(gtx.Ops) })
+	at(B-pad-moreW, (hgt-moreW)/2, func() {
+		v.iconButton(gtx, moreC, "ellipsis-vertical-filled", 28, 18, v.tok("dt_color-content-sec"))
+		popups.Tooltip(gtx, v.th, v.tip(key+":more"), moreC.Hovered(), image.Pt(moreW, moreW), popups.Above, nsHuddles.T("More actions"), "")
+	})
 	return D{Size: image.Pt(B, hgt)}
 }
 
@@ -494,6 +496,11 @@ func (v *Huddles) historySecondRow(gtx C, h *core.Huddle, art hdArtifacts, B int
 // surf-pry under the pointer; its tooltip is "See N participants" over
 // "N members".
 func (v *Huddles) historyFaces(gtx C, c *widget.Clickable, ids []string, bg color.NRGBA) D {
+	return v.faces(gtx, c, ids, bg, nil)
+}
+
+// faces is historyFaces under a tooltip of its own.
+func (v *Huddles) faces(gtx C, c *widget.Clickable, ids []string, bg color.NRGBA, tip []popups.TipLine) D {
 	n := min(len(ids), 3)
 	if n == 0 {
 		return D{}
@@ -531,13 +538,16 @@ func (v *Huddles) historyFaces(gtx C, c *widget.Clickable, ids []string, bg colo
 		}
 		return D{Size: image.Pt(w, h)}
 	})
-	label := nsHuddles.T("See {memberCount, plural, =1 {participant} other {participants}}", "memberCount", len(ids))
-	if v.enhancements() {
-		label = nsHuddles.T("View {memberCount, plural, =1 {participant} other {participants}}", "memberCount", len(ids))
+	if tip == nil {
+		label := nsHuddles.T("See {memberCount, plural, =1 {participant} other {participants}}", "memberCount", len(ids))
+		if v.enhancements() {
+			label = nsHuddles.T("View {memberCount, plural, =1 {participant} other {participants}}", "memberCount", len(ids))
+		}
+		tip = []popups.TipLine{
+			{Text: label}, {Text: nsHuddles.T("{participantCount, plural, =1 {# member} other {# members}}", "participantCount", len(ids)), Subtitle: true},
+		}
 	}
-	popups.TooltipLines(gtx, v.th, v.tip("faces:"+strings.Join(ids, ",")), c.Hovered(), d.Size, popups.Above, []popups.TipLine{
-		{Text: label}, {Text: nsHuddles.T("{participantCount, plural, =1 {# member} other {# members}}", "participantCount", len(ids)), Subtitle: true},
-	})
+	popups.TooltipLines(gtx, v.th, v.tip("faces:"+strings.Join(ids, ",")), c.Hovered(), d.Size, popups.Above, tip)
 	return d
 }
 
@@ -679,7 +689,12 @@ func (v *Huddles) openParticipants(h *core.Huddle) {
 	if icon == "channel" {
 		title = "#" + name
 	}
-	ids := append([]string(nil), h.History...)
+	v.participants(ph, title, oneSpace(sub), h.History)
+}
+
+// participants is ParticipantsModalView: who was there, or is invited.
+func (v *Huddles) participants(ph popups.Host, title, sub string, people []string) {
+	ids := append([]string(nil), people...)
 	rows := make([]*widget.Clickable, len(ids))
 	for i := range rows {
 		rows[i] = new(widget.Clickable)
@@ -687,7 +702,7 @@ func (v *Huddles) openParticipants(h *core.Huddle) {
 	var m *popups.Modal
 	m = popups.NewModal(ph, popups.ModalOpts{
 		Title:    title,
-		Subtitle: oneSpace(sub),
+		Subtitle: sub,
 		Width:    520,
 		Body: func(gtx C) D {
 			var kids []layout.FlexChild
