@@ -249,7 +249,7 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 			}
 			alt := attr(n, "alt")
 			if alt == "" {
-				alt = "imagem"
+				alt = say("image", "imagem")
 			}
 			w.cur = append(w.cur, textEl("🖼 "+alt, st, src))
 			return

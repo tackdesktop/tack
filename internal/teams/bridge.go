@@ -530,6 +530,11 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		}
 		ch, _ := b.idOf(convIn(m.ConversationLink))
 		out.Files = append(b.pictures(m.ID, content), b.inline(ch, out.TS, m.Files)...)
+		for i := range out.Files {
+			if out.Files[i].Mode == "email" {
+				b.knowSenders(&out.Files[i])
+			}
+		}
 		for i, f := range m.forwards {
 			a := b.shared(m, f, i)
 			a.ID = len(out.Attachments) + 1

@@ -59,6 +59,7 @@ func TestTackKinds(t *testing.T) {
 		{"announcement", "regras-de-negocio", []string{"Nova regra de cupom", "O que muda na troca"}},
 		{"forward", "Bruno", []string{"Você viu isto?", "Vi conexão esgotada", "Publicado em"}},
 		{"clip", "Elisa", []string{"Gravei a tela nova", "Clipe de vídeo", "Mensagem de voz"}},
+		{"meeting", "vendas-geral", []string{"Proposta para o segundo semestre", "Fechamento da semana", "Amanhã, ", "Toda semana"}},
 		{"people", "App da loja", []string{"channel_join"}},
 	} {
 		ch := named(k.conv)

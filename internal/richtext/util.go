@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -81,6 +82,44 @@ func FormatDate(t time.Time, format string) string {
 	return formatDate(t, format, time.Now().In(t.Location()))
 }
 
+// Time24 reports the "Show times with 24-hour clock" preference, which
+// {time} and {time_secs} go by (uipref sets it).
+var Time24 = func() bool { return false }
+
+// localDate is the date token tok of Slack's formatDate in a language other
+// than English. start: the token opens the text, and a relative day is
+// capitalized.
+func localDate(loc, tok string, t, now time.Time, start bool) (string, bool) {
+	far := t.Sub(now) <= -262080*time.Minute || t.Sub(now) >= 262080*time.Minute
+	date := func(o i18n.CalendarOpts) string { return i18n.CalendarDate(loc, t, o) }
+	switch tok {
+	case "date_slash":
+		return i18n.FormatDayjs(loc, t, "L"), true
+	case "date_long":
+		return i18n.LongDate(loc, t, now), true
+	case "date_long_full":
+		return i18n.Weekday(loc, t, false) + ", " + date(i18n.CalendarOpts{}), true
+	case "date_long_pretty":
+		return i18n.LongDatePretty(loc, t, now, !start), true
+	case "date", "date_pretty":
+		if r := i18n.RelativeDay(loc, t, now, !start); r != "" && tok == "date_pretty" {
+			return r, true
+		}
+		return date(i18n.CalendarOpts{ExcludeYear: !far}), true
+	case "date_short":
+		return date(i18n.CalendarOpts{ShortenMonth: true, ShortenDay: true}), true
+	case "date_short_pretty":
+		return i18n.ShortDatePretty(loc, t, now, !start), true
+	case "day_divider_pretty":
+		return i18n.DayDivider(loc, t, now, !start), true
+	case "time", "time_secs":
+		return i18n.Time(loc, t, Time24(), tok == "time_secs"), true
+	case "ago":
+		return i18n.TimeAgo(loc, t, now, false, false), true
+	}
+	return "", false
+}
+
 func formatDate(t time.Time, f string, now time.Time) string {
 	if !strings.Contains(f, "{") {
 		return f
@@ -112,6 +151,12 @@ func formatDate(t time.Time, f string, now time.Time) string {
 		tok := f[i+1 : i+j]
 		start := i == 0
 		i += j + 1
+		if loc := i18n.Locale(); loc != i18n.EnUS {
+			if s, ok := localDate(loc, tok, t, now, start); ok {
+				b.WriteString(s)
+				continue
+			}
+		}
 		pretty := func(fallback string) string {
 			if rel == "" {
 				return fallback
@@ -149,9 +194,9 @@ func formatDate(t time.Time, f string, now time.Time) string {
 				b.WriteString(long)
 			}
 		case "time":
-			b.WriteString(t.Format("3:04 PM"))
+			b.WriteString(t.Format(clock("3:04 PM", "15:04")))
 		case "time_secs":
-			b.WriteString(t.Format("3:04:05 PM"))
+			b.WriteString(t.Format(clock("3:04:05 PM", "15:04:05")))
 		case "ago":
 			b.WriteString(ago(t, now))
 		default:
@@ -159,6 +204,13 @@ func formatDate(t time.Time, f string, now time.Time) string {
 		}
 	}
 	return b.String()
+}
+
+func clock(h12, h24 string) string {
+	if Time24() {
+		return h24
+	}
+	return h12
 }
 
 // relativeDay returns "today", "yesterday", "tomorrow" or "".

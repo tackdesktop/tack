@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/store"
 )
 
@@ -46,6 +47,8 @@ func Get() *store.Prefs {
 	}
 	return &def
 }
+
+func init() { richtext.Time24 = func() bool { return Get().Time24 } }
 
 // Gen is the layout generation: it changes when a pref that changes laid
 // out text (jumbomoji, swatches, link underlines, inline media) does.

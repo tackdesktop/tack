@@ -394,7 +394,7 @@ func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Uplo
 		if w > 640 {
 			w, h = 640, h*640/w
 		}
-		pictures += `<p><img src="` + html.EscapeString(src) + `" itemscope="" itemtype="http://schema.skype.com/AMSImage" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(max(h, 1)) + `" alt="imagem"></p>`
+		pictures += `<p><img src="` + html.EscapeString(src) + `" itemscope="" itemtype="http://schema.skype.com/AMSImage" width="` + strconv.Itoa(w) + `" height="` + strconv.Itoa(max(h, 1)) + `" alt="` + say("image", "imagem") + `"></p>`
 	}
 	return pictures, documents, nil
 }

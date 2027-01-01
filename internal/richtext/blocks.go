@@ -1165,7 +1165,7 @@ func (c *builder) richInline(els []bk, m brMode) []Span {
 				sp.Text = FormatDate(t, e.Format)
 			}
 			if sp.Text == "" {
-				sp.Text = FormatDate(t, "{date_short_pretty} at {time}")
+				sp.Text = i18n.DateAt(FormatDate(t, "{date_short_pretty}"), FormatDate(t, "{time}"))
 			}
 			out = append(out, sp)
 		case "color":

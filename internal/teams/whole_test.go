@@ -333,6 +333,7 @@ func TestHeaded(t *testing.T) {
 		{"one out, and the link's as it was", `<h1>Geral</h1><h2>Ver ` + link + `</h2>`, `<h2>Ver o plano</h2>`, `<h2>Ver ` + link + `</h2>`},
 		{"two alike, and the second has it", `<h2>o plano</h2><p>x</p><h2>` + link + `</h2>`, `<h2>o plano</h2><p>y</p><h2>o plano</h2>`, `<h2>o plano</h2><p>y</p><h2>` + link + `</h2>`},
 		{"two alike, and one left", `<h2>o plano</h2><h2>` + link + `</h2>`, `<h2>o plano</h2>`, ""},
+		{"two alike, each with its link, and one left", `<h2><a href="https://site.example/1">o plano</a></h2><h2>` + link + `</h2>`, `<h2>o plano</h2>`, ""},
 		{"no link", `<h2>um</h2>`, `<h2>dois</h2><p>x<br>y</p>`, `<h2>dois</h2><p>x<br>y</p>`},
 	} {
 		if got, ok := headed(c.old, c.now); ok != (c.want != "") || !strings.HasPrefix(got, c.want) {

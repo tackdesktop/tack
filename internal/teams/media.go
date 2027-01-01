@@ -183,7 +183,7 @@ func (b *Bridge) pictures(msg, content string) []slack.File {
 			b.media1.Unlock()
 			at := b.base + "img/teams/media/" + key
 			w, h := size(attr(n, "width"), 480), size(attr(n, "height"), 320)
-			f := slack.File{ID: slackID("F", msg+src), Name: "imagem.png", Title: "imagem.png", Mimetype: "image/png", Filetype: "png", PrettyType: "PNG",
+			f := slack.File{ID: slackID("F", msg+src), Name: say("image", "imagem") + ".png", Title: say("image", "imagem") + ".png", Mimetype: "image/png", Filetype: "png", PrettyType: "PNG",
 				Mode: "hosted", URLPrivate: at + wholeSize, URLPrivateDownload: at + wholeSize, OriginalW: w, OriginalH: h}
 			if isGiphy(attr(n, "src")) {
 				f.Name, f.Title, f.Mimetype, f.Filetype, f.PrettyType = "giphy.gif", orDefault(attr(n, "alt"), "GIF"), "image/gif", "gif", "GIF"

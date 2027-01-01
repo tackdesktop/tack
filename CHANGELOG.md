@@ -10,6 +10,9 @@
 
 - A message you forward is a real forward in Teams: who gets it sees the card with the author, the pictures, the files and the way back to it. It was a quote that Tack wrote. What Teams doesn't forward, and a forward into a thread, still goes as that quote.
 - Messages of kinds that Tack left out now show: a place, a contact, a file or a text message from a phone, and the Markdown that some agents write. What only Teams can draw says so, with a button that opens it there. Before, nothing said that they had come.
+- A meeting of a channel is a card with its name, when it is, how often, where, and **Join**; it says so when the meeting changes or is cancelled. It was only its name.
+- An email sent to a channel's address is Slack's email: who sent it, who it was to, its subject, and its text in the conversation or beside it. It was a message with the whole email in it, and nothing said who had written.
+- A date in a card or in an app's message is in your language, on a 24-hour clock if that is what you use ("Amanhã, 14h" and not "Tomorrow, 2:00 PM").
 
 ## 0.9.19
 

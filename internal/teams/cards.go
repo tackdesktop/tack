@@ -230,7 +230,7 @@ func (w *cardWriter) picture(src, alt string, small bool) {
 	k := slackID("", at)
 	w.pics[k] = at
 	if alt = strings.TrimSpace(alt); alt == "" {
-		alt = "imagem"
+		alt = say("image", "imagem")
 	}
 	img := obj{"type": "image", "image_url": cardPic + k, "alt_text": clip(alt, 1900)}
 	if small {

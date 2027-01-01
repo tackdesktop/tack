@@ -678,6 +678,10 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		return out, false, false
 	}
 	out.Files = filesOf(m)
+	if mail, rest, ok := m.email(); ok && out.MessageType == "RichText/Html" {
+		p.Subject, out.Content = "", rest
+		out.Files = append([]slack.File{mail}, out.Files...)
+	}
 	said, all := voices(m)
 	out.Files = append(out.Files, said...)
 	switch {
@@ -690,7 +694,11 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	}
 	at, by := m.pinned()
 	out.pinned, out.pinnedBy = at/1000, by
-	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0 && other.Blocks == nil) {
+	meeting, rest, meets := m.meeting(out.Content)
+	if meets {
+		p.Subject, out.Content = "", rest
+	}
+	if out.Attachments, out.acts, out.pics = cardsAndActs(m); len(out.Attachments) == 0 && (m.MessageType == "RichText/Media_Card" || m.Properties["cards"] != nil && strings.TrimSpace(tag.ReplaceAllString(out.Content, "")) == "" && len(out.Files) == 0 && other.Blocks == nil && !meets) {
 		out.Content += tr("<p><em>[cartão de aplicativo: abra no Teams]</em></p>")
 	}
 	if out.pics == nil {
@@ -701,6 +709,9 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 		if picture.ImageURL != "" {
 			out.Attachments = append(out.Attachments, picture)
 		}
+	}
+	if meets {
+		out.Attachments = append(out.Attachments, meeting)
 	}
 	out.Attachments = append(out.Attachments, previews(m, out.pics)...)
 	if other.Blocks != nil {

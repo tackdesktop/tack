@@ -41,8 +41,11 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	default: // a kind of its own, which an edit would undo
 		return "", nil, errNotHere
 	}
-	if carded(old) {
+	if _, _, meets := old.meeting(""); meets || carded(old) {
 		return "", nil, errors.New("teams: mensagem com cartão não pode ser editada aqui")
+	}
+	if _, _, mail := old.email(); mail {
+		return "", nil, errors.New("teams: e-mail não pode ser editado")
 	}
 	if strings.Contains(old.Content, "<table") && old.MessageType != "Text" { // shown as lines, and would be saved as them
 		return "", nil, errors.New("teams: mensagem com tabela não pode ser editada aqui")
@@ -120,6 +123,10 @@ func headed(old, content string) (_ string, ok bool) {
 	}
 	now, gone := titles(body), []*html.Node(nil)
 	words := func(n *html.Node) string { return squeezed(said(n)) }
+	alike := map[string]int{}
+	for _, h := range were {
+		alike[words(h)]++
+	}
 	from, kept := 0, 0
 	for _, h := range were {
 		i := slices.IndexFunc(now[from:], func(n *html.Node) bool { return words(n) == words(h) })
@@ -142,7 +149,7 @@ func headed(old, content string) (_ string, ok bool) {
 		}
 	}
 	for _, h := range gone { // it was taken out, unless there is another it may have become
-		if kept < len(now) || slices.ContainsFunc(were, func(o *html.Node) bool { return o != h && words(o) == words(h) }) {
+		if kept < len(now) || alike[words(h)] > 1 {
 			return "", false
 		}
 	}
