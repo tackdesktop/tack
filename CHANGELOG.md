@@ -4,11 +4,11 @@
 
 **Files**
 
-- Pictures and videos attached as documents in Teams are in the conversation, as Slack's are. They were cards that opened the browser. A click on a picture shows it whole; a video plays where it is, with Slack's player, and starts at once: it is read as it plays, whatever its size. GIFs move.
+- Pictures and videos attached as documents in Teams are in the conversation, as Slack's are. They were cards that opened the browser. A click on a picture shows it whole; a video plays where it is, with Slack's player, and starts at once: it is read as it plays, whatever its size. GIFs of up to 8 MB move.
 - A recorded meeting plays in the conversation, when the organization lets you download it. Its link is still there.
-- **Download**, on a Teams file, is in its bar as in Slack, shows its progress, can be paused, and goes on from where it stopped when the network comes back. Files over 40 MB download too: they failed.
+- **Download**, on a Teams file, is in its bar as in Slack, shows its progress, and can be paused. What the network cut off goes on from where it stopped, by itself when the computer changes networks, or with **Resume**. Files over 40 MB download too: they failed.
 - Sound files over 40 MB play. They showed a player that gave an error.
-- Who doesn't have access to a file sees it as a card, as before.
+- Who doesn't have access to a file sees it as a card, as before. That is the case of most files of other organizations.
 - The line over an open picture is in your language: "in a direct message" was in English.
 
 ## 0.9.16

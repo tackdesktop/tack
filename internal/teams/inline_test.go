@@ -283,7 +283,8 @@ func TestDocumentFrom(t *testing.T) {
 	}
 }
 
-// A read that brings nothing is given up; a video in pause isn't.
+// A video in pause isn't given up, as a read that brings nothing is
+// (TestStoredAddress).
 func TestStoredBody(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r, w := io.Pipe()

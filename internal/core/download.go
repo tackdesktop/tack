@@ -25,6 +25,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,6 +87,11 @@ type DownloadRequest struct {
 	// location for each download"). An error (ErrDownloadCanceled for a
 	// chooser the user closed) ends the download before it starts.
 	Dir func(ctx context.Context) (string, error)
+	// Failed, when set, is told why the file couldn't be had before any of
+	// it came, off the UI goroutine. The download then leaves the toast, which
+	// has only Slack's "Canceled" for it; Start puts it there, as AddActive
+	// might come after that.
+	Failed func(err error)
 }
 
 // ErrDownloadCanceled is a folder chooser the user closed.
@@ -287,6 +293,9 @@ func (ds *Downloads) Start(req DownloadRequest) {
 	old := ds.items[req.ID]
 	it := &dlItem{req: req, d: Download{ID: req.ID, URL: req.URL, File: req.File, State: DownloadNotStarted, Total: -1, Start: time.Now()}}
 	ds.items[req.ID] = it
+	if req.Failed != nil && !slices.Contains(ds.active, req.ID) {
+		ds.active = append(ds.active, req.ID)
+	}
 	notify := ds.changedLocked()
 	ds.mu.Unlock()
 	notify()
@@ -350,6 +359,19 @@ func (ds *Downloads) Resume(id string) {
 	ds.mu.Unlock()
 	notify()
 	go ds.run(it, it.d.Received)
+}
+
+// resumeAll goes on with what the network cut off, once it changed.
+func (ds *Downloads) resumeAll() {
+	var ids []string
+	for _, d := range ds.List() {
+		if d.State == DownloadInterrupted {
+			ids = append(ids, d.ID)
+		}
+	}
+	for _, id := range ids {
+		ds.Resume(id)
+	}
 }
 
 // Cancel is the item's cancel(): the stream ends, the partial file is
@@ -565,6 +587,10 @@ func (ds *Downloads) attempt(ctx context.Context, it *dlItem, off int64) (again 
 	resp, info, err := a.openRange(ctx, req.URL, off)
 	if err != nil {
 		if !started {
+			if req.Failed != nil && ctx.Err() == nil {
+				ds.RemoveActive(req.ID)
+				defer req.Failed(err)
+			}
 			ds.remove(it) // "Loaded a page instead of a file", "loadURL failed"
 			return false, err
 		}

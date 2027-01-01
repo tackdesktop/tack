@@ -10,7 +10,10 @@ import (
 // answers 429 to who asks too fast. Reads share a few places, and when one is
 // told to slow down they all wait.
 
-const readsAtOnce = 6
+const (
+	readsAtOnce = 6
+	filesAtOnce = 3
+)
 
 var calmDown = []time.Duration{time.Second, 3 * time.Second, 6 * time.Second}
 
@@ -21,8 +24,8 @@ type pace struct {
 	until time.Time // nobody asks before this
 }
 
-func (p *pace) read(ctx context.Context, ask func() error) error {
-	p.once.Do(func() { p.slots = make(chan struct{}, readsAtOnce) })
+func (p *pace) read(ctx context.Context, places int, ask func() error) error {
+	p.once.Do(func() { p.slots = make(chan struct{}, places) })
 	for n := 0; ; n++ {
 		if err := p.quiet(ctx); err != nil {
 			return err

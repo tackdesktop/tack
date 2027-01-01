@@ -39,6 +39,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
@@ -98,8 +99,18 @@ func StartDownload(h Host, f *richtext.File) bool {
 		return false
 	}
 	ds := c.Downloads()
-	ds.Start(core.DownloadRequest{ID: f.ID, URL: src, File: *f, Dir: downloadDir})
-	ds.AddActive(f.ID)
+	req := core.DownloadRequest{ID: f.ID, URL: src, File: *f, Dir: downloadDir}
+	if c.InStorage(src) { // the company may not let this one be downloaded
+		req.Failed = func(err error) {
+			applog.Debugf("popups: download: %v", err)
+			h.Toast(noDocument())
+			h.Invalidate()
+		}
+	}
+	ds.Start(req)
+	if req.Failed == nil {
+		ds.AddActive(f.ID)
+	}
 	if DownloadsChanged != nil {
 		DownloadsChanged(h)
 	}

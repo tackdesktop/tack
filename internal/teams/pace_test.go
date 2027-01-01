@@ -24,7 +24,7 @@ func TestPace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := p.read(context.Background(), func() error {
+			if err := p.read(context.Background(), readsAtOnce, func() error {
 				most.Store(max(most.Load(), now.Add(1)))
 				defer now.Add(-1)
 				time.Sleep(time.Millisecond)
@@ -44,17 +44,17 @@ func TestPace(t *testing.T) {
 
 	// it gives up, and doesn't repeat what failed for another reason
 	n := 0
-	if err := p.read(context.Background(), func() error { n++; return busy }); !isStatus(err, 429) || n != 3 {
+	if err := p.read(context.Background(), readsAtOnce, func() error { n++; return busy }); !isStatus(err, 429) || n != 3 {
 		t.Errorf("%v after %d", err, n)
 	}
 	n = 0
-	if err := p.read(context.Background(), func() error { n++; return errors.New("x") }); err == nil || n != 1 {
+	if err := p.read(context.Background(), readsAtOnce, func() error { n++; return errors.New("x") }); err == nil || n != 1 {
 		t.Errorf("%v after %d", err, n)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
 	defer cancel()
 	p.until = time.Now().Add(time.Hour)
-	if err := p.read(ctx, func() error { return nil }); !errors.Is(err, context.DeadlineExceeded) {
+	if err := p.read(ctx, readsAtOnce, func() error { return nil }); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("waited past its time: %v", err)
 	}
 }

@@ -28,8 +28,9 @@ import (
 // Teams page (Browser), so the tokens stay in the browser, and allowed lets
 // through nothing but reads.
 type Remote struct {
-	pace pace
-	page interface {
+	pace  pace
+	files pace // SharePoint's: a slow one holds no conversation back
+	page  interface {
 		eval(ctx context.Context, expr string, out any) error
 	}
 	mt, csa, chat, ups, media string // the tenant's regional services
@@ -122,6 +123,23 @@ func allowed(method, raw string) bool {
 var presencePath = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/presence/getpresence/$`)
 
 var errSignIn = errors.New("o Teams pede login")
+
+// signInError is errSignIn with the sign-in service's reason.
+type signInError struct{ code string }
+
+func (e signInError) Error() string { return errSignIn.Error() + " (" + e.code + ")" }
+func (e signInError) Unwrap() error { return errSignIn }
+
+// lasts is for how long a site it was about isn't asked for again: what may be
+// the whole session's end is over when the viewer signs in, and another
+// organization's site stays one.
+func (e signInError) lasts() time.Duration {
+	switch e.code {
+	case "", "interaction_required", "login_required", "no_tokens_found":
+		return storedNot
+	}
+	return storedFor
+}
 
 var errOffline = errors.New("sem renovar a sessão do Teams agora")
 
@@ -230,7 +248,11 @@ func (r *Remote) fetch(ctx context.Context, q request, req obj, fresh bool, out 
 	if q.method != http.MethodGet { // a write is never repeated on its own
 		return r.run(ctx, q.what, expr, out)
 	}
-	return r.pace.read(ctx, func() error { return r.run(ctx, q.what, expr, out) })
+	p, places := &r.pace, readsAtOnce
+	if InStorage(q.aud) {
+		p, places = &r.files, filesAtOnce
+	}
+	return p.read(ctx, places, func() error { return r.run(ctx, q.what, expr, out) })
 }
 
 // run evaluates an expression that answers as fetch.js does.
@@ -256,7 +278,7 @@ func (r *Remote) run(ctx context.Context, what, expr string, out any) error {
 		if offline(res.RefreshError) { // the session may be fine: nobody could tell
 			return fmt.Errorf("%w (%s)", errOffline, code)
 		}
-		return fmt.Errorf("%w (%s)", errSignIn, code)
+		return signInError{code}
 	}
 	a := res.Results[0]
 	if a.Status < 200 || a.Status > 299 {

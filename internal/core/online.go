@@ -263,6 +263,8 @@ func (a *App) networkChanged(why string) {
 		if a.RTM != nil {
 			a.RTM.Reconnect(why)
 		}
+	} else {
+		a.Downloads().resumeAll()
 	}
 	if a.NetworkChanged != nil {
 		a.NetworkChanged()

@@ -74,10 +74,14 @@ func document(h Host, f *richtext.File, keep func(data []byte) error) {
 		}
 		if err != nil {
 			applog.Debugf("popups: document: %v", err)
-			h.Toast(ownText("Couldn’t get the file here. Open it in the browser.", "Não deu para trazer o arquivo. Abra no navegador."))
+			h.Toast(noDocument())
 		}
 		h.Invalidate()
 	}()
+}
+
+func noDocument() string {
+	return ownText("Couldn’t get the file here. Open it in the browser.", "Não deu para trazer o arquivo. Abra no navegador.")
 }
 
 // LookAt shows f in Quick Look; false when that can't be done here.

@@ -121,10 +121,11 @@ func (b *Bridge) Document(ctx context.Context, link string) ([]byte, error) {
 // attached is the content of the document link leads to.
 func (r *Remote) attached(ctx context.Context, link string, most int64) ([]byte, error) {
 	u, err := url.Parse(link)
-	if err != nil || u.Scheme != "https" || u.Port() != "" || !strings.HasSuffix(u.Hostname(), ".sharepoint.com") {
+	if err != nil || !InStorage(link) {
 		return nil, errFileGone
 	}
-	site := "https://" + u.Hostname()
+	host := strings.ToLower(u.Hostname())
+	site := "https://" + host
 	var item struct {
 		Size  int64  `json:"size"`
 		At    string `json:"@content.downloadUrl"`
@@ -140,7 +141,7 @@ func (r *Remote) attached(ctx context.Context, link string, most int64) ([]byte,
 		return nil, errBig
 	}
 	at := orDefault(item.At, item.Graph)
-	if !allowedDownload(at, u.Host) {
+	if !allowedDownload(at, host) {
 		return nil, errors.New("teams: endereço de arquivo inesperado")
 	}
 	return r.download(ctx, at, most)

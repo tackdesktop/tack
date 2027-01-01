@@ -74,4 +74,41 @@ func TestStoredDownload(t *testing.T) {
 	if names := dirNames(t, dir); len(names) != 1 {
 		t.Errorf("left %v", names)
 	}
+	// who asked may say why, and the toast has nothing of it
+	told := make(chan error, 1)
+	a.Downloads().Start(DownloadRequest{ID: "F3", URL: link, File: richtext.File{ID: "F3", Name: "demo.mp4", URL: link}, Dir: func(context.Context) (string, error) { return dir, nil },
+		Failed: func(err error) { told <- err }})
+	if err := <-told; err == nil {
+		t.Error("no reason")
+	}
+	if ids := a.Downloads().Active(); slices.Contains(ids, "F3") {
+		t.Errorf("the toast has %v", ids)
+	}
+
+	// the network out for longer than the tries go on by themselves
+	mu.Lock()
+	gone, asked = false, nil
+	mu.Unlock()
+	cut := a.Stored
+	a.Stored = func(ctx context.Context, at string, off int64) (io.ReadCloser, slack.RangeInfo, error) {
+		mu.Lock()
+		out := gone
+		mu.Unlock()
+		if out {
+			return nil, slack.RangeInfo{Total: -1}, errors.New("no route to host")
+		}
+		defer func() { mu.Lock(); gone = true; mu.Unlock() }()
+		return cut(ctx, at, off)
+	}
+	start("F4")
+	dlWait(t, a, "F4", 10*time.Second, func(d Download, ok bool) bool { return ok && d.State == DownloadInterrupted && d.Received == 70 })
+	time.Sleep(100 * time.Millisecond) // the tries
+	mu.Lock()
+	gone = false
+	mu.Unlock()
+	a.networkChanged("test")
+	d = dlWait(t, a, "F4", 10*time.Second, inState(DownloadCompleted))
+	if got, err := os.ReadFile(d.Path); err != nil || string(got) != film {
+		t.Errorf("once back: %d bytes, %v", len(got), err)
+	}
 }

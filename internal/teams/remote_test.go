@@ -76,7 +76,8 @@ func TestFetchScript(t *testing.T) {
 
 // fakePage answers the requests a Teams page would make.
 type fakePage struct {
-	files  map[string][]byte // what an address of a file answers
+	drive  func(ctx context.Context, out any) error // answers what is asked of SharePoint (mu)
+	files  map[string][]byte                        // what an address of a file answers
 	mu     sync.Mutex
 	answer map[string]string // a part of the URL -> body
 	asked  []string
@@ -87,7 +88,13 @@ type fakePage struct {
 
 var argsRe = regexp.MustCompile(`\)\((\{.*\})\);`)
 
-func (p *fakePage) eval(_ context.Context, expr string, out any) error {
+func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
+	p.mu.Lock()
+	drive := p.drive
+	p.mu.Unlock()
+	if drive != nil && strings.Contains(expr, "/driveItem") {
+		return drive(ctx, out)
+	}
 	m := argsRe.FindStringSubmatch(expr)
 	if strings.Contains(expr, "fetch(") && strings.Contains(expr, "/v1/objects/") { // a picture's
 		p.mu.Lock()

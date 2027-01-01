@@ -1,13 +1,19 @@
 package teams
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -35,21 +41,36 @@ type storedFile struct {
 }
 
 const (
-	storedFor  = 30 * time.Minute // what it said is good for
-	storedNot  = 2 * time.Minute  // that it can't be read
-	storedKeep = 1000
-	posterSide = 1280
-	posterMost = 10 << 20
-	gifMost    = 8 << 20 // of one that moves in the conversation
-	storedWait = 30 * time.Second
+	storedFor   = 30 * time.Minute // what it said is good for
+	storedNot   = 2 * time.Minute  // that it can't be read, the first time
+	storedKeep  = 1000
+	inlinedKeep = 2000
+	copiedKeep  = 32 << 20 // of the copies that come in the messages themselves
+	posterSide  = 1280
+	posterMost  = 10 << 20
+	gifMost     = 8 << 20          // of one that moves in the conversation
+	posterWait  = 10 * time.Second // the other pictures wait behind it
 )
 
-// storedSlot is the answer for one file: only one asks.
+var storedWait = 30 * time.Second
+
+// storedSlot is the answer for one file. Who holds asking asks; the rest is
+// b.media1's.
 type storedSlot struct {
-	mu  sync.Mutex
-	f   storedFile
-	err error
-	at  time.Time
+	asking  sync.Mutex
+	f       storedFile
+	err     error // errFileGone, or none
+	at      time.Time
+	refused int // times in a row
+	used    time.Time
+}
+
+// stands is for how long the answer is good.
+func (s *storedSlot) stands() time.Duration {
+	if s.err == nil {
+		return storedFor
+	}
+	return min(storedNot<<min(s.refused-1, 5), time.Hour)
 }
 
 // inlineFile is one a message shows: its place there, and Teams' own copy of it
@@ -58,6 +79,9 @@ type inlineFile struct {
 	link, ch, ts, id string
 	copied           string
 	kind             string
+	at               string // where its picture is asked for
+	w, h             int    // as the message said, or 0
+	seen             time.Time
 }
 
 var (
@@ -68,7 +92,7 @@ var (
 // InStorage reports the address of a file kept in SharePoint or OneDrive.
 func InStorage(link string) bool {
 	u, err := url.Parse(link)
-	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".sharepoint.com")
+	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(strings.ToLower(u.Hostname()), ".sharepoint.com")
 }
 
 // inline makes the pictures and videos among files, those of ts in ch, ones the
@@ -81,35 +105,78 @@ func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 		if f.ExternalType != "onedrive" || !InStorage(f.URLPrivate) {
 			continue
 		}
-		picture := slices.Contains(pictureKinds, f.Filetype)
-		if !picture && videoKinds[f.Filetype] == "" {
-			continue
-		}
-		known, err := b.storedKnown(f.URLPrivate)
-		if errors.Is(err, errFileGone) {
+		if !slices.Contains(pictureKinds, f.Filetype) && videoKinds[f.Filetype] == "" {
 			continue
 		}
 		key := slackID("", "stored:"+ch+ts+f.ID+f.URLPrivate)
-		b.media1.Lock()
-		if b.inlined == nil {
-			b.inlined = map[string]inlineFile{}
+		in := inlineFile{link: f.URLPrivate, ch: ch, ts: ts, id: f.ID, copied: copied, kind: f.Filetype, at: b.base + "img/teams/media/" + key, w: w, h: h, seen: time.Now()}
+		b.keepInline(key, in)
+		known, gone, old := b.storedKnown(f.URLPrivate)
+		if !gone {
+			in.show(f, known)
+		} else if old && b.remote != nil { // access may have come since
+			go b.reconsider(in)
 		}
-		b.inlined[key] = inlineFile{link: f.URLPrivate, ch: ch, ts: ts, id: f.ID, copied: copied, kind: f.Filetype}
-		b.media1.Unlock()
-		at := b.base + "img/teams/media/" + key
-		if picture {
-			f.Mimetype = "image/" + strings.Replace(f.Filetype, "jpg", "jpeg", 1)
-			f.Thumb360, f.Thumb720 = at, at
-			known.W, known.H = orSize(known.W, w, 480), orSize(known.H, h, 320)
-		} else {
-			f.Mimetype, f.MP4 = videoKinds[f.Filetype], f.URLPrivate
-			f.Video = &slack.FileVideo{Outputs: json.RawMessage(`["mp4"]`)} // Slack's mark of an outside file that plays
-			f.ThumbVideo = at
-			known.W, known.H = orSize(known.W, w, 1280), orSize(known.H, h, 720)
-		}
-		measure(f, known)
 	}
 	return files
+}
+
+func (b *Bridge) keepInline(key string, in inlineFile) {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	if b.inlined == nil {
+		b.inlined = map[string]inlineFile{}
+	}
+	b.inlined[key] = in
+	size := 0
+	for _, in := range b.inlined {
+		size += len(in.copied)
+	}
+	if len(b.inlined) > inlinedKeep || size > copiedKeep {
+		dropOldest(b.inlined, func(in inlineFile) time.Time { return in.seen })
+	}
+}
+
+// dropOldest leaves out a quarter of m, what was of use the longest ago.
+func dropOldest[V any](m map[string]V, when func(V) time.Time) {
+	keys := slices.SortedFunc(maps.Keys(m), func(x, y string) int { return when(m[x]).Compare(when(m[y])) })
+	for _, k := range keys[:(len(keys)+3)/4] {
+		delete(m, k)
+	}
+}
+
+// show makes f one the message shows, as far as it is known.
+func (in inlineFile) show(f *slack.File, known storedFile) {
+	if videoKinds[in.kind] == "" {
+		f.Mimetype = "image/" + strings.Replace(in.kind, "jpg", "jpeg", 1)
+		f.Thumb360, f.Thumb720 = in.at, in.at
+		known.W, known.H = orSize(known.W, in.w, 480), orSize(known.H, in.h, 320)
+	} else {
+		f.Mimetype, f.MP4 = videoKinds[in.kind], f.URLPrivate
+		f.Video = &slack.FileVideo{Outputs: json.RawMessage(`["mp4"]`)} // Slack's mark of an outside file that plays
+		f.ThumbVideo = in.at
+		known.W, known.H = orSize(known.W, in.w, 1280), orSize(known.H, in.h, 720)
+	}
+	measure(f, known)
+}
+
+// reconsider asks again for one the message has as a card.
+func (b *Bridge) reconsider(in inlineFile) {
+	ctx := b.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s, err := b.stored(ctx, in.link, false)
+	if err != nil {
+		return
+	}
+	b.changeInline(in, func(f *slack.File) bool {
+		if f.Mimetype != "" {
+			return false
+		}
+		in.show(f, s)
+		return true
+	})
 }
 
 func orSize(known ...int) int {
@@ -149,16 +216,23 @@ func asCard(f *slack.File) {
 }
 
 // changeInline changes the file where its message shows it, when change has news.
+// Those of a gallery are read at the same time, so each writes only its own.
 func (b *Bridge) changeInline(in inlineFile, change func(*slack.File) bool) {
+	its := func(f slack.File) bool { return f.ID == in.id }
 	m, ok := b.sess.World.Message(in.ch, in.ts)
-	i := slices.IndexFunc(m.Files, func(f slack.File) bool { return f.ID == in.id })
+	i := slices.IndexFunc(m.Files, its)
 	if !ok || i < 0 {
 		return
 	}
-	files := slices.Clone(m.Files)
-	if change(&files[i]) {
-		b.sess.World.Change(in.ch, in.ts, func(m *slack.Message) { m.Files = files })
+	if f := m.Files[i]; !change(&f) {
+		return
 	}
+	b.sess.World.Change(in.ch, in.ts, func(m *slack.Message) {
+		if i := slices.IndexFunc(m.Files, its); i >= 0 {
+			m.Files = slices.Clone(m.Files)
+			change(&m.Files[i])
+		}
+	})
 }
 
 // poster is the picture of one a message shows, asked for when it is on screen:
@@ -179,10 +253,16 @@ func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, boo
 	}
 	if !video && in.kind != "gif" || b.remote == nil {
 		if data, kind, ok := ofTeams(); ok || b.remote == nil {
+			if c, _, err := image.DecodeConfig(bytes.NewReader(data)); ok && in.w == 0 && err == nil { // the message didn't say its shape
+				b.learnSize(in.link, c.Width, c.Height)
+				b.changeInline(in, func(f *slack.File) bool { return measure(f, storedFile{W: c.Width, H: c.Height}) })
+			}
 			return data, kind, ok
 		}
 	}
-	s, err := b.stored(ctx, in.link, false)
+	asking, done := context.WithTimeout(ctx, posterWait)
+	s, err := b.stored(asking, in.link, false)
+	done()
 	switch {
 	case errors.Is(err, errFileGone):
 		b.changeInline(in, func(f *slack.File) bool {
@@ -245,7 +325,8 @@ func (b *Bridge) DocumentFrom(ctx context.Context, link string, off int64) (io.R
 			return nil, none, err
 		}
 		body, info, err := b.remote.storedFrom(ctx, s.At, off)
-		if lapsed := isStatus(err, 401) || isStatus(err, 403) || isStatus(err, 404) || isStatus(err, 410); !lapsed {
+		var st statusError
+		if lapsed := errors.As(err, &st) && (st.status/100 == 3 || slices.Contains([]int{401, 403, 404, 410}, st.status)); !lapsed {
 			return body, info, err
 		} else if again {
 			return nil, none, errFileGone
@@ -253,50 +334,87 @@ func (b *Bridge) DocumentFrom(ctx context.Context, link string, off int64) (io.R
 	}
 }
 
-func (b *Bridge) storedSlot(link string) *storedSlot {
-	b.media1.Lock()
-	defer b.media1.Unlock()
+func (b *Bridge) storedSlotLocked(link string) *storedSlot {
 	s := b.storage[link]
 	if s == nil {
-		if b.storage == nil || len(b.storage) >= storedKeep {
+		if b.storage == nil {
 			b.storage = map[string]*storedSlot{}
 		}
 		s = &storedSlot{}
 		b.storage[link] = s
 	}
+	s.used = time.Now()
+	if len(b.storage) > storedKeep {
+		dropOldest(b.storage, func(s *storedSlot) time.Time { return s.used })
+	}
 	return s
 }
 
-// storedKnown is what was read of link before, without waiting for anything.
-func (b *Bridge) storedKnown(link string) (storedFile, error) {
-	s := b.storedSlot(link)
-	if !s.mu.TryLock() {
-		return storedFile{}, nil
+// storedKnown is what was read of link before, without waiting for anything:
+// gone when it couldn't be, and old when it is time to ask again.
+func (b *Bridge) storedKnown(link string) (f storedFile, gone, old bool) {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	s := b.storedSlotLocked(link)
+	return s.f, s.err != nil, time.Since(s.at) > s.stands()
+}
+
+// learnSize keeps the shape of a picture SharePoint wasn't asked about.
+func (b *Bridge) learnSize(link string, w, h int) {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	if s := b.storedSlotLocked(link); s.f.W == 0 {
+		s.f.W, s.f.H = w, h
 	}
-	defer s.mu.Unlock()
-	if s.err != nil && time.Since(s.at) > storedNot {
-		return storedFile{}, nil
-	}
-	return s.f, s.err
 }
 
 // stored is what SharePoint says of link, now when again.
 func (b *Bridge) stored(ctx context.Context, link string, again bool) (storedFile, error) {
-	s := b.storedSlot(link)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	old := time.Since(s.at)
-	if s.err != nil && old < storedNot || s.err == nil && !s.at.IsZero() && old < storedFor && !again {
-		return s.f, s.err
+	b.media1.Lock()
+	s := b.storedSlotLocked(link)
+	b.media1.Unlock()
+	s.asking.Lock()
+	defer s.asking.Unlock()
+	u, _ := url.Parse(link)
+	site := strings.ToLower(u.Hostname())
+	b.media1.Lock()
+	f, err, old := s.f, s.err, time.Since(s.at)
+	good := !s.at.IsZero() && old < s.stands() && (err != nil || !again)
+	shut := time.Until(b.shutSites[site]) > 0
+	b.media1.Unlock()
+	if good {
+		return f, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, storedWait)
-	defer cancel()
-	f, err := b.remote.describe(ctx, link)
-	if err != nil && !errors.Is(err, errFileGone) {
-		return f, err // not its answer: the next one asks
+	var noToken signInError
+	if shut {
+		f, err = storedFile{}, errFileGone
+	} else {
+		ctx, cancel := context.WithTimeout(ctx, storedWait)
+		defer cancel()
+		f, err = b.remote.describe(ctx, link)
 	}
-	s.f, s.err, s.at = f, err, time.Now()
-	return f, err
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	switch {
+	case errors.As(err, &noToken): // another organization's, or the company's rules: none of that site opens here
+		if b.shutSites == nil {
+			b.shutSites = map[string]time.Time{}
+		}
+		b.shutSites[site] = time.Now().Add(noToken.lasts())
+		err = errFileGone
+	case err != nil && !errors.Is(err, errFileGone):
+		return storedFile{}, err // not its answer: the next one asks
+	}
+	if err != nil {
+		s.err, s.at = errFileGone, time.Now()
+		s.refused++
+		return storedFile{}, s.err
+	}
+	if f.W == 0 {
+		f.W, f.H = s.f.W, s.f.H
+	}
+	s.f, s.err, s.at, s.refused = f, nil, time.Now(), 0
+	return f, nil
 }
 
 // describe reads what SharePoint says of the file link leads to.
@@ -305,7 +423,8 @@ func (r *Remote) describe(ctx context.Context, link string) (storedFile, error) 
 		return storedFile{}, errFileGone
 	}
 	u, _ := url.Parse(link)
-	site := "https://" + u.Hostname()
+	host := strings.ToLower(u.Hostname())
+	site := "https://" + host
 	var item struct {
 		Size  int64  `json:"size"`
 		At    string `json:"@content.downloadUrl"`
@@ -331,7 +450,7 @@ func (r *Remote) describe(ctx context.Context, link string) (storedFile, error) 
 	if f.At == "" { // only to be seen in the browser
 		return storedFile{}, errFileGone
 	}
-	if !allowedDownload(f.At, u.Host) {
+	if !allowedDownload(f.At, host) {
 		return storedFile{}, errors.New("teams: endereço de arquivo inesperado")
 	}
 	if len(item.Thumb) > 0 && allowedPoster(item.Thumb[0].Large.URL) {

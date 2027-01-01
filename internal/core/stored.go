@@ -16,7 +16,7 @@ func (a *App) InStorage(link string) bool {
 		return false
 	}
 	u, err := url.Parse(link)
-	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".sharepoint.com")
+	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(strings.ToLower(u.Hostname()), ".sharepoint.com")
 }
 
 // openRange is what the file at rawURL answers from its byte off on.
