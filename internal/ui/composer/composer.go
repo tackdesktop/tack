@@ -193,7 +193,6 @@ type Composer struct {
 	top           int           // context bar height above the box
 	ctxShowing    bool          // onIsContextBarShowing
 	barDrawn      bool          // a context bar was drawn over the box
-	quote         *quoting      // the message being answered (quote.go)
 	sbar          scheduledBar  // the scheduled-send context bar (schedule_bar.go)
 	pbar          peopleBar     // and the ones about who reads it (people_bar.go)
 	cmdPick       core.Command  // the command last picked from the / list
@@ -1135,7 +1134,7 @@ func (c *Composer) handleActions(gtx layout.Context) {
 		case caSchedule:
 			c.scheduleMenu(a.Anchor)
 		case caBroadcast:
-			c.broadcast = !c.broadcast
+			c.setBroadcast(!c.broadcast)
 		case caSave:
 			c.submit()
 		case caCancel:
@@ -2594,6 +2593,7 @@ func (c *Composer) setBroadcast(on bool) {
 		return
 	}
 	c.broadcast = on
+	c.share()
 	c.h.Invalidate()
 }
 

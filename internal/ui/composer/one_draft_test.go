@@ -7,6 +7,8 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
 // two are two open fields of one conversation.
@@ -32,12 +34,21 @@ func TestTwoFieldsOneDraft(t *testing.T) {
 	if wrote(a) != "one two" || wrote(b) != "one two" {
 		t.Fatalf("they have %q and %q", wrote(a), wrote(b))
 	}
-	if saves := len(p.e.slack.called("drafts.create")) + len(p.e.slack.called("drafts.update")); saves == 0 || saves > 2 {
-		t.Errorf("it was saved %d times", saves)
+	saves := func() int { return len(p.e.slack.called("drafts.create")) + len(p.e.slack.called("drafts.update")) }
+	n := saves()
+	b.ed.InsertText("!")
+	p.turns(200)
+	if got := saves() - n; got != 1 || wrote(a) != "one two!" {
+		t.Errorf("one change was saved %d times, and the other has %q", got, wrote(a))
 	}
 	b.ed.SetSelection(1, 1) // the caret of who is writing stays where it is
+	n = saves()
 	p.c = a
 	a.Close()
+	p.turns(100)
+	if got := saves() - n; got != 0 {
+		t.Errorf("closing one saved %d times what was saved", got)
+	}
 	if s, e := b.ed.Selection(); s != 1 || e != 1 {
 		t.Errorf("closing the other moved the caret to %d, %d", s, e)
 	}
@@ -124,4 +135,132 @@ func TestTwoFieldsFailed(t *testing.T) {
 	b.changed()
 	a.restoreSend(&outgoing{doc: d})
 	p.e.until(5*time.Second, "it back in the one open", p.frame, func() bool { return wrote(b) == "the one before" })
+}
+
+// A draft picked from the list with the conversation open twice is in both, and what the
+// other had is kept.
+func TestTwoFieldsPicked(t *testing.T) {
+	p, a, b := two(t)
+	a.ed.InsertText("mine")
+	p.turns(200)
+	SelectStashedDraft(p.e.h, b, tChGen, "", core.Draft{ID: "Dr9", Text: "the picked one"})
+	p.e.until(5*time.Second, "it in both", p.frame, func() bool { return wrote(a) == "the picked one" && wrote(b) == "the picked one" })
+	p.c = b
+	b.ed.InsertText(" and more")
+	p.turns(200)
+	all := p.e.slack.called("drafts.update")
+	if len(all) == 0 || all[len(all)-1].Get("draft_id") != "Dr9" || !strings.Contains(all[len(all)-1].Get("blocks"), "the picked one and more") {
+		t.Errorf("saved as %v", all)
+	}
+}
+
+// "Save as draft" in one just after a letter in the other empties both.
+func TestTwoFieldsStashed(t *testing.T) {
+	p, a, b := two(t)
+	p.c = b
+	b.ed.InsertText("for later")
+	p.turns(2)
+	p.c = a
+	a.saveAsDraft()
+	p.turns(200)
+	if wrote(a) != "" || wrote(b) != "" {
+		t.Errorf("they have %q and %q", wrote(a), wrote(b))
+	}
+}
+
+// An edit of a message of the conversation isn't its draft.
+func TestTwoFieldsAndEdit(t *testing.T) {
+	p, a, b := two(t)
+	a.ed.InsertText("the draft")
+	p.turns(3)
+	e := NewEdit(p.e.h, core.Message{Channel: tChGen, TS: "1700000000.000100", Text: "sent before"}, func() {})
+	e.ed.InsertText(" edited")
+	e.changed()
+	b.ed.InsertText(" goes on")
+	b.changed()
+	if wrote(a) != "the draft goes on" || wrote(e) != "sent before edited" {
+		t.Errorf("they have %q and %q", wrote(a), wrote(e))
+	}
+	e.Close()
+}
+
+// "Also send to #channel" is of both, and of one opened after.
+func TestTwoFieldsBroadcast(t *testing.T) {
+	p := newPaneSend(t)
+	const thread = "1700000000.000100"
+	open := func() *Composer {
+		c := New(p.e.h, tChGen, thread)
+		t.Cleanup(c.Close)
+		return c
+	}
+	t.Cleanup(func() { clearDraft(tChGen, thread) })
+	a, b := open(), open()
+	a.setBroadcast(true)
+	c := open()
+	c.ed.InsertText("x")
+	c.changed()
+	if !a.broadcast || !b.broadcast || !c.broadcast {
+		t.Errorf("ticked in one, they have %v, %v and %v", a.broadcast, b.broadcast, c.broadcast)
+	}
+	b.setBroadcast(false)
+	if a.broadcast || c.broadcast {
+		t.Error("the tick stays")
+	}
+}
+
+// One that was closed since is refused its save: the one open saves it.
+func TestTwoFieldsRefusedSave(t *testing.T) {
+	p, a, b := two(t)
+	a.ed.InsertText("one")
+	a.changed()
+	v, av := a.dsync.synced, a.dsync.syncedAtt
+	a.Close()
+	p.c = b
+	a.saved(v, av, errDraftUploading)
+	if b.dsync.synced == b.ed.Version() || b.dsync.retry == nil {
+		t.Error("nobody saves it again")
+	}
+}
+
+// A link of Slack's pasted in one field is resolved after it was closed, or while the other
+// is written in: what is there stays, and so does its caret.
+func TestTwoFieldsPastedLink(t *testing.T) {
+	for _, closed := range []bool{true, false} {
+		app, fs := syntheticApp(t, func(*store.Store) {})
+		stubTyping(t)
+		fs.mu.Lock()
+		fs.reply = map[string]any{"chat.slugifyUrl": lsSlugReply([2]string{lsShort, lsShortLabel})}
+		fs.mu.Unlock()
+		h := &ovHost{slickHost: &slickHost{app: app, th: theme.New(false)}}
+		a := freshComposer(t, h)
+		b := New(h, a.ch, a.ts)
+		t.Cleanup(func() { b.Close(); clearDraft(a.ch, a.ts) })
+		a.PasteText(lsShort + " ")
+		a.changed()
+		b.ed.InsertText("and what came after")
+		b.changed()
+		if closed {
+			a.Close()
+		}
+		b.ed.SetSelection(0, 0)
+		b.ed.InsertText("see ")
+		b.changed()
+		for end := time.Now().Add(5 * time.Second); b.ed.Doc().Text() == "see "+lsShort+" and what came after" && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			runRestores()
+		}
+		want := "see " + lsShortLabel + " and what came after"
+		d := loadDraft(a.ch, a.ts)
+		if got := wrote(b); !strings.Contains(got, "and what came after") || strings.Contains(got, lsShort) || d == nil || strings.TrimSpace(d.Text()) != got {
+			t.Errorf("closed %v: it has %q, want %q, and the draft is %v", closed, got, want, d)
+		}
+		if s, e := b.ed.Selection(); s != 4 || e != 4 {
+			t.Errorf("closed %v: the caret went to %d, %d", closed, s, e)
+		}
+		if !closed && wrote(a) != wrote(b) {
+			t.Errorf("they have %q and %q", wrote(a), wrote(b))
+		}
+		if b.ed.Undo(); !strings.Contains(wrote(b), lsShort) {
+			t.Errorf("closed %v: undone, it has %q", closed, wrote(b))
+		}
+	}
 }

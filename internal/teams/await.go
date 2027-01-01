@@ -47,26 +47,46 @@ func (b *Bridge) AwaitState(user string) (can, asked bool) {
 }
 
 // Await has the viewer told once user is available, or not anymore.
-func (b *Bridge) Await(user string, on bool) { b.sess.World.Await(user, on) }
+func (b *Bridge) Await(user string, on bool) {
+	b.sess.World.Await(user, on)
+	go b.save()
+}
 
-// cameBack tells the viewer, if they asked, that somebody is available. While their own
-// notifications are paused it waits: it would be told to nobody.
+// cameBack is somebody's state as Teams says it.
 func (b *Bridge) cameBack(mri, state string) {
 	b.states.set(mri, state)
-	user := b.userID(mri)
-	if !free(state) || !b.sess.World.Awaited(user) || b.sess.World.Paused() {
-		return
+	if free(state) {
+		b.tellFree(b.userID(mri))
 	}
-	b.sess.World.Await(user, false)
-	p, _ := b.person(user)
-	ch, ok := b.directWith(user)
-	if !ok {
-		if ch, ok = b.idOf(notesID); !ok {
-			return
+}
+
+// whoIsFree tells of those who were available when it couldn't be told.
+func (b *Bridge) whoIsFree() {
+	for _, user := range b.sess.World.Awaiting() {
+		if p, ok := b.person(user); ok && free(b.states.get(p.MRI)) {
+			b.tellFree(user)
 		}
 	}
+}
+
+// tellFree tells the viewer, if they asked, that somebody is available. While their own
+// notifications are paused it waits (whoIsFree): it would be told to nobody.
+func (b *Bridge) tellFree(user string) {
+	w := b.sess.World
+	if !w.Awaited(user) || w.Paused() {
+		return
+	}
+	ch, ok := b.directWith(user)
+	if !ok {
+		ch, ok = b.idOf(notesID)
+	}
+	if !ok || !w.TakeAwaited(user) {
+		return
+	}
+	go b.save()
+	p, _ := b.person(user)
 	ts := fmt.Sprintf("%d.000000", time.Now().Unix())
-	b.sess.World.Push(map[string]any{"type": "desktop_notification", "title": p.Name, "subtitle": "",
+	w.Push(map[string]any{"type": "desktop_notification", "title": p.Name, "subtitle": "",
 		"content": say("Is available now", "Está disponível agora"),
 		"msg":     ts, "ts": ts, "channel": ch, "user": user, "is_channel_invite": true})
 }

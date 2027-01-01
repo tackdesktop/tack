@@ -301,6 +301,11 @@ func (c *Composer) saved(v, av uint64, err error) {
 		c.dsync.retryIn = 0
 		return
 	}
+	if o := liveComposer(c.key()); c.closed && o != nil && o.api.a == c.api.a { // it has what was to be saved
+		o.dsync.synced = unsyncedVer
+		o.retrySync()
+		return
+	}
 	if c.dsync.synced == v && c.dsync.syncedAtt == av {
 		c.dsync.synced = unsyncedVer
 	}

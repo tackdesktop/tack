@@ -61,6 +61,9 @@ func (c *Composer) join() {
 		}
 		openFields.m[c.key()] = o
 	}
+	if all := o.open(); len(all) > 0 {
+		c.broadcast = all[0].broadcast
+	}
 	o.fields = append(o.fields, weak.Make(c))
 	c.one = o
 }
@@ -109,27 +112,37 @@ func forgetLive(a *core.App) {
 	}
 }
 
-// share shows in the draft's other open fields what this one has now.
+// others are the draft's other open fields.
+func (c *Composer) others() []*Composer {
+	openFields.Lock()
+	defer openFields.Unlock()
+	return slices.DeleteFunc(c.one.open(), func(o *Composer) bool { return o == c })
+}
+
+// share shows in the draft's other open fields what this one has now. A caret that isn't at
+// the end stays where it is.
 func (c *Composer) share() {
 	if c.noDraft() {
 		return
 	}
-	openFields.Lock()
-	all := c.one.open()
-	openFields.Unlock()
 	has := ""
-	for _, o := range all {
-		if o == c {
-			continue
-		}
+	for _, o := range c.others() {
 		if has == "" {
 			has = c.holds()
 		}
-		o.broadcast = c.broadcast
+		if o.broadcast != c.broadcast {
+			o.broadcast = c.broadcast
+			o.h.Invalidate()
+		}
 		if o.holds() == has {
 			continue
 		}
+		_, at := o.ed.Selection()
+		if at == o.ed.Doc().Len() {
+			at = c.ed.Doc().Len()
+		}
 		o.ed.SetDoc(c.ed.Doc().Clone())
+		o.ed.SetSelection(at, at)
 		o.lastVer = o.ed.Version()
 		o.dsync.synced = o.lastVer // this one saves it
 		o.touched = true

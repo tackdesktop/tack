@@ -573,8 +573,15 @@ func (w *World) loadedHistory(f url.Values) any {
 }
 
 // PutUser adds a user, or replaces one, and tells the client.
+// How they are, which SetPresence says, stays for one who was there.
 func (w *World) PutUser(u slack.User) {
 	w.mu.Lock()
+	if was := w.users[u.ID]; was != nil {
+		u.Presence = was.Presence
+		p, old := &u.Profile, was.Profile
+		p.StatusText, p.StatusEmoji, p.StatusExpiration = old.StatusText, old.StatusEmoji, old.StatusExpiration
+		p.StatusTextCanonical, p.OOOMessage = old.StatusTextCanonical, old.OOOMessage
+	}
 	w.users[u.ID] = &u
 	w.mu.Unlock()
 	w.fs.Push(map[string]any{"type": "user_change", "user": u})

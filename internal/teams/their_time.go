@@ -96,16 +96,39 @@ func (b *Bridge) theirClock(mri string) (name string, offset int) {
 func (s whenBusy) zone(mine string) string {
 	name := s.Hours.Zone.Name
 	const unset = "Pacific Standard Time"
-	if name == unset && windowsZones[unset] != mine && strings.HasPrefix(s.Hours.Start, "08:00") && strings.HasPrefix(s.Hours.End, "17:00") && len(s.Hours.Days) == 5 {
+	if name == unset && !sameClock(windowsZones[unset], mine) && strings.HasPrefix(s.Hours.Start, "08:00") && strings.HasPrefix(s.Hours.End, "17:00") && len(s.Hours.Days) == 5 {
 		return "" // what a mailbox has before anybody chooses
 	}
-	if z := windowsZones[name]; z != "" {
-		return z
+	z := windowsZones[name]
+	if _, err := time.LoadLocation(name); z == "" && err == nil && strings.Contains(name, "/") {
+		z = name
 	}
-	if _, err := time.LoadLocation(name); err == nil && strings.Contains(name, "/") {
-		return name
+	if sameClock(z, mine) {
+		return mine // under another name, and who reads it compares names
 	}
-	return "" // one of their own making
+	return z // "" is one of their own making
+}
+
+// sameClock is whether two zones have the same time all year.
+func sameClock(a, b string) bool {
+	if a == b {
+		return true
+	}
+	la, err := time.LoadLocation(a)
+	lb, errB := time.LoadLocation(b)
+	if a == "" || b == "" || err != nil || errB != nil {
+		return false
+	}
+	now := time.Now()
+	for month := range 12 {
+		t := now.AddDate(0, month, 0)
+		_, x := t.In(la).Zone()
+		_, y := t.In(lb).Zone()
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
 
 // addressesOf are the people's, by address in lower case.

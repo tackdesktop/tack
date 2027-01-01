@@ -205,13 +205,18 @@ func (e *Editor) notePastedLinks(lo, hi int) {
 	if len(urls) == 0 {
 		return
 	}
-	if e.slugs.pending == nil {
-		e.slugs.pending = map[string]bool{}
+	e.slugs.wait(urls)
+	e.slugs.onPaste(urls)
+}
+
+// wait has the links replaced once they are resolved (applySlugs).
+func (s *edSlugs) wait(urls []string) {
+	if s.pending == nil {
+		s.pending = map[string]bool{}
 	}
 	for _, u := range urls {
-		e.slugs.pending[u] = true
+		s.pending[u] = true
 	}
-	e.slugs.onPaste(urls)
 }
 
 // applySlugs replaces the still-unchanged pasted links with their slugs
@@ -301,13 +306,38 @@ func (c *Composer) bindSlugs() {
 						atoms[u] = at
 					}
 				}
-				pre := c.ed.Version()
-				c.ed.applySlugs(atoms, urls)
-				c.ownCommit(pre) // chat.slugifyUrl's answer, not the user's edit
-				c.h.Invalidate()
+				c.slugged(atoms, urls)
 			})
 		}()
 	}
+}
+
+// slugged puts chat.slugifyUrl's answer in the field, and in the draft's others where the
+// links are too: each keeps its caret and what it can undo. None of them is the user's edit.
+func (c *Composer) slugged(atoms map[string]*Atom, urls []string) {
+	apply := func(f *Composer) (pre uint64) {
+		if f != c {
+			f.ed.slugs.wait(urls)
+		}
+		pre = f.ed.Version()
+		f.ed.applySlugs(atoms, urls)
+		f.h.Invalidate()
+		return pre
+	}
+	k := c
+	if !c.noDraft() {
+		k = c.keeper()
+		if k.closed {
+			k.lastVer = k.ed.Version() // what the conversation keeps
+		}
+		for _, o := range k.others() {
+			if pre := apply(o); pre == o.lastVer {
+				o.lastVer = o.ed.Version()
+				o.dsync.synced = o.lastVer // k saves it
+			}
+		}
+	}
+	k.ownCommit(apply(k))
 }
 
 // resolvePendingSlugs is withUnprocessedMessageSlugsResolved: message

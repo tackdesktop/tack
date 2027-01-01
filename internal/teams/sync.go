@@ -327,18 +327,36 @@ func (b *Bridge) meet(mri, name string) {
 	}
 }
 
-// localZone is this Mac's time zone, by name.
+// localZone is this computer's time zone, by name.
 func localZone() string {
-	tz := time.Local.String()
-	if tz == "Local" { // the system's own zone, by name when it has one
-		tz = "America/Sao_Paulo"
-		if l, err := os.Readlink("/etc/localtime"); err == nil {
-			if _, name, ok := strings.Cut(l, "zoneinfo/"); ok {
-				tz = name
-			}
+	if tz := time.Local.String(); tz != "Local" {
+		return tz
+	}
+	// the system's own, by name where it says one
+	if l, err := os.Readlink("/etc/localtime"); err == nil {
+		if _, name, ok := strings.Cut(l, "zoneinfo/"); ok {
+			return name
 		}
 	}
-	return tz
+	raw, _ := os.ReadFile("/etc/timezone")
+	_, off := time.Now().Zone()
+	return zoneNamed(strings.TrimSpace(string(raw)), off)
+}
+
+// zoneNamed is name when it is a zone, or else one that is off seconds from UTC.
+func zoneNamed(name string, off int) string {
+	if _, err := time.LoadLocation(name); err == nil && name != "" {
+		return name
+	}
+	if l, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
+		if _, there := time.Now().In(l).Zone(); there == off {
+			return l.String()
+		}
+	}
+	if h := off / 3600; h != 0 {
+		return fmt.Sprintf("Etc/GMT%+d", -h) // these count the other way
+	}
+	return "Etc/UTC"
 }
 
 // Keep restores the viewer's settings from path and saves them there.
@@ -513,6 +531,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 				seenAt = now.Add(10 * time.Minute) // not essential: try again much later
 			}
 		}
+		b.whoIsFree()
 		if err == nil && focused && (now.Sub(listedAt) > 30*time.Minute || now.Sub(listedAt) > time.Minute && b.backByNow()) { // names, and what was shown or hidden elsewhere
 			listedAt = now
 			b.refreshChannels(ctx)

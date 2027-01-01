@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
 )
 
 func TestTheirTime(t *testing.T) {
@@ -52,8 +54,93 @@ func TestTheirTime(t *testing.T) {
 	if asked() != 3 {
 		t.Error("the viewer's own calendar was asked for, or nobody's")
 	}
+	z, _ := b.zoneOf("8:orgid:ana")
+	for _, c := range []struct {
+		name string
+		ago  time.Duration
+		more int
+	}{{"", 50 * time.Minute, 0}, {"", 70 * time.Minute, 1}, {"Asia/Tokyo", 11 * time.Hour, 0}, {"Asia/Tokyo", 13 * time.Hour, 1}} {
+		n := asked()
+		b.zones.Store("8:orgid:ana", zone{c.name, z.asked.Add(-c.ago)})
+		b.LookAt(ana)
+		time.Sleep(50 * time.Millisecond)
+		if got := asked() - n; got != c.more {
+			t.Errorf("%q, asked for %v ago: asked %d times more", c.name, c.ago, got)
+		}
+	}
 	if name, off := b.theirClock(b.tenant.Self); name != localZone() {
 		t.Errorf("the viewer's: %q %d", name, off)
+	}
+}
+
+// Their clock comes, and how they are stays: busy, out of office, with what they say then.
+func TestTheirTimeKeepsStatus(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	p.set("POST graph.microsoft.com/v1.0/me/calendar/getSchedule", `{"value":[{"scheduleId":"ana@contoso.example","scheduleItems":[],
+		"workingHours":{"daysOfWeek":["monday"],"startTime":"09:00:00.0000000","endTime":"17:00:00.0000000","timeZone":{"name":"Tokyo Standard Time"}}}]}`)
+	who := b.userID(ana)
+	b.Session().World.SetPresence(who, "active", demo.StatusLine{Text: "Fora", Emoji: ":no_entry:", Until: time.Now().Add(time.Hour), Away: true, Reply: "volto logo"})
+	shown := func() (u map[string]any) { return call("users.info", "user", who)["user"].(map[string]any) }
+	was := shown()
+	b.LookAt(who)
+	eventually(t, "the clock isn't told", func() bool { return shown()["tz"] == "Asia/Tokyo" })
+	is := shown()
+	for _, k := range []string{"status_text", "status_emoji", "status_expiration", "status_text_canonical", "ooo_message"} {
+		a, b := was["profile"].(map[string]any)[k], is["profile"].(map[string]any)[k]
+		if a != b || a == nil || a == "" {
+			t.Errorf("%s was %v, and is %v", k, a, b)
+		}
+	}
+	if was["presence"] != is["presence"] {
+		t.Errorf("they were %v, and are %v", was["presence"], is["presence"])
+	}
+}
+
+// The conversation with somebody is opened.
+func TestTheirTimeWhenOpened(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	ch, ok := b.directWith(b.userID(ana))
+	if !ok {
+		t.Fatal("no conversation with her")
+	}
+	call("conversations.history", "channel", ch)
+	eventually(t, "her clock isn't asked for", func() bool { return p.count("getSchedule") == 1 })
+}
+
+// The question before telling a whole channel counts the zones known.
+func TestZonesOfChannel(t *testing.T) {
+	b, _, call := serveRemoteAs(t, true)
+	b.introduce([]string{ana, bia})
+	ch, _ := b.directWith(b.userID(ana))
+	count := func() any {
+		return call("conversations.info", "channel", ch, "timezone_count", "true")["channel"].(map[string]any)["timezone_count"]
+	}
+	if n := count(); n != 1.0 {
+		t.Errorf("%v zones, and only the viewer's is known", n)
+	}
+	b.zones.Store(ana, zone{"Asia/Tokyo", time.Now()})
+	u, _ := b.person(b.userID(ana))
+	b.Session().World.PutUser(b.user(u))
+	if n := count(); n != 2.0 {
+		t.Errorf("%v zones with hers", n)
+	}
+}
+
+func TestZoneNamed(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		off  int
+		want string
+	}{{"Europe/Lisbon", 0, "Europe/Lisbon"}, {"", -3 * 3600, "America/Sao_Paulo"}, {"", 2 * 3600, "Etc/GMT-2"}, {"", -5 * 3600, "Etc/GMT+5"}, {"what", 0, "Etc/UTC"}} {
+		got := zoneNamed(c.name, c.off)
+		if got != c.want {
+			t.Errorf("%q %d: %q, want %q", c.name, c.off, got, c.want)
+		}
+		if l, err := time.LoadLocation(got); err != nil {
+			t.Error(err)
+		} else if _, off := time.Now().In(l).Zone(); c.name == "" && off != c.off {
+			t.Errorf("%q is off %d, want %d", got, off, c.off)
+		}
 	}
 }
 
@@ -68,6 +155,9 @@ func TestZoneOfCalendar(t *testing.T) {
 		{"Pacific Standard Time", "09:00:00.0000000", "America/Sao_Paulo", "America/Los_Angeles", week},
 		{"Pacific Standard Time", "08:00:00.0000000", "America/Sao_Paulo", "America/Los_Angeles", week[:4]},
 		{"Pacific Standard Time", "08:00:00.0000000", "America/Los_Angeles", "America/Los_Angeles", week},
+		{"Pacific Standard Time", "08:00:00.0000000", "US/Pacific", "US/Pacific", week},
+		{"Argentina Standard Time", "08:00:00.0000000", "America/Argentina/Buenos_Aires", "America/Argentina/Buenos_Aires", week},
+		{"India Standard Time", "08:00:00.0000000", "Asia/Kolkata", "Asia/Kolkata", week},
 		{"Europe/Lisbon", "08:00:00.0000000", "America/Sao_Paulo", "Europe/Lisbon", week},
 		{"Customized Time Zone", "08:00:00.0000000", "America/Sao_Paulo", "", week},
 		{"../etc", "08:00:00.0000000", "America/Sao_Paulo", "", week},

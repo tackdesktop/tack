@@ -714,11 +714,7 @@ func (c *Composer) channelType() string {
 
 // onBroadcastChange is the checkbox's onChange({target: {checked}}).
 func (c *Composer) onBroadcastChange(e slackc.Props) {
-	on := e.Map("target").Bool("checked")
-	if c.broadcast != on {
-		c.broadcast = on
-		c.h.Invalidate()
-	}
+	c.setBroadcast(e.Map("target").Bool("checked"))
 }
 
 func (c *Composer) layoutInput(gtx layout.Context, p slackc.Props) layout.Dimensions {

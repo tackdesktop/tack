@@ -239,13 +239,7 @@ func notifyPref(f url.Values, name string) (value string, asked bool) {
 }
 
 func (w *World) snoozeStatus() map[string]any {
-	prefs := w.fs.Prefs()
-	from, to, quiet := quietPrefs(func(name string) string {
-		if v := prefs[name]; v != nil {
-			return fmt.Sprint(v)
-		}
-		return ""
-	}).quiet(time.Now())
+	from, to, quiet := w.quietHours(time.Now())
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	st := map[string]any{"dnd_enabled": false, "next_dnd_start_ts": 1, "next_dnd_end_ts": 1, "snooze_enabled": false}
@@ -257,6 +251,18 @@ func (w *World) snoozeStatus() map[string]any {
 		st["snooze_enabled"], st["snooze_endtime"], st["snooze_remaining"] = true, w.snooze.Unix(), int(left.Seconds())
 	}
 	return st
+}
+
+// quietHours is the pause the schedule in the preferences makes at now, or the
+// one that comes next; ok is whether there is a schedule.
+func (w *World) quietHours(now time.Time) (from, to time.Time, ok bool) {
+	prefs := w.fs.Prefs()
+	return quietPrefs(func(name string) string {
+		if v := prefs[name]; v != nil {
+			return fmt.Sprint(v)
+		}
+		return ""
+	}).quiet(now)
 }
 
 // tellQuiet tells the client when the pause its schedule makes isn't the one

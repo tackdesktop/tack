@@ -80,6 +80,10 @@ func TestMeetings(t *testing.T) {
 	}
 
 	// a huddle for later starts with who is in the conversation, and always has its link
+	b.introduce([]string{"28:app"})
+	if _, ok := b.person(b.userID("28:app")); !ok {
+		t.Fatal("the app isn't known")
+	}
 	b.Agenda().Huddle("web-1", "#deploys", []string{demo.SelfID, b.userID("8:orgid:ana"), b.userID("28:app"), "U0NOBODY"})
 	b.media1.Lock()
 	id = ""

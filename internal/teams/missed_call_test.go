@@ -52,6 +52,12 @@ func TestMissedCall(t *testing.T) {
 // pushed reports whether do makes the client get an event of a kind.
 func pushed(t *testing.T, b *Bridge, kind string, do func()) bool {
 	t.Helper()
+	return timesPushed(t, b, kind, do) > 0
+}
+
+// timesPushed is how many events of a kind the client gets while do runs.
+func timesPushed(t *testing.T, b *Bridge, kind string, do func()) (n int) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.Session().FS.URL, "http")+"ws/"+b.Session().Creds().Token, nil)
@@ -72,9 +78,9 @@ func pushed(t *testing.T, b *Bridge, kind string, do func()) bool {
 		_ = json.Unmarshal(raw, &e)
 		switch e.Type {
 		case kind:
-			return true
+			n++
 		case "the_end":
-			return false
+			return n
 		}
 	}
 }

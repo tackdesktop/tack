@@ -510,7 +510,7 @@ func (w *World) convInfo(f url.Values) (any, bool) {
 func (w *World) tzCountLocked(c *slack.Conversation) int {
 	tzs := map[string]bool{}
 	for _, id := range w.membersLocked(c) {
-		if u, ok := w.users[id]; ok && !u.IsBot {
+		if u, ok := w.users[id]; ok && !u.IsBot && (u.TZ != "" || w.custom == nil) { // another service's may be unknown
 			tzs[orStr(u.TZ, "America/New_York")] = true
 		}
 	}
