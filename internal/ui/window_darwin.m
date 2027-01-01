@@ -123,6 +123,9 @@ void clack_window_bring(void) {
 			[main deminiaturize:nil];
 		}
 		show(main);
+		// what it shows now is from before it went: Gio draws at the end of the way
+		// back, and this one doesn't wait for that
+		mainView.needsDisplay = YES;
 	});
 }
 
