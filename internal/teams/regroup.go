@@ -4,6 +4,7 @@ import (
 	"html"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
 )
@@ -14,6 +15,12 @@ import (
 
 // regrouped has ch follow the events of raws after the message since.
 func (b *Bridge) regrouped(ch, conv string, raws []rawMessage, since string) {
+	if strings.HasPrefix(ch, "C") {
+		if slices.ContainsFunc(raws, func(m rawMessage) bool { return m.ID > since && b.ofTheTeam(m) }) {
+			b.relist()
+		}
+		return
+	}
 	if !strings.HasPrefix(ch, "G") {
 		return
 	}
@@ -69,4 +76,40 @@ func (b *Bridge) regrouped(ch, conv string, raws []rawMessage, since string) {
 	b.introduce(came)
 	g := b.conversation(c)
 	w.GroupIs(ch, g.Name, c.Topic != "", g.Members)
+}
+
+// teamEvents are those of a channel after which the team's list is another.
+var teamEvents = map[string]bool{"SpaceThreadChannelAdded": true, "SpaceThreadChannelDeleted": true, "SpaceThreadChannelRenamed": true, "SpaceTopicUpdated": true,
+	"TopicTopicUpdated": true, "TopicDescriptionUpdated": true, "TopicDeleted": true, "ThreadArchivalUpdate": true}
+
+func (b *Bridge) ofTheTeam(m rawMessage) bool {
+	switch kind := strings.TrimPrefix(m.MessageType, "ThreadActivity/"); kind {
+	case "AddMember", "DeleteMember", "RoleUpdate": // the viewer, in or out of it, or with other rights
+		return strings.Contains(m.Content, b.tenant.Self)
+	default:
+		return teamEvents[kind]
+	}
+}
+
+var relistSoon = 2 * time.Second // several channels may change together, and Teams' list takes a moment
+
+// relist reads the teams' channels again.
+func (b *Bridge) relist() {
+	l := b.live
+	l.mu.Lock()
+	on := l.relisting
+	l.relisting = true
+	l.mu.Unlock()
+	if on {
+		return
+	}
+	go func() {
+		ok := sleep(b.ctx, relistSoon)
+		l.mu.Lock()
+		l.relisting = false // what comes from here on isn't in what is read now
+		l.mu.Unlock()
+		if ok {
+			b.refreshChannels(b.ctx)
+		}
+	}()
 }

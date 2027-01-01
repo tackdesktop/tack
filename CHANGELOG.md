@@ -12,6 +12,10 @@
 - A group that somebody renames, joins or leaves while Tack is open has its new name and people at once, in the sidebar and over the conversation. It took a restart.
 - A group that you leave on the phone, or that somebody takes you out of, goes from the sidebar, and is back when you are brought into it again.
 
+**Channels**
+
+- A channel that somebody makes, renames, describes or deletes, or takes you out of, is so here in a few seconds. It took up to half an hour.
+
 ## 0.9.28
 
 **Your availability**

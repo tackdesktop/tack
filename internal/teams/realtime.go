@@ -38,25 +38,26 @@ type pushes interface {
 }
 
 type live struct {
-	mu       sync.Mutex
-	up       bool
-	endpoint string // this socket's id, once it is registered
-	trouter  string
-	subbed   map[string]bool     // whose presence is pushed
-	changed  map[string]bool     // conversations to read
-	edits    map[string][]string // and which of their messages changed
-	sending  map[string]int      // the viewer's messages on their way
-	sentAt   map[string]time.Time
-	touched  time.Time // the viewer's last sign of life
-	active   bool
-	fell     time.Time // when the socket went down
-	forgot   bool      // it was down for so long that Teams forgot this device
-	device   device
-	kick     chan struct{}
-	again    chan struct{} // the page is a new one, or the computer woke up
-	woke     bool          // the socket may be dead without saying so
-	refiling bool          // the sections are about to be read again
-	filedAt  time.Time     // when they were last read
+	mu        sync.Mutex
+	up        bool
+	endpoint  string // this socket's id, once it is registered
+	trouter   string
+	subbed    map[string]bool     // whose presence is pushed
+	changed   map[string]bool     // conversations to read
+	edits     map[string][]string // and which of their messages changed
+	sending   map[string]int      // the viewer's messages on their way
+	sentAt    map[string]time.Time
+	touched   time.Time // the viewer's last sign of life
+	active    bool
+	fell      time.Time // when the socket went down
+	forgot    bool      // it was down for so long that Teams forgot this device
+	device    device
+	kick      chan struct{}
+	again     chan struct{} // the page is a new one, or the computer woke up
+	woke      bool          // the socket may be dead without saying so
+	refiling  bool          // the sections are about to be read again
+	filedAt   time.Time     // when they were last read
+	relisting bool          // and so are the teams' channels
 }
 
 func newLive() *live {

@@ -14,6 +14,68 @@ import (
 	"github.com/some-du6e/clack/internal/store"
 )
 
+// happens has Teams say what happens in conv, as it happens.
+func happens(b *Bridge, p *fakePage, conv string) func(kind, content string) {
+	clock := time.Now().UnixMilli()
+	var said []obj
+	p.mu.Lock()
+	before := p.hook
+	p.hook = func(method, u, body string, again bool) (int, string) {
+		if method == http.MethodGet && strings.Contains(u, "/conversations/"+conv+"/messages") {
+			return 200, jsonOf(obj{"messages": said})
+		}
+		if before != nil {
+			return before(method, u, body, again)
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	return func(kind, content string) {
+		clock += 7
+		p.mu.Lock()
+		said = append([]obj{{"id": strconv.FormatInt(clock, 10), "messagetype": "ThreadActivity/" + kind, "content": content, "from": "https://x/v1/users/ME/contacts/" + conv,
+			"conversationLink": "https://x/v1/users/ME/conversations/" + conv, "properties": obj{}}}, said...)
+		p.mu.Unlock()
+		b.pushed(`{"channel":"event","eventKind":"thread_activity","conversationId":"` + conv + `"}`)
+	}
+}
+
+// A channel that somebody renames or deletes is so here, without waiting for the
+// teams to be read again by the clock.
+func TestChannelFollowsTeams(t *testing.T) {
+	soon := relistSoon
+	relistSoon = 20 * time.Millisecond
+	t.Cleanup(func() { relistSoon = soon })
+	b, p, call := serveRemoteAs(t, true)
+	const conv = "19:n@thread.tacv2"
+	p.teams(`,{"id":"` + conv + `","displayName":"novo","isFavorite":true}`)
+	b.refreshChannels(t.Context())
+	listed := func(name string) bool {
+		in, _ := names(call("search.modules.channels", "query", ""))
+		return slices.Contains(in, name)
+	}
+	if !listed("novo") {
+		t.Fatal("no channel to begin with")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go b.drain(ctx)
+	lists := func() int { return p.count("/teams/users/me?") }
+	tell, was := happens(b, p, conv), lists()
+
+	tell("AddMember", "<addmember><target>8:orgid:ana</target></addmember>")
+	time.Sleep(150 * time.Millisecond)
+	if lists() != was {
+		t.Error("the teams were read again for somebody who came")
+	}
+	p.teams(`,{"id":"` + conv + `","displayName":"outro","isFavorite":true}`)
+	tell("TopicTopicUpdated", `{"user":"8:orgid:ana","oldvalue":"novo","newvalue":"outro"}`)
+	eventually(t, "the new name never came", func() bool { return listed("outro") && !listed("novo") })
+	p.teams("")
+	tell("DeleteMember", "<deletemember><target>"+b.tenant.Self+"</target></deletemember>")
+	eventually(t, "the viewer is out of it, and it is still here", func() bool { return !listed("outro") })
+}
+
 // A group that others rename, join and leave while the app is open has its new
 // name and people in the sidebar, and goes when the viewer is out of it.
 func TestGroupFollowsTeams(t *testing.T) {
@@ -36,25 +98,7 @@ func TestGroupFollowsTeams(t *testing.T) {
 	eventually(t, "no socket", func() bool { return b.Session().FS.Sockets() > 0 })
 	go b.drain(ctx)
 
-	clock := time.Now().UnixMilli()
-	var said []obj
-	tell := func(kind, content string) {
-		clock += 7
-		id := strconv.FormatInt(clock, 10)
-		p.mu.Lock()
-		said = append([]obj{{"id": id, "messagetype": "ThreadActivity/" + kind, "content": content, "from": "https://x/v1/users/ME/contacts/" + conv,
-			"conversationLink": "https://x/v1/users/ME/conversations/" + conv, "properties": obj{}}}, said...)
-		p.mu.Unlock()
-		b.pushed(`{"channel":"event","eventKind":"thread_activity","conversationId":"` + conv + `"}`)
-	}
-	p.mu.Lock()
-	p.hook = func(method, u, _ string, _ bool) (int, string) {
-		if method == http.MethodGet && strings.Contains(u, "/conversations/"+"19%3Am%40thread.v2"+"/messages") || strings.Contains(u, "/conversations/"+conv+"/messages") {
-			return 200, jsonOf(obj{"messages": said})
-		}
-		return 0, ""
-	}
-	p.mu.Unlock()
+	tell := happens(b, p, conv)
 	people := func() []string {
 		b.umu.RLock()
 		defer b.umu.RUnlock()
