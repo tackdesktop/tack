@@ -213,4 +213,17 @@ func TestDraftPicture(t *testing.T) {
 	if res, err := http.Get(at); err != nil || res.StatusCode != http.StatusNotFound {
 		t.Errorf("anybody can have it: %v, %v", res, err)
 	}
+	c, err := b.Session().NewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.Download(t.Context(), at) // the message field's way
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !bytes.Equal(got, pic.Bytes()) {
+		t.Errorf("the message field has %d bytes of it", len(got))
+	}
 }

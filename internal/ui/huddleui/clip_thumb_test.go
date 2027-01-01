@@ -155,11 +155,11 @@ func TestClipThumbnailOffered(t *testing.T) {
 	c := vclip.VideoFile{Subtype: vclip.VideoSubtype, Duration: time.Second}
 	file := vclip.VideoFile{Duration: time.Second}
 	for name, x := range map[string]struct {
-		w    clipWindow
+		w    *clipWindow
 		want bool
 	}{
-		"a clip": {clipWindow{o: ClipOptions{Thumbs: true}, took: &c}, true}, "where it isn't taken": {clipWindow{took: &c}, false},
-		"a file": {clipWindow{o: ClipOptions{Thumbs: true}, took: &file}, false}, "nothing": {clipWindow{o: ClipOptions{Thumbs: true}}, false},
+		"a clip": {&clipWindow{o: ClipOptions{Thumbs: true}, took: &c}, true}, "where it isn't taken": {&clipWindow{took: &c}, false},
+		"a file": {&clipWindow{o: ClipOptions{Thumbs: true}, took: &file}, false}, "nothing": {&clipWindow{o: ClipOptions{Thumbs: true}}, false},
 	} {
 		if x.w.canPickThumb() != x.want {
 			t.Errorf("%s: %v", name, !x.want)

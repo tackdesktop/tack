@@ -47,7 +47,7 @@ func TestTackDraftFiles(t *testing.T) {
 		s.FS.KeepFile(fakeslack.KeptFile{Name: "quadro.jpg", Type: "image/jpeg", Size: int64(len(photo)), Width: 800, Height: 600, At: "b"}, with(photo), nil),
 		s.FS.KeepFile(fakeslack.KeptFile{Name: "Ata.docx", Type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Size: int64(len(doc)), At: "c"}, with(doc), nil),
 	}
-	s.FS.KeepDraft(fakeslack.Draft{FileIDs: files, IsFromComposer: true,
+	s.FS.KeepDraft(fakeslack.Draft{FileIDs: files,
 		Blocks:       json.RawMessage(`[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"para amanhã"}]}]}]`),
 		Destinations: json.RawMessage(`[{"channel_id":"` + ch + `"}]`)})
 	e.openChannel(ch)
@@ -57,7 +57,8 @@ func TestTackDraftFiles(t *testing.T) {
 	if dir != "" {
 		e.shotTo(t, dir, "draft-kept")
 	}
-	if got := strings.Join(e.drawnFrame(), "|"); !strings.Contains(got, "para amanhã") || !strings.Contains(got, "Ata.docx") {
+	got := strings.Join(e.drawnFrame(), "|")
+	if !strings.Contains(got, "Ata.docx|DOCX") || strings.Contains(got, "JPEG") { // the picture shows itself
 		t.Errorf("the message field has %s", got)
 	}
 }

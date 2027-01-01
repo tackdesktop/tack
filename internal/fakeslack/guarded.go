@@ -62,12 +62,14 @@ func (s *Server) serveGuarded(w http.ResponseWriter, r *http.Request) {
 // picture serves what the image hook has, when its bytes are a picture's:
 // what somebody said they are doesn't count.
 func (s *Server) picture(w http.ResponseWriter, r *http.Request) {
-	f := s.imageHook()
-	if f == nil {
-		http.NotFound(w, r)
-		return
+	var b []byte
+	if s.cookieOK(r) { // a draft's is the client's own
+		b = s.uploadedPicture(s.URL + strings.TrimPrefix(r.URL.Path, "/"))
 	}
-	b, _, ok := f(strings.TrimPrefix(r.URL.Path, "/img/"))
+	ok := b != nil
+	if f := s.imageHook(); !ok && f != nil {
+		b, _, ok = f(strings.TrimPrefix(r.URL.Path, "/img/"))
+	}
 	kind := http.DetectContentType(b)
 	switch kind {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
