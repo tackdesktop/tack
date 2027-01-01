@@ -1,7 +1,10 @@
 package teams
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -91,6 +94,75 @@ func quoteAt(s string) (size int, inside string) {
 			}
 		}
 	}
+}
+
+// ownLink is this app's link to a message, in the text of one.
+func (b *Bridge) ownLink() *regexp.Regexp {
+	return regexp.MustCompile(`(?:<a [^>]*href="|&lt;)?https://` + regexp.QuoteMeta(b.tenant.Domain) + `\.slack\.com/archives/([A-Z0-9]+)/p([0-9]{10})([0-9]{6})[^"<\s]*(?:"[^>]*>.*?</a>)?`)
+}
+
+var (
+	// what may follow the link that a message ends with
+	onlyEnds = regexp.MustCompile(`^(?:\s|&nbsp;|<br ?/?>|</[a-z]+>)*$`)
+	noLine   = regexp.MustCompile(`(?:<br ?/?>|\s)+(</[a-z]+>\s*)*$|<(p|div)>\s*</(?:p|div)>`)
+)
+
+// forwardOf is the message that content ends with a link to, as Slack's Forward
+// writes it, and note the rest of it: Teams can send that one itself, with all
+// that it has. ok is false for what has to go as a text: a link in the middle of
+// one, several of them, or to what isn't a message in Teams.
+func (b *Bridge) forwardOf(content string) (conv, id, note string, ok bool) {
+	at := b.ownLink().FindAllStringSubmatchIndex(content, 2)
+	if len(at) != 1 || !onlyEnds.MatchString(content[at[0][1]:]) {
+		return "", "", "", false
+	}
+	ch, ts := content[at[0][2]:at[0][3]], content[at[0][4]:at[0][5]]+"."+content[at[0][6]:at[0][7]]
+	conv, ok = b.convOf(ch)
+	if m, known := b.sess.World.Message(ch, ts); !ok || !known || ch == agentConv || ch == calConv || b.isHuddleRow(ch, ts) || m.Subtype != "" && m.Subtype != "bot_message" && m.Subtype != "thread_broadcast" {
+		return "", "", "", false
+	}
+	note = content[:at[0][0]] + content[at[0][1]:]
+	if said(bodyOf(note)) == "" {
+		note = ""
+	}
+	return conv, teamsID(ts), noLine.ReplaceAllString(note, "$1"), true
+}
+
+// forward has Teams send a message of from's to conv's people, with note, and
+// returns the new one's id.
+func (r *Remote) forward(ctx context.Context, from, id, conv, note, name string, mentions []Mention, try string) (string, error) {
+	if try == "" { // it is looked for by this name
+		try = "tack-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	msg, err := newMessage(ctx, note, name, mentions, "", try)
+	if err != nil {
+		return "", err
+	}
+	var res []struct {
+		Status int             `json:"statusCode"`
+		ID     flexInt         `json:"messageId"`
+		Error  json.RawMessage `json:"error"`
+	}
+	err = r.do(ctx, "encaminhar", "POST", audIC3, r.conversation(from, "")+"/messages/forward",
+		obj{"targetThreadIds": []string{conv}, "messageIds": []string{id}, "additionalMessage": msg, "templateId": "basic_forward_message_template"}, &res)
+	switch {
+	case err != nil:
+		return "", err
+	case len(res) > 0 && res[0].Status >= 300:
+		return "", statusError{"encaminhar", res[0].Status}
+	case len(res) > 0 && res[0].ID != 0:
+		return strconv.FormatInt(int64(res[0].ID), 10), nil
+	}
+	// it took it, and doesn't say which one it made
+	for _, d := range []time.Duration{0, time.Second, 3 * time.Second} {
+		if !wait(ctx, d) {
+			break
+		}
+		if made, err := r.arrived(ctx, conv, "", try); err == nil && made != "" {
+			return made, nil
+		}
+	}
+	return "", errors.New("teams: o encaminhamento não devolveu a mensagem")
 }
 
 func unquoted(raw json.RawMessage) string {

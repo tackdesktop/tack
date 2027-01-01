@@ -23,7 +23,7 @@ import (
 // What the viewer writes. Each write is one request, never repeated on its
 // own: a message whose answer was lost may have arrived.
 
-var writePath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)(/messages|/messages/[0-9]+|/messages/[0-9]+/properties|/properties)$`)
+var writePath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/([^/]+)(/messages|/messages/forward|/messages/[0-9]+|/messages/[0-9]+/properties|/properties)$`)
 
 var feedRead = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/users/ME/conversations/48:notifications/messages/[0-9]+/properties$`)
 
@@ -61,6 +61,8 @@ func (r *Remote) allowedWrite(method, raw string) bool {
 	switch {
 	case m[2] == "/messages":
 		return method == "POST" && q == ""
+	case m[2] == "/messages/forward": // who gets it is in what is sent
+		return method == "POST" && q == "" && r.only == "" && !strings.Contains(conv, ";")
 	case m[2] == "/properties":
 		return method == "PUT" && (q == "name=consumptionhorizon" || q == "name="+bookmark || q == "name=alerts" && !strings.Contains(conv, ";"))
 	case strings.HasSuffix(m[2], "/properties"):
@@ -118,6 +120,28 @@ type linksKey struct{}
 // sendWith is send with documents, as sendDocuments returns them. try names
 // the send, when it may come again.
 func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name string, mentions []Mention, files, try string) (string, error) {
+	msg, err := newMessage(ctx, content, name, mentions, files, try)
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Arrival flexInt `json:"OriginalArrivalTime"`
+		ID      flexInt `json:"id"`
+	}
+	if err = r.do(ctx, "envio", "POST", audIC3, r.conversation(conv, thread)+"/messages", msg, &res); err != nil {
+		return "", err
+	}
+	if res.Arrival == 0 {
+		res.Arrival = res.ID
+	}
+	if res.Arrival == 0 {
+		return "", errors.New("teams: o envio não devolveu a mensagem")
+	}
+	return strconv.FormatInt(int64(res.Arrival), 10), nil
+}
+
+// newMessage is a message to send, as Teams has it.
+func newMessage(ctx context.Context, content, name string, mentions []Mention, files, try string) (obj, error) {
 	level, _ := ctx.Value(importanceKey{}).(string)
 	props := obj{"importance": level, "subject": ""}
 	if files != "" {
@@ -131,25 +155,8 @@ func (r *Remote) sendWith(ctx context.Context, conv, thread, content, name strin
 		props["mentions"] = string(raw)
 	}
 	id, err := clientID(try)
-	if err != nil {
-		return "", err
-	}
-	var res struct {
-		Arrival flexInt `json:"OriginalArrivalTime"`
-		ID      flexInt `json:"id"`
-	}
-	err = r.do(ctx, "envio", "POST", audIC3, r.conversation(conv, thread)+"/messages", obj{"clientmessageid": id, "content": content,
-		"messagetype": "RichText/Html", "contenttype": "text", "imdisplayname": name, "amsreferences": []string{}, "properties": props}, &res)
-	if err != nil {
-		return "", err
-	}
-	if res.Arrival == 0 {
-		res.Arrival = res.ID
-	}
-	if res.Arrival == 0 {
-		return "", errors.New("teams: o envio não devolveu a mensagem")
-	}
-	return strconv.FormatInt(int64(res.Arrival), 10), nil
+	return obj{"clientmessageid": id, "content": content, "messagetype": "RichText/Html", "contenttype": "text",
+		"imdisplayname": name, "amsreferences": []string{}, "properties": props}, err
 }
 
 // edit replaces a message, its properties too: props are the ones it keeps.
@@ -268,10 +275,6 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 		return "", logged(err)
 	}
 	defer b.hold(conv)()
-	content, files, err := b.forwarded(ctx, conv, content)
-	if err != nil {
-		return "", logged(err)
-	}
 	try := m.ClientMsgID
 	b.mu.Lock()
 	again := try != "" && b.doubt[try]
@@ -285,8 +288,24 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 			return slackTS(id)
 		}
 	}
-	ctx = context.WithValue(ctx, linksKey{}, b.links(ctx, content))
-	id, err := b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files, try)
+	id := ""
+	from, msg, note, whole := b.forwardOf(content)
+	if whole = whole && m.ThreadTS == "" && !again; whole { // what went wrong once goes as a text
+		ctx := context.WithValue(ctx, linksKey{}, b.links(ctx, note))
+		id, err = b.remote.forward(ctx, from, msg, conv, note, b.nameOf(b.userID(b.tenant.Self)), ms, try)
+		if err != nil && !unsure(err) { // Teams doesn't forward this one
+			log.Printf("teams: encaminhar: %v", err)
+			whole = false
+		}
+	}
+	if !whole {
+		var files string
+		if content, files, err = b.forwarded(ctx, conv, content); err != nil {
+			return "", logged(err)
+		}
+		ctx := context.WithValue(ctx, linksKey{}, b.links(ctx, content))
+		id, err = b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files, try)
+	}
 	b.mu.Lock()
 	if b.doubt[try] = unsure(err); !b.doubt[try] {
 		delete(b.doubt, try)

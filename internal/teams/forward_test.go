@@ -125,3 +125,94 @@ func TestForwardedPicture(t *testing.T) {
 		t.Errorf("its shape: %d, and of what was read before %d", f.OriginalH, m.Attachments[0].Files[0].OriginalH)
 	}
 }
+
+// Forward has Teams itself send the message, with all that it has; what Teams
+// doesn't take goes as a text.
+func TestForwardByTeams(t *testing.T) {
+	const at, other = "1700000002000000", "1700000001000000"
+	link := func(b *Bridge, ts string) string {
+		ch, _ := b.idOf(chatID)
+		return "<https://" + b.tenant.Domain + ".slack.com/archives/" + ch + "/p" + ts + ">"
+	}
+	for _, c := range []struct {
+		name   string
+		text   func(b *Bridge) string
+		thread string
+		answer string // to the forward; "": it isn't asked for
+		status int
+		note   string // what goes along
+		fails  bool
+	}{
+		{"with a note", func(b *Bridge) string { return "veja isso\n" + link(b, at) }, "", `[{"statusCode":201,"messageId":"1700000020000"}]`, 207, "<p>veja isso</p>", false},
+		{"alone", func(b *Bridge) string { return link(b, at) }, "", `[{"statusCode":201,"messageId":1700000020000}]`, 207, "", false},
+		{"with no id in the answer", func(b *Bridge) string { return link(b, at) }, "", `[{"statusCode":202}]`, 202, "", false},
+		{"refused", func(b *Bridge) string { return "veja " + link(b, at) }, "", `[{"statusCode":403,"error":{"code":1}}]`, 207, "<p>veja</p>", false},
+		{"refused at once", func(b *Bridge) string { return "veja " + link(b, at) }, "", `{}`, 400, "<p>veja</p>", false},
+		{"lost on the way", func(b *Bridge) string { return link(b, at) }, "", `{}`, 502, "", true},
+		{"in the middle of a text", func(b *Bridge) string { return "como em " + link(b, at) + " ontem" }, "", "", 0, "", false},
+		{"two of them", func(b *Bridge) string { return link(b, at) + " " + link(b, other) }, "", "", 0, "", false},
+		{"as an answer", func(b *Bridge) string { return link(b, at) }, other, "", 0, "", false},
+		{"what isn't here", func(b *Bridge) string { return link(b, "1700000003000000") }, "", "", 0, "", false},
+	} {
+		b, p, call := serveRemoteAs(t, true)
+		ch, _ := b.idOf(chatID)
+		call("conversations.history", "channel", ch)
+		if c.thread != "" {
+			c.thread = c.thread[:10] + "." + c.thread[10:]
+		}
+		const try = "uma-vez"
+		mine, _ := clientID(try)
+		var asked, text []string
+		down := c.fails
+		p.mu.Lock()
+		p.hook = func(method, url, body string, _ bool) (int, string) {
+			switch {
+			case strings.HasSuffix(url, "/messages/forward"):
+				asked = append(asked, url, body)
+				return c.status, c.answer
+			case method == "POST" && strings.HasSuffix(url, "/messages"):
+				text = append(text, body)
+				return 201, `{"OriginalArrivalTime":1700000021000}`
+			case method == "GET" && strings.Contains(url, "/messages?") && len(asked) > 0 && !down:
+				return 200, `{"messages":[{"id":"1700000020000","clientmessageid":"` + mine + `","messagetype":"RichText/Html","content":"x","from":"8:orgid:me"}]}`
+			case method == "GET" && strings.Contains(url, "/messages?"):
+				return 200, `{"messages":[]}`
+			}
+			return 0, ""
+		}
+		p.mu.Unlock()
+		m := slack.Message{Text: c.text(b), ThreadTS: c.thread, ClientMsgID: try}
+		ts, err := b.Send(ch, m)
+		if (err != nil) != c.fails {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if c.answer == "" {
+			if len(asked) != 0 || len(text) != 1 || ts != "1700000021.000000" {
+				t.Errorf("%s: asked to forward %d times, sent %d texts", c.name, len(asked)/2, len(text))
+			}
+			continue
+		}
+		var sent struct {
+			To       []string `json:"targetThreadIds"`
+			IDs      []string `json:"messageIds"`
+			Template string   `json:"templateId"`
+			Message  struct {
+				Client  string `json:"clientmessageid"`
+				Content string `json:"content"`
+			} `json:"additionalMessage"`
+		}
+		if len(asked) != 2 || json.Unmarshal([]byte(asked[1]), &sent) != nil || !strings.Contains(asked[0], "unq.gbl.spaces/messages/forward") || len(sent.To) != 1 || sent.To[0] != chatID || len(sent.IDs) != 1 || sent.IDs[0] != "1700000002000" ||
+			sent.Template != "basic_forward_message_template" || sent.Message.Client != mine || sent.Message.Content != c.note {
+			t.Errorf("%s: asked %q", c.name, asked)
+		}
+		refused := c.name != "lost on the way" && (c.status >= 400 || strings.Contains(c.answer, "403"))
+		if want := map[bool]string{true: "1700000021.000000", false: "1700000020.000000"}[refused]; !c.fails && ts != want || (len(text) == 1) != refused {
+			t.Errorf("%s: %s, and %d texts", c.name, ts, len(text))
+		}
+		if c.fails { // again: it didn't arrive, and goes as a text this time
+			if ts, err = b.Send(ch, m); err != nil || ts != "1700000021.000000" || len(asked) != 2 || len(text) != 1 || !strings.Contains(text[0], "blockquote") {
+				t.Errorf("%s, again: %s %v, %d texts", c.name, ts, err, len(text))
+			}
+		}
+	}
+}

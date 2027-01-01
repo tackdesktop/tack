@@ -163,7 +163,7 @@ func TestForward(t *testing.T) {
 	link := "https://" + b.tenant.Domain + ".slack.com/archives/" + dm + "/p1700000002000000"
 	content, _ := toTeams(nil, "veja isso\n<"+link+">", b.who, emojiText)
 	got, _, _ := b.forwarded(context.Background(), chatID, content)
-	if strings.Contains(got, "slack.com") || !strings.Contains(got, "<strong>Ana Modelo</strong>") || !strings.Contains(got, "oi") || !strings.Contains(got, "veja isso") {
+	if strings.Contains(got, "slack.com") || !strings.Contains(got, "<strong>Ana Modelo</strong>") || !strings.Contains(got, "oi") || !strings.Contains(got, "veja isso") || strings.Contains(got, "&lt;") {
 		t.Errorf("%s", got)
 	}
 	if got, _, _ := b.forwarded(context.Background(), chatID, "<p>https://outra.slack.com/archives/C1/p1700000002000000</p>"); !strings.Contains(got, "outra.slack.com") {

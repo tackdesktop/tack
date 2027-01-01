@@ -6,6 +6,10 @@
 
 - The Huddles page has the next meetings of your calendar, as Slack's **Upcoming**: when each is, who goes, and in the last ten minutes a button that counts down and joins. With nothing ahead, it offers a new meeting.
 
+**Messages**
+
+- A message you forward is a real forward in Teams: who gets it sees the card with the author, the pictures, the files and the way back to it. It was a quote that Tack wrote. What Teams doesn't forward, and a forward into a thread, still goes as that quote.
+
 ## 0.9.19
 
 **Messages**

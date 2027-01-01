@@ -398,7 +398,7 @@ var (
 // copied for conv's people, who couldn't see the first ones; its documents
 // (what sendWith takes) stay where they are, with the access they have.
 func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, files string, err error) {
-	link := regexp.MustCompile(`(?:<a [^>]*href=")?https://` + regexp.QuoteMeta(b.tenant.Domain) + `\.slack\.com/archives/([A-Z0-9]+)/p([0-9]{10})([0-9]{6})[^"<\s]*(?:"[^>]*>.*?</a>)?`)
+	link := b.ownLink()
 	var docs []obj
 	pics := ""
 	text = link.ReplaceAllStringFunc(content, func(s string) string {

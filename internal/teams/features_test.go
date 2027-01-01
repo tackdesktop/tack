@@ -48,6 +48,27 @@ func TestAllowedWrite(t *testing.T) {
 	}
 }
 
+func TestAllowedForward(t *testing.T) {
+	const c = "https://teams.cloud.microsoft/api/chatsvc/br/v1/users/ME/conversations/"
+	r, one := &Remote{write: true}, &Remote{write: true, only: "19:a_b@unq.gbl.spaces"}
+	for u, want := range map[string]bool{
+		c + "19:a_b@unq.gbl.spaces/messages/forward":                true,
+		c + "48:notes/messages/forward":                             true,
+		c + "19:a_b@unq.gbl.spaces/messages/forward?x=1":            false,
+		c + "19:t@thread.tacv2%3Bmessageid=1/messages/forward":      false,
+		c + "48:notifications/messages/forward":                     false,
+		c + "19:a_b@unq.gbl.spaces/messages/forward/1":              false,
+		"https://contoso.example/v1/users/ME/conversations/forward": false,
+	} {
+		if got := r.allowedWrite("POST", u); got != want {
+			t.Errorf("%s: %v", u, got)
+		}
+		if r.allowedWrite("PUT", u) || one.allowedWrite("POST", u) {
+			t.Errorf("%s: put, or while writing in one conversation only", u)
+		}
+	}
+}
+
 func TestAllowedMedia(t *testing.T) {
 	for u, want := range map[string]bool{
 		"https://eu-api.asm.skype.com/v1/objects/0-weu-d1-abc/views/imgo":                                   true,
