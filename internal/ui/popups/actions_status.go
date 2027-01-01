@@ -240,6 +240,9 @@ func actOOOReply(end, now time.Time) string {
 	return nsStatus.T("I’m out of office until {date}.", "date", actOOODate(end, now))
 }
 
+// ReturnDate is when somebody who is out of office returns.
+func ReturnDate(end, now time.Time) string { return actOOODate(end, now) }
+
 // actOOODate is Slack's v4SM date for the reply (en-US): just the time
 // today; for an end at 11:59 PM the day after ("tomorrow", "next week" for
 // this Friday's, else "Sat, Nov 7"); a week or more away "Sat, Nov 14";

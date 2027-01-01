@@ -64,6 +64,7 @@ type ProfileView struct {
 	hudBox  image.Rectangle // Huddle button rect in pane coords (last frame)
 
 	status pfStatusText
+	away   pfAway // the box of who is out of office
 
 	secs pfSecState // users.profile.getSections (profile_sections.go)
 
@@ -376,7 +377,20 @@ func (v *ProfileView) body(gtx layout.Context, th *theme.Theme, cl *Colors, u co
 	}
 
 	// status
-	if pfHasStatus(u, gtx.Now) {
+	if u.IsOutOfOffice(gtx.Now) {
+		y += gap
+		var change func()
+		if own && edit {
+			change = func() { v.btn1.Click() } // Set a status
+		}
+		d := at(gtx, image.Pt(pad, y), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(inner, 1<<20)}
+			return v.away.layout(gtx, v.h, th, cl, u, nil, change)
+		})
+		v.spans.status = image.Pt(y, y+d.Size.Y)
+		y += d.Size.Y
+		gap = rowGap
+	} else if pfHasStatus(u, gtx.Now) {
 		y += gap
 		d := at(gtx, image.Pt(pad, y), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(inner, 1<<20)}

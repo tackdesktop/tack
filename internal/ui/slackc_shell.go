@@ -3,11 +3,13 @@ package ui
 import (
 	"image"
 	"image/color"
+	"time"
 
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -518,7 +520,7 @@ func (e sbEntity) layout(gtx layout.Context, p slackc.Props) layout.Dimensions {
 		// badge in the icon's place (BaseChannelPrefixPresence)
 		s := gtx.Dp(10)
 		at(gtx, image.Pt((gtx.Dp(16)-s)/2, (rowH-s)/2), image.Pt(gtx.Dp(120), s), func(gtx layout.Context) layout.Dimensions {
-			return slackc.Component(gtx, "BasePresence", sbPresence{a: a, active: conv.Active, sel: e.sel, self: conv.Self, system: sbSystemUser(conv.User), key: conv.ID}, sbPresence.props, sbPresence.layout)
+			return slackc.Component(gtx, "BasePresence", sbPresence{a: a, active: conv.Active, dnd: a.sbPaused(conv), sel: e.sel, self: conv.Self, system: sbSystemUser(conv.User), key: conv.ID}, sbPresence.props, sbPresence.layout)
 		})
 	} else if kind == "im" || kind == "app" {
 		at(gtx, image.Pt(0, iy), image.Pt(gtx.Dp(16), gtx.Dp(16)), func(gtx layout.Context) layout.Dimensions {
@@ -531,7 +533,7 @@ func (e sbEntity) layout(gtx layout.Context, p slackc.Props) layout.Dimensions {
 			s := gtx.Dp(10)
 			ctr := image.Pt(gtx.Dp(15), iy+gtx.Dp(14))
 			at(gtx, ctr.Sub(image.Pt(s/2, s/2)), image.Pt(gtx.Dp(120), s), func(gtx layout.Context) layout.Dimensions {
-				return slackc.Component(gtx, "BasePresence", sbPresence{a: a, active: conv.Active, sel: e.sel, self: conv.Self, system: sbSystemUser(conv.User), key: conv.ID}, sbPresence.props, sbPresence.layout)
+				return slackc.Component(gtx, "BasePresence", sbPresence{a: a, active: conv.Active, dnd: a.sbPaused(conv), sel: e.sel, self: conv.Self, system: sbSystemUser(conv.User), key: conv.ID}, sbPresence.props, sbPresence.layout)
 			})
 		}
 	} else if conv.Code != nil {
@@ -651,7 +653,20 @@ type sbPresence struct {
 	// (ConnectedPresence, client-boot Bh6F: isSystemUser for USLACKBOT and
 	// USLACK), whose BasePresence (MSOq) is the status-slackbot-filled heart
 	system bool
+	dnd    bool // their notifications are paused
 	key    string
+}
+
+// sbPaused is ConnectedPresence's isDnd for a DM partner, asked for when it isn't known.
+func (a *App) sbPaused(conv *convInfo) bool {
+	c, now := a.Core(), time.Now()
+	if c == nil || conv.User == "" || conv.Bot {
+		return false
+	}
+	if u, ok := c.S.RawUser(conv.User); ok && !u.Deleted {
+		popups.WantDND(a, core.User{ID: u.ID, IsBot: u.IsBot}, now)
+	}
+	return c.MemberInDND(conv.User, now)
 }
 
 // sbSystemUser is ConnectedPresence's isSystemUser for a DM partner.
@@ -663,7 +678,7 @@ func (s sbPresence) props() slackc.Props {
 		"$key":            "sb:" + s.key,
 		"className":       "c-presence c-avatar__presence",
 		"isActive":        s.active,
-		"isDnd":           false,
+		"isDnd":           s.dnd,
 		"isSelf":          s.self,
 		"isSystemUser":    s.system,
 		"userType":        "member",
@@ -694,14 +709,19 @@ func (s sbPresence) layout(gtx layout.Context, p slackc.Props) layout.Dimensions
 	if st.Hidden() {
 		return layout.Dimensions{}
 	}
-	system := s.system
+	system, dnd := s.system, s.dnd
 	if p != nil && p.Has("isSystemUser") {
 		system = p.Bool("isSystemUser")
+	}
+	if p != nil && p.Has("isDnd") {
+		dnd = p.Bool("isDnd")
 	}
 	d := gtx.Dp(10)
 	return st.Wrap(gtx, func(gtx layout.Context) layout.Dimensions {
 		if system {
 			a.presenceHeart(gtx, d, active, s.sel)
+		} else if dnd {
+			a.presencePaused(gtx, d, active, s.sel)
 		} else {
 			a.presenceDot(gtx, image.Pt(d/2, d/2), active, s.sel)
 		}

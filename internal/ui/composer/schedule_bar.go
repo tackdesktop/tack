@@ -1,22 +1,15 @@
 package composer
 
 import (
-	"image"
 	"math"
 	"time"
 
-	"gioui.org/font"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
-	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/uipref"
 )
 
@@ -118,48 +111,7 @@ func (c *Composer) layoutScheduledBar(gtx layout.Context) layout.Dimensions {
 	if c.sbar.see.Clicked(gtx) {
 		c.h.Navigate("drafts?tab=scheduled") // navigateToScheduledMessages
 	}
-	th := c.h.Theme()
-	w := gtx.Constraints.Max.X
-	pad := gtx.Dp(12)
-	text := scheduledBarText(msgs, now, uipref.Get().Time24)
-	st := textStyle{Size: 13, LineHeight: 18, Color: th.C.Fg}
-	link := st
-	link.Weight, link.Color = font.Bold, th.C.Link
-
-	// the content, recorded to size the bar
-	tx := pad + gtx.Dp(16) + gtx.Dp(12)
-	tw := max(w-tx-pad, 1)
-	m := op.Record(gtx.Ops)
-	g := gtx
-	g.Constraints = layout.Constraints{Max: image.Pt(tw, 1<<20)}
-	dd, lineW := richFlow(g, th.Shaper, []richSpan{{text + " ", st}})
-	call := m.Stop()
-	// the link after the sentence (its own run so it is the clickable)
-	lm := op.Record(gtx.Ops)
-	ld := c.sbar.see.Layout(g, func(gtx layout.Context) layout.Dimensions {
-		pointer.CursorPointer.Add(gtx.Ops)
-		return label(gtx, th.Shaper, link, i18n.T("messages", "See all scheduled messages"))
-	})
-	lcall := lm.Stop()
-	lh := gtx.Sp(18)
-	lx, ly := lineW, dd.Size.Y-lh // the link follows the sentence's last line
-	if lx+ld.Size.X > tw {
-		lx, ly = 0, dd.Size.Y
-	}
-	contentH := max(dd.Size.Y, ly+lh)
-	H := contentH + 2*pad
-
-	bg := withAlpha(th.C.Fg, 0x0f) // --sk_foreground_soft_solid over the base
-	rr := clip.RRect{Rect: image.Rect(0, 0, w, H+gtx.Dp(6)), NW: gtx.Dp(8), NE: gtx.Dp(8)}
-	paint.FillShape(gtx.Ops, bg, rr.Op(gtx.Ops))
-	off := op.Offset(image.Pt(pad, pad+gtx.Dp(1))).Push(gtx.Ops)
-	icons.Get("schedule-send")(gtx, unit.Dp(16), th.C.FgMuted)
-	off.Pop()
-	off = op.Offset(image.Pt(tx, pad)).Push(gtx.Ops)
-	call.Add(gtx.Ops)
-	lo := op.Offset(image.Pt(lx, ly)).Push(gtx.Ops)
-	lcall.Add(gtx.Ops)
-	lo.Pop()
-	off.Pop()
-	return layout.Dimensions{Size: image.Pt(w, H)}
+	parts := []i18n.Part{{Text: scheduledBarText(msgs, now, uipref.Get().Time24) + " "},
+		{Text: i18n.T("messages", "See all scheduled messages"), Tag: "link", Class: "bold"}}
+	return c.bar(gtx, "schedule-send", parts, &c.sbar.see, nil)
 }

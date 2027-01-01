@@ -123,8 +123,12 @@ func withExpander(bs []richtext.Block, more bool) []richtext.Block {
 	if more {
 		label = i18n.L("Show more")
 	}
-	link := richtext.Span{Kind: richtext.Link, Text: label, URL: expandURL}
-	if more && len(bs) > 0 {
+	return appendLink(bs, more, richtext.Span{Kind: richtext.Link, Text: label, URL: expandURL})
+}
+
+// appendLink puts link after the last text, or on a line of its own.
+func appendLink(bs []richtext.Block, after bool, link richtext.Span) []richtext.Block {
+	if after && len(bs) > 0 {
 		last := &bs[len(bs)-1]
 		switch last.Kind {
 		case richtext.Paragraph, richtext.Section, richtext.Quote, richtext.Context:
@@ -195,6 +199,20 @@ func kitTruncate(bs []richtext.Block, key string) []richtext.Block {
 		return withExpander(append([]richtext.Block(nil), bs...), false)
 	}
 	return withExpander(short, true)
+}
+
+// Cut is TruncatedBlocks for a doc whose host keeps whether it is open: bs cut at
+// maxChars and maxLines with a link after it, called more and with the address url, or
+// whole with "Show less" under it. What fits is as it was.
+func Cut(bs []richtext.Block, maxChars, maxLines int, open bool, more, url string) []richtext.Block {
+	short, cut := truncateBlocks(bs, maxChars, maxLines)
+	if !cut {
+		return bs
+	}
+	if open {
+		short, more = append([]richtext.Block(nil), bs...), i18n.L("Show less")
+	}
+	return appendLink(short, !open, richtext.Span{Kind: richtext.Link, Text: more, URL: url})
 }
 
 // expandURL marks the expander link (never a real URL).

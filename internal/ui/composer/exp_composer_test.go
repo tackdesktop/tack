@@ -15,6 +15,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/fakeslack"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -476,5 +477,23 @@ func TestSlashListKeysByApp(t *testing.T) {
 	apps := map[string]bool{on[0].Command.AppID: true, on[1].Command.AppID: true}
 	if !apps["A1"] || !apps["A2"] {
 		t.Fatalf("on: apps %v", apps)
+	}
+}
+
+// The bar about somebody for whom it is night: by their clock, and only when it isn't the
+// viewer's too.
+func TestNightFor(t *testing.T) {
+	here, there := time.FixedZone("", -3*3600), time.FixedZone("", 9*3600)
+	for h, want := range map[int]bool{21: false, 22: true, 0: true, 7: true, 8: false, 12: false} {
+		at := time.Date(2026, 5, 4, h, 30, 0, 0, there)
+		if got := nightFor(at, at.In(here)); got != want {
+			t.Errorf("%d:30 there: %v", h, got)
+		}
+		if nightFor(at, at.In(time.FixedZone("other name", 9*3600))) {
+			t.Errorf("%d:30 there and here", h)
+		}
+	}
+	if got := i18n.Plain(nightText("Ana", time.Date(2026, 5, 4, 23, 5, 0, 0, there), false)); got != "It’s 11:05 PM for Ana" {
+		t.Errorf("it says %q", got)
 	}
 }

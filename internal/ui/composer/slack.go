@@ -539,7 +539,13 @@ func (c *Composer) layoutContextBar(gtx layout.Context, p slackc.Props) layout.D
 			return d
 		}
 	}
-	return c.layoutScheduledBar(gtx) // schedule_bar.go
+	// gGCe's order
+	for _, bar := range []func(layout.Context) layout.Dimensions{c.pausedBar, c.layoutScheduledBar, c.awayBar, c.clockBar} {
+		if d := bar(gtx); d.Size.Y > 0 {
+			return d
+		}
+	}
+	return layout.Dimensions{}
 }
 
 // ContextBarShown reports whether the composer drew a context bar over its

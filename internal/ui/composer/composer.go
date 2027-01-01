@@ -194,6 +194,7 @@ type Composer struct {
 	barDrawn      bool          // a context bar was drawn over the box
 	quote         *quoting      // the message being answered (quote.go)
 	sbar          scheduledBar  // the scheduled-send context bar (schedule_bar.go)
+	pbar          peopleBar     // and the ones about who reads it (people_bar.go)
 	cmdPick       core.Command  // the command last picked from the / list
 	fbar          floatBar      // the floating formatting bar (floatbar.go)
 	drewInput     bool          // the editor was laid out (no roadblock)

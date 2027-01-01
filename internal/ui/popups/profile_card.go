@@ -79,6 +79,7 @@ type ProfileCard struct {
 	// the header's name line and its presence dot as last drawn
 	// unpatched, card coords (NameRect, PresenceRect: tests)
 	nameLine, dotLine image.Rectangle
+	away              pfAway // the box of who is out of office
 	key               string // slackc instance key
 	// texty is the composer's slug card (NewTextyHoverCard): Texty's
 	// Popover placement and hideButtons
@@ -261,7 +262,7 @@ func (p *ProfileCard) Layout(gtx layout.Context) layout.Dimensions {
 		pfTick(gtx)
 		// ConnectedPresence's isDnd reads the member's DND, which asks
 		// dnd.teamInfo when it isn't fresh (core.ClaimMemberDND)
-		pfWantDND(p.h, u, gtx.Now)
+		WantDND(p.h, u, gtx.Now)
 	}
 
 	w := dp(gtx, 340)
@@ -436,13 +437,24 @@ func (p *ProfileCard) content(gtx layout.Context, th *theme.Theme, cl *Colors, u
 	}
 	// BaseCustomStatus renders nothing without a status emoji (T1ap's
 	// resolved emoji is falsy), whatever the text
-	if su := pfCardStatusOf(p.h, u, gtx.Now); pfHasStatus(su, gtx.Now) && su.StatusEmoji != "" {
+	out := u.IsOutOfOffice(gtx.Now)
+	if su := pfCardStatusOf(p.h, u, gtx.Now); !out && pfHasStatus(su, gtx.Now) && su.StatusEmoji != "" {
 		margin(0)
 		d := at(gtx, image.Pt(pad, y), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(inner, 1<<20)}
 			return pfCardStatus(gtx, p.h, th, cl, su)
 		})
 		y += d.Size.Y
+	}
+	if out {
+		margin(0)
+		y += at(gtx, image.Pt(pad, y), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(inner, 1<<20)}
+			return p.away.layout(gtx, p.h, th, cl, u, func() {
+				p.Dismiss()
+				pfOpenFull(p.h, u.ID)
+			}, nil)
+		}).Size.Y
 	}
 	slackbot := pfIsSlackbot(u)
 	switch {
@@ -1160,13 +1172,13 @@ var pfDNDQueue struct {
 	ids map[*core.App][]string
 }
 
-// pfWantDND is a presence read of u's DND (ConnectedPresence's isDnd:
+// WantDND is a presence read of u's DND (ConnectedPresence's isDnd:
 // the hover card, the search people cards, a user group's rows): a stale
 // one is claimed (core.ClaimMemberDND) and asked for together with the
 // others read meanwhile, one dnd.teamInfo request for the lot
 // (fetchAndUpsertDndForUsers batches); the screen repaints when it
 // answers.
-func pfWantDND(h Host, u core.User, now time.Time) {
+func WantDND(h Host, u core.User, now time.Time) {
 	c := h.Core()
 	if c == nil || !pfShowsPresence(u) || !c.ClaimMemberDND(u.ID, now) {
 		return

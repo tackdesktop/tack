@@ -1108,7 +1108,7 @@ func (v *SearchView) peopleRow(gtx layout.Context, th *theme.Theme, cl *Colors, 
 // personCard draws person i's UserProfileUnfurl w wide.
 func (v *SearchView) personCard(gtx layout.Context, th *theme.Theme, cl *Colors, i, w int) layout.Dimensions {
 	u := v.people[i]
-	pfWantDND(v.h, u, gtx.Now)
+	WantDND(v.h, u, gtx.Now)
 	h := srPersonCardH(gtx, v.h, u)
 	sz := image.Pt(w, h)
 	r := image.Rectangle{Max: sz}

@@ -798,6 +798,25 @@ func (a *App) presenceDot(gtx layout.Context, center image.Point, active, sel bo
 	theme.Circle(gtx, center, gtx.Dp(4), ring)
 }
 
+// presencePaused is presenceDot for somebody whose notifications are paused: BasePresence's
+// status-member-dnd, a smaller circle with a z by it, in the same box as presenceHeart's.
+func (a *App) presencePaused(gtx layout.Context, d int, active, sel bool) {
+	c := &a.sbPal
+	ring, col, name := a.sbBase, c.SidebarText, "status-member-dnd"
+	if sel {
+		ring, col = c.SidebarActive, c.SidebarActiveText
+	}
+	if active {
+		col, name = c.Presence, name+"-filled"
+	}
+	theme.Circle(gtx, image.Pt(d/2, d/2), gtx.Dp(12), ring)
+	sz := float32(7) * 20 / 9
+	off := (d - gtx.Dp(unit.Dp(sz))) / 2
+	t := op.Offset(image.Pt(off, off)).Push(gtx.Ops)
+	icons.Get(name)(gtx, unit.Dp(sz), col)
+	t.Pop()
+}
+
 // presenceHeart is presenceDot for Slackbot and the Slack system user:
 // BasePresence's status-slackbot-filled (isSystemUser) in the d×d box,
 // colored like the dot. Every presence glyph is drawn in the same 20-unit
