@@ -508,25 +508,32 @@ func (b *Bridge) cardText(blocks json.RawMessage, already string) string {
 			bl.Children = nil
 		}
 	}
-	var to []string // the addresses, out of the way of the escaping
+	var to, names []string // the links, out of the way of the escaping
 	said := richtext.PlainTextWith(doc, func(s richtext.Span) (string, bool) {
 		if s.Kind != richtext.Link || !safeURL(s.URL) || s.Text == "" {
 			return "", false
 		}
-		to = append(to, `<a href="`+html.EscapeString(s.URL)+`">`+html.EscapeString(s.Text)+`</a>`)
+		to, names = append(to, `<a href="`+html.EscapeString(s.URL)+`">`+html.EscapeString(s.Text)+`</a>`), append(names, s.Text)
 		return "\x02" + strconv.Itoa(len(to)-1) + "\x02", true
 	})
-	said = strings.TrimSpace(said)
-	if rest, ok := strings.CutPrefix(said, strings.TrimSpace(already)); ok && (rest == "" || rest[0] == '\n') {
-		said = strings.TrimSpace(rest)
-	}
-	if said != "" {
-		said = "<p>" + mdKept.ReplaceAllStringFunc(inLines(said), func(m string) string {
-			if n, err := strconv.Atoi(strings.Trim(m, "\x02")); err == nil && n < len(to) {
-				return to[n]
+	with := func(links []string, s string) string {
+		return mdKept.ReplaceAllStringFunc(s, func(m string) string {
+			if n, err := strconv.Atoi(strings.Trim(m, "\x02")); err == nil && n < len(links) {
+				return links[n]
 			}
 			return ""
-		}) + "</p>"
+		})
+	}
+	said = strings.TrimSpace(said)
+	lines, told, n := strings.Split(said, "\n"), strings.Split(strings.TrimSpace(already), "\n"), 0
+	for n < len(told) && n < len(lines) && with(names, lines[n]) == told[n] {
+		n++
+	}
+	if n == len(told) {
+		said = strings.TrimSpace(strings.Join(lines[n:], "\n"))
+	}
+	if said != "" {
+		said = "<p>" + with(to, inLines(said)) + "</p>"
 	}
 	return said + links
 }

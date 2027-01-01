@@ -275,6 +275,14 @@ func TestQuotedPosts(t *testing.T) {
 	if got, want := b.cardText(json.RawMessage(card), "Deploy ok"), `<p>em 🚀 produção</p><p><a href="https://site.example/d">🚀 Ver</a></p>`; got != want {
 		t.Errorf("a card: %s", got)
 	}
+	// said already, with a link in it
+	card = `[{"type":"section","text":{"type":"mrkdwn","text":"Veja <https://site.example/a|aqui> hoje\nmais"}}]`
+	if got := b.cardText(json.RawMessage(card), "Veja aqui hoje"); got != "<p>mais</p>" {
+		t.Errorf("a card that begins with a link: %s", got)
+	}
+	if got := b.cardText(json.RawMessage(card), "Veja aqui"); !strings.Contains(got, ">aqui</a> hoje") {
+		t.Errorf("a card that begins like the text: %s", got)
+	}
 	// what is there twice because it is so stays twice
 	card = `[{"type":"section","fields":[{"type":"mrkdwn","text":"*Build*\nok"},{"type":"mrkdwn","text":"*Testes*\nfalhou"},{"type":"mrkdwn","text":"*Lint*\nok"},{"type":"mrkdwn","text":"*Deploy*\nfalhou"}]},{"type":"context","elements":[{"type":"mrkdwn","text":"No Teams: Aprovar"}]}]`
 	got := b.cardText(json.RawMessage(card), "ok")

@@ -81,7 +81,7 @@ var (
 	isHTML    = regexp.MustCompile(`^\s*<(?:p|div|h[1-6]|ul|ol|table|blockquote|pre)[\s>]`)
 	htmlBreak = regexp.MustCompile(`<br ?/?>`)
 	marks     = regexp.MustCompile("(?m)^\\s*#{1,6} |\\*\\*|__|~~|`+")
-	mdFence   = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`")
+	mdFence   = regexp.MustCompile("(?s)```.*?(?:```|$)|``[^\n]+?``|`[^`\n]*`")
 
 	// what the service writes as HTML in the middle of it: who is called, a link,
 	// emphasis. What the agent wrote looking like that comes escaped.
@@ -94,8 +94,8 @@ var (
 	// Markdown's own links: [words](address), <address>, and one by itself
 	mdLinks = regexp.MustCompile(`(!?)\[([^\[\]\n]*(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\(<?(https?://(?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+"[^"\n]*")?\)|<(https?://[^\s<>|]+)>|https?://[^\s<>\[\]|\x02“”‘’«»]+`)
 	mdKept  = regexp.MustCompile("\x02(\\d+)\x02")
-	mdBlock = regexp.MustCompile("(?s)```.*?(?:```|$)")
-	mdCoded = regexp.MustCompile("\\[`([^`\\[\\]\n]+)`\\]\\((https?://[^\\s<>]+)\\)")
+	mdBlock = regexp.MustCompile("(?s)```.*?(?:```|$)|``[^\n]+?``")
+	mdCoded = regexp.MustCompile("\\[`([^`\\[\\]\n]+)`\\]\\((https?://(?:[^\\s()<>]|\\([^\\s()<>]*\\))+)\\)")
 	// what Slack's reader of Markdown would take for emphasis in an address
 	mdPlain = strings.NewReplacer("*", "%2A", "__", "_%5F", "~~", "~%7E", "`", "%60", "|", "%7C")
 )
@@ -159,6 +159,9 @@ func markdown(s string, who func(itemid int, name string) string) (text string, 
 			at = m[1]
 			switch {
 			case m[6] >= 0:
+				if m[3] > m[2] && m[0] > 0 && isWord(s[m[0]-1]) { // "Look![here](…)": no picture
+					b.WriteString("!")
+				}
 				b.WriteString(link(s[m[6]:m[7]], s[m[4]:m[5]]))
 			case m[8] >= 0:
 				b.WriteString(link(s[m[8]:m[9]], ""))

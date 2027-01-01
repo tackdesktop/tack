@@ -122,6 +122,10 @@ func TestMarkdownLinks(t *testing.T) {
 		{"https://... e https://", "https://... e https://", ""},
 		{"[`file.go`](" + a + ") e `x`", "file.go e x", a},
 		{"```\n[`file.go`](" + a + ")\n```", "[`file.go`](" + a + ")", ""},
+		{"[`a.go`](" + a + ")[`b.go`](" + a + ")", "a.gob.go", a},
+		{"[`f(x)`](https://pt.example/F_(x)) e (y)", "f(x) e (y)", "https://pt.example/F_(x)"},
+		{"``[`a.go`](" + a + ")``", "``[a.go](" + a + ")``", ""},
+		{"Olha![aqui](" + a + ") e ![foto](" + a + ")", "Olha!aqui e foto", a},
 	} {
 		raw := rawOf(c.said, nil)
 		raw.MessageType = markdownKind
