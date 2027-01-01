@@ -25,6 +25,7 @@ func (a *App) idleUpdates() bool {
 
 func (a *App) toggleIdleUpdates() {
 	a.prefs.UpdateIdle = !a.prefs.UpdateIdle
+	a.update.waitsFrom = time.Time{}
 	a.savePrefs()
 	a.watchIdle()
 }
@@ -37,8 +38,8 @@ func (a *App) watchIdle() {
 		return
 	}
 	u.idling = true
-	if u.waits != u.info.Tag {
-		u.waits, u.waitsFrom = u.info.Tag, time.Now().Round(0)
+	if u.waitsFrom.IsZero() {
+		u.waitsFrom = time.Now().Round(0)
 	}
 	go func() {
 		for time.Duration(systemIdleTime())*time.Second < idleBefore {
@@ -54,7 +55,7 @@ func (a *App) watchIdle() {
 // idleWaits is whether the update may still go in by itself, so that nothing is asked.
 func (a *App) idleWaits() bool {
 	u := &a.update
-	return a.idleUpdates() && a.prefs.UpdateIdleTried != u.info.Tag && (u.waits != u.info.Tag || time.Now().Round(0).Sub(u.waitsFrom) < idleAsks)
+	return a.idleUpdates() && a.prefs.UpdateIdleTried != u.info.Tag && (u.waitsFrom.IsZero() || time.Now().Round(0).Sub(u.waitsFrom) < idleAsks)
 }
 
 // updateIdle restarts into the update, or waits again.

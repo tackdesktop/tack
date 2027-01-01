@@ -260,8 +260,7 @@ type updateState struct {
 	// what it was last in the middle of then (update_idle.go).
 	idling  bool
 	idleWhy string
-	// waits is the update that waits for it, since waitsFrom.
-	waits     string
+	// waitsFrom is since when an update waits for it, this one or one before.
 	waitsFrom time.Time
 	// quit closes Clack after a successful InstallUpdate (tests replace it).
 	quit func()

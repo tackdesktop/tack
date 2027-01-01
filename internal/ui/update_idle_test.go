@@ -172,4 +172,10 @@ func TestUpdateWhileIdle(t *testing.T) {
 	u.waitsFrom = u.waitsFrom.Add(-idleAsks) // something has held it since yesterday
 	a.Invalidate()
 	e.until("the question, after a day", 10*time.Second, func() bool { return u.dialog.open() })
+	for _, o := range a.overlays {
+		a.dismissOverlay(o)
+	}
+	ready("v9.0.3") // one a day, and none of them went in
+	a.Invalidate()
+	e.until("the question about the next", 10*time.Second, func() bool { return u.dialog.open() })
 }
