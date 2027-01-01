@@ -26,7 +26,7 @@
 | Places, contacts, text messages and agents' Markdown from Teams; what Tack can't show says what it is and opens in Teams | 🧪 |
 | Announcements in channels, with their title and picture; Loop components, as a link | 🧪 |
 | Forward, with a note: Teams itself sends the message, with its pictures, files and cards | 🧪; ✅ as a quote with pictures, which is how it goes into a thread, at a set time, or when Teams refuses |
-| Schedule, move and cancel; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
+| Schedule, move and cancel, here or in Teams; Teams sends it even with Tack closed | ✅ text; 🧪 with files. Not in your own notes |
 | Copy a link others can open in Teams; open theirs here | 🧪 |
 | Copy a link that opens in Tack (`tack://`) | 🧪 |
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |

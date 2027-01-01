@@ -57,6 +57,44 @@ type booked struct {
 	at         time.Time
 
 	sum, pics, docs string // its files, and what the message says of them
+	content         string // what Teams has of it; "" until it is seen there
+}
+
+// rebooking is held while the viewer changes what is scheduled: a list read before
+// that, or in the middle of it, says nothing of what is there after.
+func (b *Bridge) rebooking() (done func()) {
+	turn := func(n int) {
+		b.mu.Lock()
+		b.booking += n
+		b.bookTurn++
+		b.mu.Unlock()
+	}
+	turn(1)
+	return func() { turn(-1) }
+}
+
+var plansSoon = time.Second // notices come in bursts
+
+// plansChanged reads what is scheduled again, in a moment.
+func (b *Bridge) plansChanged() {
+	l := b.live
+	l.mu.Lock()
+	on := l.replanning
+	l.replanning = true
+	l.mu.Unlock()
+	if on {
+		return
+	}
+	wait := plansSoon
+	go func() {
+		ok := sleep(b.ctx, wait)
+		l.mu.Lock()
+		l.replanning = false // what comes from here on isn't in what is read now
+		l.mu.Unlock()
+		if ok {
+			b.syncScheduled(b.ctx)
+		}
+	}()
 }
 
 // sumOf tells one set of files for conv from another.
@@ -120,6 +158,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 	if !ok || ch == agentConv || ch == calConv {
 		return logged(errNotHere)
 	}
+	defer b.rebooking()()
 	content, ms := b.toTeamsIn(ch, m.Blocks, m.Text)
 	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Minute) // files take their time
 	defer cancel()
@@ -213,17 +252,21 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 	return nil
 }
 
-// book remembers a scheduled message and looks, after its time, whether it
-// went.
+// book remembers a scheduled message.
 func (b *Bridge) book(draft string, k booked) {
 	b.mu.Lock()
 	b.booked[draft] = k
 	b.mu.Unlock()
+	b.lookAfter(draft, k)
+}
+
+// lookAfter looks, after a scheduled message's time, whether it went.
+func (b *Bridge) lookAfter(draft string, k booked) {
 	time.AfterFunc(max(time.Until(k.at), 0)+5*time.Second, func() {
 		b.mu.Lock()
 		now, ok := b.booked[draft]
 		b.mu.Unlock()
-		if ok && now == k && b.ctx.Err() == nil {
+		if ok && now.at.Equal(k.at) && b.ctx.Err() == nil { // else another look is coming
 			b.syncScheduled(b.ctx)
 		}
 	})
@@ -236,6 +279,7 @@ func (b *Bridge) Unschedule(draft string) error {
 	if !ok {
 		return nil
 	}
+	defer b.rebooking()()
 	ctx, cancel := b.writing()
 	defer cancel()
 	if k.id == "" {
@@ -261,10 +305,18 @@ func (b *Bridge) Unschedule(draft string) error {
 	return nil
 }
 
-// syncScheduled brings what was scheduled elsewhere and ends what went out.
+// syncScheduled brings what was scheduled or changed elsewhere and ends what went
+// out.
 func (b *Bridge) syncScheduled(ctx context.Context) {
 	b.bookMu.Lock()
 	defer b.bookMu.Unlock()
+	b.mu.Lock()
+	turn, busy := b.bookTurn, b.booking > 0
+	b.mu.Unlock()
+	if busy {
+		b.plansChanged()
+		return
+	}
 	all, err := b.remote.scheduled(ctx)
 	if err != nil {
 		log.Printf("teams: %v", err)
@@ -275,8 +327,14 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 		there[string(d.Client)] = d
 	}
 	b.mu.Lock()
+	if b.bookTurn != turn {
+		b.mu.Unlock()
+		b.plansChanged()
+		return
+	}
 	mine := map[string]bool{}
 	var gone []string
+	other := map[string]rawDraft{}
 	for draft, k := range b.booked {
 		mine[k.client] = true
 		d, still := there[k.client]
@@ -284,12 +342,38 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 		case !still:
 			gone = append(gone, draft)
 			delete(b.booked, draft)
-		case k.id == "":
-			k.id = d.ID
+		case k.content == "" || k.id == "":
+			k.id, k.content = d.ID, d.Content
+			if moved(k.at, d) {
+				other[draft] = d
+			}
 			b.booked[draft] = k
+		case k.content != d.Content || moved(k.at, d):
+			other[draft] = d
 		}
 	}
 	b.mu.Unlock()
+	for draft, d := range other {
+		b.mu.Lock()
+		k, ok := b.booked[draft]
+		if !ok || b.bookTurn != turn { // the viewer has just changed it
+			b.mu.Unlock()
+			b.plansChanged()
+			return
+		}
+		was := k
+		k.content, k.at = d.Content, time.UnixMilli(int64(d.Details.SendAt))
+		b.booked[draft] = k
+		b.mu.Unlock()
+		b.lookAfter(draft, k)
+		var blocks json.RawMessage
+		if was.content != d.Content && k.pics+k.docs == "" { // of one with files here, its text alone would lose them
+			if m, ok := b.worded(d); ok {
+				blocks = m.Blocks
+			}
+		}
+		b.sess.World.ChangeScheduled(draft, blocks, k.at)
+	}
 	for _, draft := range gone {
 		b.sess.World.ScheduledSent(draft)
 	}
@@ -299,8 +383,8 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 		if mine[client] || !ok {
 			continue
 		}
-		m, ok, err := b.message(Message{ID: strconv.FormatInt(time.Now().UnixMilli(), 10), From: b.tenant.Self, MessageType: "RichText/Html", Content: d.Content, Properties: Properties{Mentions: d.Properties.Mentions}})
-		if err != nil || !ok {
+		m, ok := b.worded(d)
+		if !ok {
 			continue
 		}
 		thread := ""
@@ -308,8 +392,19 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			thread, _ = slackTS(root)
 		}
 		at := time.UnixMilli(int64(d.Details.SendAt))
-		b.book(b.sess.World.AddScheduled(ch, thread, m, at), booked{id: d.ID, client: client, at: at})
+		b.book(b.sess.World.AddScheduled(ch, thread, m, at), booked{id: d.ID, client: client, at: at, content: d.Content})
 	}
+}
+
+// moved reports whether d goes at another time than at, which here is in seconds.
+func moved(at time.Time, d rawDraft) bool {
+	return at.Unix() != int64(d.Details.SendAt)/1000
+}
+
+// worded is what d says, as the message it will be.
+func (b *Bridge) worded(d rawDraft) (slack.Message, bool) {
+	m, ok, err := b.message(Message{ID: strconv.FormatInt(time.Now().UnixMilli(), 10), From: b.tenant.Self, MessageType: "RichText/Html", Content: d.Content, Properties: Properties{Mentions: d.Properties.Mentions}})
+	return m, ok && err == nil
 }
 
 // ---- saved ----

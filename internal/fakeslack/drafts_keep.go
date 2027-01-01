@@ -69,6 +69,27 @@ func (s *Server) KeepDraft(d Draft) string {
 	return d.ID
 }
 
+// ChangeDraft is a scheduled draft changed elsewhere: what it says (nil: as it
+// was), and when it goes.
+func (s *Server) ChangeDraft(id string, blocks json.RawMessage, at int64) {
+	s.draftMu.Lock()
+	d := s.drafts[id]
+	if d == nil || d.IsSent || d.IsDeleted {
+		s.draftMu.Unlock()
+		return
+	}
+	now := time.Now()
+	n := *d // others may be reading the one there was
+	if blocks != nil {
+		n.Blocks = blocks
+	}
+	n.DateScheduled, n.LastUpdatedTS = at, strconv.FormatInt(now.UnixMilli(), 10)
+	s.drafts[id] = &n
+	obj := s.draftJSON(&n)
+	s.draftMu.Unlock()
+	s.Push(map[string]any{"type": "draft_update", "draft_id": id, "draft": obj, "event_ts": strconv.FormatInt(now.Unix(), 10) + ".000300"})
+}
+
 // DraftSent ends a draft whose message went out.
 func (s *Server) DraftSent(id string) {
 	s.draftMu.Lock()

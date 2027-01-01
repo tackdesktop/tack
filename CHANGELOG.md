@@ -16,6 +16,10 @@
 
 - A channel that somebody makes, renames, describes or deletes, or takes you out of, is so here in a few seconds. It took up to half an hour.
 
+**Messages**
+
+- A message that you schedule, move, rewrite or cancel in Teams, or on the phone, is so in **Drafts & sent** at once. A new time or text wasn't taken at all.
+
 ## 0.9.28
 
 **Your availability**

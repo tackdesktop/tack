@@ -89,6 +89,8 @@ type Bridge struct {
 	org       map[string]string // the organisation's emoji: name -> Teams' key
 
 	bookMu      sync.Mutex // one syncScheduled at a time
+	booking     int        // the viewer's changes to what is scheduled, on their way (mu)
+	bookTurn    int        // and how many there were (mu)
 	mu          sync.Mutex
 	own         own
 	booked      map[string]booked      // drafts Teams will send

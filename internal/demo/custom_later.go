@@ -125,6 +125,11 @@ func (w *World) AddScheduled(ch, thread string, m slack.Message, at time.Time) (
 	return w.fs.KeepDraft(fakeslack.Draft{Blocks: m.Blocks, Destinations: dest, DateScheduled: at.Unix(), IsFromComposer: true})
 }
 
+// ChangeScheduled is one changed there: its text (nil: as it was) and its time.
+func (w *World) ChangeScheduled(draft string, blocks json.RawMessage, at time.Time) {
+	w.fs.ChangeDraft(draft, blocks, at.Unix())
+}
+
 // ScheduledSent ends a scheduled message's draft: it went out, or was taken
 // back elsewhere.
 func (w *World) ScheduledSent(draft string) { w.fs.DraftSent(draft) }

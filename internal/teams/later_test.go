@@ -3,8 +3,10 @@ package teams
 import (
 	"context"
 	"encoding/json"
+	"github.com/some-du6e/clack/internal/fakeslack"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -141,5 +143,99 @@ func TestProfile(t *testing.T) {
 	call("users.profile.getSections", "user", id)
 	if n := p.count("graph.microsoft.com/v1.0/users/" + oid + "?"); n != 1 {
 		t.Errorf("asked %d times", n)
+	}
+}
+
+// What is scheduled, changed or taken back in Teams is so here when Teams says
+// that it changed, in the same draft; and one made here isn't there twice while
+// it is on its way.
+func TestScheduledElsewhere(t *testing.T) {
+	soon := plansSoon
+	plansSoon = 20 * time.Millisecond
+	t.Cleanup(func() { plansSoon = soon })
+	b, p, call := serveRemoteAs(t, true)
+	dm, _ := b.idOf(chatID)
+	at := time.Now().Add(time.Hour).Truncate(time.Second)
+	plan := func(client, text string, at time.Time) string {
+		return `{"id":"d` + client + `","clientmessageid":"` + client + `","draftType":"ScheduledDraft","innerThreadId":"` + chatID + `","content":"<p>` + text + `</p>","draftDetails":{"sendAt":"` + strconv.FormatInt(at.UnixMilli(), 10) + `"},"properties":{}}`
+	}
+	var mu sync.Mutex
+	there := "" // what Teams has
+	set := func(s string) { mu.Lock(); there = s; mu.Unlock() }
+	posted := make(chan string, 1)
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		if !strings.Contains(u, "/v1/users/ME/drafts") {
+			return 0, ""
+		}
+		switch method {
+		case "GET":
+			mu.Lock()
+			defer mu.Unlock()
+			return 200, `{"drafts":[` + there + `]}`
+		case "POST":
+			var w struct {
+				Message struct {
+					Client string `json:"clientmessageid"`
+				} `json:"message"`
+			}
+			_ = json.Unmarshal([]byte(body), &w)
+			posted <- w.Message.Client
+			set(plan(w.Message.Client, "feita aqui", at))
+			p.mu.Unlock() // Teams has it, and its answer takes a while: the list is read meanwhile
+			time.Sleep(150 * time.Millisecond)
+			p.mu.Lock()
+			return 200, "null"
+		}
+		return 200, "null"
+	}
+	p.mu.Unlock()
+	said := func(d fakeslack.Draft) string { return string(d.Blocks) }
+	tell := func() { b.pushed(`{"channel":"event","eventKind":"drafts_changed","resourceType":"UpdateDraft"}`) }
+	kept := b.sess.FS.KeptDrafts
+
+	set(plan("77", "do celular", at))
+	tell()
+	eventually(t, "what was scheduled on the phone never came", func() bool { return len(kept()) == 1 && strings.Contains(said(kept()[0]), "do celular") })
+	id := kept()[0].ID
+	later := at.Add(30 * time.Minute)
+	set(plan("77", "do celular", later))
+	tell()
+	eventually(t, "its new time never came", func() bool { return len(kept()) == 1 && kept()[0].DateScheduled == later.Unix() })
+	set(plan("77", "outro texto", later))
+	tell()
+	eventually(t, "its new text never came", func() bool { return len(kept()) == 1 && strings.Contains(said(kept()[0]), "outro texto") })
+	if kept()[0].ID != id || !b.Scheduled(id) {
+		t.Error("it is another draft")
+	}
+	set("")
+	tell()
+	eventually(t, "taken back on the phone, it is still here", func() bool { return len(kept()) == 0 })
+
+	// one made here: Teams says that something changed before it answers
+	dest := `[{"channel_id":"` + dm + `"}]`
+	blocks := `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"feita aqui"}]}]}]`
+	d, _ := call("drafts.create", "blocks", blocks, "destinations", dest)["draft"].(map[string]any)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(time.Millisecond):
+				tell()
+			}
+		}
+	}()
+	if r := call("drafts.update", "draft_id", d["id"].(string), "blocks", blocks, "destinations", dest, "date_scheduled", strconv.FormatInt(at.Unix(), 10)); r["ok"] != true {
+		t.Fatalf("schedule: %v", r)
+	}
+	<-posted
+	time.Sleep(200 * time.Millisecond)
+	close(stop)
+	<-stopped
+	if ds := kept(); len(ds) != 1 || ds[0].ID != d["id"] {
+		t.Errorf("one scheduled here: %+v", ds)
 	}
 }
