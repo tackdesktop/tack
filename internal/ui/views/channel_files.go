@@ -132,6 +132,7 @@ type ChannelFiles struct {
 
 	media, files cfFileBrowser
 	links        cfLinkBrowser
+	folders      cfFolderBrowser // channel_folders.go
 	started      bool
 
 	// preview is the tab's peek (files_tab_view isPreview: the channel-tab
@@ -177,6 +178,9 @@ func (v *ChannelFiles) Refresh() {
 	v.loadFiles(&v.media, true, 1)
 	v.loadFiles(&v.files, false, 1)
 	v.loadLinks(1)
+	if v.typ == cfFolders {
+		v.loadFolder("")
+	}
 }
 
 func (v *ChannelFiles) loadFiles(b *cfFileBrowser, media bool, page int) {
@@ -286,6 +290,9 @@ func (v *ChannelFiles) setType(t string) {
 		return
 	}
 	v.typ = t
+	if t == cfFolders {
+		v.loadFolder("")
+	}
 	if t == cfAll && v.files.sort == core.ChannelFilesRelevant {
 		v.files.sort = core.ChannelFilesNewest
 		v.loadFiles(&v.files, false, 1)
@@ -385,6 +392,7 @@ func (v *ChannelFiles) update(gtx C) {
 			}
 		}
 	}
+	v.updateFolders(gtx)
 	v.sugUpdate(gtx) // the suggestion list takes its keys before the box
 	if t, changed, submit := v.search.update(gtx); submit && t != "" {
 		v.sug.open = false
@@ -457,6 +465,10 @@ func (v *ChannelFiles) more() {
 	case cfLinks:
 		if v.links.hasMore() && !v.links.data.busy() {
 			v.loadLinks(v.links.page + 1)
+		}
+	case cfFolders:
+		if v.folders.next != "" && !v.folders.data.busy() {
+			v.loadFolder(v.folders.next)
 		}
 	}
 }
@@ -589,6 +601,7 @@ const (
 	cfrMoreTypes
 	cfrPagination
 	cfrEmpty
+	cfrWay // the folders one is in (channel_folders.go)
 )
 
 // cfMixed is one of getChannelAttachmentsMixedRows' entries.
@@ -615,6 +628,8 @@ func (v *ChannelFiles) rowsFor() []cfRow {
 	loadingRow := cfRow{key: "list-loading", kind: cfrLoading}
 	empty := func(s string) cfRow { return cfRow{key: "list-empty", kind: cfrEmpty, empty: s} }
 	switch v.typ {
+	case cfFolders:
+		rows = append(rows, v.folderRows()...)
 	case cfAll:
 		media := v.media.items
 		if v.query == "" && len(media) > 0 {
@@ -809,6 +824,15 @@ func (v *ChannelFiles) results(gtx C) D {
 
 // kbClick is Enter on the active row: the row's click.
 func (v *ChannelFiles) kbClick(k string) {
+	if strings.HasPrefix(k, cfInFolder) {
+		for i := range v.folders.items {
+			if it := &v.folders.items[i]; it.ID == k {
+				v.openInFolder(it)
+				return
+			}
+		}
+		return
+	}
 	if strings.HasPrefix(k, "link:") {
 		v.openLink(strings.TrimPrefix(k, "link:"))
 		return
@@ -849,6 +873,8 @@ func (v *ChannelFiles) row(gtx C, i int, r *cfRow) D {
 		return v.pagination(gtx)
 	case cfrEmpty:
 		return v.emptyRow(gtx, r.empty)
+	case cfrWay:
+		return v.wayRow(gtx)
 	}
 	return D{}
 }
@@ -869,7 +895,15 @@ func (v *ChannelFiles) controls(gtx C) D {
 				return v.fv.segButton(gtx, &v.typeClicks[i], v.typ == cfTypes[i].value, "", nsTabbed.T(cfTypes[i].label), false)
 			}))
 		}
+		if v.hasFolders() {
+			ch = append(ch, hgap(8), layout.Rigid(func(gtx C) D {
+				return v.fv.segButton(gtx, &v.folders.kind, v.typ == cfFolders, "", i18n.Own("Folders", "Pastas"), false)
+			}))
+		}
 		ch = append(ch, layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }))
+		if v.typ == cfFolders { // a folder is in the order of its names
+			return row(gtx, layout.Middle, ch...)
+		}
 		ch = append(ch, layout.Rigid(func(gtx C) D {
 			d := v.fv.segButton(gtx, &v.sortBtn, v.sortValue() != core.ChannelFilesNewest, "", v.sortLabel(), true)
 			// the select's menu under it, right-aligned
@@ -1038,6 +1072,9 @@ func (v *ChannelFiles) fileRow(gtx C, it *fileItem, first, last bool) D {
 		if hover {
 			detail = cfActionText(it)
 		}
+		if strings.HasPrefix(it.ID, cfInFolder) {
+			detail = v.inFolderDetail(it, hover)
+		}
 		dirAt(gtx, image.Pt(tx, bw+gtx.Dp(12)-gtx.Dp(2)), func(gtx C) D {
 			gtx.Constraints.Max.X = tw
 			return col(gtx,
@@ -1110,20 +1147,25 @@ func (v *ChannelFiles) fileDetail(it *fileItem) string {
 	if it.User != "" {
 		by = i18n.T("member_profile", "Shared by {name}", "name", v.userName(it.User))
 	}
+	when := v.dayOf(it)
+	if by == "" || when == "" {
+		return by + when
+	}
+	return by + " " + when
+}
+
+// dayOf is the day of fileDetail.
+func (v *ChannelFiles) dayOf(it *fileItem) string {
 	t := unixTime(fileUpdated(it))
 	if t.IsZero() {
-		return by
+		return ""
 	}
 	now := time.Now()
 	day := cfCalendarDay(t, now)
-	when := i18n.T("files", "on {date}", "date", day)
 	if sameDay(t, now) || sameDay(t, now.AddDate(0, 0, -1)) {
-		when = i18n.T("files", "{newDate}", "newDate", strings.ToLower(day))
+		return i18n.T("files", "{newDate}", "newDate", strings.ToLower(day))
 	}
-	if by == "" {
-		return when
-	}
-	return by + " " + when
+	return i18n.T("files", "on {date}", "date", day)
 }
 
 // cfCalendarDay is toCalendarDateOrNameDay(ts, {shortenMonth}): Today /
@@ -1159,10 +1201,13 @@ func (v *ChannelFiles) fileActions(gtx C, c *cfRowClicks, it *fileItem, right, r
 	pad := gtx.Dp(4)
 	n := 1
 	dl := it.Mode == "hosted" && !it.isCanvas() && !it.isList() && it.URL != ""
+	share, star := cfShareShown(it), v.starShown(it)
+	if strings.HasPrefix(it.ID, cfInFolder) { // what it does is its own
+		dl, share, star = !v.folders.of[it.ID].Folder && v.h.Core().InStorage(it.URL), false, false
+	}
 	if dl {
 		n++
 	}
-	share, star := cfShareShown(it), v.starShown(it)
 	if share {
 		n++
 	}
@@ -1424,7 +1469,7 @@ func (v *ChannelFiles) pagination(gtx C) D {
 		return layout.N.Layout(gtx, func(gtx C) D {
 			label := i18n.T("files", "Load More")
 			kind := popups.BtnOutline
-			busy := v.media.data.busy() && v.typ == cfMedia || v.files.data.busy() && v.typ == cfFiles || v.links.data.busy() && v.typ == cfLinks
+			busy := v.media.data.busy() && v.typ == cfMedia || v.files.data.busy() && v.typ == cfFiles || v.links.data.busy() && v.typ == cfLinks || v.folders.data.busy() && v.typ == cfFolders
 			if busy {
 				kind = popups.BtnDisabled
 			}

@@ -5197,6 +5197,7 @@
  "{channelCount, plural, =1 {# conversation} other {# conversations}}": "{channelCount, plural, =1 {# conversa} other {# conversas}}",
  "{channelMemberCount, plural, =1 {# person} other {# people}} in this channel": "{channelMemberCount, plural, =1 {# pessoa} other {# pessoas}} neste canal",
  "{channelTopic}<wrapper>in</wrapper>{channelName}": "{channelTopic}<wrapper>em</wrapper>{channelName}",
+ "{count, plural, =0 {Empty} one {# item} other {# items}}": "{count, plural, =0 {Vazia} one {# item} other {# itens}}",
  "{count, plural, =1 { { teamName } } other {other organizations}}": "{count, plural, =1 { { teamName } } other {outras organizações}}",
  "{count, plural, =1 {# attachment} other {# attachments}}": "{count, plural, =1 {# anexo} other {# anexos}}",
  "{count, plural, =1 {# attachment} other {# attachments}} removed": "{count, plural, =1 {# anexo removido} other {# anexos removidos}}",

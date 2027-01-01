@@ -32,6 +32,9 @@ var graphSearch = regexp.MustCompile(`^/v1\.0/drives/[^/]+/items/[^/]+/search(?:
 func (b *Bridge) InFolder(ctx context.Context, ch, id, words, next string) (list []FolderEntry, more, page string, err error) {
 	conv, ok := b.convOf(ch)
 	_, t, channel := b.channel(ch)
+	if channel && b.remote == nil {
+		return madeUpFolder(id, words), "", "", nil
+	}
 	if !ok || !channel || t.Group == "" || b.remote == nil {
 		return nil, "", "", errNotHere
 	}

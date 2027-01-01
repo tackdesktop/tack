@@ -115,3 +115,24 @@ func TestFolderAddresses(t *testing.T) {
 		}
 	}
 }
+
+// Every folder of the made up tenant says how much it has, and has it.
+func TestMadeUpFolder(t *testing.T) {
+	n := 0
+	var walk func(id string)
+	walk = func(id string) {
+		for _, e := range madeUpFolder(id, "") {
+			n++
+			if in := madeUpFolder(e.ID, ""); e.Folder && len(in) != e.Inside {
+				t.Errorf("%s has %d, and says %d", e.ID, len(in), e.Inside)
+			}
+			if e.Folder {
+				walk(e.ID)
+			}
+		}
+	}
+	walk("")
+	if all := len(madeUpFolder("", ".")) + 3; n != all {
+		t.Errorf("walked %d of %d", n, all)
+	}
+}

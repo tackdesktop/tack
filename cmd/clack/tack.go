@@ -426,6 +426,13 @@ func (t *tackRun) session(cacheDir string) session {
 	}
 	svc.TeamOf = t.bridge.TeamOf
 	svc.Stored, svc.CantJoin = t.bridge.DocumentFrom, t.bridge.CantJoin
+	svc.Folder = func(ctx context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {
+		list, next, web, err := t.bridge.InFolder(ctx, q.Channel, q.ID, q.Words, q.Next)
+		for _, e := range list {
+			out = append(out, core.FolderEntry(e))
+		}
+		return out, next, web, err
+	}
 	t.bridge.OnRights(svc.ForgetGrants)
 	if !t.start.made && !t.start.readOnly {
 		svc.Standing = func() core.Standing { return core.Standing(t.bridge.Standing()) }
