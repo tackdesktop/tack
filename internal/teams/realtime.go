@@ -55,10 +55,12 @@ type live struct {
 	kick     chan struct{}
 	again    chan struct{} // the page is a new one, or the computer woke up
 	woke     bool          // the socket may be dead without saying so
+	refiling bool          // the sections are about to be read again
+	filedAt  time.Time     // when they were last read
 }
 
 func newLive() *live {
-	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, edits: map[string][]string{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), kick: make(chan struct{}, 1), again: make(chan struct{}, 1)}
+	return &live{subbed: map[string]bool{}, changed: map[string]bool{}, edits: map[string][]string{}, sending: map[string]int{}, sentAt: map[string]time.Time{}, touched: time.Now(), filedAt: time.Now(), kick: make(chan struct{}, 1), again: make(chan struct{}, 1)}
 }
 
 // Reconnected starts over with a new page: nothing of the old one's is there.
@@ -175,6 +177,7 @@ type liveEvent struct {
 	Kind         string `json:"kind"`
 	Detail       string `json:"detail"`
 	EventKind    string `json:"eventKind"`
+	Resource     string `json:"resourceType"`
 	Conversation string `json:"conversationId"`
 	Message      string `json:"messageId"`
 	Typing       string `json:"typing"`
@@ -362,6 +365,10 @@ func (b *Bridge) pushed(payload string) {
 			}
 			l.mu.Unlock()
 			l.poke()
+		case "other":
+			if strings.HasPrefix(e.Resource, "tpsUpdate") {
+				b.changedElsewhere()
+			}
 		}
 	}
 }

@@ -356,7 +356,7 @@ func (b *Bridge) everySection() []demo.Section {
 	filed := map[string]bool{} // a conversation is in one section
 	var first, teams []demo.Section
 	b.umu.RLock()
-	folders := b.tenant.Folders
+	folders, chats := b.tenant.Folders, b.tenant.Chats
 	b.umu.RUnlock()
 	apps, own := b.apps(), b.filedHere()
 	for _, f := range folders {
@@ -399,7 +399,7 @@ func (b *Bridge) everySection() []demo.Section {
 		rest(demo.Section{ID: b.sectionOf(i), Name: t.Name, Type: "standard"}, shown)
 	}
 	var meetings []string
-	for _, c := range b.tenant.Chats {
+	for _, c := range chats {
 		if c.Meeting {
 			meetings = append(meetings, c.ID)
 		}

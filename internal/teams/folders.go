@@ -224,6 +224,59 @@ func (b *Bridge) refile(plan func(folderList) (*folderWrite, error)) (was, now f
 	return was, now, nil
 }
 
+var (
+	elsewhereSoon  = time.Second      // notices come in bursts
+	elsewhereRest  = 10 * time.Second // and of more than the sections
+	elsewhereAgain = 5 * time.Minute  // one may not come at all
+)
+
+// changedElsewhere reads the sections again: something of the viewer's changed in
+// Teams, which doesn't say what.
+func (b *Bridge) changedElsewhere() {
+	l := b.live
+	l.mu.Lock()
+	wait, on := max(elsewhereSoon, elsewhereRest-time.Since(l.filedAt)), l.refiling
+	l.refiling = true
+	l.mu.Unlock()
+	if on {
+		return
+	}
+	go func() {
+		ok := sleep(b.ctx, wait)
+		l.mu.Lock()
+		l.refiling = false // what comes from here on isn't in what is read now
+		l.mu.Unlock()
+		if ok {
+			b.readSections(b.ctx)
+		}
+	}()
+}
+
+// sectionsAreOld reports that nobody has looked at the sections in a while.
+func (b *Bridge) sectionsAreOld() bool {
+	b.live.mu.Lock()
+	defer b.live.mu.Unlock()
+	return time.Since(b.live.filedAt) > elsewhereAgain
+}
+
+func (b *Bridge) readSections(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	b.fileMu.Lock() // a list read before a change of the sections would undo it here
+	defer b.fileMu.Unlock()
+	b.live.mu.Lock()
+	b.live.filedAt = time.Now()
+	b.live.mu.Unlock()
+	l, err := b.remote.readFolders(ctx)
+	if err != nil {
+		log.Printf("teams: %v", err)
+		return
+	}
+	if len(l.Folders) > 0 {
+		b.filed(l)
+	}
+}
+
 // filed has the sidebar show l.
 func (b *Bridge) filed(l folderList) {
 	shown := shownFolders(l)

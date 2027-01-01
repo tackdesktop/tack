@@ -1,9 +1,11 @@
 package teams
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sectionNames(call func(string, ...string) map[string]any) (out []string) {
@@ -251,4 +253,61 @@ func TestTacksOwnConversationsAreFiled(t *testing.T) {
 	if m := call("users.channelSections.delete", "channel_section_id", uma); m["ok"] != true || where()[calConv] != "recent_apps" {
 		t.Errorf("its section was deleted: %v %v", m, where())
 	}
+}
+
+// What the viewer files in Teams is here when Teams says that something
+// changed, or a while later when it doesn't.
+func TestSectionsChangedElsewhere(t *testing.T) {
+	soon, rest, again := elsewhereSoon, elsewhereRest, elsewhereAgain
+	elsewhereSoon, elsewhereRest = 20*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { elsewhereSoon, elsewhereRest, elsewhereAgain = soon, rest, again })
+	b, p, _ := serveRemoteAs(t, true)
+	s := &folderServer{version: 7, folders: []rawFolder{{ID: "fav", Type: "Favorites"}, {ID: "f1", Name: "Uma", Type: "UserCreated"}}, order: []string{"fav", "f1"}}
+	p.mu.Lock()
+	p.hook = s.answer
+	p.mu.Unlock()
+	dm, _ := b.idOf(chatID)
+	starred := func() bool {
+		for _, x := range b.sections() {
+			if x.Type == "stars" {
+				return slices.Contains(x.Channels, dm)
+			}
+		}
+		return false
+	}
+	change := func(on bool) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.version++
+		s.take(0, chatID)
+		if on {
+			s.put(0, chatID)
+		}
+	}
+	change(true)
+	b.pushed(`{"channel":"event","eventKind":"other","resourceType":"somethingElse"}`)
+	reads := func() int { return p.count("conversationFolders") }
+	was := reads()
+	time.Sleep(80 * time.Millisecond)
+	if reads() != was || starred() {
+		t.Error("read for a notice of something else")
+	}
+	for range 20 {
+		b.pushed(`{"channel":"event","eventKind":"other","resourceType":"tpsUpdate"}`)
+	}
+	eventually(t, "the favorite made in Teams never came", starred)
+	if n := reads() - was; n != 1 {
+		t.Errorf("%d reads for one burst", n)
+	}
+
+	change(false) // and Teams says nothing of it
+	if b.sectionsAreOld() {
+		t.Error("old at once")
+	}
+	elsewhereAgain = 0
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	b.Focus(true)
+	go b.Follow(ctx)
+	eventually(t, "the favorite undone in Teams stayed", func() bool { return !starred() })
 }

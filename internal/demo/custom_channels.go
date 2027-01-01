@@ -377,6 +377,56 @@ func (w *World) SetRead(ch, ts string) {
 	w.lastRead[ch], w.seedRead[ch] = ts, ts
 }
 
+// Left is the viewer being out of ch, by their own hand elsewhere or somebody's.
+func (w *World) Left(ch string) {
+	w.mu.Lock()
+	c, ok := w.convLocked(ch)
+	in := ok && (c.IsMember || c.IsOpen)
+	if ok {
+		c.IsOpen = false
+		c.Members = slices.DeleteFunc(slices.Clone(c.Members), func(id string) bool { return id == SelfID })
+		c.NumMembers = len(c.Members)
+	}
+	w.mu.Unlock()
+	if in {
+		w.leave(ch)
+	}
+}
+
+// GroupIs gives a group chat the name (named: one somebody gave it) and the
+// people it has elsewhere.
+func (w *World) GroupIs(ch, name string, named bool, people []string) {
+	w.mu.Lock()
+	c, ok := w.convLocked(ch)
+	if !ok {
+		w.mu.Unlock()
+		return
+	}
+	was := slices.Clone(c.Members)
+	props := json.RawMessage(nil)
+	if named {
+		props = json.RawMessage(`{"has_custom_mpdm_name":true}`)
+	}
+	same := c.Name == name && c.IsMember && string(c.Properties) == string(props)
+	c.Name, c.Properties, c.Members, c.NumMembers, c.IsMember = name, props, slices.Clone(people), len(people), true
+	w.mu.Unlock()
+	for _, id := range people {
+		if !slices.Contains(was, id) {
+			same = false
+			w.fs.Push(map[string]any{"type": "member_joined_channel", "channel": ch, "user": id})
+		}
+	}
+	for _, id := range was {
+		if !slices.Contains(people, id) {
+			same = false
+			w.fs.Push(map[string]any{"type": "member_left_channel", "channel": ch, "user": id})
+		}
+	}
+	if !same {
+		w.fs.Push(map[string]any{"type": "channel_rename", "channel": map[string]any{"id": ch, "name": name}})
+	}
+}
+
 // RenameGroup gives a group chat the name it has elsewhere.
 func (w *World) RenameGroup(ch, name string) {
 	w.Rename(ch, name)

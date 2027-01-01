@@ -552,6 +552,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 			b.refreshChannels(ctx)
 			b.Tags(ctx)
 		}
+		if reached == nil && focused && b.sectionsAreOld() {
+			b.readSections(ctx)
+		}
 		if reached == nil && focused && now.Sub(emojiAt) > time.Hour { // one somebody else made
 			emojiAt = now
 			b.loadEmoji(ctx)
@@ -1086,6 +1089,7 @@ func (b *Bridge) bring(ctx context.Context, ch, conv string, c *rawConversation)
 	if err := b.syncHeard(ch, raws, b.heardOf(c)); err != nil {
 		return err
 	}
+	b.regrouped(ch, conv, raws, since)
 	if done {
 		b.archive.add(conv, raws, false)
 	}
