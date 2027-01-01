@@ -412,34 +412,49 @@ func (w *World) deepen(ch, what string, want int, have func() int) bool {
 		return false
 	}
 	more, err := w.custom.Load(ch, false)
-	if key := fmt.Sprint(ch, " ", want, " ", what); err == nil && more && have() < want && w.digs(key) {
-		for range deepest {
-			if more, err = w.custom.Load(ch, true); err != nil {
-				w.mu.Lock()
-				delete(w.dug, key)
-				w.mu.Unlock()
-				break
-			}
-			if !more || have() >= want {
-				break
-			}
+	if err != nil || !more || have() >= want {
+		return more && err == nil
+	}
+	key := fmt.Sprint(ch, " ", want, " ", what)
+	d, mine := w.digs(key)
+	if !mine { // it was looked for, or is being
+		<-d.done
+		more, err = w.custom.Load(ch, false)
+		return more && err == nil
+	}
+	for range deepest {
+		if more, err = w.custom.Load(ch, true); err != nil || !more || have() >= want {
+			break
 		}
 	}
+	if err != nil {
+		w.mu.Lock()
+		delete(w.dug, key)
+		w.mu.Unlock()
+	}
+	close(d.done)
 	return more && err == nil
 }
 
-// digs reports whether key is to be looked for now, and notes that it is.
-func (w *World) digs(key string) bool {
+// dig is a looking back in a conversation.
+type dig struct {
+	at   time.Time
+	done chan struct{}
+}
+
+// digs is the last looking for key, and whether it is the caller's to do.
+func (w *World) digs(key string) (d *dig, mine bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	now := time.Now()
-	maps.DeleteFunc(w.dug, func(_ string, at time.Time) bool { return now.Sub(at) > digAgain })
-	if _, lately := w.dug[key]; lately {
-		return false
+	maps.DeleteFunc(w.dug, func(_ string, d *dig) bool { return now.Sub(d.at) > digAgain })
+	if d = w.dug[key]; d != nil {
+		return d, false
 	}
 	if w.dug == nil {
-		w.dug = map[string]time.Time{}
+		w.dug = map[string]*dig{}
 	}
-	w.dug[key] = now
-	return true
+	d = &dig{now, make(chan struct{})}
+	w.dug[key] = d
+	return d, true
 }

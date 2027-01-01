@@ -6,6 +6,7 @@ import (
 	"image"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -73,4 +74,96 @@ func TestTackUnsent(t *testing.T) {
 		ds := drafts()
 		return len(ds) == 1 && json.Valid([]byte(ds[0])) && strings.Contains(ds[0], "de novo")
 	})
+}
+
+// One that is refused is a draft while it is in the field. Sent again with the list's Retry,
+// it isn't one anymore, nor in the field, unless it was changed there.
+func TestTackRetry(t *testing.T) {
+	e, s, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	ch := ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ch) > 0 })
+	var refuse atomic.Bool
+	s.FS.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m == "chat.postMessage" && refuse.Load() {
+			return map[string]any{"ok": false, "error": "restricted_action"}, true
+		}
+		return nil, false
+	})
+	text := func() string { return strings.TrimSpace(e.channelComposer(ch).DocText()) }
+	retry := func(words string) {
+		t.Helper()
+		svc := e.a.Core()
+		for _, q := range svc.Queued() {
+			if q.Failed && strings.Contains(q.Text, words) {
+				if _, err := svc.Resend(t.Context(), ch, q.ClientMsgID); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		}
+		t.Fatalf("%q isn't in the list", words)
+	}
+	for _, changed := range []bool{false, true} {
+		words := fmt.Sprint("mensagem ", changed)
+		refuse.Store(true)
+		text()
+		e.typeText(words)
+		e.press(key.NameReturn, 0)
+		e.until("it back in the field", 10*time.Second, func() bool { return text() == words && len(s.FS.KeptDrafts()) == 1 })
+		if changed {
+			e.typeText(" e mais")
+			e.until("it changed", 10*time.Second, func() bool { return text() == words+" e mais" })
+		}
+		refuse.Store(false)
+		retry(words)
+		if !changed {
+			e.until("the field and the drafts empty", 10*time.Second, func() bool { return text() == "" && len(s.FS.KeptDrafts()) == 0 })
+			continue
+		}
+		e.settle(2 * time.Second)
+		if text() != words+" e mais" || len(s.FS.KeptDrafts()) != 1 {
+			t.Errorf("what was changed: %q, %d drafts", text(), len(s.FS.KeptDrafts()))
+		}
+	}
+}
+
+// With something else in the field when it is refused, it stays in the list, and the client
+// says so to who keeps it.
+func TestTackRefusedWhileWriting(t *testing.T) {
+	e, s, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	ch := ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ch) > 0 })
+	hold := make(chan struct{})
+	s.FS.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m == "chat.postMessage" {
+			<-hold
+			return map[string]any{"ok": false, "error": "restricted_action"}, true
+		}
+		return nil, false
+	})
+	text := func() string { return strings.TrimSpace(e.channelComposer(ch).DocText()) }
+	text()
+	for _, w := range []string{"primeira", "segunda"} {
+		e.typeText(w)
+		e.press(key.NameReturn, 0)
+		e.until("it on its way", 10*time.Second, func() bool { return text() == "" })
+	}
+	e.typeText("outra coisa")
+	e.until("something else in the field", 10*time.Second, func() bool { return text() == "outra coisa" })
+	close(hold)
+	svc := e.a.Core()
+	e.until("both refused", 20*time.Second, func() bool {
+		n := 0
+		for _, q := range svc.Queued() {
+			if q.Failed && !q.Back {
+				n++
+			}
+		}
+		return n == 2
+	})
+	if text() != "outra coisa" {
+		t.Errorf("the field says %q", text())
+	}
 }

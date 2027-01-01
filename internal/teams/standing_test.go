@@ -116,7 +116,10 @@ func TestPresenceShown(t *testing.T) {
 		t.Errorf("out of office: %q %s", text, icon)
 	}
 	b.setNote("x", presence{Out: true, Note: "volto dia 5"})
-	if text, _ := b.noteOf("x"); text != "volto dia 5" {
+	if text, _ := b.noteOf("x"); text != "Fora do escritório" {
 		t.Errorf("with a message: %q", text)
+	}
+	if out, reply := b.awayOf("x"); !out || reply != "volto dia 5" {
+		t.Errorf("what they wrote: %v, %q", out, reply)
 	}
 }

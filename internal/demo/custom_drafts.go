@@ -172,7 +172,8 @@ func (w *World) TidyFiles() {
 			used[id] = true
 		}
 	}
-	for _, g := range append(w.waysOut(), w.heldOut()...) {
+	ways, _ := w.waysOut()
+	for _, g := range append(ways, w.heldOut()...) {
 		for _, id := range g.draft.FileIDs {
 			used[id] = true
 		}
@@ -217,9 +218,13 @@ func (w *World) draftFiles() (ids []string) {
 	leaving := w.leaving
 	w.mu.Unlock()
 	if leaving {
-		for _, g := range w.waysOut() {
+		ways, _ := w.waysOut()
+		for _, g := range ways {
 			ids = append(ids, g.draft.FileIDs...)
 		}
+	}
+	for _, g := range w.heldOut() {
+		ids = append(ids, g.draft.FileIDs...)
 	}
 	return ids
 }

@@ -508,7 +508,7 @@ func (a *App) startPlaceholder(ctx context.Context, o UploadOpts, raws []*Pendin
 	for _, rf := range raws {
 		addPending(rf)
 	}
-	pending := &pendingSend{opts: SendOpts{Channel: o.Channel, ThreadTS: o.ThreadTS}, files: true, release: ph.release}
+	pending := &pendingSend{opts: SendOpts{Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast, Text: o.Comment, Blocks: o.Blocks}, files: true, release: ph.release}
 	if !a.registerPending(cid, pending) {
 		ph.release()
 		return nil

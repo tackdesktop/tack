@@ -37,6 +37,8 @@ type pendingSend struct {
 	// previews once it is gone.
 	files   bool
 	release func()
+	at      time.Time // when it was first sent
+	back    bool      // it failed, and is in the field again
 }
 
 // pendingTS returns a local ts that sorts after everything cached in ch.
@@ -129,6 +131,9 @@ func (a *App) Send(ctx context.Context, o SendOpts) (Message, error) {
 
 // registerPending reserves a unique timestamp for both text and file sends.
 func (a *App) registerPending(cid string, p *pendingSend) bool {
+	if p.at.IsZero() {
+		p.at = time.Now()
+	}
 	p.ts = a.pendingTS(p.opts.Channel, p.opts.ThreadTS)
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -146,7 +151,12 @@ func (a *App) registerPending(cid string, p *pendingSend) bool {
 }
 
 func (a *App) send(ctx context.Context, o SendOpts, cid string) (Message, error) {
-	p := &pendingSend{opts: o, done: make(chan struct{})}
+	return a.sendSince(ctx, o, cid, time.Time{})
+}
+
+// sendSince is send of a message that was first sent at since; zero: now.
+func (a *App) sendSince(ctx context.Context, o SendOpts, cid string, since time.Time) (Message, error) {
+	p := &pendingSend{opts: o, done: make(chan struct{}), at: since}
 	if !a.registerPending(cid, p) {
 		return Message{}, errors.New("core: client_msg_id already in use")
 	}
@@ -383,10 +393,16 @@ func (a *App) Resend(ctx context.Context, ch, clientMsgID string) (Message, erro
 		return Message{}, errors.New("core: no failed message to resend")
 	}
 	p.failed = false // claim this resend atomically so concurrent Resend calls can't race
-	opts := p.opts
+	opts, since := p.opts, p.at
+	if p.back {
+		if a.resent == nil {
+			a.resent = map[string]bool{}
+		}
+		a.resent[clientMsgID] = true
+	}
 	a.mu.Unlock()
 	a.DiscardPending(ch, clientMsgID)
-	return a.send(slack.NoBackoff(ctx), opts, clientMsgID) // a user retry: skip the backoff window
+	return a.sendSince(slack.NoBackoff(ctx), opts, clientMsgID, since) // a user retry: skip the backoff window
 }
 
 // DiscardPending drops a pending or failed local message (emits "delete").
@@ -409,21 +425,29 @@ func (a *App) DiscardPending(ch, clientMsgID string) {
 	a.emit(Event{Type: "delete", Channel: ch, TS: p.ts, ThreadTS: p.opts.ThreadTS, ClientMsgID: clientMsgID})
 }
 
-// Queued are the texts that were sent here and have no answer yet, oldest first: one goes
-// at a time in a conversation, and the others wait for it. One that failed isn't there.
-func (a *App) Queued() []SendOpts {
+// QueuedSend is a message that was sent here and that nobody said arrived.
+type QueuedSend struct {
+	SendOpts
+	At     time.Time // when it was first sent
+	Failed bool      // it is in the list with its Retry
+	Back   bool      // and in the field again: what is there is the message now
+}
+
+// Queued are the messages that were sent here and didn't arrive, as far as is known,
+// oldest first: one goes at a time in a conversation, and the others wait for it.
+func (a *App) Queued() []QueuedSend {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	type sent struct {
 		ts string
-		o  SendOpts
+		q  QueuedSend
 	}
 	var all []sent
 	for cid, p := range a.pending {
-		if !p.confirmed && !p.failed && !p.files {
-			o := p.opts
-			o.ClientMsgID = cid
-			all = append(all, sent{p.ts, o})
+		if !p.confirmed {
+			q := QueuedSend{SendOpts: p.opts, At: p.at, Failed: p.failed, Back: p.back}
+			q.ClientMsgID = cid
+			all = append(all, sent{p.ts, q})
 		}
 	}
 	slices.SortFunc(all, func(x, y sent) int {
@@ -432,11 +456,28 @@ func (a *App) Queued() []SendOpts {
 		}
 		return 1
 	})
-	out := make([]SendOpts, len(all))
+	out := make([]QueuedSend, len(all))
 	for i, s := range all {
-		out[i] = s.o
+		out[i] = s.q
 	}
 	return out
+}
+
+// PutBack says that a message that failed is in the field again.
+func (a *App) PutBack(clientMsgID string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if p, ok := a.pending[clientMsgID]; ok && p.failed {
+		p.back = true
+	}
+}
+
+// SentAgain reports whether a message that was put back in the field was sent again from
+// the list, and isn't the field's anymore.
+func (a *App) SentAgain(clientMsgID string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.resent[clientMsgID]
 }
 
 // pendingState reports whether a cached message is a local pending/failed copy.

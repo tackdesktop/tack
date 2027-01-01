@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -109,13 +110,14 @@ func (r *Remote) arrived(ctx context.Context, conv, thread, try string, since ti
 		if err != nil {
 			return "", err
 		}
-		past := since.IsZero() || p.older == "" || len(p.messages) == 0
+		past := since.IsZero() || p.older == "" || !slices.ContainsFunc(p.messages, func(m rawMessage) bool {
+			at, err := strconv.ParseInt(m.ID, 10, 64)
+			return err != nil || !time.UnixMilli(at).Before(since.Add(-10*time.Minute)) // the two clocks may differ
+		})
 		for _, m := range p.messages {
 			if m.ClientID == want {
 				return m.ID, nil
 			}
-			at, err := strconv.ParseInt(m.ID, 10, 64)
-			past = past || err == nil && time.UnixMilli(at).Before(since.Add(-10*time.Minute)) // the two clocks may differ
 		}
 		if past {
 			break

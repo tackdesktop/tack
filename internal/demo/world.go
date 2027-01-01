@@ -46,9 +46,9 @@ type World struct {
 	ending  time.Time // when the app began to close
 	leaving bool      // and nothing is waited for anymore
 	held    []heldBack
-	dug     map[string]time.Time // what was looked for far back in a conversation (deepen)
-	hushed  map[string]bool      // whose notifications are, by id (SetPresence)
-	over    int                  // files of drafts there is no room for
+	dug     map[string]*dig // what was looked for far back in a conversation (deepen)
+	hushed  map[string]bool // whose notifications are, by id (SetPresence)
+	over    int             // files of drafts there is no room for
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

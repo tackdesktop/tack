@@ -439,7 +439,8 @@ func (t *tackRun) session(cacheDir string) session {
 	t.bridge.OnRights(svc.ForgetGrants)
 	t.bridge.Session().World.SetQueue(func() (out []demo.Queued) {
 		for _, o := range svc.Queued() {
-			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Broadcast: o.Broadcast, Blocks: o.Blocks})
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Broadcast: o.Broadcast, Blocks: o.Blocks,
+				At: o.At, Failed: o.Failed, Back: o.Back})
 		}
 		return out
 	})

@@ -68,3 +68,43 @@ func TestTabLooksBackOnce(t *testing.T) {
 		t.Errorf("for the second page it looked %d pages back", n)
 	}
 }
+
+// Two that look at once, as the tab opened while its preview reads, both have what is found.
+func TestTabWhileItsPreviewReads(t *testing.T) {
+	c := closes(t, 20*time.Millisecond)
+	svc := c.client()
+	var pages atomic.Int32
+	id := int64(1700000000000)
+	c.hook(func(method, u, _ string) (int, string) {
+		if method != "GET" || !strings.Contains(u, teamID+"/messages") {
+			return 0, ""
+		}
+		page := pages.Add(1)
+		time.Sleep(50 * time.Millisecond)
+		var ms []string
+		for i := range 20 {
+			id -= 60000
+			text := "x"
+			if page == 4 {
+				text = fmt.Sprintf(`<a href=\"https://example.com/%d\">l</a>`, i)
+			}
+			ms = append(ms, fmt.Sprintf(`{"id":"%d","messagetype":"RichText/Html","content":"<p>%s</p>","from":"8:orgid:ana"}`, id, text))
+		}
+		return 200, `{"messages":[` + strings.Join(ms, ",") + `],"_metadata":{"backwardLink":"https://teams.cloud.microsoft/x?syncState=` + fmt.Sprint(id) + `"}}`
+	})
+	ch, _ := c.b.idOf(teamID)
+	links := func() int {
+		p, err := svc.ChannelLinks(context.Background(), ch, "", core.ChannelFilesNewest, 1)
+		if err != nil {
+			t.Error(err)
+		}
+		return len(p.Links)
+	}
+	peek := make(chan int, 1)
+	go func() { peek <- links() }()
+	eventually(t, "the preview reading", func() bool { return pages.Load() > 0 })
+	tab := links()
+	if p := <-peek; tab == 0 || tab != p {
+		t.Errorf("the tab has %d links, its preview %d", tab, p)
+	}
+}

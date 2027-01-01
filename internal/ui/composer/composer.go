@@ -164,7 +164,11 @@ type Composer struct {
 	// them; touched is set once the user (or a restore) filled the
 	// composer, after which server drafts no longer restore into it;
 	// srvGen is the core.DraftsGen last looked at.
-	attVer  uint64
+	attVer uint64
+	// backAs is the message that failed and was put back in the field, at the
+	// version backVer (takeBack)
+	backAs  string
+	backVer uint64
 	touched bool
 	srvGen  uint64
 	closed  bool // Close ran
@@ -645,6 +649,7 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	// or the list's an edit composer or a Block Kit field is drawn inside
 	c.pane = slackc.CurrentPane()
 	c.maybeRestoreServerDraft()
+	c.takeBack()
 	syncHooks()
 	th := c.h.Theme()
 	// the style's colours are the theme's: rebuild them when it changes
@@ -1747,6 +1752,7 @@ type outgoing struct {
 	// viaJS is its id while a plugin's prepareAndSendMessage decides on
 	// it (sendViaJS)
 	viaJS int64
+	cid   string // its client_msg_id, once it is given one
 }
 
 // send posts the message (with any attached files) through Slack's
@@ -1810,6 +1816,7 @@ func (c *Composer) newSendJob(o *outgoing) (job *sendJob, finish func(error)) {
 		job.store = c.slugStore()
 	}
 	job.sent = func(cid string, files bool) {
+		o.cid = cid
 		c.later(func() {
 			if c.OnSend != nil {
 				c.OnSend(cid, files)
@@ -2213,7 +2220,27 @@ func (c *Composer) restoreSend(o *outgoing) {
 		if c.quote == nil {
 			c.quote = o.quoting
 		}
+		if a := c.api.a; a != nil && o.cid != "" {
+			a.PutBack(o.cid)
+			c.backAs, c.backVer = o.cid, c.ed.Version()
+		}
 	})
+}
+
+// takeBack empties the field of a message that failed, was put back in it and then was sent
+// again with the list's Retry: it would go a second time. What was changed since stays.
+func (c *Composer) takeBack() {
+	a := c.api.a
+	if c.backAs == "" || a == nil || !a.SentAgain(c.backAs) {
+		return
+	}
+	c.backAs = ""
+	if c.ed.Version() != c.backVer {
+		return
+	}
+	c.att.takeForSend()
+	c.quote = nil
+	c.clearForSend()()
 }
 
 // restoreWith is restore, running also (UI goroutine) once the message

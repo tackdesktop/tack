@@ -22,7 +22,7 @@ type goingOut struct {
 	draft  fakeslack.Draft // what it is if it doesn't arrive
 	users  []string        // who is in its conversation, when it may not be one yet
 	try    string          // the service's name for it
-	failed time.Time       // when it was refused, zero until then
+	failed time.Time       // when it was refused, zero until then: only what the client may not have
 }
 
 // heldBack is one of the last run that nobody knows whether it arrived.
@@ -31,23 +31,27 @@ type heldBack struct {
 	key int
 }
 
-// Queued is a message that the client has, and didn't give to the workspace yet: one goes
-// at a time.
+// Queued is a message that was sent in the client and didn't arrive, as far as it knows:
+// it waits for the ones before it, or it is in the list as one that failed.
 type Queued struct {
 	Channel, Thread, Text, ID string
 	Broadcast                 bool
 	Blocks                    json.RawMessage
+	At                        time.Time // when it was sent
+	Failed                    bool
+	Back                      bool // it failed, and is in the field again: a draft
 }
 
 // Unsent is a message that was on its way when the app closed.
 type Unsent struct {
 	Channel, Thread, Try string
 	Since                time.Time // not before it was sent
+	Users                []string  // who it is to, where Channel may be of that run only
 	key                  int
 }
 
-// inTheField is how long a message that was refused takes to be a draft by itself: the
-// client puts it back where it was written.
+// inTheField is how long files that were refused take to be a draft's again: the client
+// puts them back where they were.
 const inTheField = 5 * time.Second
 
 // SetQueue has queue tell what the client didn't give to the workspace yet.
@@ -77,18 +81,17 @@ func (w *World) going(ch string, m slack.Message, broadcast bool, ids []string) 
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		g, ok := w.onWay[key]
-		switch {
-		case !ok:
-		case err != nil:
-			g.failed = time.Now()
-			w.onWay[key] = g
-		default: // those refused there before it were written again, or given up
-			to := destOf(g.draft)
-			for k, o := range w.onWay {
-				if k == key || !o.failed.IsZero() && destOf(o.draft) == to {
-					delete(w.onWay, k)
-				}
+		delete(w.onWay, key)
+		now := time.Now()
+		for k, o := range w.onWay {
+			if !o.failed.IsZero() && w.ending.IsZero() && now.Sub(o.failed) > inTheField {
+				delete(w.onWay, k)
 			}
+		}
+		// the client has a text that was refused, and says so (Queued), unless it is closing
+		if ok && err != nil && (!w.ending.IsZero() || len(ids) > 0) {
+			g.failed = now
+			w.onWay[key] = g
 		}
 	}
 }
@@ -157,7 +160,7 @@ func (w *World) Settle(most time.Duration) int {
 	for end := time.Now().Add(most); ; time.Sleep(20 * time.Millisecond) {
 		queue := w.queue()
 		w.mu.Lock()
-		n := len(slices.DeleteFunc(queue, func(q Queued) bool { _, on := w.onWay[q.ID]; return on }))
+		n := len(slices.DeleteFunc(queue, func(q Queued) bool { _, on := w.onWay[q.ID]; return on || q.Failed }))
 		for _, g := range w.onWay {
 			if g.failed.IsZero() {
 				n++
@@ -185,48 +188,72 @@ func (w *World) queue() []Queued {
 }
 
 // waysOut are the messages the service didn't take, oldest first: on their way, in the
-// client's queue, or refused as the app was closing.
-func (w *World) waysOut() []goingOut {
+// client's queue, or refused. back are those that are in the field again.
+func (w *World) waysOut() (out, back []goingOut) {
 	queue := w.queue()
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	var out []goingOut
-	for _, g := range w.onWay {
+	sent := map[string]time.Time{}
+	for _, q := range queue {
+		sent[q.ID] = q.At
+	}
+	for id, g := range w.onWay {
 		if g.failed.IsZero() || !w.ending.IsZero() && w.ending.Sub(g.failed) < inTheField {
+			g.since(sent[id])
 			out = append(out, g)
 		}
 	}
-	slices.SortFunc(out, func(a, b goingOut) int { return strings.Compare(a.draft.LastUpdatedTS, b.draft.LastUpdatedTS) })
 	for _, q := range queue {
 		if _, on := w.onWay[q.ID]; on {
 			continue
 		}
 		g := newGoing(q.Channel, slack.Message{Text: q.Text, Blocks: q.Blocks, ThreadTS: q.Thread, ClientMsgID: q.ID}, q.Broadcast, nil)
 		g.users = w.peopleLocked(q.Channel)
-		out = append(out, g)
+		g.since(q.At)
+		if q.Back {
+			back = append(back, g)
+		} else {
+			out = append(out, g)
+		}
 	}
-	return out
+	slices.SortStableFunc(out, func(a, b goingOut) int { return strings.Compare(a.draft.LastUpdatedTS, b.draft.LastUpdatedTS) })
+	return out, back
 }
 
-// isDraft reports whether d is g before it was sent, or after it was refused: then also
-// with what was written since.
+// since says when g was first sent, when that is known: Teams is asked from then on.
+func (g *goingOut) since(at time.Time) {
+	if !at.IsZero() {
+		g.draft.DateCreated, g.draft.LastUpdatedTS = at.Unix(), strconv.FormatInt(at.UnixMilli(), 10)
+	}
+}
+
+// isDraft reports whether d is g: before it was sent, or after it was refused.
 func (g goingOut) isDraft(d fakeslack.Draft) bool {
 	if d.DateScheduled != 0 {
 		return false
 	}
-	if len(g.draft.FileIDs) > 0 && slices.ContainsFunc(d.FileIDs, func(id string) bool { return slices.Contains(g.draft.FileIDs, id) }) {
-		return true
+	if len(g.draft.FileIDs) > 0 {
+		return slices.ContainsFunc(d.FileIDs, func(id string) bool { return slices.Contains(g.draft.FileIDs, id) })
 	}
-	if destOf(d) != destOf(g.draft) {
-		return false
-	}
-	return len(g.draft.FileIDs) == 0 && bytes.Equal(d.Blocks, g.draft.Blocks) || g.wasPutBack(d)
+	return destOf(d) == destOf(g.draft) && g.says(d)
 }
 
-// wasPutBack reports whether d was written after g was refused.
-func (g goingOut) wasPutBack(d fakeslack.Draft) bool {
-	at, err := strconv.ParseInt(d.LastUpdatedTS, 10, 64)
-	return err == nil && !g.failed.IsZero() && at >= g.failed.UnixMilli()
+// says reports whether d has g's words.
+func (g goingOut) says(d fakeslack.Draft) bool {
+	return bytes.Equal(d.Blocks, g.draft.Blocks) || bytes.Equal(unnamed(d.Blocks), unnamed(g.draft.Blocks))
+}
+
+// unnamed are blocks with no block_id, which is another each time they are made.
+func unnamed(blocks json.RawMessage) []byte {
+	var all []map[string]any
+	if json.Unmarshal(blocks, &all) != nil {
+		return blocks
+	}
+	for _, b := range all {
+		delete(b, "block_id")
+	}
+	out, _ := json.Marshal(all)
+	return out
 }
 
 func destOf(d fakeslack.Draft) (to struct{ Channel, Thread string }) {
@@ -242,14 +269,15 @@ func destOf(d fakeslack.Draft) (to struct{ Channel, Thread string }) {
 
 // keptDrafts are the drafts as the state has them: what the service didn't take too.
 func (w *World) keptDrafts() (out []keptDraft) {
-	ways := w.waysOut()
+	ways, back := w.waysOut()
+	back = append(back, ways...)
 	for _, d := range w.fs.KeptDrafts() {
 		k := w.noteDraft(d)
 		if i := slices.IndexFunc(ways, func(g goingOut) bool { return g.isDraft(d) }); i >= 0 {
-			if g := ways[i]; !g.wasPutBack(d) || bytes.Equal(d.Blocks, g.draft.Blocks) { // not what was written since
-				k.Going, k.Users = g.try, g.users
-			}
 			ways = slices.Delete(ways, i, i+1)
+		}
+		if i := slices.IndexFunc(back, func(g goingOut) bool { return g.isDraft(d) && g.says(d) }); i >= 0 { // not what was written since
+			k.Going, k.Users = back[i].try, back[i].users
 		}
 		if d.DateScheduled == 0 && (len(d.FileIDs) == 0 || len(k.Files) > 0 || d.Written()) {
 			out = append(out, k)
@@ -308,7 +336,7 @@ func (w *World) Unsent() (out []Unsent) {
 	defer w.mu.Unlock()
 	for _, h := range w.held {
 		to := destOf(h.draft)
-		out = append(out, Unsent{Channel: to.Channel, Thread: to.Thread, Try: h.try, Since: time.Unix(h.draft.DateCreated, 0), key: h.key})
+		out = append(out, Unsent{Channel: to.Channel, Thread: to.Thread, Try: h.try, Since: time.Unix(h.draft.DateCreated, 0), Users: slices.Clone(h.users), key: h.key})
 	}
 	return out
 }

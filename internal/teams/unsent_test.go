@@ -262,80 +262,244 @@ func TestRefusedAsItCloses(t *testing.T) {
 	}
 }
 
-// What was refused before is where it was written: a draft, if the client had the time for
-// it. It isn't another one.
+// client is the app's own, over the workspace.
+func (c *closing) client() *core.App {
+	c.Helper()
+	client, err := c.b.Session().NewClient()
+	if err != nil {
+		c.Fatal(err)
+	}
+	svc := core.New(client, store.New(c.TempDir()))
+	svc.NotSlack = true
+	c.Cleanup(svc.Shutdown)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := svc.Boot(ctx); err != nil {
+		c.Fatal(err)
+	}
+	c.b.Session().World.SetQueue(func() (out []demo.Queued) {
+		for _, o := range svc.Queued() {
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks, At: o.At, Failed: o.Failed, Back: o.Back})
+		}
+		return out
+	})
+	return svc
+}
+
+// sends sends words in the client, each its own message, and waits for no answer.
+func (c *closing) sends(svc *core.App, words ...string) {
+	c.Helper()
+	for _, s := range words {
+		n := len(svc.Queued())
+		go func() {
+			_, _ = svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: s, Blocks: json.RawMessage(asField(s, "sent")), ClientMsgID: "id-" + s})
+		}()
+		eventually(c.T, s, func() bool { return len(svc.Queued()) > n })
+	}
+}
+
+// asField are blocks as the field makes them: with a name that is another each time.
+func asField(words, id string) string {
+	return strings.Replace(asBlocks(words), `"type":"rich_text",`, `"type":"rich_text","block_id":"`+id+`",`, 1)
+}
+
+func (c *closing) writes(words string) {
+	c.Helper()
+	if r := c.call("drafts.create", "client_msg_id", "m-"+words, "blocks", asField(words, "field"), "file_ids", "[]", "destinations", `[{"channel_id":"`+c.dm+`"}]`); r["ok"] != true {
+		c.Fatal(r)
+	}
+}
+
+func failed(svc *core.App) (n int) {
+	for _, q := range svc.Queued() {
+		if q.Failed {
+			n++
+		}
+	}
+	return n
+}
+
+// are reports whether the drafts are of these words, one each.
+func are(drafts []string, words ...string) bool {
+	return len(drafts) == len(words) && !slices.ContainsFunc(words, func(w string) bool {
+		return !slices.ContainsFunc(drafts, func(d string) bool { return strings.Contains(d, `"text":"`+w+`"`) })
+	})
+}
+
+// What was refused is in the list, and where it was written if there was room. It is one
+// draft, and only while it didn't go.
 func TestRefusedBeforeItCloses(t *testing.T) {
-	for name, then := range map[string]func(c *closing){
-		"put back": func(c *closing) {
-			c.call("drafts.create", "client_msg_id", "m-1", "blocks", asBlocks("again"), "file_ids", "[]", "destinations", `[{"channel_id":"`+c.dm+`"}]`)
-		},
-		"and changed": func(c *closing) {
-			c.call("drafts.create", "client_msg_id", "m-1", "blocks", asBlocks("again and better"), "file_ids", "[]", "destinations", `[{"channel_id":"`+c.dm+`"}]`)
-		},
-		"with no time": func(*closing) {},
-		"sent again": func(c *closing) {
-			c.answers(func() (int, string) { return 201, `{"OriginalArrivalTime":1700000009000}` })
-			c.call("chat.postMessage", "channel", c.dm, "text", "x", "blocks", asBlocks("again"), "client_msg_id", "refused-3")
-		},
+	yes := func() (int, string) { return 201, `{"OriginalArrivalTime":1700000009000}` }
+	for name, c := range map[string]struct {
+		then func(c *closing, svc *core.App)
+		want []string
+	}{
+		"put back": {func(c *closing, svc *core.App) {
+			c.writes("one")
+			svc.PutBack("id-one")
+		}, []string{"one", "two"}},
+		"put back and changed": {func(c *closing, svc *core.App) {
+			c.writes("one and more")
+			svc.PutBack("id-one")
+		}, []string{"one and more", "two"}},
+		"with something else in the field": {func(c *closing, svc *core.App) { c.writes("another thing") }, []string{"one", "two", "another thing"}},
+		"with no time":                     {func(*closing, *core.App) {}, []string{"one", "two"}},
+		"sent again from the list": {func(c *closing, svc *core.App) {
+			c.answers(yes)
+			if _, err := svc.Resend(context.Background(), c.dm, "id-one"); err != nil {
+				c.Error(err)
+			}
+		}, []string{"two"}},
+		"put back and sent from the field": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one")
+			c.answers(yes)
+			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "one", Blocks: json.RawMessage(asField("one", "again"))}); err != nil {
+				c.Error(err)
+			}
+		}, []string{"two"}},
+		"given up": {func(c *closing, svc *core.App) {
+			svc.DiscardPending(c.dm, "id-one")
+			svc.DiscardPending(c.dm, "id-two")
+		}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			c := closes(t, 20*time.Millisecond)
-			c.answers(func() (int, string) { return 503, "null" })
-			if r := c.call("chat.postMessage", "channel", c.dm, "text", "x", "blocks", asBlocks("again"), "client_msg_id", "refused-2"); r["ok"] == true {
-				t.Fatal("it went out")
-			}
-			time.Sleep(5 * time.Millisecond)
-			then(c)
-			c.again()
-			c.has()
-			c.b.unsent(context.Background())
-			want := map[string]int{"sent again": 0}
-			n, one := want[name]
-			if !one {
-				n = 1
-			}
-			ds := c.drafts()
-			if len(ds) != n || name == "and changed" && !strings.Contains(ds[0], "better") {
-				t.Errorf("drafts: %v", ds)
+			cl := closes(t, 50*time.Millisecond)
+			svc := cl.client()
+			cl.answers(func() (int, string) { return 400, "null" })
+			cl.sends(svc, "one", "two")
+			eventually(t, "both refused", func() bool { return failed(svc) == 2 })
+			c.then(cl, svc)
+			cl.again()
+			cl.has()
+			cl.b.unsent(context.Background())
+			if ds := cl.drafts(); !are(ds, c.want...) {
+				t.Errorf("drafts %v, want %v", ds, c.want)
 			}
 		})
+	}
+}
+
+// Teams may have one that it said it refused: in the field again or not, it is asked.
+func TestRefusedAndArrived(t *testing.T) {
+	c := closes(t, 9*time.Second)
+	svc := c.client()
+	c.answers(func() (int, string) { return 400, "null" })
+	c.sends(svc, "one", "two")
+	eventually(t, "both refused", func() bool { return failed(svc) == 2 })
+	c.writes("one")
+	svc.PutBack("id-one")
+	began := time.Now()
+	c.again()
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("closing waited %v for what was refused already", took)
+	}
+	c.has(<-c.names, <-c.names)
+	if ds := c.known(); len(ds) != 0 {
+		t.Errorf("Teams has them: %v", ds)
+	}
+}
+
+// One is refused as the app closes, and the one behind it goes.
+func TestRefusedThenTaken(t *testing.T) {
+	c := closes(t, 5*time.Second)
+	svc := c.client()
+	n := 0
+	c.answers(func() (int, string) { // one at a time
+		if n++; n == 1 {
+			return 400, "null"
+		}
+		return 201, `{"OriginalArrivalTime":1700000009000}`
+	})
+	hold := make(chan struct{})
+	was := c.p.hook
+	c.hook(func(method, u, body string) (int, string) {
+		if strings.HasSuffix(u, "/messages") && body != "" {
+			<-hold
+		}
+		return was(method, u, body, false)
+	})
+	c.sends(svc, "one", "two")
+	time.AfterFunc(200*time.Millisecond, func() { close(hold) })
+	c.again()
+	if n != 2 {
+		t.Fatalf("%d went to Teams", n)
+	}
+	c.has()
+	if ds := c.known(); !are(ds, "one") {
+		t.Errorf("drafts: %v", ds)
 	}
 }
 
 // The client sends one at a time: those after one that hangs never leave it.
 func TestClosedWithAQueue(t *testing.T) {
 	c := closes(t, 300*time.Millisecond)
-	client, err := c.b.Session().NewClient()
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc := core.New(client, store.New(t.TempDir()))
-	svc.NotSlack = true
-	t.Cleanup(svc.Shutdown)
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := svc.Boot(ctx); err != nil {
-		t.Fatal(err)
-	}
-	c.b.Session().World.SetQueue(func() (out []demo.Queued) {
-		for _, o := range svc.Queued() {
-			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Blocks: o.Blocks})
-		}
-		return out
-	})
+	svc := c.client()
 	c.stuck()
-	for i, s := range []string{"the first", "the second", "the third"} {
-		go func() {
-			_, _ = svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: s, Blocks: json.RawMessage(asBlocks(s))})
-		}()
-		eventually(t, s, func() bool { return len(svc.Queued()) == i+1 })
-	}
+	c.sends(svc, "the first", "the second", "the third")
 	<-c.names
 	c.again()
 	c.has()
 	ds := c.known()
-	if len(ds) != 3 || !strings.Contains(ds[0], "the first") || !strings.Contains(ds[2], "the third") {
+	if !are(ds, "the first", "the second", "the third") || !strings.Contains(ds[0], "the first") || !strings.Contains(ds[2], "the third") {
 		t.Errorf("drafts: %v", ds)
+	}
+}
+
+// A file that isn't in the workspace yet, when the app closes, has the time to be.
+func TestClosedBeforeTheFileIsThere(t *testing.T) {
+	c := closes(t, 5*time.Second)
+	svc := c.client()
+	c.answers(func() (int, string) { return 400, "null" })
+	toDraft(t, c.b, c.call, c.dm, "notes.txt", "text/plain", "", "", []byte("the notes")) // it is there, and the client isn't told yet
+	d := c.b.Session().FS.KeptDrafts()[0]
+	c.call("drafts.delete", "draft_id", d.ID, "skip_file_deletion", "true")
+	pf := core.NewPendingFile("notes.txt", "notes.txt", []byte("the notes"))
+	go func() {
+		_, _ = svc.Upload(context.Background(), core.UploadOpts{Channel: c.dm, Blocks: json.RawMessage(asBlocks("see this")), Comment: "see this", Pending: []*core.PendingFile{pf}})
+	}()
+	eventually(t, "it in the list", func() bool { return len(svc.Queued()) == 1 })
+	time.AfterFunc(200*time.Millisecond, func() { pf.Finish(core.PreparedUpload{ID: d.FileIDs[0], Name: "notes.txt", Title: "notes.txt"}, nil) })
+	c.again()
+	c.has()
+	if ds := c.known(); len(ds) != 1 || !strings.Contains(ds[0], "see this") {
+		t.Errorf("drafts: %v", ds)
+	}
+}
+
+// If it isn't there in that time, what was written with it is kept.
+func TestClosedWithoutTheFile(t *testing.T) {
+	c := closes(t, 50*time.Millisecond)
+	svc := c.client()
+	pf := core.NewPendingFile("notes.txt", "notes.txt", []byte("the notes"))
+	go func() {
+		_, _ = svc.Upload(context.Background(), core.UploadOpts{Channel: c.dm, Blocks: json.RawMessage(asBlocks("see this")), Comment: "see this", Pending: []*core.PendingFile{pf}})
+	}()
+	eventually(t, "it in the list", func() bool { return len(svc.Queued()) == 1 })
+	c.again()
+	c.has()
+	if ds := c.known(); !are(ds, "see this") {
+		t.Errorf("drafts: %v", ds)
+	}
+}
+
+// Turning the keeping of messages off and on leaves the file of one in doubt where it is.
+func TestHeldFileWhileKeepingChanges(t *testing.T) {
+	c := closes(t, 50*time.Millisecond)
+	toDraft(t, c.b, c.call, c.dm, "notes.txt", "text/plain", "", "", []byte("the notes"))
+	d := c.b.Session().FS.KeptDrafts()[0]
+	c.stuck()
+	c.call("drafts.delete", "draft_id", d.ID, "skip_file_deletion", "true")
+	c.send("files.share", "channel", c.dm, "files", d.FileIDs[0], "client_msg_id", "h-1")
+	c.again()
+	dir := filepath.Join(c.dir, "drafts")
+	for _, key := range [][]byte{nil, bytes.Repeat([]byte{7}, 32)} {
+		if err := c.b.KeepDraftFiles(dir, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.again()
+	if n := len(c.b.Session().World.Unsent()); n != 1 {
+		t.Errorf("%d in doubt in the next run", n)
 	}
 }
 
@@ -478,5 +642,56 @@ func TestClosedInAChatNobodyMade(t *testing.T) {
 	c.again()
 	if ds := c.known(); len(ds) != 1 || !strings.Contains(ds[0], "user_ids") || !strings.Contains(ds[0], ana) || !strings.Contains(ds[0], bia) {
 		t.Errorf("drafts: %v", ds)
+	}
+}
+
+// One that was made in that run is Teams' by another name in the next.
+func TestClosedInAGroupThatWasMade(t *testing.T) {
+	c := closes(t, 20*time.Millisecond)
+	ana, bia := c.b.userID("8:orgid:ana"), c.b.userID("8:orgid:bia")
+	meet := func() {
+		c.b.umu.Lock()
+		c.b.users[bia] = User{MRI: "8:orgid:bia", Name: "Bia"}
+		c.b.umu.Unlock()
+		c.b.sess.World.PutUser(c.b.user(User{MRI: "8:orgid:bia", Name: "Bia"}))
+	}
+	meet()
+	made, _ := c.call("conversations.open", "users", ana+","+bia)["channel"].(map[string]any)
+	ch, _ := made["id"].(string)
+	first := true
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	c.hook(func(method, u, body string) (int, string) {
+		switch {
+		case method == "POST" && strings.HasSuffix(u, "/v1/threads"):
+			return 201, `{"id":"19:new@thread.v2"}`
+		case method == "POST" && strings.HasSuffix(u, "/messages"):
+			if first {
+				first = false
+				return 201, `{"OriginalArrivalTime":1700000009000}`
+			}
+			_, rest, _ := strings.Cut(body, `"clientmessageid":"`)
+			name, _, _ := strings.Cut(rest, `"`)
+			c.names <- name
+			<-hold
+			return 500, "null"
+		}
+		return 0, ""
+	})
+	if r := c.call("chat.postMessage", "channel", ch, "text", "x", "blocks", asBlocks("one"), "client_msg_id", "g-1"); r["ok"] != true {
+		t.Fatal(r)
+	}
+	name := c.send("chat.postMessage", "channel", ch, "text", "x", "blocks", asBlocks("two"), "client_msg_id", "g-2")
+	c.again()
+	meet()
+	c.b.sess.World.AddConv(c.b.conversation(Chat{ID: "19:new@thread.v2", Members: []string{c.b.tenant.Self, "8:orgid:ana", "8:orgid:bia"}, Open: true}), "")
+	c.hook(func(method, u, _ string) (int, string) {
+		if method == "GET" && strings.Contains(u, "19:new@thread.v2/messages") {
+			return 200, `{"messages":[{"id":"1700000009000","clientmessageid":"` + name + `","messagetype":"RichText/Html","content":"<p>x</p>","from":"8:orgid:me"}]}`
+		}
+		return 0, ""
+	})
+	if ds := c.known(); len(ds) != 0 {
+		t.Errorf("Teams has it: %v", ds)
 	}
 }

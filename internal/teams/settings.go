@@ -176,8 +176,8 @@ func (b *Bridge) setNote(mri string, p presence) {
 	b.notes[mri] = p
 }
 
-// statusNow is what there is to say of somebody now: in Slack a person has one status, and who
-// is out of office has it until they are back.
+// statusNow is what there is to say of somebody now. In Slack a person has one status: who is
+// out of office has that one until they are back, and what they wrote is with what they answer.
 type statusNow struct {
 	note  string
 	until time.Time // when that ends; zero when nobody said
@@ -186,24 +186,17 @@ type statusNow struct {
 }
 
 func (p presence) at(now time.Time) statusNow {
-	t := statusNow{note: p.Note, until: p.Until, out: p.Out && (p.Back.IsZero() || now.Before(p.Back)), reply: p.Reply}
-	if t.note != "" && !t.until.IsZero() && !now.Before(t.until) {
-		t.note, t.until = "", time.Time{}
+	note, until := p.Note, p.Until
+	if note != "" && !until.IsZero() && !now.Before(until) {
+		note, until = "", time.Time{}
 	}
-	if !t.out {
-		t.reply = ""
-		return t
+	if !p.Out || !p.Back.IsZero() && !now.Before(p.Back) {
+		return statusNow{note: note, until: until}
 	}
-	if p.Back.IsZero() {
-		return t
+	t := statusNow{out: true, until: p.Back, reply: p.Reply}
+	if note != "" && !strings.Contains(p.Reply, note) {
+		t.reply = strings.TrimSpace(note + "\n" + p.Reply)
 	}
-	if t.note != "" && !t.until.IsZero() && p.Back.Sub(t.until) > 24*time.Hour { // it ends well before they are back: that isn't what they are away for
-		if t.reply == "" {
-			t.reply = t.note
-		}
-		t.note = ""
-	}
-	t.until = p.Back
 	return t
 }
 

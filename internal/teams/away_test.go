@@ -60,10 +60,10 @@ func TestOutUntil(t *testing.T) {
 	}
 	presenceIs(`,"note":{"message":"volto logo","expiry":"` + now.Add(time.Hour).UTC().Format(time.RFC3339) + `"},"calendarData":{"isOutOfOffice":true,
 		"outOfOfficeNote":{"message":"<p>De f&eacute;rias.</p><p>Fale com a <b>Bia</b>.</p>","expiry":"` + back.UTC().Format(time.RFC3339) + `"}}`)
-	if text, end := shown(); text != "volto logo :speech_balloon:" || end != back.Unix() {
+	if text, end := shown(); text != "Fora do escritório :no_entry:" || end != back.Unix() {
 		t.Errorf("away, with a message: %s until %v", text, time.Unix(end, 0))
 	}
-	if got := away(); got != `Out of office [{"elements":[{"elements":[{"text":"De férias.\nFale com a Bia.","type":"text"}],"type":"rich_text_section"}],"type":"rich_text"}]` {
+	if got := away(); got != `Out of office [{"elements":[{"elements":[{"text":"volto logo\nDe férias.\nFale com a Bia.","type":"text"}],"type":"rich_text_section"}],"type":"rich_text"}]` {
 		t.Errorf("away: %s", got)
 	}
 	presenceIs("")
@@ -135,16 +135,15 @@ func TestStatusOfWhoIsAway(t *testing.T) {
 		p    presence
 		want statusNow
 	}{
-		"only away":              {presence{Out: true, Back: back, Reply: "ask Bia"}, statusNow{until: back, out: true, reply: "ask Bia"}},
-		"nobody knows till when": {presence{Out: true, Note: "on holiday", Until: back}, statusNow{note: "on holiday", until: back, out: true}},
-		"and says so":            {presence{Out: true, Back: back, Note: "on holiday", Reply: "ask Bia"}, statusNow{note: "on holiday", until: back, out: true, reply: "ask Bia"}},
-		"until the day before":   {presence{Out: true, Back: back, Note: "on holiday", Until: back.Add(-9 * time.Hour)}, statusNow{note: "on holiday", until: back, out: true}},
-		"lunch, and then away":   {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(time.Hour)}, statusNow{until: back, out: true, reply: "lunch"}},
-		"with a reply of theirs": {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(time.Hour), Reply: "ask Bia"}, statusNow{until: back, out: true, reply: "ask Bia"}},
-		"lunch is over":          {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(-time.Hour)}, statusNow{until: back, out: true}},
-		"they are back":          {presence{Out: true, Back: now.Add(-time.Minute), Reply: "ask Bia"}, statusNow{}},
-		"and have a note":        {presence{Out: true, Back: now.Add(-time.Minute), Note: "here", Reply: "ask Bia"}, statusNow{note: "here"}},
-		"not away":               {presence{Note: "lunch", Until: now.Add(time.Hour)}, statusNow{note: "lunch", until: now.Add(time.Hour)}},
+		"only away":                {presence{Out: true, Back: back, Reply: "ask Bia"}, statusNow{until: back, out: true, reply: "ask Bia"}},
+		"nobody knows till when":   {presence{Out: true, Note: "on holiday", Until: back}, statusNow{out: true, reply: "on holiday"}},
+		"what they always say":     {presence{Out: true, Back: back, Note: "9 to 18", Reply: "ask Bia"}, statusNow{until: back, out: true, reply: "9 to 18\nask Bia"}},
+		"lunch, and away till six": {presence{Out: true, Back: back, Note: "lunch", Until: back.Add(-5 * time.Hour)}, statusNow{until: back, out: true, reply: "lunch"}},
+		"the same twice":           {presence{Out: true, Back: back, Note: "ask Bia", Reply: "Hi! ask Bia."}, statusNow{until: back, out: true, reply: "Hi! ask Bia."}},
+		"lunch is over":            {presence{Out: true, Back: back, Note: "lunch", Until: now.Add(-time.Hour)}, statusNow{until: back, out: true}},
+		"they are back":            {presence{Out: true, Back: now.Add(-time.Minute), Reply: "ask Bia"}, statusNow{}},
+		"and have a note":          {presence{Out: true, Back: now.Add(-time.Minute), Note: "here", Reply: "ask Bia"}, statusNow{note: "here"}},
+		"not away":                 {presence{Note: "lunch", Until: now.Add(time.Hour)}, statusNow{note: "lunch", until: now.Add(time.Hour)}},
 	} {
 		if got := c.p.at(now); got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)

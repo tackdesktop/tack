@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/some-du6e/clack/internal/demo"
 )
 
 // lastWords is how long closing the app waits for what is on its way: a text takes less
@@ -19,21 +21,36 @@ func (b *Bridge) unsent(ctx context.Context) {
 		return
 	}
 	for _, u := range b.sess.World.Unsent() {
-		id := ""
-		if conv, ok := b.convOf(u.Channel); ok {
-			thread := ""
-			if u.Thread != "" && strings.HasPrefix(u.Channel, "C") {
-				thread = teamsID(u.Thread)
-			}
-			var err error
-			if id, err = b.remote.arrived(ctx, conv, thread, u.Try, u.Since); err != nil && !isGone(err) {
-				log.Printf("teams: o que ia ao fechar: %v", err)
-				continue // it is asked again
-			}
+		id, err := b.whereIs(ctx, u)
+		if err != nil {
+			log.Printf("teams: o que ia ao fechar: %v", err)
+			continue // it is asked again
 		}
 		log.Printf("teams: o que ia ao fechar: chegou %v", id != "")
 		b.sess.World.UnsentKnown(u, id != "")
 	}
+}
+
+// whereIs is the id of one of them in Teams, "" when it isn't there.
+func (b *Bridge) whereIs(ctx context.Context, u demo.Unsent) (id string, err error) {
+	chats := []string{u.Channel}
+	if _, known := b.convOf(u.Channel); !known && len(u.Users) > 0 { // a chat made in that run has another id now
+		chats = b.chatsOf(append([]string{demo.SelfID}, u.Users...))
+	}
+	thread := ""
+	if u.Thread != "" && strings.HasPrefix(u.Channel, "C") {
+		thread = teamsID(u.Thread)
+	}
+	for _, ch := range chats {
+		conv, ok := b.convOf(ch)
+		if !ok {
+			continue
+		}
+		if id, err = b.remote.arrived(ctx, conv, thread, u.Try, u.Since); id != "" || err != nil && !isGone(err) {
+			return id, err
+		}
+	}
+	return "", nil
 }
 
 // isGone reports whether err is that there is nothing there for the viewer: asking again
