@@ -517,7 +517,7 @@ func changes(method string) bool {
 // or the server under it really carries out.
 func keptHere(method string) bool {
 	switch method {
-	case "users.prefs.set", "users.prefs.setNotifications", "users.interactions.set", "megaphone.setNotificationAsSeen", "dnd.setSnooze", "dnd.endSnooze",
+	case "users.prefs.set", "users.prefs.setNotifications", "users.interactions.set", "megaphone.setNotificationAsSeen", "dnd.setSnooze", "dnd.endSnooze", "dnd.endDnd",
 		"users.channelSections.create", "users.channelSections.set", "users.channelSections.update", "users.channelSections.delete", "users.channelSections.channels.bulkUpdate",
 		"activity.archive", "activity.unarchive", "activity.clearAll", "activity.clearBefore", "activity.prefs.update", "views.submit", "calls.request",
 		"users.customStatus.schedule", "users.customStatus.deleteScheduled":

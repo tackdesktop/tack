@@ -693,12 +693,12 @@ func testSearchPushMRU(t *testing.T) {
 
 func testSearchRecents(t *testing.T) {
 	srMu.Lock()
-	oldC, oldQ := srRecentConvs, srRecentQs
-	srRecentConvs, srRecentQs = nil, nil
+	oldC, oldQ := srNow.convs, srNow.qs
+	srNow.convs, srNow.qs = nil, nil
 	srMu.Unlock()
 	defer func() {
 		srMu.Lock()
-		srRecentConvs, srRecentQs = oldC, oldQ
+		srNow.convs, srNow.qs = oldC, oldQ
 		srMu.Unlock()
 	}()
 	RecordRecentConversation("C1")
@@ -709,6 +709,18 @@ func testSearchRecents(t *testing.T) {
 	convs, qs := srRecents()
 	if !reflect.DeepEqual(convs, []string{"C2", "C1"}) || !reflect.DeepEqual(qs, []string{"hello"}) {
 		t.Fatalf("recents = %v %v", convs, qs)
+	}
+	// another workspace's are its own
+	InFront("T2/U1")
+	defer InFront("")
+	RecordRecentConversation("C9")
+	srRecordQuery("their name")
+	if convs, qs := srRecents(); !reflect.DeepEqual(convs, []string{"C9"}) || !reflect.DeepEqual(qs, []string{"their name"}) {
+		t.Errorf("the other workspace's recents = %v %v", convs, qs)
+	}
+	InFront("")
+	if convs, qs := srRecents(); !reflect.DeepEqual(convs, []string{"C2", "C1"}) || !reflect.DeepEqual(qs, []string{"hello"}) {
+		t.Errorf("back in the first, recents = %v %v", convs, qs)
 	}
 }
 

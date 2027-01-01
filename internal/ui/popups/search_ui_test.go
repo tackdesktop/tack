@@ -72,7 +72,7 @@ func srNewEnv(t *testing.T, dark bool) *srEnv {
 // srResetRecents forgets the in-memory MRU lists between tests.
 func srResetRecents() {
 	srMu.Lock()
-	srRecentConvs, srRecentQs, srPlaces, srCurrent = nil, nil, map[string]srPlace{}, ""
+	srNow.convs, srNow.qs, srNow.places, srNow.current = nil, nil, map[string]srPlace{}, ""
 	srMu.Unlock()
 }
 

@@ -3,11 +3,14 @@ package blockkit
 import (
 	"context"
 	"image"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -29,26 +32,33 @@ var shortcutsGen atomic.Uint32
 
 var (
 	recentMu sync.Mutex
-	recent   []core.AppShortcut // most recent first (memory only)
+	recent   = map[weak.Pointer[core.App]][]core.AppShortcut{} // each session's, most recent first (memory only)
 )
 
-func noteRecent(s core.AppShortcut) {
+func noteRecent(a *core.App, s core.AppShortcut) {
 	recentMu.Lock()
 	defer recentMu.Unlock()
+	maps.DeleteFunc(recent, func(k weak.Pointer[core.App], _ []core.AppShortcut) bool { return k.Value() == nil })
 	out := []core.AppShortcut{s}
-	for _, r := range recent {
+	for _, r := range recent[weak.Make(a)] {
 		if r.ActionID != s.ActionID && len(out) < 8 {
 			out = append(out, r)
 		}
 	}
-	recent = out
+	recent[weak.Make(a)] = out
+}
+
+func recentOf(a *core.App) []core.AppShortcut {
+	recentMu.Lock()
+	defer recentMu.Unlock()
+	return slices.Clone(recent[weak.Make(a)])
 }
 
 // RunShortcut runs an app shortcut (message shortcuts pass the
 // message's channel and ts). The app's modal opens when Slack sends it.
 func RunShortcut(h Host, s core.AppShortcut, ch, ts string) {
 	appFor(h) // make sure view events are flowing
-	noteRecent(s)
+	noteRecent(h.Core(), s)
 	run(h, 15*time.Second, func(ctx context.Context) (string, error) {
 		return dispatchExecute(ctx, h, s, ch, ts)
 	}, func(_ string, err error) {
@@ -292,13 +302,11 @@ func (p *picker) filter() {
 	q := acrank.Fold(strings.TrimSpace(p.ed.Text()))
 	p.rows = p.rows[:0]
 	if q == "" && p.kind == "global_action" {
-		recentMu.Lock()
-		for _, r := range recent {
+		for _, r := range recentOf(p.h.Core()) {
 			if r.Type == p.kind {
 				p.rows = append(p.rows, r)
 			}
 		}
-		recentMu.Unlock()
 	}
 	seen := map[string]bool{}
 	for _, r := range p.rows {
@@ -541,9 +549,7 @@ func (p *picker) Layout(gtx C) D {
 // "+" menu: recent global shortcuts, then "Browse all shortcuts".
 func ComposerShortcutItems(h Host, ch string, anchor image.Rectangle) []popups.MenuItem {
 	var items []popups.MenuItem
-	recentMu.Lock()
-	rs := append([]core.AppShortcut(nil), recent...)
-	recentMu.Unlock()
+	rs := recentOf(h.Core())
 	n := 0
 	for _, s := range rs {
 		if s.Type != "global_action" || n >= 3 {

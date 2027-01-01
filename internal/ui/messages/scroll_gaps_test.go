@@ -609,11 +609,6 @@ func (e *flingEnv) logMove(f int, before rowsAt) {
 // before (a row a line too tall for a frame, then the list jumped: CI run
 // 42663172766, which got there by timing).
 func TestChannelNameArrivesBetweenFrames(t *testing.T) {
-	chanMu.Lock()
-	saved := chanNames
-	chanNames = map[string]chanEntry{} // other tests resolved fakeslack's channels already
-	chanMu.Unlock()
-	t.Cleanup(func() { chanMu.Lock(); chanNames = saved; chanMu.Unlock() })
 	hold := make(chan struct{})
 	t.Cleanup(func() { close(hold) })
 	hook := func(method string, f url.Values) (any, bool) {
@@ -640,7 +635,7 @@ func TestChannelNameArrivesBetweenFrames(t *testing.T) {
 			for _, sp := range b.Spans {
 				if rawChannel(&sp) {
 					chanMu.Lock()
-					en, asked := chanNames[sp.ID]
+					en, asked := s.hb.names[sp.ID]
 					chanMu.Unlock()
 					if asked && en.name == "" {
 						return s.items[p.First].key, sp.ID
@@ -677,9 +672,7 @@ func TestChannelNameArrivesBetweenFrames(t *testing.T) {
 	at := hb.userRv + 1
 	hb.mu.Unlock()
 	name := strings.Repeat("a-channel-name-far-longer-than-its-id-", 6) + id // wraps onto more lines
-	chanMu.Lock()
-	chanNames[id] = chanEntry{name: name, at: at}
-	chanMu.Unlock()
+	hb.name(id, chanEntry{name: name, at: at})
 	e.frame()
 	e.check("name stored, not announced")
 	moved("name stored, not announced")
@@ -698,5 +691,32 @@ func TestChannelNameArrivesBetweenFrames(t *testing.T) {
 		t.Errorf("the top row stayed %dpx with the long name: the test no longer moves anything above the anchor", h0)
 	} else {
 		t.Logf("top row %s: %d → %d px with #%s's name", key, h0, h1, id)
+	}
+}
+
+// A channel's name that was looked up with a workspace in front is there again once it is back
+// in front, after another: its rows start counting their revisions anew.
+func TestChannelNameAfterASwitch(t *testing.T) {
+	e := newFlingEnvHook(t, "C0FAKE00001", 1, func(method string, _ url.Values) (any, bool) {
+		if method != "conversations.info" {
+			return nil, false
+		}
+		return map[string]any{"ok": false, "error": "channel_not_found"}, true
+	})
+	h := e.v.h
+	hb := hubFor(h)
+	hb.mu.Lock()
+	hb.userRv = 40
+	hb.mu.Unlock()
+	const id = "C0ELSEWHERE"
+	look := func() string {
+		until(t, 10*time.Second, "the name", e.frame, func() bool { n, ok := channelName(h, id); return ok && n != "" })
+		n, _ := channelName(h, id)
+		return n
+	}
+	was := look()
+	ForgetCore(h.Core())
+	if got := look(); got != was {
+		t.Errorf("%q, then %q", was, got)
 	}
 }

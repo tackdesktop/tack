@@ -6,12 +6,18 @@
 
 - Answer from the notification of any workspace, also of one that isn't in front, as in Slack. Theirs had no reply box. And what you typed in one that had come before you changed workspaces was lost, without a word.
 - A message of yours that isn't sent is told in a notification, wherever you are by then, as in Slack: "Couldn't send to **#channel**". A click opens it, and **Retry** is there.
+- Your menu says that notifications are paused, and lets you resume them, also when they were paused on the phone, in Teams or by your schedule. It only knew of a pause made in it, and said so in your other workspaces as well. **Resume notifications** ends one the schedule makes, too. It did nothing.
+- A conversation that you unmute in Teams isn't muted in the menus here any more.
 
 **Messages**
 
 - A message that fails in a conversation you haven't opened yet, as one answered from a notification, is there when you open it. It was nowhere.
 - What you type right before you change workspaces, or close Tack, is kept. The last second and a half of it was lost.
 - A channel that two of your workspaces share has a draft in each. One could take the other's place.
+
+**Search**
+
+- Recent searches, places and shortcuts are each workspace's own. What you had looked for in one was offered in the other.
 
 **Speed**
 

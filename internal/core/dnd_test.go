@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -689,4 +690,38 @@ func TestDND(t *testing.T) {
 			t.Fatal("unacknowledged unsubscribe lost track of a held member")
 		}
 	})
+}
+
+// Ending a pause ends the one that was asked for, and the schedule's when it is that one.
+func TestEndPause(t *testing.T) {
+	fs, a := bootFake(t)
+	var asked []string
+	now := time.Now().Unix()
+	night := map[string]any{"ok": true, "dnd_enabled": true, "next_dnd_start_ts": now - 60, "next_dnd_end_ts": now + 3600, "snooze_enabled": false}
+	fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		switch method {
+		case "dnd.endDnd":
+			night["next_dnd_start_ts"], night["next_dnd_end_ts"] = now+80000, now+90000
+			fallthrough
+		case "dnd.endSnooze":
+			asked = append(asked, method)
+			return map[string]any{"ok": true}, true
+		case "dnd.info":
+			return night, true
+		}
+		return nil, false
+	})
+	ctx := context.Background()
+	a.SetDNDStatus(DNDStatus{DNDEnabled: true, NextStart: now - 60, NextEnd: now + 3600, SnoozeEnabled: true, SnoozeEnd: now + 600})
+	for i, want := range []bool{true, false} { // the schedule's goes on after the first
+		if err := a.EndPause(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if a.DNDHeld() != want {
+			t.Errorf("after ending %d, paused is %v", i+1, !want)
+		}
+	}
+	if !slices.Equal(asked, []string{"dnd.endSnooze", "dnd.endDnd"}) {
+		t.Errorf("asked for %q", asked)
+	}
 }

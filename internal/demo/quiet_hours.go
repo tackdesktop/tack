@@ -8,6 +8,9 @@ import (
 // Quiet hours: Preferences > Availability says when notifications may come,
 // and dnd.info answers with the pause that is on, or comes next.
 
+// quietOver is the preference with the end of the pause that was ended before it.
+const quietOver = "tack_quiet_over"
+
 // quietPrefs reads the schedule's preferences.
 type quietPrefs func(name string) string
 

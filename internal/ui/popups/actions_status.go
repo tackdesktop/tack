@@ -635,10 +635,7 @@ func (s *actStatus) clearStatus() {
 		return
 	}
 	canonical, exp := s.canonical, s.keepExp
-	run(s.h, func(ctx context.Context) (bool, error) { return actClearStatus(ctx, a, canonical, exp) }, func(ended bool, err error) {
-		if err == nil && ended {
-			actDNDUntil = time.Time{}
-		}
+	run(s.h, func(ctx context.Context) (bool, error) { return actClearStatus(ctx, a, canonical, exp) }, func(_ bool, err error) {
 		if err != nil && elsewhere(s.h) {
 			s.h.Toast(nsStatus.T("Something went wrong. Please try again later."))
 		}
@@ -715,19 +712,11 @@ func (s *actStatus) save() bool {
 			st = core.DNDStatus{}
 		}
 		return actApplyDND(ctx, a, st, dnd, time.Now())
-	}, func(snoozed bool, err error) {
+	}, func(_ bool, err error) {
 		if err != nil { // updateCustomStatus swallows a failed save (.catch(noop))
 			if elsewhere(h) { // where it is refused more often
 				h.Toast(nsStatus.T("Something went wrong. Please try again later."))
 			}
-			return
-		}
-		if snoozed {
-			if sv.Exp > 0 {
-				actDNDUntil = time.Unix(sv.Exp, 0)
-			}
-		} else if !pause {
-			actDNDUntil = time.Time{}
 		}
 	})
 	return true

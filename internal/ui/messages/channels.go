@@ -26,8 +26,7 @@ type chanEntry struct {
 }
 
 var (
-	chanMu    sync.Mutex
-	chanNames = map[string]chanEntry{}
+	chanMu sync.Mutex // each hub's names, which count by its own revisions
 	// chanFrame is the users revision this frame's rows resolve with (set
 	// by layoutList; UI goroutine): names announced after it wait.
 	chanFrame uint64
@@ -35,8 +34,9 @@ var (
 
 // channelName returns the display name for id, starting a lookup if needed.
 func channelName(h Host, id string) (string, bool) {
+	hb := hubFor(h)
 	chanMu.Lock()
-	e, asked := chanNames[id]
+	e, asked := hb.names[id]
 	chanMu.Unlock()
 	if asked {
 		// ours to announce, even once the store has the conversation
@@ -53,10 +53,7 @@ func channelName(h Host, id string) (string, bool) {
 	if r := app.ConvRef(id); r.Name != "" && r.Name != id {
 		return r.Name, true
 	}
-	chanMu.Lock()
-	chanNames[id] = chanEntry{}
-	chanMu.Unlock()
-	hb := hubFor(h)
+	hb.name(id, chanEntry{})
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -83,13 +80,20 @@ func announceChannel(hb *hub, id, name string) {
 	hb.mu.Lock()
 	at := hb.userRv + 1
 	hb.mu.Unlock()
-	chanMu.Lock()
-	chanNames[id] = chanEntry{name: name, at: at}
-	chanMu.Unlock()
+	hb.name(id, chanEntry{name: name, at: at})
 	hb.mu.Lock()
 	hb.userRv++
 	hb.mu.Unlock()
 	hb.invalidate()
+}
+
+func (hb *hub) name(id string, e chanEntry) {
+	chanMu.Lock()
+	defer chanMu.Unlock()
+	if hb.names == nil {
+		hb.names = map[string]chanEntry{}
+	}
+	hb.names[id] = e
 }
 
 // hiddenChannel marks a channel conversations.info doesn't show the viewer.

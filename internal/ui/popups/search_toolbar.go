@@ -465,7 +465,7 @@ func (p *SearchPopover) tbFocus(gtx layout.Context) bool {
 // srForgetQuery drops q from the session's own query list.
 func srForgetQuery(q string) {
 	srMu.Lock()
-	srRecentQs = slices.DeleteFunc(srRecentQs, func(x string) bool { return x == q })
+	srNow.qs = slices.DeleteFunc(srNow.qs, func(x string) bool { return x == q })
 	srMu.Unlock()
 }
 

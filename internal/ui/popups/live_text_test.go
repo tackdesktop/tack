@@ -186,7 +186,7 @@ func TestSearchCardForeignPermalinkOpensBrowser(t *testing.T) {
 		t.Errorf("the foreign permalink navigated to %q", h.navs)
 	}
 	srMu.Lock()
-	recents := slices.Clone(srRecentConvs)
+	recents := slices.Clone(srNow.convs)
 	srMu.Unlock()
 	if slices.Contains(recents, "C0FOREIGN01") {
 		t.Errorf("the foreign conversation is a recent one: %q", recents)

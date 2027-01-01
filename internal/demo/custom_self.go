@@ -86,6 +86,14 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		st := w.snoozeStatus()
 		st["ok"] = true
 		return st, true
+	case "dnd.endDnd": // the schedule's pause, this time
+		if from, to, ok := w.quietHours(time.Now()); ok && !from.After(time.Now()) {
+			w.fs.SetPrefs(map[string]any{quietOver: int(to.Unix())})
+		}
+		w.tellQuiet()
+		st := w.snoozeStatus()
+		st["ok"] = true
+		return st, true
 	case "users.prefs.set":
 		if f.Get("name") == focusPref && !w.focusMode(s, f) {
 			return refused()
@@ -267,12 +275,17 @@ func (w *World) snoozeStatus() map[string]any {
 // one that comes next; ok is whether there is a schedule.
 func (w *World) quietHours(now time.Time) (from, to time.Time, ok bool) {
 	prefs := w.fs.Prefs()
-	return quietPrefs(func(name string) string {
+	p := quietPrefs(func(name string) string {
 		if v := prefs[name]; v != nil {
 			return fmt.Sprint(v)
 		}
 		return ""
-	}).quiet(now)
+	})
+	from, to, ok = p.quiet(now)
+	if ok && !from.After(now) && w.endsAt(quietOver) == to.Unix() {
+		return p.quiet(to)
+	}
+	return from, to, ok
 }
 
 // tellQuiet tells the client when the pause its schedule makes isn't the one

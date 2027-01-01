@@ -683,11 +683,28 @@ func srFlatten(s string) string {
 
 // ---- recents (memory only) ----
 
+// srRecentOf is a workspace's: what was looked for in one isn't shown in another.
+type srRecentOf struct {
+	convs, qs []string           // most recent first
+	places    map[string]srPlace // "view:<page>" -> its row
+	current   string             // the open place: Recent places leaves it out
+}
+
 var (
-	srMu          sync.Mutex
-	srRecentConvs []string // most recent first
-	srRecentQs    []string
+	srMu    sync.Mutex
+	srNow   = &srRecentOf{} // the one in front's
+	srEvery = map[string]*srRecentOf{"": srNow}
 )
+
+// InFront says which workspace is in front.
+func InFront(key string) {
+	srMu.Lock()
+	defer srMu.Unlock()
+	if srNow = srEvery[key]; srNow == nil {
+		srNow = &srRecentOf{}
+		srEvery[key] = srNow
+	}
+}
 
 const (
 	srMaxRecentConvs = 12
@@ -718,17 +735,12 @@ func RecordRecentConversation(id string) {
 		return
 	}
 	srMu.Lock()
-	srRecentConvs = srPush(srRecentConvs, id, srMaxRecentConvs, false)
+	srNow.convs = srPush(srNow.convs, id, srMaxRecentConvs, false)
 	srMu.Unlock()
 }
 
 // srPlace is a page in Recent places (Slack's view-navigation rows).
 type srPlace struct{ title, icon string }
-
-var (
-	srPlaces  = map[string]srPlace{} // "view:<page>" -> its row
-	srCurrent string                 // the open place: Recent places leaves it out
-)
 
 // RecordRecentPlace is the ui root's navigation hook: id is a
 // conversation id or "view:<page>" with the page's title and icon.
@@ -740,10 +752,13 @@ func RecordRecentPlace(id, title, icon string) {
 	}
 	srMu.Lock()
 	if strings.HasPrefix(id, "view:") {
-		srPlaces[id] = srPlace{title, icon}
+		if srNow.places == nil {
+			srNow.places = map[string]srPlace{}
+		}
+		srNow.places[id] = srPlace{title, icon}
 	}
-	srCurrent = id
-	srRecentConvs = srPush(srRecentConvs, id, srMaxRecentConvs, false)
+	srNow.current = id
+	srNow.convs = srPush(srNow.convs, id, srMaxRecentConvs, false)
 	srMu.Unlock()
 }
 
@@ -751,14 +766,14 @@ func RecordRecentPlace(id, title, icon string) {
 func srPlaceOf(id string) (srPlace, bool) {
 	srMu.Lock()
 	defer srMu.Unlock()
-	p, ok := srPlaces[id]
+	p, ok := srNow.places[id]
 	return p, ok
 }
 
 func srCurrentPlace() string {
 	srMu.Lock()
 	defer srMu.Unlock()
-	return srCurrent
+	return srNow.current
 }
 
 // srRecordQuery remembers a submitted search (memory only).
@@ -768,14 +783,14 @@ func srRecordQuery(q string) {
 		return
 	}
 	srMu.Lock()
-	srRecentQs = srPush(srRecentQs, q, srMaxRecentQs, true)
+	srNow.qs = srPush(srNow.qs, q, srMaxRecentQs, true)
 	srMu.Unlock()
 }
 
 func srRecents() (convs, queries []string) {
 	srMu.Lock()
 	defer srMu.Unlock()
-	return append([]string(nil), srRecentConvs...), append([]string(nil), srRecentQs...)
+	return append([]string(nil), srNow.convs...), append([]string(nil), srNow.qs...)
 }
 
 // srShortDay is the compact time on quick-switcher message cards

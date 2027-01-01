@@ -202,7 +202,11 @@ func (a *App) quickState(k quickKey) []menubar.Entry {
 		return func() {
 			ctx, cancel := context.WithTimeout(b.ctx, 20*time.Second)
 			defer cancel()
-			if err := b.core.SetDND(ctx, minutes()); err != nil {
+			end := b.core.EndPause
+			if n := minutes(); n > 0 {
+				end = func(ctx context.Context) error { return b.core.SetDND(ctx, n) }
+			}
+			if err := end(ctx); err != nil {
 				log.Printf("ui: pausing notifications from the menu: %v", err)
 				a.Post(func() { a.Toast(quickText("Couldn’t change notifications", "Não deu para mudar as notificações")) })
 			}

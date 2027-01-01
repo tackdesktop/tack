@@ -188,6 +188,7 @@ func (a *App) Attach(c *core.App, cacheDir string) {
 	}
 	a.data = newBackend(c, cacheDir)
 	a.brandFor(c)
+	popups.InFront(WorkspaceKey(c))
 	if key := WorkspaceKey(c); key != "" {
 		a.bgs.unreadMu.Lock()
 		delete(a.bgs.unreads, key)

@@ -207,7 +207,8 @@ type typingEntry struct {
 }
 
 type hub struct {
-	stop   func() // ends its subscription to core's events
+	stop   func()               // ends its subscription to core's events
+	names  map[string]chanEntry // the channels' it looked up (channels.go, under chanMu)
 	h      Host
 	beside Host // the window beside the main one while it shows a list (beside.go)
 	app    *core.App

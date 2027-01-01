@@ -44,12 +44,6 @@ var (
 	UpdateItemLabel func() (string, bool)
 )
 
-// actDNDUntil is when the viewer's notification snooze ends (zero = not
-// snoozed), as set by this package. UI goroutine only.
-var actDNDUntil time.Time
-
-func actPaused(now time.Time) bool { return !actDNDUntil.IsZero() && now.Before(actDNDUntil) }
-
 func actPreferences(h Host) func() {
 	return func() {
 		if OpenPreferences != nil {
@@ -358,16 +352,7 @@ func ItemsFromTemplate(th *theme.Theme, list []any, base []MenuItem) []MenuItem 
 	return menuFromTemplate(th, list, base)
 }
 
-// actMuteSet remembers mutes done here until core's conversation catches
-// up (UI goroutine only).
-var actMuteSet = map[string]bool{}
-
-func actIsMuted(h Host, ch string) bool {
-	if m, ok := actMuteSet[ch]; ok {
-		return m
-	}
-	return cxMuted(h, ch)
-}
+func actIsMuted(h Host, ch string) bool { return cxMuted(h, ch) }
 
 // actToggleStar stars/unstars ch (cxStar, then cxNoteStar on success).
 func actToggleStar(h Host, ch, noun string) {
@@ -403,7 +388,6 @@ func actToggleMute(h Host, ch, noun string) {
 			log.Printf("popups: mute: %v", err) // setChannelNotificationOverrideAndCallApi: reverted and logged, no toast
 			return
 		}
-		actMuteSet[ch] = mute
 		what := i18n.L(strings.ToUpper(noun[:1]) + noun[1:])
 		if mute {
 			h.Toast(i18n.F("{what} muted", "what", what))
@@ -780,8 +764,7 @@ func NewUserMenu(h Host, anchor image.Point) *Menu {
 	}
 	away := self.Presence == "away"
 	hasStatus := self.StatusText != "" || self.StatusEmoji != ""
-	now := time.Now()
-	paused := actPaused(now)
+	paused := h.Core() != nil && h.Core().DNDHeld()
 
 	var menu *Menu
 	var clearBtn widget.Clickable
@@ -912,12 +895,11 @@ func NewUserMenu(h Host, anchor image.Point) *Menu {
 				h.Toast("Not connected yet")
 				return
 			}
-			run(h, func(ctx context.Context) (struct{}, error) { return struct{}{}, a.SetDND(ctx, 0) }, func(_ struct{}, err error) {
+			run(h, func(ctx context.Context) (struct{}, error) { return struct{}{}, a.EndPause(ctx) }, func(_ struct{}, err error) {
 				if err != nil {
 					log.Printf("popups: dnd.endSnooze: %v", err) // endDndSnooze logs "Failed to turn off DND (SNOOZE)", no toast
 					return
 				}
-				actDNDUntil = time.Time{}
 				h.Toast("Notifications resumed")
 			})
 		}}, Sep())
@@ -1044,7 +1026,6 @@ func actSnooze(h Host, n int) {
 			log.Printf("popups: dnd.setSnooze: %v", err) // snoozeNotifications logs "Failed to snooze notifications", no toast
 			return
 		}
-		actDNDUntil = time.Now().Add(time.Duration(n) * time.Minute)
 		h.Toast("Notifications paused")
 	})
 }

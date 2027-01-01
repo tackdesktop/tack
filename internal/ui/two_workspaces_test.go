@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // tradingPlaces is a window with Teams and a Slack workspace in it, both
@@ -270,5 +272,72 @@ func TestBackAndForth(t *testing.T) {
 				t.Errorf("side %d keeps what was written in the other: %s", i, d.Blocks)
 			}
 		}
+	}
+}
+
+// What is asked for in a workspace, and how it is, is its own: the last conversation opened,
+// the pause of its notifications, also one the schedule makes, and what is muted in it. And
+// the menus say how it is now, wherever it was changed.
+func TestEachWorkspaceIsItsOwn(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	ctx := context.Background()
+	teams, slack := w.sides[0].core, w.sides[1].core
+	var has func(items []popups.MenuItem, key string) bool
+	has = func(items []popups.MenuItem, key string) bool {
+		return slices.ContainsFunc(items, func(it popups.MenuItem) bool { return it.Key == key || has(it.Sub, key) })
+	}
+	paused := func() bool {
+		return has(popups.NewUserMenu(w.a, image.Pt(10, 10)).Items(), popups.LabelKey("Resume notifications"))
+	}
+	first, second := w.sides[0].chans()[0], w.sides[1].chans()[0]
+	w.openChannel(first)
+	if got := popups.LatestConversation(); got != first {
+		t.Errorf("the last conversation is %q, not %q", got, first)
+	}
+	if err := teams.SetDND(ctx, 30); err != nil {
+		t.Fatal(err)
+	}
+	w.until("the pause in the menu", 5*time.Second, paused)
+	w.swap()
+	if got := popups.LatestConversation(); got == first {
+		t.Error("the last conversation is the other workspace's")
+	}
+	if paused() {
+		t.Error("the other workspace's pause is in the menu")
+	}
+	w.openChannel(second)
+	w.swap()
+	if !paused() {
+		t.Error("the pause isn't in the menu of its workspace any more")
+	}
+	if err := teams.EndPause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.until("the pause to go", 5*time.Second, func() bool { return !paused() })
+
+	// outside the hours notifications may come in, and then only this time
+	w.sides[0].fs.SetPrefs(map[string]any{"dnd_enabled": true, "dnd_days": "every_day",
+		"dnd_end_hour": time.Now().Add(2 * time.Hour).Format("15:04"), "dnd_start_hour": time.Now().Add(-2 * time.Hour).Format("15:04")})
+	if err := teams.LoadDND(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !paused() {
+		t.Fatal("no pause outside the hours")
+	}
+	if err := teams.EndPause(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if teams.DNDHeld() || paused() {
+		t.Error("the schedule's pause goes on")
+	}
+
+	if err := teams.Mute(ctx, first, true); err != nil {
+		t.Fatal(err)
+	}
+	w.until("it muted", 5*time.Second, func() bool { return popups.IsMuted(w.a, first) })
+	w.world.SetMuted(first, false)
+	w.until("it heard again, from elsewhere", 10*time.Second, func() bool { return !popups.IsMuted(w.a, first) })
+	if slack.DNDHeld() {
+		t.Error("the other workspace is paused")
 	}
 }

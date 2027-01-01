@@ -9,7 +9,7 @@ import "strings"
 func LatestConversation() string {
 	srMu.Lock()
 	defer srMu.Unlock()
-	for _, id := range srRecentConvs {
+	for _, id := range srNow.convs {
 		if id != "" && !strings.HasPrefix(id, "view:") {
 			return id
 		}

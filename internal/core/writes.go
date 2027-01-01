@@ -878,6 +878,18 @@ func (a *App) SetDND(ctx context.Context, minutes int) error {
 	return nil
 }
 
+// EndPause resumes the notifications: it ends the pause that was asked for, else the one
+// the schedule makes, up to its end (endDndSnooze, endDndSchedule).
+func (a *App) EndPause(ctx context.Context) error {
+	if a.snoozing(ctx) || !a.DNDActive(ctx) {
+		return a.SetDND(ctx, 0)
+	}
+	if err := a.C.Call(ctx, "dnd.endDnd", nil, nil); err != nil {
+		return err
+	}
+	return a.LoadDND(ctx)
+}
+
 // Command runs a slash command as executeCommand does: CheckCommand first
 // (handleSlashCommand's workspace pick, isSlashCommandEnabled;
 // slash_enabled.go) unless the caller ran it, then /topic and, in a
