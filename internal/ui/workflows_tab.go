@@ -48,6 +48,7 @@ type wfTabState struct {
 	loaded  bool
 	stale   bool      // reload, still showing the last answer
 	seen    time.Time // the last frame the tab was on screen
+	drawn   uint64    // the window's frame then
 	loading bool
 	tab     core.WorkflowsTab
 	err     error
@@ -174,10 +175,10 @@ func (a *App) layoutWorkflowsTab(gtx layout.Context, ch string) layout.Dimension
 	cl := popups.ColorsOf(th)
 	theme.Fill(gtx, image.Rectangle{Max: sz}, cl.BgAlt) // --dt_color-base-sec
 	st := a.wfTab(ch)
-	if !st.seen.IsZero() && gtx.Now.Sub(st.seen) > 2*time.Second {
+	if seq := a.FrameSeq(); !st.seen.IsZero() && seq-st.drawn > 1 && gtx.Now.Sub(st.seen) > 2*time.Second {
 		st.stale = true // opened again: the stores refetch (maybeRefetch)
 	}
-	st.seen = gtx.Now
+	st.seen, st.drawn = gtx.Now, a.FrameSeq()
 	a.loadWorkflowsTab(ch, st)
 	st.mu.Lock()
 	tab, loaded := st.tab, st.loaded

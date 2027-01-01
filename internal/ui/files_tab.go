@@ -8,10 +8,12 @@ package ui
 // (useTabIconProps: canvas-browser-filled while selected).
 
 import (
+	"strings"
 	"sync"
 
 	"gioui.org/layout"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/views"
 )
 
@@ -65,6 +67,19 @@ func (a *App) filesTab(ch string) *views.ChannelFiles {
 		tabs[ch] = v
 	}
 	return v
+}
+
+// noteForFiles has a channel's Files & links follow a message that brings some. In Slack
+// they are a search's, which has them only later.
+func (a *App) noteForFiles(ev core.Event) {
+	if c := a.Core(); c == nil || !c.NotSlack || ev.Msg == nil {
+		return
+	}
+	m, _ := filesTabs.Load(a)
+	tabs, _ := m.(map[string]*views.ChannelFiles)
+	if v := tabs[ev.Channel]; v != nil && (ev.Msg.NoteFiles != nil || strings.Contains(ev.Msg.Text, "http")) {
+		v.Stale()
+	}
 }
 
 // isFilesTab: a tab-bar entry is the Files & links tab.

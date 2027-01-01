@@ -5,6 +5,8 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/unit"
+
+	"github.com/some-du6e/clack/internal/ui/slackc"
 )
 
 // The Files & links tab's peek: FilesTabPeek (boot-shared q5Cv, build
@@ -115,6 +117,7 @@ func (v *ChannelFiles) ensureLoaded() {
 	v.fv.drainDone()
 	if !v.started {
 		v.started = true
+		v.drawn = slackc.FrameSeq() // Layout is next: it doesn't ask for them again
 		v.Refresh()
 	}
 	v.media.apply(v.fv)

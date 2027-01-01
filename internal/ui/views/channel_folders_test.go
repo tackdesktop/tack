@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -395,5 +396,63 @@ func TestFolderEmptyPages(t *testing.T) {
 	e.until(t, "it again", func() bool { return v.folders.taken && !v.folders.data.busy() })
 	if n := asks.Load() - was; n != cfPagesAgain {
 		t.Errorf("%d requests", n)
+	}
+}
+
+// A message that brings a file, or a link, has the lists read again in their place, and the
+// tab's peek reads them once.
+func TestChannelFilesFollow(t *testing.T) {
+	v, h, e, fs := cfView(t, false)
+	var asks atomic.Int32
+	fs.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m == "search.modules.files" || m == "conversations.searchLinks" {
+			asks.Add(1)
+		}
+		return nil, false
+	})
+	settled := func() {
+		for v.media.data.busy() || v.files.data.busy() || v.links.data.busy() {
+			time.Sleep(5 * time.Millisecond)
+		}
+		e.frame()
+	}
+	settled()
+	e.frame()
+	if asks.Load() != 0 {
+		t.Fatalf("with nothing new: %d requests", asks.Load())
+	}
+	rows := len(v.files.items)
+	v.Stale()
+	v.Stale()
+	e.frame()
+	if len(v.files.items) != rows {
+		t.Errorf("while it is read: %d rows, they were %d", len(v.files.items), rows)
+	}
+	settled()
+	settled()
+	first := asks.Load()
+	if first != 3 || v.stale.Load() {
+		t.Errorf("after a message: %d requests", first)
+	}
+	v.files.page = 2 // somebody went on reading
+	v.Stale()
+	e.frame()
+	settled()
+	if got := asks.Load() - first; got != 2 {
+		t.Errorf("with one past its first page: %d requests", got)
+	}
+
+	p := NewChannelFiles(h, v.ch)
+	p.preview = true
+	asks.Store(0)
+	e.draw = func(gtx layout.Context) { slackc.Frame(gtx); p.PeekHeight(gtx); p.Layout(gtx) }
+	e.frame()
+	for p.media.data.busy() || p.files.data.busy() || p.links.data.busy() {
+		time.Sleep(5 * time.Millisecond)
+	}
+	e.frame()
+	e.frame()
+	if asks.Load() != first {
+		t.Errorf("the peek: %d requests, the tab has %d", asks.Load(), first)
 	}
 }

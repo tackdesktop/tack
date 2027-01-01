@@ -898,6 +898,7 @@ func (b *backend) handle(a *App, ev core.Event) {
 			changed = b.setCount(ev.Channel, *ev.Count)
 		}
 		b.maybeNotify(a, ev)
+		a.noteForFiles(ev)
 	case "update":
 		// messageChanged: under defer_notification_3p_streaming the message
 		// whose chat stream just ended gets the notification it was held

@@ -76,7 +76,9 @@ func (t *tackRun) keepDraftsLater() {
 			err = t.keepDraftsIfOn(key)
 		}
 		if err == nil {
-			log.Print("teams: arquivos de rascunhos: agora dá")
+			if (keeping{t}).On() {
+				log.Print("teams: arquivos de rascunhos: agora dá")
+			}
 			return
 		}
 		log.Printf("teams: arquivos de rascunhos: %v", err)

@@ -11,12 +11,13 @@ import (
 	"time"
 
 	tcore "github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // A channel's folders are in its files tab, and open there.
 func TestTackChannelFolders(t *testing.T) {
 	dir := os.Getenv("FOLDERS_SHOTS_DIR")
-	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	e, s, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
 	a, ch := e.a, ids["engenharia-geral"]
 	if ch == "" {
 		t.Fatalf("no such channel in %v", ids)
@@ -53,6 +54,8 @@ func TestTackChannelFolders(t *testing.T) {
 		}
 	}
 	shows("the tab", "Pastas", "Mídia")
+	s.World.Receive(ch, slack.Message{User: ids["Ana Modelo"], Files: []slack.File{{ID: "FNEW", Name: "Chegou agora.pdf", Title: "Chegou agora.pdf", Filetype: "pdf", Mimetype: "application/pdf", Size: 2048}}})
+	shows("one that came meanwhile", "Chegou agora.pdf")
 	v := a.filesTab(ch)
 	v.ShowFolders()
 	shows("the channel's folder", "engenharia-geral", "Atas", "Arquitetura", "2 itens", "Orçamento.xlsx")

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.23
+
+**People**
+
+- Who can't answer now is said over the message field, before you write, as in Slack: that they are **out of office** and until when, or that their **notifications are paused**. In a group it names who is away.
+- Their automatic reply is in their card and in their profile, with the day they return, and opens in full there. You don't have to write to somebody to know who answers for them.
+- Who has their notifications paused has Slack's **z** beside their picture in the sidebar too. A green dot said that they were there to be called.
+- The day somebody returns shows also when they wrote a status message of their own.
+
+**Files**
+
+- **Files & links**, when it is open, has what comes in the conversation at once. It was there only after you left the tab and came back.
+
 ## 0.9.22
 
 **Files**

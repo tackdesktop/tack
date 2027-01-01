@@ -42,6 +42,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/io/key"
@@ -153,7 +154,8 @@ type ChannelFiles struct {
 	cells []cfCell // last frame's media cells (keyboard)
 	gridW int
 	seen  time.Time
-	drawn uint64 // the window's frame then
+	drawn uint64      // the window's frame then
+	stale atomic.Bool // something came that they may have
 
 	sug       cfSuggest // the search's suggestions (channel_files_more.go)
 	gridColsN int       // the media grid's columns last frame
@@ -187,6 +189,30 @@ func (v *ChannelFiles) Refresh() {
 	v.loadFiles(&v.media, true, 1)
 	v.loadFiles(&v.files, false, 1)
 	v.loadLinks(1)
+	if v.typ == cfFolders {
+		v.loadFolder("")
+	}
+}
+
+// Stale says that a message came, or changed, with what these lists have. Any goroutine.
+func (v *ChannelFiles) Stale() { v.stale.Store(true) }
+
+// freshen reads again what is shown, in its place. A list that was read past its first page
+// is left as it is, and so is what is being read: it is soon enough then.
+func (v *ChannelFiles) freshen() {
+	if v.media.data.busy() || v.files.data.busy() || v.links.data.busy() || v.folders.data.busy() {
+		return
+	}
+	v.stale.Store(false)
+	if v.media.page <= 1 {
+		v.loadFiles(&v.media, true, 1)
+	}
+	if v.files.page <= 1 {
+		v.loadFiles(&v.files, false, 1)
+	}
+	if v.links.page <= 1 {
+		v.loadLinks(1)
+	}
 	if v.typ == cfFolders {
 		v.loadFolder("")
 	}
@@ -382,6 +408,8 @@ func (v *ChannelFiles) update(gtx C) {
 	if !v.started || frame-v.drawn > 1 && gtx.Now.Sub(v.seen) > 2*time.Second {
 		v.started = true
 		v.Refresh()
+	} else if v.stale.Load() {
+		v.freshen()
 	}
 	v.seen, v.drawn = gtx.Now, frame
 	v.media.apply(v.fv)
