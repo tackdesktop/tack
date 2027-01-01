@@ -23,7 +23,7 @@ func MarkDownloaded(path, _ string) {
 	b[8] = b[8]&0x3f | 0x80
 	uuid := strings.ToUpper(fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]))
 	ts := strconv.FormatInt(time.Now().Unix(), 16)
-	cmd := exec.Command("/usr/bin/xattr", "-w", "com.apple.quarantine", "0002;"+ts+";Clack;"+uuid, path)
+	cmd := exec.Command("/usr/bin/xattr", "-w", "com.apple.quarantine", "0002;"+ts+";"+ProductName+";"+uuid, path)
 	cmd.Env = []string{}
 	cmd.WaitDelay = 2 * time.Second
 	_ = cmd.Run()

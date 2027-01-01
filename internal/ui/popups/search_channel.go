@@ -400,16 +400,23 @@ func (v *SearchInChannel) body(gtx layout.Context, th *theme.Theme, cl *Colors, 
 				return text(gtx, th, 13, theme.Regular, sec, nsSearch.T("Not searching in this channel?"))
 			})
 		})
-		at(gtx, image.Pt(pad+d.Size.X+dp(gtx, 4), 0), func(gtx layout.Context) layout.Dimensions {
+		// on a line of its own where the two don't fit, as a flex row wraps: cut,
+		// it was the end of it that went, with its key
+		lp, label := image.Pt(pad+d.Size.X+dp(gtx, 4), 0), srcFullLabel()
+		if lp.X+th.Measure(gtx, 13, theme.Regular, label) > w-pad {
+			lp = image.Pt(pad, lh)
+		}
+		at(gtx, lp, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Constraints{Max: image.Pt(max(1, w-pad-lp.X), lh)}
 			return clickBox(gtx, &v.fullBtn, nil, func(gtx layout.Context) layout.Dimensions {
 				return vcenter(gtx, lh, func(gtx layout.Context) layout.Dimensions {
-					return text(gtx, th, 13, theme.Regular, cl.Link, srcFullLabel())
+					return text(gtx, th, 13, theme.Regular, cl.Link, label)
 				})
 			})
 		})
 		// the "empty-state" row under the label (p-explorer_section--align:
 		// padding-bottom 16)
-		v.emptyState(gtx, th, cl, w, lh+dp(gtx, 16))
+		v.emptyState(gtx, th, cl, w, lp.Y+lh+dp(gtx, 16))
 		return layout.Dimensions{Size: gtx.Constraints.Max}
 	}
 

@@ -20,10 +20,12 @@
 
 - A dialog left open stays with its workspace when another one comes in front, as on a click on a notification, and is there again with it. It went along, and what you did in it was done in the other.
 - The icon at the top left is the one of the workspace you're in. With a slow connection it was still the other's.
+- Messages at the bottom of the window, and the question the Mac asks before it opens a download, say Tack. Some said Clack, the project it comes from.
 
 **Search**
 
 - Recent searches, places and shortcuts are each workspace's own. What you had looked for in one was offered in the other.
+- In Portuguese, the title of a search in a channel said "em" twice, and the link to the whole search was in English on a Mac. In a narrow pane the link is on a line of its own: its end was cut.
 
 **Speed**
 

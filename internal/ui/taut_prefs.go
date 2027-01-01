@@ -222,7 +222,7 @@ func (p *tautPage) label(gtx layout.Context, size unit.Sp, w font.Weight, col co
 }
 
 func (p *tautPage) para(gtx layout.Context, size, lh unit.Sp, col color.NRGBA, s string) layout.Dimensions {
-	return p.a.th.Layout(gtx, theme.TextStyle{Size: size, LineHeight: lh, Color: col, Wrap: text.WrapWords}, s)
+	return p.a.th.Layout(gtx, theme.TextStyle{Size: size, LineHeight: lh, Color: col, Wrap: text.WrapWords}, named(s))
 }
 
 // linkButton is Taut's LinkButton: link-colored text, underlined on hover.
@@ -1465,7 +1465,7 @@ func (p *tautPage) aboutScreen(f *flow, t *taut.Taut, s taut.Settings) {
 	p.fieldGap(f)
 	p.legend(f, "Credits")
 	f.put(0, func(gtx layout.Context) layout.Dimensions {
-		return p.mrkdwn(gtx, "credit.layer", aboutLayer, false, cl.fg)
+		return p.mrkdwn(gtx, "credit.layer", named(aboutLayer), false, cl.fg)
 	})
 	var entries []pluginlib.Entry
 	if lib := p.a.pluginLib(); lib != nil {

@@ -36,6 +36,10 @@ import (
 	"github.com/some-du6e/clack/internal/slack"
 )
 
+// ProductName is the app's name, which the system says the file is from as it asks before
+// opening it (ui.SetAppName).
+var ProductName = "Clack"
+
 // DownloadState is a download's downloadState: Electron's
 // DownloadItem.getState(), with "paused" for a paused item (isPaused) and
 // "not_started" until the item exists (START_DOWNLOAD).

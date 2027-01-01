@@ -65,6 +65,7 @@ func named(s string) string { return strings.ReplaceAll(i18n.L(s), "Clack", AppN
 // SetAppName renames the product before the window opens (the Teams app).
 func SetAppName(n string) {
 	AppName, popups.AppName, huddleui.AppName = n, n, n
+	core.ProductName = n
 	popups.SetAppName(n)
 	views.SetAppName(n)
 	clackNav.label, emptyModel.TeamName = n, n
@@ -1551,7 +1552,7 @@ func (a *App) toastGone() {
 // Toast shows a short message at the bottom of the window.
 func (a *App) Toast(text string) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: i18n.L(text), until: time.Now().Add(3500 * time.Millisecond)}
+	a.toast = toastState{text: named(text), until: time.Now().Add(3500 * time.Millisecond)}
 	a.Invalidate()
 }
 
@@ -1559,7 +1560,7 @@ func (a *App) Toast(text string) {
 // conversations muted or marked read); undo runs once, on click.
 func (a *App) ToastUndo(text string, undo func()) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: i18n.L(text), until: time.Now().Add(6 * time.Second), undo: undo, btn: new(widget.Clickable)}
+	a.toast = toastState{text: named(text), until: time.Now().Add(6 * time.Second), undo: undo, btn: new(widget.Clickable)}
 	a.Invalidate()
 }
 
@@ -1567,7 +1568,7 @@ func (a *App) ToastUndo(text string, undo func()) {
 // "{title} restored." with View); do runs once, on click.
 func (a *App) ToastAction(text, label string, do func()) {
 	a.toastGone() // the toast it replaces has closed
-	a.toast = toastState{text: i18n.L(text), until: time.Now().Add(6 * time.Second), undo: do, btn: new(widget.Clickable), label: label}
+	a.toast = toastState{text: named(text), until: time.Now().Add(6 * time.Second), undo: do, btn: new(widget.Clickable), label: label}
 	a.Invalidate()
 }
 
