@@ -31,6 +31,7 @@ type chatLine struct {
 	root    int64 // the post it answers, in a channel
 	gone    bool
 	version int
+	client  string              // the number it was sent with
 	reacts  map[string][]string // key -> who, in order
 }
 
@@ -69,6 +70,8 @@ type writtenTeams struct {
 	clock int64
 	luck  *rand.Rand // what is read fails now and then, unless calm
 	calm  bool
+
+	meanwhile func() error // Tack's own look at what is new
 }
 
 func (w *writtenTeams) say(p *room, by, text string, root int64) *chatLine {
@@ -86,6 +89,9 @@ func (w *writtenTeams) raw(p *room, l *chatLine) obj {
 	m := obj{"id": id, "messagetype": "RichText/Html", "content": "<p>" + l.text + "</p>", "from": "https://x/v1/users/ME/contacts/" + l.by,
 		"conversationLink": "https://x/v1/users/ME/conversations/" + p.id, "version": l.id + int64(l.version)}
 	props := obj{}
+	if l.client != "" {
+		m["clientmessageid"] = l.client
+	}
 	if l.version > 1 {
 		props["edittime"] = strconv.FormatInt(l.id+int64(l.version), 10)
 	}
@@ -153,10 +159,24 @@ func (w *writtenTeams) answer(method, u, body string, _ bool) (int, string) {
 	if m[2] == "" && method == "POST" {
 		var in struct {
 			Content string `json:"content"`
+			Client  string `json:"clientmessageid"`
 		}
 		_ = json.Unmarshal([]byte(body), &in)
 		root, _ := strconv.ParseInt(thread, 10, 64)
+		lost := w.luck.Intn(12)
+		if lost == 0 && !w.calm { // it didn't get there
+			return http.StatusServiceUnavailable, "null"
+		}
 		l := w.say(p, me, strings.TrimSpace(tagsRe.ReplaceAllString(in.Content, "")), root)
+		l.client = in.Client
+		if lost < 4 && !w.calm { // what is read meanwhile has it already
+			w.mu.Unlock()
+			_ = w.meanwhile()
+			w.mu.Lock()
+		}
+		if lost == 1 && !w.calm { // it did, and nobody said so
+			return http.StatusGatewayTimeout, "null"
+		}
 		return out(obj{"OriginalArrivalTime": l.id})
 	}
 	if m[2] == "" {
@@ -178,6 +198,15 @@ func (w *writtenTeams) answer(method, u, body string, _ bool) (int, string) {
 	l := p.find(m[2])
 	if l == nil || l.gone && method != "GET" {
 		return http.StatusNotFound, "null"
+	}
+	if method != "GET" && !w.calm {
+		switch w.luck.Intn(12) {
+		case 0: // it didn't get there
+			return http.StatusServiceUnavailable, "null"
+		case 1: // it did, and nobody said so
+			did := out
+			out = func(v any) (int, string) { did(v); return http.StatusGatewayTimeout, "null" }
+		}
 	}
 	switch {
 	case method == "GET":
@@ -303,7 +332,14 @@ func talkModel(t *testing.T, r *rand.Rand, turns int) {
 		w.calm = on
 		w.mu.Unlock()
 	}
+	w.meanwhile = func() error {
+		p.mu.Unlock() // held around an answer
+		defer p.mu.Lock()
+		return b.poll(ctx, false)
+	}
 	peace(false)
+	type unsent struct{ ch, cid, text string }
+	var failed []unsent
 	var did []string
 	note := func(f string, args ...any) { did = append(did, fmt.Sprintf(f, args...)) }
 	self := b.userID(me)
@@ -375,8 +411,16 @@ func talkModel(t *testing.T, r *rand.Rand, turns int) {
 				text := fmt.Sprintf("h%d", r.Int63n(1e9))
 				note("%s: written here: %s (in %d)", name, text, root)
 				w.mu.Unlock()
-				if _, err := svc.Send(ctx, core.SendOpts{Channel: k.ch, Text: text, ThreadTS: ts}); err != nil {
-					t.Fatalf("send: %v\n%s", err, strings.Join(did, "\n"))
+				cid := fmt.Sprintf("client-%d", r.Int63())
+				if _, err := svc.Send(ctx, core.SendOpts{Channel: k.ch, Text: text, ThreadTS: ts, ClientMsgID: cid}); err != nil {
+					did = append(did, "    and it failed: "+err.Error())
+					failed = append(failed, unsent{k.ch, cid, text})
+				}
+				if len(failed) > 0 && r.Intn(2) == 0 { // Retry, where it is offered
+					f := failed[0]
+					failed = failed[1:]
+					_, err := svc.Resend(ctx, f.ch, f.cid)
+					note("    %s sent again: %v", f.text, err)
 				}
 				w.mu.Lock()
 			case n == 12:
@@ -481,6 +525,9 @@ func (w *writtenTeams) differs(k *room, svc *core.App, self string, call func(st
 		for _, m := range tl.Msgs {
 			if m.TS < oldest || m.Subtype == "tombstone" || m.ThreadTS != "" && m.ThreadTS != m.TS {
 				continue
+			}
+			if m.IsPending && !slices.ContainsFunc(want, func(s string) bool { return strings.Contains(s, strconv.Quote(m.Text)) }) {
+				continue // it failed, says so, and isn't there
 			}
 			got = append(got, shownHere(m, self))
 		}

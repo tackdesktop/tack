@@ -233,6 +233,19 @@ func unsure(err error) bool {
 	return err != nil && (!errors.As(err, &st) || st.status >= 500 || st.status == http.StatusRequestTimeout)
 }
 
+// doubted is the client's id for a send whose answer was lost, by the number Teams has of
+// it: the message came all the same, and the client shows one that failed in its place.
+func (b *Bridge) doubted(number string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for try := range b.doubt {
+		if n, err := clientID(try); err == nil && n == number {
+			return try
+		}
+	}
+	return ""
+}
+
 // tryOf names a send the client doesn't name: the same as last time when that
 // one may have arrived, which again tells.
 func (b *Bridge) tryOf(parts ...string) (key, try string, again bool) {
@@ -305,6 +318,8 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 		}
 	}
 	id := ""
+	b.doubting(try, true) // a read that comes meanwhile may have it before the answer does
+	defer func() { b.doubting(try, unsure(err)) }()
 	from, msg, note, whole := b.forwardOf(content)
 	if whole = whole && m.ThreadTS == "" && !again; whole { // what went wrong once goes as a text
 		ctx := context.WithValue(ctx, linksKey{}, b.links(ctx, note))
@@ -322,15 +337,19 @@ func (b *Bridge) sendHTML(ch string, m slack.Message, content string, ms []Menti
 		ctx := context.WithValue(ctx, linksKey{}, b.links(ctx, content))
 		id, err = b.remote.sendWith(ctx, conv, thread, content, b.nameOf(b.userID(b.tenant.Self)), ms, files, try)
 	}
-	b.mu.Lock()
-	if b.doubt[try] = unsure(err); !b.doubt[try] {
-		delete(b.doubt, try)
-	}
-	b.mu.Unlock()
 	if err != nil {
 		return "", logged(err)
 	}
 	return slackTS(id)
+}
+
+// doubting notes whether the send that the client knows by try may have arrived.
+func (b *Bridge) doubting(try string, may bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if delete(b.doubt, try); may && try != "" {
+		b.doubt[try] = true
+	}
 }
 
 // quoted is Teams' reply in a chat, which has no threads: the message being

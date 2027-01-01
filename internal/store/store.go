@@ -2186,6 +2186,34 @@ func (s *Store) HeldFile(id string) (slack.File, bool) {
 	return slack.File{}, false
 }
 
+// FindSent is the service's own copy of the message ch got from the viewer with the
+// client_msg_id cid, in the timeline or in a cached thread: not the one that waits for it.
+func (s *Store) FindSent(ch, cid string) (slack.Message, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	in := func(ms []slack.Message) (slack.Message, bool) {
+		for i := len(ms) - 1; i >= 0; i-- {
+			if ms[i].ClientMsgID == cid && !ms[i].IsPending {
+				return ms[i], true
+			}
+		}
+		return slack.Message{}, false
+	}
+	if t := s.timelines[ch]; t != nil {
+		if m, ok := in(t.Msgs); ok {
+			return m, true
+		}
+	}
+	for k, th := range s.threads {
+		if strings.HasPrefix(k, ch+"/") {
+			if m, ok := in(th); ok {
+				return m, true
+			}
+		}
+	}
+	return slack.Message{}, false
+}
+
 // ClientMsgIDs lists the client_msg_ids of ch's cached messages (timeline
 // and threads).
 func (s *Store) ClientMsgIDs(ch string) map[string]bool {

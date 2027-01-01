@@ -168,6 +168,29 @@ func TestSend(t *testing.T) {
 		}
 	})
 
+	// The answer to a send was lost, the message came while Retry was starting over, and the
+	// retry failed too: it is one message, that was sent.
+	for _, thread := range []string{"", "100.000001"} {
+		t.Run("EchoBetweenTwoTries"+thread, func(t *testing.T) {
+			a, f := testApp(t)
+			a.S.SetLatest("C1", []slack.Message{{TS: "100.000001", User: "U1"}}, false)
+			a.S.SetThread("C1", "100.000001", []slack.Message{{TS: "100.000001", User: "U1"}})
+			f.reply["chat.postMessage"] = `{"ok":false,"error":"restricted_action"}`
+			a.handle(rtm("message", map[string]any{"channel": "C1", "ts": "200.000001", "user": "USELF", "text": "hi", "client_msg_id": "same-id", "thread_ts": thread}))
+			m, err := a.Send(context.Background(), SendOpts{Channel: "C1", Text: "hi", ThreadTS: thread, ClientMsgID: "same-id"})
+			if err != nil || m.TS != "200.000001" {
+				t.Errorf("send ts=%s err=%v", m.TS, err)
+			}
+			in := a.S.Timeline("C1").Msgs
+			if thread != "" {
+				in, _ = a.S.Thread("C1", thread)
+			}
+			if len(in) != 2 || in[1].TS != "200.000001" {
+				t.Errorf("there are %d: %+v", len(in), in)
+			}
+		})
+	}
+
 	t.Run("MissingPostTimestampKeepsFailedMessage", func(t *testing.T) {
 		a, f := testApp(t)
 		a.S.SetLatest("C1", nil, false)

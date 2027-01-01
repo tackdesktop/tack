@@ -119,7 +119,7 @@ type Bridge struct {
 	focused, polled bool
 	behind          bool              // the last poll left something out
 	polledAt        time.Time         // the last one that didn't, by the wall clock
-	doubt           map[string]bool   // sends that may have arrived, by the client's id
+	doubt           map[string]bool   // sends that may have arrived, or are on their way, by the client's id
 	retry           map[string]string // and those the client doesn't name, by what they say
 	bornAt          string            // when this started, as a message id
 	wake            chan struct{}

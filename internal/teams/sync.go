@@ -201,6 +201,9 @@ func (b *Bridge) translate(raw rawMessage) (m slack.Message, root string, delete
 	if err != nil || !ok {
 		return m, "", false, false
 	}
+	if raw.ClientID != "" && mriOf(tm.From) == b.tenant.Self {
+		m.ClientMsgID = b.doubted(raw.ClientID)
+	}
 	if r := rootOf(tm); r != "" {
 		if root, err = slackTS(r); err != nil {
 			return m, "", false, false

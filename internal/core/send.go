@@ -176,6 +176,11 @@ func (a *App) sendAs(ctx context.Context, p *pendingSend, cid string) (Message, 
 		Broadcast: o.Broadcast, Blocks: o.Blocks, Attachments: o.Attachments, ClientMsgID: cid, BlocksOnly: o.BlocksOnly,
 		AgentMessageSourceType: o.AgentMessageSourceType})
 	if err != nil {
+		// an earlier try's echo may have come while nothing waited for it: Resend forgets
+		// that one before this one is known
+		if got, ok := a.S.FindSent(o.Channel, cid); ok {
+			a.confirmPending(o.Channel, &got)
+		}
 		a.mu.Lock()
 		confirmed := p.confirmed
 		if !confirmed && a.pending[cid] != p {

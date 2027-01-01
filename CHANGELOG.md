@@ -17,6 +17,7 @@
 - In a narrow thread the time goes under a long name, as in Slack. It was cut at the edge.
 - A reaction that you take back, put again and take back at once is gone for everybody. Only you saw it go, in Slack too.
 - The number of replies under a post is right when you answer while somebody else does. It stayed one short until you opened the channel again.
+- A message that got to Teams though its answer was lost on the way (the network, for a second) is one message. It was there twice: sent, and as one that failed, with **Retry**.
 - **Add people** has no field in a channel where only an owner can add them. It says who can.
 
 **Focus mode**
