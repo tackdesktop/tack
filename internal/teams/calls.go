@@ -335,6 +335,9 @@ func (b *Browser) Call(ctx context.Context, u string, hidden bool) error {
 	if !windowed {
 		return ErrNoWindow
 	}
+	if target != "" && hidden { // loaded already, and it stays out of sight
+		return nil
+	}
 	if target != "" && u == "" { // there already
 		if b.windowOf(ctx, target, "normal") == nil {
 			return b.call(ctx, "", "Target.activateTarget", obj{"targetId": target}, nil)

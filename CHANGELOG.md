@@ -25,6 +25,8 @@
 
 - A group with a name has it in the list of direct messages too, which had the names of its people.
 - While Tack opens, a group without a name had for a moment an internal one in the sidebar, made of everybody's names and dashes.
+- An app's card, and your own notes, led to two places that only Slack has: the app's settings, and the form to change your profile.
+- With windows allowed in the hidden browser, a second call that rang brought its window to the front.
 - A search that came from somebody's profile had its address as its title in the search box and the history.
 - Reacting from under a message could, rarely, draw a wrong count for a moment.
 

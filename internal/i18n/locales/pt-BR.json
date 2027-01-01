@@ -5078,6 +5078,7 @@
  "an inline object": "um objeto embutido",
  "and": "e",
  "and ": "e ",
+ "and 1-9": "e de 1 a 9",
  "and <l>{othersCount} {othersCount, plural, =1 {other} other {others}}</l>": "e <l>{othersCount} {othersCount, plural, =1 {outra pessoa} other {outras pessoas}}</l>",
  "and click message": "e clique na mensagem",
  "and repeats annually": "e se repete anualmente",

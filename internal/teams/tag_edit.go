@@ -550,7 +550,8 @@ func (b *Bridge) tagNow(ctx context.Context, team, id string) (Tag, error) {
 	if i < 0 {
 		return Tag{}, &demo.Refusal{Code: refusedNoGroup, Err: errors.New("teams: o grupo não existe mais")}
 	}
-	return got[i], b.remote.fill(ctx, team, &got[i])
+	err = b.remote.fill(ctx, team, &got[i])
+	return got[i], err
 }
 
 // SetGroupUsers has who was shown in a group be users. It is what they changed of that which

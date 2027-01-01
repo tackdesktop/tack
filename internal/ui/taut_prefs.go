@@ -288,6 +288,7 @@ func (p *tautPage) button(gtx layout.Context, k, label string, kind popups.BtnKi
 // input draws Slack's c-input_text around an editor (36px, or the given
 // height for multi-line boxes); mono uses a code font size.
 func (p *tautPage) input(gtx layout.Context, e *widget.Editor, w, h int, placeholder string, mono bool) layout.Dimensions {
+	placeholder = i18n.L(placeholder)
 	cl := p.colors()
 	r := image.Rect(0, 0, w, h)
 	rad := gtx.Dp(8)
@@ -334,7 +335,7 @@ func (p *tautPage) alert(gtx layout.Context, s string) layout.Dimensions {
 // legend is a FieldSet legend (Slack: 15/700, 8px below).
 func (p *tautPage) legend(f *flow, s string) {
 	f.put(0, func(gtx layout.Context) layout.Dimensions {
-		return p.label(gtx, 15, theme.Bold, p.colors().fg, s)
+		return p.label(gtx, 15, theme.Bold, p.colors().fg, i18n.L(s))
 	})
 	f.gap(8)
 }
@@ -393,6 +394,7 @@ func (p *tautPage) layout(gtx layout.Context) layout.Dimensions {
 // margin-bottom 12px), the title (.taut-settings__title: 18px 700) and
 // 16px above the content.
 func (p *tautPage) subScreen(f *flow, title, back string) {
+	title = i18n.L(title)
 	f.put(0, func(gtx layout.Context) layout.Dimensions {
 		d, c := p.linkButton(gtx, "back", back, "back")
 		if c {

@@ -142,6 +142,13 @@ func TestVideoTilesFit(t *testing.T) {
 						for first := 0; first < n; first += full {
 							tiles := videoTiles(gtx, r, min(full, n-first), full)
 							seen += len(tiles)
+							if cell := tiles[0].Dx() + gtx.Dp(videoGap); first == 0 && cell < gtx.Dp(videoTileMin)+gtx.Dp(videoGap) { // too small already: no other rows make them larger
+								for cols := 1; cols <= full; cols++ {
+									if c := min((r.Dx()-2*gtx.Dp(videoEdge+30))/cols, (r.Dy()-2*gtx.Dp(videoEdge))/((full+cols-1)/cols)); c > cell+gtx.Dp(3) {
+										t.Fatalf("%dx%d, scale %v, banner %d, %d people: %d wide, and %d in %d columns", w, h, scale, banner, n, cell, c, cols)
+									}
+								}
+							}
 							for i, a := range tiles {
 								if a.Empty() || !a.In(r) || slices.ContainsFunc(tiles[:i], a.Overlaps) {
 									t.Fatalf("%dx%d, scale %v, banner %d, %d people: a tile at %v of %v", w, h, scale, banner, n, a, r)

@@ -740,6 +740,8 @@ func defaultSectionName(t string) string {
 	switch t {
 	case "stars":
 		return "Starred"
+	case "priority":
+		return "VIP unreads"
 	case "channels":
 		return "Channels"
 	case "direct_messages":

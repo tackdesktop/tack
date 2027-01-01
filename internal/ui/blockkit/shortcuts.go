@@ -18,6 +18,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -480,7 +481,7 @@ func (p *picker) Layout(gtx C) D {
 			if p.kind == "message_action" {
 				ph = "Search message shortcuts"
 			}
-			return popups.Field(gtx, th, &p.ed, ph, "search", 36, 15)
+			return popups.Field(gtx, th, &p.ed, i18n.L(ph), "search", 36, 15)
 		})
 		at(gtx, image.Pt(0, head), func(gtx C) D {
 			if n == 0 {

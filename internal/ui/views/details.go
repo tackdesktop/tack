@@ -2723,7 +2723,7 @@ func (d *ChannelDetails) updateWrites(gtx C, inf core.ChannelDetails, loaded boo
 		if c.Experiment("improve_mute_pref") == "on" {
 			mute = "Mute and hide"
 		}
-		dd.labels = append(append(dd.labels[:0], cdNotifLabels...), mute)
+		dd.labels, dd.ns = append(append(dd.labels[:0], cdNotifLabels...), mute), nsSidebar
 		dd.sel = d.notifLevel()
 		if d.muted(cv) {
 			dd.sel = len(cdNotifKeys) // the mute radio is the checked one

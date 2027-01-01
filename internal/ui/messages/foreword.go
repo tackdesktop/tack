@@ -353,7 +353,7 @@ func (s *listState) imForewordLayout(gtx layout.Context, h Host, c *colors, w in
 
 	// the buttons
 	switch {
-	case typ == fwMember:
+	case typ == fwMember || typ == fwSelf && app.NotSlack: // who one is there is the company's to change
 		bd := at(gtx, x0, y, func(gtx layout.Context) layout.Dimensions {
 			return popups.Button(gtx, th, &fw.view, popups.BtnOutline, popups.BtnMedium, nsForeword.T("View Profile"), "", 0)
 		})

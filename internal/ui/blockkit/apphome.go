@@ -11,6 +11,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -355,7 +356,7 @@ func (d *AppDM) LayoutTabs(gtx C) D {
 		if tp.clicked(gtx, d.h) {
 			d.SetTab(t)
 		}
-		lbl := tabLabel[t]
+		lbl := i18n.L(tabLabel[t])
 		lw := measure(gtx, th, 13, theme.Bold, lbl)
 		w := dp(gtx, 8) + dp(gtx, 16) + dp(gtx, 4) + lw + dp(gtx, 8)
 		cur := t == d.tab

@@ -291,7 +291,7 @@ func testFilterSections(t *testing.T) {
 	}
 	i18n.SetLocale("pt-BR", nil)
 	defer i18n.SetLocale(i18n.EnUS, nil)
-	for _, words := range []string{"mensagem", "THREAD"} { // as it is shown, and as it is known
+	for _, words := range []string{"mensagem", "COLLAPSE or"} { // as it is shown, and as it is known
 		if CountShortcuts(FilterSections(secs, words)) == 0 {
 			t.Errorf("nothing for %q", words)
 		}

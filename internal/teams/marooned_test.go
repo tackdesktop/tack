@@ -147,3 +147,42 @@ func TestRescue(t *testing.T) {
 		t.Error("canceled")
 	}
 }
+
+// The window of a call that is loaded while it rings is nobody's: it comes to nobody's sight
+// and doesn't keep the browser from being opened again, which one somebody answered in does.
+func TestWarmWindow(t *testing.T) {
+	w, back, _ := fakeBrowser(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(w.Show(ctx)) // with windows, as after a sign-in
+	waitBack(t, back)
+	must(w.Park(ctx))
+	get := func() (string, bool) { w.mu.Lock(); defer w.mu.Unlock(); return w.callWin, w.called }
+	must(w.Call(ctx, "", true))
+	id, _ := get()
+	must(w.Call(ctx, "", true)) // it rings again
+	if again, called := get(); id == "" || again != id || called {
+		t.Errorf("the window %q is %q after the second call, shown %v", id, again, called)
+	}
+	if !w.Again(ctx) {
+		t.Error("a window nobody was shown keeps the browser from being opened again")
+	}
+	waitBack(t, back)
+	must(w.Call(ctx, "", true))
+	must(w.Call(ctx, "", false)) // answered
+	if id, called := get(); id == "" || !called || w.Again(ctx) {
+		t.Errorf("the browser is opened again under a call: %q, shown %v", id, called)
+	}
+	id, _ = get()
+	must(w.call(ctx, "", "Target.closeTarget", obj{"targetId": id}, nil))
+	eventually(t, "the window is still there", func() bool { id, called := get(); return id == "" && !called })
+	if !w.Again(ctx) {
+		t.Error("not opened again after the call's window was closed")
+	}
+}

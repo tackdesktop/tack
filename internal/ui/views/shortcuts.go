@@ -396,6 +396,8 @@ func opRecordKeys(gtx C, v *KeyboardShortcuts, keys []string) recordedKeys {
 	for _, k := range keys {
 		if t := strings.TrimSpace(k); t != k { // "  or  ": the spaces are the gap
 			k = strings.Replace(k, t, i18n.L(t), 1)
+		} else if k == "or" {
+			k = i18n.L(k)
 		}
 		if name, ok := strings.CutPrefix(k, "key_"); ok {
 			ch = append(ch, layout.Rigid(func(gtx C) D { return v.keyChip(gtx, name, false) }))

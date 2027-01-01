@@ -381,7 +381,7 @@ func (p *ProfileCard) appMenu(c core.AppCard, self core.User) []appItem {
 	if c.AppID != "" && (!c.External || c.Published || p.appShowDM(c)) {
 		out = append(out, appItem{"About this app", func() { p.Dismiss(); p.openAbout(c) }})
 	}
-	if c.Active && !c.External && !self.Guest && c.BotID != "" && h.Core() != nil {
+	if c.Active && !c.External && !self.Guest && c.BotID != "" && h.Core() != nil && !elsewhere(h) {
 		if base := strings.TrimSuffix(h.Core().C.Creds.TeamURL, "/"); base != "" {
 			link := base + "/services/" + c.BotID + "?settings=1&utm_source=in-prod&utm_medium=inprod-link_app_settings-user_card-click"
 			out = append(out, appItem{"Configuration", func() {

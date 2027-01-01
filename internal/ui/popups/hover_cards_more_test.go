@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -525,6 +526,11 @@ func testHoverCardApp(t *testing.T) {
 	if !p.appShowDM(c) {
 		t.Error("no Go to App for the app's bot user")
 	}
+	h.a.NotSlack = true // its page of settings is Slack's
+	if slices.ContainsFunc(p.appMenu(c, h.a.Self()), func(it appItem) bool { return it.label == "Configuration" }) {
+		t.Error("a page of Slack's is offered where there is none")
+	}
+	h.a.NotSlack = false
 	sum := p.appSummary(c, h.a.Self())
 	if len(sum) != 1 || sum[0].s != "Deploy Bot is installed on Fake Club." {
 		t.Errorf("summary %+v", sum)
