@@ -741,11 +741,15 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	num := itoa(n)
-	ns := labelSize(gtx, w.th, 15, theme.Regular, num)
+	look := pageLook(len(who))
+	ns := labelSize(gtx, w.th, 15, look, num)
 	av, lap := gtx.Dp(20), gtx.Dp(14)
-	faces := av + (len(who)-1)*lap
+	faces := gtx.Dp(4) + av + (len(who)-1)*lap
+	if len(who) == 0 {
+		faces = 0
+	}
 	h := gtx.Dp(32)
-	sz := image.Pt(gtx.Dp(8+4+4+20)+faces+ns.X, h)
+	sz := image.Pt(gtx.Dp(8+4+20)+faces+ns.X, h)
 	p := image.Pt(r.Min.X+gtx.Dp(8), r.Min.Y+(r.Dy()-h)/2)
 	if dir > 0 {
 		p.X = r.Max.X - gtx.Dp(8) - sz.X
@@ -762,6 +766,9 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 		}, func(gtx C) D {
 			ic := image.Pt(gtx.Dp(20), h)
 			x := gtx.Dp(8)
+			if len(who) == 0 {
+				x = gtx.Dp(10)
+			}
 			if dir < 0 {
 				at(gtx, image.Pt(gtx.Dp(2), 0), ic, func(gtx C) D { iconAt(gtx, ic, "chevron-left", 20, hudInk); return D{} })
 				x = gtx.Dp(2 + 20)
@@ -772,8 +779,8 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 					return D{}
 				})
 			}
-			x += faces + gtx.Dp(4)
-			at(gtx, image.Pt(x, (h-ns.Y)/2), ns, func(gtx C) D { return w.th.Label(gtx, 15, theme.Regular, hudInk, num) })
+			x += faces
+			at(gtx, image.Pt(x, (h-ns.Y)/2), ns, func(gtx C) D { return w.th.Label(gtx, 15, look, hudInk, num) })
 			if dir > 0 {
 				at(gtx, image.Pt(sz.X-gtx.Dp(2)-ic.X, 0), ic, func(gtx C) D { iconAt(gtx, ic, "chevron-right", 20, hudInk); return D{} })
 			}

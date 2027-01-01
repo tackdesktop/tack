@@ -671,8 +671,8 @@ func firstNonEmpty(s ...string) string {
 
 // stage draws the participants in r (and the screen share, when there is
 // one): with nobody's camera on, HuddleCompactAudioPane's tiles
-// (compactTiles); with cameras or a share, Clack's own grid (Slack's
-// compact video pane, yT9P, isn't ported).
+// (compactTiles); with cameras, HuddleCompactVideoPane's (videoPane); with a share
+// or somebody pinned, Clack's own.
 func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, share *huddle.Video, r image.Rectangle, now time.Time) {
 	ps := galleryOrder(st, w.c.handQueue())
 	if w.c.hideSelf.Load() && len(ps) > 1 { // "Hide self-view": your tile leaves the gallery
@@ -723,31 +723,8 @@ func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, share *huddle.
 	} else if pins > 0 {
 		w.pinnedTiles(gtx, s, ps[:pins], cams, area, col, n > pins, now)
 		column(pins)
-	} else if n > 0 {
-		gap := gtx.Dp(8)
-		best, bc := 0, 1
-		for cols := 1; cols <= n; cols++ {
-			rows := (n + cols - 1) / cols
-			side := min((area.Dx()-gap*(cols-1))/cols, (area.Dy()-gap*(rows-1))/rows)
-			if side > best {
-				best, bc = side, cols
-			}
-		}
-		best = min(best, gtx.Dp(220))
-		rows := (n + bc - 1) / bc
-		for i := 0; i < n; i++ {
-			row, col := i/bc, i%bc
-			inRow := min(bc, n-row*bc)
-			x0 := area.Min.X + (area.Dx()-(inRow*best+(inRow-1)*gap))/2
-			y0 := area.Min.Y + (area.Dy()-(rows*best+(rows-1)*gap))/2
-			x, y := x0+col*(best+gap), y0+row*(best+gap)
-			tr := image.Rect(x, y, x+best, y+best)
-			if i < len(ps) {
-				w.tile(gtx, s, ps[i], cams[ps[i].AttendeeID], tr, now)
-			} else {
-				w.inviteTile(gtx, st.Invites[i-len(ps)], tr)
-			}
-		}
+	} else {
+		w.videoPane(gtx, gallery{w: w, s: s, st: st, ps: ps, cams: cams, now: now}, r)
 	}
 }
 
