@@ -761,7 +761,7 @@ func (c *Controller) dockClick(gtx C, id string, s *huddle.Session, st huddle.St
 			c.dock.video = nil
 			break
 		}
-		c.dock.video = popups.NewMenuOpts(ph, c.videoMenu(s), popups.MenuOpts{Anchor: r, Side: popups.Above,
+		c.dock.video = popups.NewMenuOpts(ph, c.videoMenu(s, ph, r), popups.MenuOpts{Anchor: r, Side: popups.Above,
 			MenuClass: "p-huddle_more_actions_menu"})
 		ph.ShowOverlay(c.dock.video)
 	case "leavemenu": // Leave options

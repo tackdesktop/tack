@@ -28,6 +28,7 @@ type Preview struct {
 	camGen  uint64
 	camSt   CameraStatus
 	cam     Camera
+	camID   string // the one to open; "" is the picked one
 	closed  bool
 
 	preview selfPreview
@@ -48,6 +49,19 @@ func StartPreview(o Options, camera bool) *Preview {
 	if camera {
 		p.SetCamera(true)
 	}
+	return p
+}
+
+// StartCameraPreview opens only the camera called id, whichever is picked, with o's
+// effect on it: what you would look like before turning it on.
+func StartCameraPreview(o Options, id string) *Preview {
+	if o.Logf == nil {
+		o.Logf = func(string, ...any) {}
+	}
+	p := &Preview{o: o, camID: id}
+	p.fx.set(o.VideoEffect)
+	p.ctx, p.cancel = context.WithCancel(context.Background())
+	p.SetCamera(true)
 	return p
 }
 
@@ -219,6 +233,9 @@ func (p *Preview) SetCamera(on bool) {
 		if err != nil {
 			p.changed()
 			return
+		}
+		if one, ok := c.(interface{ Pick(id string) }); ok && p.camID != "" {
+			one.Pick(p.camID)
 		}
 		p.preview.start()
 		if err := c.Start(func(f *CameraFrame) {

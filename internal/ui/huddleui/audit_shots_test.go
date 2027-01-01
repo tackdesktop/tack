@@ -201,6 +201,7 @@ func (e *shotEnv) join(access func() <-chan avperm.Status, open func(func(string
 	} else {
 		o.MicAccess, o.OpenAudio = access, open
 	}
+	o.OpenCamera = shotCamera
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	s, err := huddle.Join(ctx, o, hcChannel)
@@ -1231,43 +1232,46 @@ func TestVideoMenuLikeSlack(t *testing.T) {
 	old := listCameras
 	t.Cleanup(func() { listCameras = old })
 	listCameras = func() []huddle.VideoDevice { return []huddle.VideoDevice{{ID: "cam-1", Name: "FaceTime HD Camera"}} }
-	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | FaceTime HD Camera* | --- | Audio & video preferences"; got != want {
+	if got, want := menuShape(e.c.videoMenu(nil, nil, image.Rectangle{})), "[Video] | FaceTime HD Camera* | --- | Audio & video preferences"; got != want {
 		t.Errorf("one camera:\n got %s\nwant %s", got, want)
+	}
+	if got, want := menuShape(e.c.videoMenu(new(huddle.Session), winHost{e.w}, image.Rectangle{})), "[Video] | FaceTime HD Camera* | --- | Video preview | Video background | --- | Audio & video preferences"; cameraSupported() && got != want {
+		t.Errorf("in a huddle:\n got %s\nwant %s", got, want)
 	}
 	// a pick is the one in use from then on; gone, the default is again
 	two := []huddle.VideoDevice{{ID: "cam-1", Name: "FaceTime HD Camera"}, {ID: "cam-2", Name: "Desk"}}
 	listCameras = func() []huddle.VideoDevice { return two }
 	t.Cleanup(func() { huddle.SelectCamera("") })
-	for _, it := range e.c.videoMenu(nil) {
+	for _, it := range e.c.videoMenu(nil, nil, image.Rectangle{}) {
 		if it.Label == "Desk" {
 			it.Do()
 		}
 	}
-	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | FaceTime HD Camera | Desk* | --- | Audio & video preferences"; got != want {
+	if got, want := menuShape(e.c.videoMenu(nil, nil, image.Rectangle{})), "[Video] | FaceTime HD Camera | Desk* | --- | Audio & video preferences"; got != want {
 		t.Errorf("the second camera:\n got %s\nwant %s", got, want)
 	}
 	two = two[:1]
-	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | FaceTime HD Camera* | --- | Audio & video preferences"; got != want {
+	if got, want := menuShape(e.c.videoMenu(nil, nil, image.Rectangle{})), "[Video] | FaceTime HD Camera* | --- | Audio & video preferences"; got != want {
 		t.Errorf("unplugged:\n got %s\nwant %s", got, want)
 	}
 	listCameras = func() []huddle.VideoDevice { return nil }
-	if got, want := menuShape(e.c.videoMenu(nil)), "[Video] | No cameras found | --- | Audio & video preferences"; got != want {
+	if got, want := menuShape(e.c.videoMenu(nil, nil, image.Rectangle{})), "[Video] | No cameras found | --- | Audio & video preferences"; got != want {
 		t.Errorf("no camera:\n got %s\nwant %s", got, want)
 	}
-	for _, it := range e.c.videoMenu(nil) {
+	for _, it := range e.c.videoMenu(nil, nil, image.Rectangle{}) {
 		if it.Label != "" && !it.Radio {
 			t.Errorf("%q isn't a radio row (Slack's type: \"radio\")", it.Label)
 		}
 	}
 	e.h.app.SetTeamPrefs(map[string]json.RawMessage{"allow_huddles_video": json.RawMessage(`false`)})
-	if got, want := menuShape(e.c.videoMenu(nil)), "Audio & video preferences"; got != want {
+	if got, want := menuShape(e.c.videoMenu(nil, nil, image.Rectangle{})), "Audio & video preferences"; got != want {
 		t.Errorf("video off:\n got %s\nwant %s", got, want)
 	}
 	// the preferences row opens Preferences › Audio & video
 	e.h.app.SetTeamPrefs(map[string]json.RawMessage{})
 	ph := &prefsHost{hcHost: *e.h}
 	e.c.h = ph
-	for _, it := range e.c.videoMenu(nil) {
+	for _, it := range e.c.videoMenu(nil, nil, image.Rectangle{}) {
 		if it.Label == "Audio & video preferences" {
 			it.Do()
 		}

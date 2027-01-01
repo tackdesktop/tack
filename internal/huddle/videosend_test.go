@@ -2,7 +2,10 @@ package huddle
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"image"
+	"image/color"
 	"os"
 	"strconv"
 	"strings"
@@ -350,9 +353,22 @@ func TestVideoEffectToggle(t *testing.T) {
 
 	s.SetVideoEffect(VideoEffectBlur)
 	waitFor(t, 5*time.Second, "blur again", func() bool { return fx.applied.Load() > n && cam.blurred() }, cam.info)
-	// a background image isn't implemented: the camera goes out unchanged
-	s.SetVideoEffect(VideoEffectImage)
-	waitFor(t, 5*time.Second, "bg means plain", cam.plain, cam.info)
+	// a picture: asked for once, and one that doesn't open is blurred instead
+	asked := make(chan string, 9)
+	BackgroundPicture = func(key string) (image.Image, error) {
+		asked <- key
+		if key == "GONE" {
+			return nil, errors.New("gone")
+		}
+		return image.NewUniform(color.White), nil
+	}
+	defer func() { BackgroundPicture = nil }()
+	n = fx.applied.Load()
+	s.SetVideoEffect(VideoEffectPicture("GONE"))
+	waitFor(t, 5*time.Second, "blur in its place", func() bool { return fx.applied.Load() > n+3 && cam.blurred() }, cam.info)
+	if len(asked) != 1 || <-asked != "GONE" {
+		t.Errorf("asked for it %d times more", len(asked))
+	}
 }
 
 // TestVideoEffectPreview: the join preview's camera shows the effect too.

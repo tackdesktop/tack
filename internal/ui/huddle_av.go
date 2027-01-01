@@ -1,6 +1,12 @@
 package ui
 
-import "github.com/some-du6e/clack/internal/huddle"
+import (
+	"path/filepath"
+
+	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/huddle/backdrop"
+	"github.com/some-du6e/clack/internal/ui/huddleui"
+)
 
 // Preferences > Audio & video's device prefs for the huddle microphone:
 // Slack keeps "Enable automatic gain control" and "Enable noise
@@ -34,6 +40,14 @@ func (a *App) RaiseMainWindow() { a.Raise() }
 // FocusComposer puts the cursor where the open conversation is written.
 func (a *App) FocusComposer() { a.focusComposer() }
 
+// startBackgrounds says where the pictures put behind you in a huddle are kept.
+func (a *App) startBackgrounds() {
+	if a.opts.ConfigDir != "" {
+		huddleui.Backgrounds = backdrop.Store{Dir: filepath.Join(a.opts.ConfigDir, "backgrounds")}
+	}
+	huddle.BackgroundPicture = huddleui.Backgrounds.Open
+}
+
 // HuddleVideoEffect is huddleui.VideoPrefsHost: Slack's localStorage
 // prefs.video.effect, kept in ui.json.
 func (a *App) HuddleVideoEffect() huddle.VideoEffect {
@@ -52,6 +66,12 @@ func (a *App) toggleHuddleBlur() {
 	if a.HuddleVideoEffect() == huddle.VideoEffectBlur {
 		e = huddle.VideoEffectNone
 	}
+	a.SetHuddleVideoEffect(e)
+}
+
+// SetHuddleVideoEffect is huddleui.VideoPrefsSaver: it keeps the effect and puts it
+// on the camera.
+func (a *App) SetHuddleVideoEffect(e huddle.VideoEffect) {
 	a.prefs.HuddleVideoEffect = string(e)
 	a.savePrefs()
 	if a.hud != nil {

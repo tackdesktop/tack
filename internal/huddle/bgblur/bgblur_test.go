@@ -315,3 +315,73 @@ func BenchmarkApply720p(b *testing.B) {
 		e.Apply(f)
 	}
 }
+
+// A picture goes behind the person, who stays as they were, on frames of any size,
+// and the blur comes back without it.
+func TestPictureBehindPerson(t *testing.T) {
+	blue := image.NewRGBA(image.Rect(0, 0, 400, 100))
+	for i := 0; i < len(blue.Pix); i += 4 {
+		copy(blue.Pix[i:], []byte{20, 40, 220, 255})
+	}
+	e, err := NewEffect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	for _, sz := range []image.Point{{1280, 720}, {640, 360}} {
+		img, _ := SyntheticPerson(sz.X, sz.Y)
+		src := FrameFromRGBA(img)
+		f := cloneFrame(src)
+		e.Reset()
+		e.SetPicture(blue)
+		e.Apply(f)
+		got := f.RGBA()
+		for _, p := range []image.Point{{20, 20}, {sz.X - 20, sz.Y / 2}, {sz.X / 10, sz.Y / 3}} {
+			if c := got.RGBAAt(p.X, p.Y); c.B < 205 || c.R > 35 {
+				t.Errorf("%v at %v: %v", sz, p, c)
+			}
+		}
+		if mid := image.Pt(sz.X/2, sz.Y*45/100); f.Y[mid.Y*f.YStride+mid.X] != src.Y[mid.Y*src.YStride+mid.X] {
+			t.Errorf("%v: the person's face changed", sz)
+		}
+		if dir := os.Getenv("CLACK_SHOTS"); dir != "" && sz.X == 1280 {
+			out, err := os.Create(filepath.Join(dir, "bgblur-picture.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = png.Encode(out, got)
+			out.Close()
+		}
+		f = cloneFrame(src)
+		e.SetPicture(nil)
+		e.Apply(f)
+		if c := f.RGBA().RGBAAt(20, 20); c.B > 205 {
+			t.Errorf("%v: no picture, and it is there: %v", sz, c)
+		}
+	}
+}
+
+func TestCover(t *testing.T) {
+	for _, c := range []struct {
+		w, h int
+		want image.Rectangle
+	}{{160, 90, image.Rect(0, 0, 160, 90)}, {100, 100, image.Rect(0, 22, 100, 78)}, {320, 90, image.Rect(80, 0, 240, 90)}} {
+		if got := cover(image.Rect(0, 0, c.w, c.h), 1280, 720); got != c.want {
+			t.Errorf("%d×%d: %v", c.w, c.h, got)
+		}
+	}
+}
+
+func TestPictureColours(t *testing.T) {
+	for _, c := range []struct {
+		full, hd bool
+		y, u, v  byte // pure red, by the two standards
+	}{{false, false, 81, 90, 240}, {false, true, 63, 102, 240}, {true, false, 76, 85, 255}, {true, true, 54, 99, 255}} {
+		if y, u, v := toYUV(255, 0, 0, c.full, c.hd); y != c.y || u != c.u || v != c.v {
+			t.Errorf("full %v, hd %v: %d %d %d, want %d %d %d", c.full, c.hd, y, u, v, c.y, c.u, c.v)
+		}
+		if y, u, v := toYUV(128, 128, 128, c.full, c.hd); u != 128 || v != 128 || (c.full && y != 128) {
+			t.Errorf("full %v, hd %v: grey is %d %d %d", c.full, c.hd, y, u, v)
+		}
+	}
+}

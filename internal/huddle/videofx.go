@@ -1,6 +1,9 @@
 package huddle
 
 import (
+	"errors"
+	"image"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,17 +15,31 @@ import (
 // prefs.video.effect (localStorage, not users.prefs). Preferences > Audio
 // & video's "Blur your video background…" checkbox (name
 // video_background_filter) toggles it between unset and "blur"; the huddle
-// window's effects picker also sets "bg" with an effectBgKey (LIVING_ROOM
-// and the other images, or a custom upload), which Clack doesn't have.
+// window's background picker also sets "bg" with an effectBgKey, one of its
+// images or one of yours: here "bg:" and the key.
 type VideoEffect string
 
 const (
 	VideoEffectNone VideoEffect = ""
 	VideoEffectBlur VideoEffect = "blur"
-	// VideoEffectImage is Slack's background image ("bg"); Clack sends the
-	// camera unchanged for it.
-	VideoEffectImage VideoEffect = "bg"
 )
+
+const pictureEffect = "bg:"
+
+// VideoEffectPicture puts the picture called key behind you.
+func VideoEffectPicture(key string) VideoEffect { return pictureEffect + VideoEffect(key) }
+
+// Picture is the key of the picture behind you, if it is one.
+func (e VideoEffect) Picture() (key string, ok bool) {
+	return strings.CutPrefix(string(e), pictureEffect)
+}
+
+// BackgroundPicture opens a picture by its key. The app sets it before any camera
+// opens; without one, or where it fails, what is behind you is blurred: whoever
+// chose a picture doesn't want it seen.
+var BackgroundPicture func(key string) (image.Image, error)
+
+var errNoPictures = errors.New("no pictures here")
 
 // videoFX applies the effect to camera frames on the camera goroutine,
 // before the self preview and the encoder (Slack's
@@ -33,6 +50,7 @@ type videoFX struct {
 
 	runMu   sync.Mutex // the effect belongs to the camera goroutine
 	fx      *bgblur.Effect
+	shown   VideoEffect // what fx does
 	failed  bool
 	applied atomic.Int64
 	took    atomic.Int64 // the last frame's processing time, ns
@@ -50,13 +68,14 @@ func (v *videoFX) get() VideoEffect {
 	return v.want
 }
 
-// apply blurs f in place when the effect is "blur". Turning it off frees
-// the model, as Slack stops its worker for "none".
+// apply blurs what is behind the person in f, or puts a picture there. Turning it
+// off frees the model, as Slack stops its worker for "none".
 func (v *videoFX) apply(f *CameraFrame, logf func(string, ...any)) {
 	want := v.get()
 	v.runMu.Lock()
 	defer v.runMu.Unlock()
-	if want != VideoEffectBlur {
+	key, picture := want.Picture()
+	if want != VideoEffectBlur && !picture {
 		if v.fx != nil {
 			v.fx.Close()
 			v.fx = nil
@@ -73,9 +92,24 @@ func (v *videoFX) apply(f *CameraFrame, logf func(string, ...any)) {
 			logf("huddle: background blur: %v", err)
 			return
 		}
-		v.fx = fx
+		v.fx, v.shown = fx, VideoEffectBlur
 	}
-	bf := bgblur.Frame{W: f.W, H: f.H, Y: f.Y, UV: f.UV, YStride: f.YStride, UVStride: f.UVStride, FullRange: f.FullRange, At: f.At}
+	if v.shown != want {
+		var img image.Image
+		if picture {
+			err := errNoPictures
+			if BackgroundPicture != nil {
+				img, err = BackgroundPicture(key)
+			}
+			if err != nil {
+				logf("huddle: background picture: %v", err)
+				img = nil
+			}
+		}
+		v.fx.SetPicture(img)
+		v.shown = want
+	}
+	bf := bgblur.Frame{W: f.W, H: f.H, Y: f.Y, UV: f.UV, YStride: f.YStride, UVStride: f.UVStride, FullRange: f.FullRange, HD: f.HD, At: f.At}
 	t0 := time.Now()
 	v.fx.Apply(&bf)
 	v.took.Store(int64(time.Since(t0)))

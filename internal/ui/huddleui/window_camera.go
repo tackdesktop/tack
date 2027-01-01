@@ -72,12 +72,8 @@ func (w *window) cameraClick(s *huddle.Session, st huddle.State) {
 //	Audio & video preferences   (yBJd; hidden for an external guest, cB5s U)
 //
 // Clack lists AVFoundation's cameras (the test pattern under
-// CLACK_HUDDLE_TESTCAM), and a pick switches at once. Video
-// preview (a camera preview with a Camera source picker, NfdB) and Video
-// background (HuddleBackgroundPickerDialog's images, or the older
-// ChangeVideoBackgroundDialog) aren't drawn: Clack has
-// no live preview in a menu and no background images (only blur, in
-// Preferences › Audio & video). docs/HUDDLES-AUDIT.md "Camera button".
+// CLACK_HUDDLE_TESTCAM), and a pick switches at once. camera_preview.go and
+// backgrounds.go are the two others.
 
 // listCameras is huddle.CameraDevices (tests list fakes).
 var listCameras = huddle.CameraDevices
@@ -140,8 +136,8 @@ func (c *Controller) selfExternalGuest() bool {
 	return ok && u.IsRestricted && u.RestrictedUserType == "external_guest"
 }
 
-// videoMenu is HuddleVideoDevicesMenu's rows.
-func (c *Controller) videoMenu(s *huddle.Session) []popups.MenuItem {
+// videoMenu is HuddleVideoDevicesMenu's rows; what they open goes on ph, by anchor.
+func (c *Controller) videoMenu(s *huddle.Session, ph popups.Host, anchor image.Rectangle) []popups.MenuItem {
 	var items []popups.MenuItem
 	if c.videoAllowed() {
 		items = append(items, popups.MenuItem{Header: nsHuddles.T("Video")})
@@ -163,6 +159,12 @@ func (c *Controller) videoMenu(s *huddle.Session) []popups.MenuItem {
 			}})
 		}
 		items = append(items, popups.Sep())
+		if s != nil && ph != nil && cameraSupported() {
+			items = append(items,
+				popups.MenuItem{Key: "huddle-camera-preview-menu-item", Label: i18n.L("Video preview"), Radio: true, Do: func() { c.previewCamera(s, ph, anchor) }},
+				popups.MenuItem{Key: "change-video-background", Label: i18n.L("Video background"), Radio: true, Do: func() { c.pickBackground(s, ph) }},
+				popups.Sep())
+		}
 	}
 	if !c.selfExternalGuest() { // useAVPreferencesSettingsMenuItem
 		items = append(items, popups.MenuItem{Key: "preferences", Label: nsHuddles.T("Audio & video preferences"), Radio: true, Do: func() {
@@ -183,7 +185,7 @@ func (w *window) toggleVideo(s *huddle.Session, st huddle.State) {
 	}
 	w.closeMenus()
 	anchor := w.videoBtn.Add(image.Pt(0, w.barTop))
-	w.video = popups.NewMenuOpts(winHost{w}, w.c.videoMenu(s), popups.MenuOpts{Anchor: anchor, Side: popups.Above,
+	w.video = popups.NewMenuOpts(winHost{w}, w.c.videoMenu(s, winHost{w}, anchor), popups.MenuOpts{Anchor: anchor, Side: popups.Above,
 		MenuClass: "p-huddle_more_actions_menu"})
 }
 

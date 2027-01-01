@@ -50,6 +50,19 @@ type VideoPrefsHost interface {
 	HuddleVideoEffect() huddle.VideoEffect
 }
 
+// VideoPrefsSaver keeps the one picked in a huddle. Main window's goroutine.
+type VideoPrefsSaver interface {
+	SetHuddleVideoEffect(huddle.VideoEffect)
+}
+
+// keepVideoEffect puts e on the camera now, and keeps it for the next huddle.
+func (c *Controller) keepVideoEffect(e huddle.VideoEffect) {
+	c.SetVideoEffect(e)
+	if h, ok := c.h.(VideoPrefsSaver); ok {
+		c.post(func() { h.SetHuddleVideoEffect(e) })
+	}
+}
+
 func (c *Controller) videoEffect() huddle.VideoEffect {
 	if h, ok := c.h.(VideoPrefsHost); ok {
 		return h.HuddleVideoEffect()

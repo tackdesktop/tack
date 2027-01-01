@@ -44,6 +44,7 @@ type Frame struct {
 	YStride   int
 	UVStride  int
 	FullRange bool
+	HD        bool // BT.709's colours, else BT.601's (for a picture)
 	At        time.Time
 }
 
@@ -70,6 +71,8 @@ type Effect struct {
 	gr, gg, gb []float32
 	pre, tmp   [4][]float32
 	gc         []float32
+
+	picture // picture.go: what goes behind the person instead of the blur
 
 	// Stats of the last Apply
 	Segmented bool
@@ -122,7 +125,11 @@ func (e *Effect) Apply(f *Frame) {
 		e.have = true
 		e.Segmented = true
 	}
-	e.composite(f)
+	if e.src != nil {
+		e.behind(f)
+	} else {
+		e.composite(f)
+	}
 	e.Took = time.Since(t0)
 	now := float64(time.Since(e.start).Microseconds())/1000 + 1
 	e.cad.accumulateUtilization(float64(e.Took.Microseconds())/1000, now)

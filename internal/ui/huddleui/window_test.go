@@ -160,7 +160,7 @@ func hudSurfaces(t *testing.T) []hudSurface {
 				out = append(out, it.Label, it.Header)
 			}
 			// Video settings and Leave options (window_camera.go, leave_options.go)
-			for _, it := range append(c.videoMenu(s), c.leaveOptionsMenu(s)...) {
+			for _, it := range append(c.videoMenu(s, nil, image.Rectangle{}), c.leaveOptionsMenu(s)...) {
 				out = append(out, it.Label, it.Header)
 			}
 			return out

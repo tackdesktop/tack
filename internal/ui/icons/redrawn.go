@@ -70,6 +70,9 @@ func init() {
 	// a window to make larger, and smaller
 	reg("window-expand", s("M5.25 3.25 H14.75 A2 2 0 0 1 16.75 5.25 V14.75 A2 2 0 0 1 14.75 16.75 H5.25 A2 2 0 0 1 3.25 14.75 V5.25 A2 2 0 0 1 5.25 3.25 Z"), s("M10.75 6.25 H13.75 V9.25"), s("M13.5 6.5 L10.75 9.25"), s("M9.25 13.75 H6.25 V10.75"), s("M6.5 13.5 L9.25 10.75"))
 	reg("window-contract", s("M5.25 3.25 H14.75 A2 2 0 0 1 16.75 5.25 V14.75 A2 2 0 0 1 14.75 16.75 H5.25 A2 2 0 0 1 3.25 14.75 V5.25 A2 2 0 0 1 5.25 3.25 Z"), s("M14 9 H11 V6"), s("M11.25 8.75 L14 6"), s("M6 11 H9 V14"), s("M8.75 11.25 L6 14"))
+	// Slack's window-gradient: a picture that fades
+	reg("window-gradient", s("M5.25 3.25 H14.75 A2 2 0 0 1 16.75 5.25 V14.75 A2 2 0 0 1 14.75 16.75 H5.25 A2 2 0 0 1 3.25 14.75 V5.25 A2 2 0 0 1 5.25 3.25 Z"), s("M3.5 7.25 H16.5"),
+		disc(6.5, 10, 1.1), disc(10, 10, 1.1), disc(13.5, 10, 1.1), disc(6.5, 13.25, 0.7), disc(10, 13.25, 0.7), disc(13.5, 13.25, 0.7))
 	// back to the whole of a picture
 	reg("collapse-vertical", s("M3.75 10 H16.25"), s("M10 2.25 V7"), s("M7.5 4.75 L10 7.25 L12.5 4.75"), s("M10 17.75 V13"), s("M7.5 15.25 L10 12.75 L12.5 15.25"))
 	// Slack's caret-down

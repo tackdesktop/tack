@@ -49,6 +49,7 @@ func avCameras() (ds []VideoDevice) {
 // one goroutine hands frames to onFrame.
 type avCamera struct {
 	logf   func(string, ...any)
+	id     string // Pick's
 	frames chan *CameraFrame
 	stop   chan struct{}
 	h      cgo.Handle
@@ -61,13 +62,20 @@ func openAVCamera(logf func(string, ...any)) (Camera, error) {
 	return &avCamera{logf: logf, frames: make(chan *CameraFrame, 2), stop: make(chan struct{})}, nil
 }
 
+// Pick makes it the camera called id, before Start, whichever is picked.
+func (c *avCamera) Pick(id string) { c.id = id }
+
 // Start configures and starts the capture session ([AVCaptureSession
 // startRunning] blocks until the camera runs, so call it off the UI
 // goroutine; Session does). Access must already be granted (avperm).
 func (c *avCamera) Start(onFrame func(*CameraFrame)) error {
 	c.h = cgo.NewHandle(c)
 	var cerr *C.char
-	uid := C.CString(cameraToOpen())
+	id := c.id
+	if id == "" {
+		id = cameraToOpen()
+	}
+	uid := C.CString(id)
 	p := C.clack_cam_open(C.uintptr_t(c.h), uid, &cerr)
 	C.free(unsafe.Pointer(uid))
 	if p == nil {

@@ -543,6 +543,7 @@ func New(opts Options, images *imgcache.Cache) *App {
 	a.syncNotifyGate()
 	a.initInspect()    // gated: CLACK_INSPECT=1, ui.json's inspect_tool or the Konami code (inspect_wire.go)
 	a.startDownloads() // downloads.go
+	a.startBackgrounds()
 	a.loadSplitWidth()
 	composer.UpArrowShortcut = func() int { return a.prefs.ComposerUpArrow }
 	// the composer's floating formatting bar keeps inside the window
