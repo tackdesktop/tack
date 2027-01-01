@@ -4,27 +4,27 @@ import (
 	"maps"
 
 	"github.com/some-du6e/clack/internal/core"
-	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // A dialog is its workspace's. Another one can come in front with it open (a click on a
 // notification, or on Go to in a huddle), and there it would act on what isn't its. It is
 // there again when its workspace is, as with Slack's, which has a page for each.
 
-// dialogs are the ones a workspace that is behind left open.
-type dialogs struct {
+// aside is what a workspace that is behind left: its dialogs, and how its focus mode was.
+type aside struct {
 	open    []Overlay
 	panes   []string
 	singles map[string]Overlay
 	prefs   *prefsModal
+	focus   *focusMode
 }
 
-// leaveDialogs takes c's from the window, as it goes behind. Menus and peeks close, and what
-// is the app's (the question about an update, the actions under way) stays.
-func (a *App) leaveDialogs(c *core.App) {
+// setAside takes what is c's from the window, as it goes behind. Menus and peeks close, and
+// what is the app's (the question about an update, the actions under way) stays.
+func (a *App) setAside(c *core.App) {
 	a.hover.ctl.Close()
 	a.toast = toastState{}
-	d := &dialogs{singles: map[string]Overlay{}}
+	d := &aside{singles: map[string]Overlay{}}
 	var stay []Overlay
 	var panes []string
 	for i, o := range a.overlays {
@@ -52,32 +52,34 @@ func (a *App) leaveDialogs(c *core.App) {
 		}
 	}
 	d.prefs, a.prefsDlg = a.prefsDlg, nil
-	maps.DeleteFunc(a.bgs.dialogs, func(c *core.App, _ *dialogs) bool { return c.Released() })
-	if len(d.open) == 0 {
-		return
+	if f := focusModes[a]; f != nil {
+		if f.fade.active {
+			a.th.C, f.fade.active = f.fade.to, false
+		}
+		d.focus = f
+		delete(focusModes, a)
 	}
-	if a.bgs.dialogs == nil {
-		a.bgs.dialogs = map[*core.App]*dialogs{}
+	delete(railStatusTabs, a)
+	maps.DeleteFunc(a.bgs.aside, func(c *core.App, _ *aside) bool { return c.Released() })
+	if a.bgs.aside == nil {
+		a.bgs.aside = map[*core.App]*aside{}
 	}
-	a.bgs.dialogs[c] = d
+	a.bgs.aside[c] = d
 }
 
-// passing is a menu, a peek or a search, which goes with a click outside it.
+// passing is a menu or a peek, which goes with a click outside it.
 func passing(o Overlay) bool {
-	switch o.(type) {
-	case *popups.Menu, *popups.SearchPopover:
-		return true
-	}
-	return peeking(o)
+	p, ok := o.(interface{ Passing() bool })
+	return ok && p.Passing() || peeking(o)
 }
 
-// takeDialogs opens what c had open, as it comes in front.
-func (a *App) takeDialogs(c *core.App) {
-	d := a.bgs.dialogs[c]
+// takeBack opens what c had open, as it comes in front.
+func (a *App) takeBack(c *core.App) {
+	d := a.bgs.aside[c]
 	if d == nil {
 		return
 	}
-	delete(a.bgs.dialogs, c)
+	delete(a.bgs.aside, c)
 	for len(a.overlayPane) < len(a.overlays) {
 		a.overlayPane = append(a.overlayPane, "")
 	}
@@ -86,5 +88,18 @@ func (a *App) takeDialogs(c *core.App) {
 		a.setSingle(key, o)
 	}
 	a.prefsDlg = d.prefs
+	if d.focus != nil {
+		focusModes[a] = d.focus
+	}
 	a.Invalidate()
+}
+
+// dialogsAside is whether a workspace that is behind has a dialog open.
+func (a *App) dialogsAside() bool {
+	for c, d := range a.bgs.aside {
+		if len(d.open) > 0 && !c.Released() {
+			return true
+		}
+	}
+	return false
 }

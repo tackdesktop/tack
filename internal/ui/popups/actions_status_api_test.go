@@ -435,13 +435,9 @@ func testActStatusModalScheduledSection(t *testing.T) {
 // user calendar.user.info's cal_user (nil: none).
 func calHook(t *testing.T, fs *fakeslack.Server, installed map[string]any, user map[string]any) *actCalls {
 	t.Helper()
-	old := [3]any{actCalInstalled, actCalCurrent, actCalUser0}
-	actCalInstalled, actCalCurrent, actCalUser0 = nil, nil, nil
-	t.Cleanup(func() {
-		actCalInstalled, _ = old[0].(*actCals)
-		actCalCurrent, _ = old[1].(*actCalendar)
-		actCalUser0, _ = old[2].(*actCalUser)
-	})
+	old := actNow
+	actNow = &actOf{presets: old.presets}
+	t.Cleanup(func() { actNow = old })
 	c := &actCalls{}
 	fs.SetHook(func(method string, f url.Values) (any, bool) {
 		c.mu.Lock()
@@ -543,7 +539,7 @@ func testActStatusNoCalendar(t *testing.T) {
 	h, fs := ccEnv(t)
 	c := calHook(t, fs, map[string]any{"gcal": calApp(false, false, actGcalAppID), "ocal": calApp(false, false, actOcalAppID)}, nil)
 	s := actNewStatusState(h, false)
-	ccUntil(t, s.modal, "calendar.getInstalledCalendars", func() bool { return actCalInstalled != nil })
+	ccUntil(t, s.modal, "calendar.getInstalledCalendars", func() bool { return actNow.cals != nil })
 	if ps := s.calPresets(); len(ps) != 0 {
 		t.Errorf("rows %v", ps)
 	}
@@ -564,12 +560,12 @@ func testActStatusCalendarStep(t *testing.T) {
 	c := calHook(t, fs, map[string]any{"gcal": calApp(true, true, actGcalAppID), "ocal": calApp(false, false, actOcalAppID)},
 		map[string]any{"id": "CU1", "app_type": "gcal", "is_provider_connected": true, "is_status_sync": false})
 	s := actNewStatusState(h, false)
-	ccUntil(t, s.modal, "the calendar user", func() bool { return actCalUser0 != nil })
+	ccUntil(t, s.modal, "the calendar user", func() bool { return actNow.user != nil })
 	if got := c.of("calendar.user.info"); len(got) != 1 || got[0].Get("app_type") != "gcal" {
 		t.Fatalf("calendar.user.info %v", got)
 	}
 	ps := s.calPresets()
-	if len(ps) != 1 || ps[0].Name != "Google" || actCalendarNote(actCalUser0, ps[0]) != " — Based on your Google Calendar" {
+	if len(ps) != 1 || ps[0].Name != "Google" || actCalendarNote(actNow.user, ps[0]) != " — Based on your Google Calendar" {
 		t.Fatalf("rows %v", ps)
 	}
 	s.cal.btns[0].Click()
@@ -591,7 +587,7 @@ func testActStatusCalendarStep(t *testing.T) {
 	ccFrame(s.modal)
 	ccFrame(s.modal)
 	s.modal.press(s.modal.o.Buttons[1])
-	if actCalUser0 == nil || !actCalUser0.IsStatusSync {
+	if actNow.user == nil || !actNow.user.IsStatusSync {
 		t.Error("is_status_sync wasn't set at once")
 	}
 	ccUntil(t, s.modal, "the toggle", func() bool { return len(c.of("calendar.user.toggleStatusSync")) > 0 })
@@ -600,7 +596,7 @@ func testActStatusCalendarStep(t *testing.T) {
 		t.Errorf("toggle form %v", f)
 	}
 	ccUntil(t, s.modal, "the modal to close", s.modal.Dismissed)
-	if n := actCalendarNote(actCalUser0, ps[0]); n != " — Google Calendar updates are on" {
+	if n := actCalendarNote(actNow.user, ps[0]); n != " — Google Calendar updates are on" {
 		t.Errorf("after Turn On the row says %q", n)
 	}
 }
@@ -654,7 +650,7 @@ func TestStatusCalendarShots(t *testing.T) {
 			calHook(t, fs, map[string]any{"gcal": calApp(true, true, actGcalAppID), "ocal": calApp(false, false, actOcalAppID)},
 				map[string]any{"id": "CU1", "app_type": "gcal", "is_provider_connected": true, "is_status_sync": false})
 			s := actNewStatusState(h, false)
-			ccUntil(t, s.modal, "the calendar user", func() bool { return actCalUser0 != nil })
+			ccUntil(t, s.modal, "the calendar user", func() bool { return actNow.user != nil })
 			win := image.Pt(1000*stShotScale, 860*stShotScale)
 			draw := func(gtx layout.Context) {
 				s.modal.Layout(gtx)
@@ -674,4 +670,30 @@ func TestStatusCalendarShots(t *testing.T) {
 // ccGtx is a context at the shots' scale for geometry helpers.
 func ccGtx() layout.Context {
 	return layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: stShotScale, PxPerSp: stShotScale}}
+}
+
+// What a workspace suggests for a status is its own, also when the answer comes after another
+// one is in front.
+func TestPresetsOfEachWorkspace(t *testing.T) {
+	t.Cleanup(func() { InFront("") })
+	e := srNewEnv(t, false)
+	InFront("first")
+	actFetchPresets(e.h)
+	first := actNow
+	InFront("second")
+	deadline := time.Now().Add(10 * time.Second)
+	for first.presets == nil && time.Now().Before(deadline) {
+		Pump()
+		time.Sleep(5 * time.Millisecond)
+	}
+	if first.presets == nil {
+		t.Fatal("the first workspace's didn't come")
+	}
+	if ps, ok := actCurrentPresets(); ok || ps != nil {
+		t.Errorf("the second workspace suggests the first one's: %v", ps)
+	}
+	InFront("first")
+	if ps, ok := actCurrentPresets(); !ok || len(ps) == 0 {
+		t.Error("the first workspace's are gone")
+	}
 }

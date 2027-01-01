@@ -86,13 +86,6 @@ type actCalUser struct {
 	TurnOnStatusSyncURL string `json:"turn_on_status_sync_url"`
 }
 
-// The calendar store (Slack's "calendar" slice), UI goroutine only.
-var (
-	actCalInstalled *actCals
-	actCalCurrent   *actCalendar
-	actCalUser0     *actCalUser
-)
-
 // actGoogle and actOutlook are getCurrentCalendarForMX's calendars.
 func actGoogle(appID string) actCalendar  { return actCalendar{Name: "Google", AppID: appID} }
 func actOutlook(appID string) actCalendar { return actCalendar{Name: "Outlook", AppID: appID} }
@@ -266,7 +259,7 @@ func actFetchCalendars(h Host) {
 	if a == nil {
 		return
 	}
-	pref := a.PrefString("mx_calendar_type")
+	st, pref := actNow, a.PrefString("mx_calendar_type")
 	type got struct {
 		cals    *actCals
 		cur     *actCalendar
@@ -293,12 +286,12 @@ func actFetchCalendars(h Host) {
 		if err != nil {
 			return
 		}
-		actCalInstalled = g.cals
+		st.cals = g.cals
 		if g.cur != nil {
-			actCalCurrent = g.cur
+			st.cal = g.cur
 		}
 		if g.userErr == nil && g.user != nil {
-			actCalUser0 = g.user
+			st.user = g.user
 		}
 		h.Invalidate()
 	})
@@ -317,7 +310,7 @@ type actCalState struct {
 
 // calPresets are the "Automatically updates" rows.
 func (s *actStatus) calPresets() []actCalendar {
-	ps := actCalendarPresets(actCalCurrent, actCalInstalled)
+	ps := actCalendarPresets(actNow.cal, actNow.cals)
 	if len(s.cal.btns) < len(ps) {
 		s.cal.btns = make([]widget.Clickable, len(ps))
 	}
@@ -334,14 +327,15 @@ func (s *actStatus) calButtons() []*ModalButton {
 		}}
 		s.cal.primary = &ModalButton{Kind: BtnPrimary, Enabled: func() bool { return !s.cal.busy }, Do: s.calAction}
 	}
-	s.cal.primary.Label = actCalendarAction(actCalUser0)
+	s.cal.primary.Label = actCalendarAction(actNow.user)
 	return []*ModalButton{s.cal.back, s.cal.primary}
 }
 
 // calAction is the primary button: handleCalendarInstallClick,
 // handleAuthorizeCalendarPressed or handleCalendarStatusSyncToggle.
 func (s *actStatus) calAction() bool {
-	u := actCalUser0
+	st := actNow
+	u := st.user
 	switch {
 	case u == nil:
 		actOpen(s.h, actCalendarInstall(s.cal.picked))
@@ -365,15 +359,15 @@ func (s *actStatus) calAction() bool {
 	if !enable {
 		nu.IsOOOStatusSync = false
 	}
-	actCalUser0 = &nu
+	st.user = &nu
 	s.cal.busy = true
 	id := u.ID
 	run(s.h, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, actToggleStatusSync(ctx, a, id, enable)
 	}, func(_ struct{}, err error) {
 		s.cal.busy = false
-		if err != nil && actCalUser0 == &nu {
-			actCalUser0 = &prev
+		if err != nil && st.user == &nu {
+			st.user = &prev
 		}
 		s.modal.Dismiss()
 		s.h.Invalidate()
@@ -415,7 +409,7 @@ func (s *actStatus) syncButtons() {
 // (928×284 images, radius 4, an inset 1px rgba(0,0,0,.1) edge).
 func (s *actStatus) calContent(gtx layout.Context, th *theme.Theme, cl *Colors) layout.Dimensions {
 	w := gtx.Constraints.Max.X
-	bold, rest := actCalendarText(s.cal.picked, actCalUser0)
+	bold, rest := actCalendarText(s.cal.picked, actNow.user)
 	y := 0
 	if bold != "" {
 		d := at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
@@ -485,5 +479,5 @@ func (s *actStatus) calRow(gtx layout.Context, th *theme.Theme, cl *Colors, fw, 
 			return containImage(gtx, img, image.Pt(px, px))
 		}
 		return layout.Dimensions{Size: image.Pt(px, px)}
-	}, nsStatus.T("In a meeting"), actCalendarNote(actCalUser0, c))
+	}, nsStatus.T("In a meeting"), actCalendarNote(actNow.user, c))
 }

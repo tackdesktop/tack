@@ -376,6 +376,7 @@ type menuLayer struct {
 func (l *menuLayer) Rect() image.Rectangle { return l.rect }
 
 func (l *menuLayer) Dismissed() bool { return l.ctx.closed }
+func (l *menuLayer) Passing() bool   { return true }
 
 // Dismiss is what the ui root calls on Escape.
 func (l *menuLayer) Dismiss() { l.ctx.close() }

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/layout"
+
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/fakeslack"
@@ -407,10 +409,12 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 	a.openStatusFromShortcut()
 	w.settle(200 * time.Millisecond)
 	a.ShowOverlay(popups.NewUserMenu(a, image.Pt(10, 10)))
+	a.ShowOverlay(popups.NewPopover(a, func(layout.Context) layout.Dimensions { return layout.Dimensions{} }, popups.PopoverOpts{}))
 	w.settle(200 * time.Millisecond)
-	if up() != 2 || !a.singleUp(singleStatus) {
+	if up() != 3 || !a.singleUp(singleStatus) {
 		t.Fatalf("%d open", up())
 	}
+	a.fm().option = "1_hour"
 	a.Toast("of this one")
 	w.swap()
 	if up() != 0 || a.singleUp(singleStatus) {
@@ -422,6 +426,9 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 	if a.teamIconShown != "" && a.teamIconShown != a.teamIconURL() {
 		t.Error("the icon is the other workspace's")
 	}
+	if got := a.fm().option; got == "1_hour" {
+		t.Errorf("the focus mode is for %s, as the other workspace's", got)
+	}
 	if why := a.halfDone(); why == "" {
 		t.Error("an update could restart the app with a dialog open")
 	}
@@ -430,11 +437,14 @@ func TestDialogStaysWithItsWorkspace(t *testing.T) {
 	if up() != 1 || !a.singleUp(singleStatus) {
 		t.Errorf("back, %d are open", up())
 	}
+	if got := a.fm().option; got != "1_hour" {
+		t.Errorf("back, the focus mode is for %s", got)
+	}
 	a.dismissTop()
 	w.settle(200 * time.Millisecond)
 	w.swap()
 	w.swap()
-	if up() != 0 || a.singleUp(singleStatus) || len(a.bgs.dialogs) != 0 {
+	if up() != 0 || a.singleUp(singleStatus) || a.dialogsAside() {
 		t.Errorf("closed, %d are open", up())
 	}
 }

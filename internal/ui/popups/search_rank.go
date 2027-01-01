@@ -696,8 +696,12 @@ var (
 	srEvery = map[string]*srRecentOf{"": srNow}
 )
 
-// InFront says which workspace is in front.
+// InFront says which workspace is in front. UI goroutine.
 func InFront(key string) {
+	if actNow = actEvery[key]; actNow == nil {
+		actNow = &actOf{}
+		actEvery[key] = actNow
+	}
 	srMu.Lock()
 	defer srMu.Unlock()
 	if srNow = srEvery[key]; srNow == nil {

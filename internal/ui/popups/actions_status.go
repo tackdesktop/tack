@@ -108,48 +108,59 @@ func actPresetDur(code string) actDur {
 	return actDurNone // no_expiration and anything unknown
 }
 
-// Team presets, fetched once per process (UI goroutine only).
+// actOf is what a workspace offers for a status (UI goroutine only): the team's presets,
+// fetched once, and Slack's "calendar" slice.
+type actOf struct {
+	presets []actPreset // nil until loaded
+	failed  bool        // last fetch failed: use the defaults
+	pending bool
+
+	cals *actCals
+	cal  *actCalendar
+	user *actCalUser
+}
+
 var (
-	actPresetCache   []actPreset // nil until loaded
-	actPresetFailed  bool        // last fetch failed: use the defaults
-	actPresetPending bool
+	actNow   = &actOf{} // the one in front's (InFront)
+	actEvery = map[string]*actOf{"": actNow}
 )
 
 // actFetchPresets starts loading the team presets unless cached/in flight.
 func actFetchPresets(h Host) {
-	if actPresetCache != nil || actPresetPending {
+	st := actNow
+	if st.presets != nil || st.pending {
 		return
 	}
 	if h.Core() == nil {
-		actPresetFailed = true
+		st.failed = true
 		return
 	}
-	actPresetPending, actPresetFailed = true, false
+	st.pending, st.failed = true, false
 	run(h, func(ctx context.Context) ([]cxPreset, error) { return cxStatusPresets(ctx, h) }, func(ps []cxPreset, err error) {
-		actPresetPending = false
+		st.pending = false
 		defer h.Invalidate()
 		if err != nil {
-			actPresetFailed = true
+			st.failed = true
 			return
 		}
 		if len(ps) == 0 {
-			actPresetCache = actPresets
+			st.presets = actPresets
 			return
 		}
 		out := make([]actPreset, 0, len(ps))
 		for _, p := range ps {
 			out = append(out, actPreset{emoji: p.Emoji, text: p.Text, canonical: p.Canonical, dur: actPresetDur(p.Dur)})
 		}
-		actPresetCache = out
+		st.presets = out
 	})
 }
 
 // actCurrentPresets returns the presets to show (ok false while loading).
 func actCurrentPresets() ([]actPreset, bool) {
-	if actPresetCache != nil {
-		return actPresetCache, true
+	if actNow.presets != nil {
+		return actNow.presets, true
 	}
-	if actPresetFailed {
+	if actNow.failed {
 		return actPresets, true
 	}
 	return nil, false

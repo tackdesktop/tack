@@ -122,7 +122,7 @@ func (a *App) halfDone() string {
 		return "nobody is signed in"
 	case a.inHuddle() || a.VideoClipOpen():
 		return "in a huddle, or recording"
-	case a.dialogsOpen() || len(a.bgs.dialogs) > 0 || slackc.ModalOpen():
+	case a.dialogsOpen() || a.dialogsAside() || slackc.ModalOpen():
 		return "a dialog is open"
 	case composer.HalfDone():
 		return "something is being written or recorded"

@@ -20,6 +20,7 @@
 
 - A dialog left open stays with its workspace when another one comes in front, as on a click on a notification, and is there again with it. It went along, and what you did in it was done in the other.
 - The icon at the top left is the one of the workspace you're in. With a slow connection it was still the other's.
+- The suggestions for your status, the calendars it can follow, and how long the focus mode lasts are those of the workspace you're in. The first one you opened gave its suggestions to all.
 - Messages at the bottom of the window, and the question the Mac asks before it opens a download, say Tack. Some said Clack, the project it comes from.
 
 **Search**
