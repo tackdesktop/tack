@@ -157,7 +157,7 @@ func (v *ThreadView) fileTitle(gtx layout.Context, th *theme.Theme, spans []rich
 				continue
 			}
 		}
-		txt := sp.Text
+		txt := sp.Shown()
 		if sp.Kind == richtext.Emoji && txt == "" {
 			txt = ":" + sp.ID + ":"
 		}

@@ -81,18 +81,21 @@ var (
 	isHTML    = regexp.MustCompile(`^\s*<(?:p|div|h[1-6]|ul|ol|table|blockquote|pre)[\s>]`)
 	htmlBreak = regexp.MustCompile(`<br ?/?>`)
 	marks     = regexp.MustCompile("(?m)^\\s*#{1,6} |\\*\\*|__|~~|`+")
-	mdAnchor  = regexp.MustCompile(`!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)`)
 	mdFence   = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`")
 
 	// what the service writes as HTML in the middle of it: who is called, a link,
 	// emphasis. What the agent wrote looking like that comes escaped.
 	mdCalled = regexp.MustCompile(`(?s)<(?:span|at)\b([^>]*)>(.*?)</(?:span|at)>`)
-	mdLinked = regexp.MustCompile(`(?s)<a\b[^>]*href="(https?://[^"]*)"[^>]*>(.*?)</a>`)
+	mdLinked = regexp.MustCompile(`(?s)<a\b[^>]*\bhref=(?:"([^"]*)"|'([^']*)')[^>]*>(.*?)</a>`)
 	mdNumber = regexp.MustCompile(`\b(?:itemid|id)="(\d+)"`)
 	mdMarks  = strings.NewReplacer("<strong>", "**", "</strong>", "**", "<b>", "**", "</b>", "**", "<em>", "*", "</em>", "*", "<i>", "*", "</i>", "*", "<code>", "`", "</code>", "`")
-	mdTag    = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
-	mdBare   = regexp.MustCompile(`(^|[\s])(https?://[^\s<>()\[\]\x02]+)`)
-	mdKept   = regexp.MustCompile("\x02(\\d+)\x02")
+	mdTag    = regexp.MustCompile(`</?(?:p|div|span|at|a|b|i|u|s|em|strong|code|pre|br|hr|ul|ol|li|h[1-6]|blockquote|table|thead|tbody|tr|t[dh]|img|del|su[bp])(?:\s[^>]*)?/?>`)
+
+	// Markdown's own links: [words](address), <address>, and one by itself
+	mdLinks = regexp.MustCompile(`(!?)\[([^\[\]\n]*(?:\[[^\[\]\n]*\][^\[\]\n]*)*)\]\(<?(https?://(?:[^\s()<>]|\([^\s()<>]*\))+)>?(?:\s+"[^"\n]*")?\)|<(https?://[^\s<>|]+)>|https?://[^\s<>\[\]|\x02]+`)
+	mdKept  = regexp.MustCompile("\x02(\\d+)\x02")
+	// what Slack's reader of Markdown would take for emphasis in an address
+	mdPlain = strings.NewReplacer("*", "%2A", "__", "_%5F", "~~", "~%7E", "`", "%60", "|", "%7C")
 )
 
 // markdown is an agent's Markdown as Slack's block for it, and as plain text; who
@@ -103,35 +106,6 @@ func markdown(s string, who func(itemid int, name string) string) (text string, 
 		kept = append(kept, s)
 		return "\x02" + strconv.Itoa(len(kept)-1) + "\x02"
 	}
-	s = strings.ReplaceAll(htmlBreak.ReplaceAllString(s, "\n"), "\x02", "")
-	s = mdCalled.ReplaceAllStringFunc(s, func(m string) string {
-		p := mdCalled.FindStringSubmatch(m)
-		name := html.UnescapeString(mdTag.ReplaceAllString(p[2], ""))
-		id := mdNumber.FindStringSubmatch(p[1])
-		if id == nil {
-			return p[2]
-		}
-		if n, err := strconv.Atoi(id[1]); err == nil && who != nil {
-			if u := who(n, name); u != "" {
-				return keep(mrkdwn([]any{obj{"type": "rich_text_section", "elements": []any{called(u)}}}))
-			}
-		}
-		return keep("@" + escape(strings.TrimPrefix(name, "@")))
-	})
-	s = mdLinked.ReplaceAllString(s, "[$2]($1)")
-	s = html.UnescapeString(mdTag.ReplaceAllString(mdMarks.Replace(s), ""))
-	// code is as it is
-	out, at := "", 0
-	links := func(s string) string {
-		return mdBare.ReplaceAllStringFunc(s, func(m string) string {
-			p := mdBare.FindStringSubmatch(m)
-			return p[1] + keep("<"+escape(p[2])+">")
-		})
-	}
-	for _, c := range mdFence.FindAllStringIndex(s, -1) {
-		out, at = out+links(s[at:c[0]])+s[c[0]:c[1]], c[1]
-	}
-	out += links(s[at:])
 	back := func(s string) string {
 		return mdKept.ReplaceAllStringFunc(s, func(m string) string {
 			if n, err := strconv.Atoi(strings.Trim(m, "\x02")); err == nil && n < len(kept) {
@@ -140,6 +114,88 @@ func markdown(s string, who func(itemid int, name string) string) (text string, 
 			return ""
 		})
 	}
+	words := func(s string) string { return html.UnescapeString(mdTag.ReplaceAllString(s, "")) }
+	link := func(to, label string) string {
+		label = strings.Join(strings.Fields(marks.ReplaceAllString(label, "")), " ")
+		if label = escape(label); strings.Contains(label, "\x02") { // somebody is called in it
+			return label
+		}
+		if to = "<" + escape(mdPlain.Replace(to)); label != "" {
+			to += "|" + label
+		}
+		return keep(to + ">")
+	}
+	s = strings.ReplaceAll(htmlBreak.ReplaceAllString(s, "\n"), "\x02", "")
+	s = mdCalled.ReplaceAllStringFunc(s, func(m string) string {
+		p := mdCalled.FindStringSubmatch(m)
+		id := mdNumber.FindStringSubmatch(p[1])
+		if id == nil {
+			return p[2]
+		}
+		name := words(p[2])
+		if n, err := strconv.Atoi(id[1]); err == nil && who != nil {
+			if u := who(n, name); u != "" {
+				return keep(mrkdwn([]any{obj{"type": "rich_text_section", "elements": []any{called(u)}}}))
+			}
+		}
+		return keep("@" + escape(strings.TrimPrefix(name, "@")))
+	})
+	s = mdLinked.ReplaceAllStringFunc(s, func(m string) string {
+		p := mdLinked.FindStringSubmatch(m)
+		if to := html.UnescapeString(p[1] + p[2]); safeURL(to) {
+			return link(to, words(p[3]))
+		}
+		return p[3]
+	})
+	s = words(mdMarks.Replace(s))
+	links := func(s string) string {
+		var b strings.Builder
+		at := 0
+		for _, m := range mdLinks.FindAllStringSubmatchIndex(s, -1) {
+			whole := s[m[0]:m[1]]
+			b.WriteString(s[at:m[0]])
+			at = m[1]
+			switch {
+			case m[6] >= 0:
+				b.WriteString(link(s[m[6]:m[7]], s[m[4]:m[5]]))
+			case m[8] >= 0:
+				b.WriteString(link(s[m[8]:m[9]], ""))
+			case m[0] > 0 && (s[m[0]-1] == '<' || isWord(s[m[0]-1])):
+				b.WriteString(whole)
+			default:
+				to := addressOnly(whole)
+				b.WriteString(link(to, "") + whole[len(to):])
+			}
+		}
+		return b.String() + s[at:]
+	}
+	out, at := "", 0
+	for _, c := range mdFence.FindAllStringIndex(s, -1) { // code is as it is
+		out, at = out+links(s[at:c[0]])+s[c[0]:c[1]], c[1]
+	}
+	out += links(s[at:])
 	blocks, _ = json.Marshal([]any{obj{"type": "markdown", "text": back(escape(out))}})
-	return back(escape(strings.TrimSpace(marks.ReplaceAllString(mdAnchor.ReplaceAllString(out, "$1"), "")))), blocks
+	return back(escape(strings.TrimSpace(marks.ReplaceAllString(out, "")))), blocks
+}
+
+func isWord(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+// addressOnly is an address by itself without what the sentence has after it: its full stop,
+// the end of a bold, the parenthesis it is in.
+func addressOnly(s string) string {
+	for s != "" {
+		switch s[len(s)-1] {
+		case '.', ',', ';', ':', '!', '?', '\'', '"', '*', '_', '~', '`':
+		case ')':
+			if strings.Count(s, "(") >= strings.Count(s, ")") {
+				return s
+			}
+		default:
+			return s
+		}
+		s = s[:len(s)-1]
+	}
+	return s
 }

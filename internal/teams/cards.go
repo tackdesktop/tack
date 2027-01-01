@@ -414,6 +414,7 @@ func (w *cardWriter) done() (slack.Attachment, bool) {
 	if a.Fallback == "" {
 		a.Fallback, _, _ = strings.Cut(a.Text, "\n")
 	}
+	a.Fallback = plainText(a.Fallback) // what a notification says
 	return a, a.Title != "" || a.Text != "" || len(a.Fields) > 0 || len(w.blocks) > 0
 }
 

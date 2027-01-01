@@ -71,16 +71,16 @@ func (m rawMessage) meeting(content string) (card slack.Attachment, rest string,
 	case strings.HasSuffix(v.Type, "Updated"):
 		what = say("Meeting changed", "Reunião alterada")
 	}
-	stamp := func(t time.Time, form string) string {
-		return "<!date^" + strconv.FormatInt(t.Unix(), 10) + "^" + form + "|" + t.Local().Format("02/01 15:04") + ">"
+	stamp := func(t time.Time, form, plainly string) string {
+		return "<!date^" + strconv.FormatInt(t.Unix(), 10) + "^" + form + "|" + t.Local().Format(plainly) + ">"
 	}
-	when := stamp(start, "{date_long_pretty}") + ", " + stamp(start, "{time}")
+	when := stamp(start, "{date_long_pretty}", "02/01/2006") + ", " + stamp(start, "{time}", "15:04")
 	if end, ok := clockOf(v.When.End); ok && end.After(start) {
-		form := "{time}"
+		form, plainly := "{time}", "15:04"
 		if y, d := start.Local().Year(), start.Local().YearDay(); y != end.Local().Year() || d != end.Local().YearDay() {
-			form = "{date_short_pretty}, {time}"
+			form, plainly = "{date_short_pretty}, {time}", "02/01/2006 15:04"
 		}
-		when += " – " + stamp(end, form)
+		when += " – " + stamp(end, form, plainly)
 	}
 	name = clip(cmp.Or(name, tr("(Sem título)")), 200)
 	title := "*" + escape(name) + "*"

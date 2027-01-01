@@ -48,7 +48,7 @@ func (b *base) spanLine(gtx C, spans []richtext.Span, size unit.Sp, col color.NR
 				continue
 			}
 		}
-		txt := strings.ReplaceAll(s.Text, "\n", " ")
+		txt := strings.ReplaceAll(s.Shown(), "\n", " ")
 		if txt == "" {
 			continue
 		}

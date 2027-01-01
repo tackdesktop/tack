@@ -2832,7 +2832,7 @@ func (w *srRunWriter) spans(ss []richtext.Span) []srRun {
 			}
 			out = append(out, srRun{text: sp.Text, mention: k})
 		default:
-			out = srAddText(out, sp.Text)
+			out = srAddText(out, sp.Shown())
 		}
 	}
 	return out

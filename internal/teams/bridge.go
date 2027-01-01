@@ -527,7 +527,11 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		}
 		who := b.mentions(m.Properties.Mentions, convIn(m.ConversationLink))
 		if m.MessageType == markdownKind {
-			out.Text, out.Blocks = markdown(m.Content, who)
+			said := m.Content
+			if t := m.Properties.Subject; t != "" {
+				said = "**" + html.EscapeString(t) + "**\n\n" + said
+			}
+			out.Text, out.Blocks = markdown(said, who)
 		} else {
 			out.Text, out.Blocks = toSlackWith(content, who, b.orgEmojiNamed)
 		}

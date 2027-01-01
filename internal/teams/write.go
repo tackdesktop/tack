@@ -343,8 +343,12 @@ func preview(m slack.Message) string {
 	if len(text) == 0 && len(m.Attachments) > 0 && m.Attachments[0].IsShare { // it only forwards another
 		return preview(slack.Message{Text: m.Attachments[0].Text, Files: m.Attachments[0].Files})
 	}
-	if len(text) == 0 && len(m.Attachments) > 0 { // a meeting, or an app's card
-		return clip(m.Attachments[0].Fallback, 200)
+	if len(text) == 0 { // a meeting, or an app's card; its importance isn't what it says
+		for _, a := range m.Attachments {
+			if len(a.Blocks) > 0 && a.Fallback != "" {
+				return clip(a.Fallback, 200)
+			}
+		}
 	}
 	return string(text)
 }

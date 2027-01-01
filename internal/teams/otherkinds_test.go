@@ -29,7 +29,7 @@ func TestOtherKinds(t *testing.T) {
 		{"RichText/Media_CallLogRecording", "x", "", false},
 		{"RichText/Media_MeetingObjects", "x", "", false},
 		{"Control/Typing", "", "", false},
-		{"RichText/ExtendedMarkdown", "## Resumo\n\n**Três** itens<br>- [um](https://site.example/a) e `x` &lt;b&gt;", "Resumo\n\nTrês itens\n- um e x &lt;b&gt;", false},
+		{"RichText/ExtendedMarkdown", "## Resumo\n\n**Três** itens<br>- [um](https://site.example/a) e `x` &lt;b&gt;", "Resumo\n\nTrês itens\n- <https://site.example/a|um> e x &lt;b&gt;", false},
 		{"RichText/ExtendedMarkdown", "<p>já em <strong>HTML</strong></p>", "já em HTML", false},
 	} {
 		raw := rawOf(c.content, nil)
@@ -65,6 +65,7 @@ func TestMarkdownShown(t *testing.T) {
 		{`Olá, <strong>mundo</strong><br>veja <a href="https://site.example/a?b=1&amp;c=2">aqui</a>`, "Olá, mundo\nveja aqui", "Olá, mundo"},
 		{"em https://site.example/x?a=1&amp;b=2 e `https://cru.example`", "em https://site.example/x?a=1&b=2 e https://cru.example", "em <https://site.example/x?a=1&amp;b=2> e https://cru.example"},
 		{"&#2;0&#2; fim", " fim", "fim"},
+		{"vector<int> e `List<T>` crus", "vector<int> e List<T> crus", "vector&lt;int&gt;"},
 	} {
 		raw := rawOf(c.said, map[string]any{"mentions": calls})
 		raw.MessageType = markdownKind
@@ -86,5 +87,63 @@ func TestMarkdownShown(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The links of an agent's Markdown go where it says, however it writes them.
+func TestMarkdownLinks(t *testing.T) {
+	b, _, _ := serveRemoteAs(t, true)
+	const a = "https://site.example/a"
+	for _, c := range []struct{ said, shown, to string }{
+		{"Veja " + a + ".", "Veja " + a + ".", a},
+		{a + ", depois " + a + "; fim", a + ", depois " + a + "; fim", a},
+		{"**Link: " + a + "**", "Link: " + a, a},
+		{"**" + a + "**!", a + "!", a},
+		{"(em " + a + ")", "(em " + a + ")", a},
+		{"(" + a + ")", "(" + a + ")", a},
+		{"em https://pt.example/Go_(x).", "em https://pt.example/Go_(x).", "https://pt.example/Go_(x)"},
+		{"&lt;" + a + "&gt; ok", a + " ok", a},
+		{"[aqui](" + a + "). Fim", "aqui. Fim", a},
+		{"[**aqui** mesmo](" + a + " \"título\")", "aqui mesmo", a},
+		{"**[aqui](" + a + ")**", "aqui", a},
+		{"[Go](https://pt.example/Go_(x)) e", "Go e", "https://pt.example/Go_(x)"},
+		{"[a [b] c](" + a + ")", "a [b] c", a},
+		{"<a href='" + a + "'>aqui</a>", "aqui", a},
+		{`<a href="https://pt.example/Go_(x)">ver [1]</a>`, "ver [1]", "https://pt.example/Go_(x)"},
+		{`<a href="` + a + `"><strong>aqui</strong></a>`, "aqui", a},
+		{"https://site.example/a__b__c*d*e?x=1&amp;y=2", "https://site.example/a_%5Fb_%5Fc%2Ad%2Ae?x=1&y=2", "https://site.example/a_%5Fb_%5Fc%2Ad%2Ae?x=1&y=2"},
+		{"`" + a + ".`", a + ".", ""},
+		{"```\n[x](" + a + ")\n```", "[x](" + a + ")", ""},
+		{`<a href="javascript:alert(1)">aqui</a>`, "aqui", ""},
+		{"[aqui](javascript:alert(1))", "[aqui](javascript:alert(1))", ""},
+		{"xhttps://site.example", "xhttps://site.example", ""},
+	} {
+		raw := rawOf(c.said, nil)
+		raw.MessageType = markdownKind
+		m, _, _, _ := b.translate(raw)
+		doc := richtext.FromMessage(cardNames{b}, &slack.Message{Blocks: m.Blocks})
+		if got := strings.TrimSpace(richtext.PlainText(doc)); got != c.shown {
+			t.Errorf("%s\n shown %q\n want  %q", c.said, got, c.shown)
+		}
+		n := 0
+		for _, bl := range doc.Blocks {
+			for _, s := range bl.Spans {
+				if s.URL == "" {
+					continue
+				}
+				if n++; s.URL != c.to {
+					t.Errorf("%s\n goes to %q\n want    %q", c.said, s.URL, c.to)
+				}
+			}
+		}
+		if (n > 0) != (c.to != "") {
+			t.Errorf("%s: %d links in %s", c.said, n, m.Blocks)
+		}
+	}
+	raw := rawOf("corpo", map[string]any{"subject": "R&D"})
+	raw.MessageType = markdownKind
+	m, _, _, _ := b.translate(raw)
+	if got := richtext.PlainText(richtext.FromMessage(cardNames{b}, &slack.Message{Blocks: m.Blocks})); got != "R&D\ncorpo" {
+		t.Errorf("with a subject: %q", got)
 	}
 }

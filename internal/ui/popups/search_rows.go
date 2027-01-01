@@ -322,7 +322,7 @@ func srTitleSpans(gtx layout.Context, h Host, th *theme.Theme, spans []richtext.
 				continue
 			}
 		}
-		s := sp.Text
+		s := sp.Shown()
 		if sp.Kind == richtext.Emoji && s == "" {
 			s = ":" + sp.ID + ":"
 		}

@@ -253,15 +253,34 @@ func TestQuotedPosts(t *testing.T) {
 		}
 		return html, files, preview(m)
 	}
-	at := time.Unix(1799082000, 0).Format("02/01 15:04")
+	day, hour := time.Unix(1799082000, 0).Format("02/01/2006"), time.Unix(1799082000, 0).Format("15:04")
 	text, _, short := quote("", postedMeeting("ScheduledMeetingCreated", "Revisão <2>", `,"location":"Sala 2"`))
-	for _, w := range []string{"Ana", "Reunião marcada", "Revisão &lt;2&gt;", at, "Sala 2", `<a href="https://teams.microsoft.com/l/meetup-join/`, ">Entrar</a>"} {
+	for _, w := range []string{"Ana", "Reunião marcada", "Revisão &lt;2&gt;", day + ", " + hour + " – ", "Sala 2", `<a href="https://teams.microsoft.com/l/meetup-join/`, ">Entrar</a>"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("no %q in %s", w, text)
 		}
 	}
 	if strings.Contains(text, "!date") || strings.Contains(text, "manhã") || short != "Reunião marcada: Revisão <2>" {
 		t.Errorf("%q in %s", short, text)
+	}
+	for _, once := range []string{"Reunião marcada", day, hour} {
+		if n := strings.Count(text, once); n != 1 {
+			t.Errorf("%q is there %d times: %s", once, n, text)
+		}
+	}
+	if _, _, short = quote("", mergedProps(postedMeeting("ScheduledMeetingCreated", "R&D", ""), map[string]any{"importance": "high"})); short != "Reunião marcada: R&D" {
+		t.Errorf("an important one is %q", short)
+	}
+	card := `[{"type":"section","text":{"type":"mrkdwn","text":"Deploy ok\nem :rocket: produção"}},{"type":"actions","elements":[{"type":"button","url":"https://site.example/d","text":{"type":"plain_text","text":":rocket: Ver"}},{"type":"button","text":{"type":"plain_text","text":"Aprovar"}}]}]`
+	if got, want := b.cardText(json.RawMessage(card), "Deploy ok"), `<p>em 🚀 produção</p><p><a href="https://site.example/d">🚀 Ver</a></p>`; got != want {
+		t.Errorf("a card: %s", got)
+	}
+	if got := b.passed("Ana", json.RawMessage(`[{"type":"markdown","text":"**Oi** <https://site.example/a|aqui>"}]`), "x"); !strings.Contains(got, "<p>Oi aqui</p>") {
+		t.Errorf("an agent's: %s", got)
+	}
+	withCard := map[string]any{"cards": `[{"contentType":"application/vnd.microsoft.card.hero","content":{"title":"R&D <2>","text":"x"}}]`}
+	if _, _, short = quote("", withCard); short != "R&D <2>" {
+		t.Errorf("a card is %q", short)
 	}
 	text, files, short := quote("<p>Bom dia,</p><p>O prazo é <b>sexta</b>.</p>", map[string]any{"subject": "Proposta", "emaildetails": aMail})
 	if !strings.Contains(text, "<strong>Proposta</strong>") || !strings.Contains(text, "Bom dia,<br><br>O prazo é sexta.") || !strings.Contains(files, "Proposta.eml") || short != "Proposta" {
@@ -306,4 +325,12 @@ func TestPostsStayWhole(t *testing.T) {
 			t.Errorf("%s: it was sent again %d times", what, puts)
 		}
 	}
+}
+
+func mergedProps(all ...map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, m := range all {
+		maps.Copy(out, m)
+	}
+	return out
 }
