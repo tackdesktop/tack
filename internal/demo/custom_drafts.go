@@ -34,6 +34,8 @@ var (
 type keptDraft struct {
 	fakeslack.Draft
 	Files []fakeslack.KeptFile `json:"files,omitempty"`
+	// Going is the service's name for a message that was on its way (custom_going.go).
+	Going string `json:"going,omitempty"`
 }
 
 func (w *World) noteDraft(d fakeslack.Draft) keptDraft {
@@ -60,7 +62,17 @@ func (w *World) keepDraft(k keptDraft) {
 		}
 		k.FileIDs = append(k.FileIDs, w.fs.KeepFile(f, from(FileStore.Get), from(FileStore.Cover)))
 	}
-	w.fs.KeepDraft(k.Draft)
+	id := w.fs.KeepDraft(k.Draft)
+	if k.Going == "" {
+		return
+	}
+	d, _ := w.fs.DraftOf(id)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.back == nil {
+		w.back = map[string]cameBack{}
+	}
+	w.back[id] = cameBack{try: k.Going, updated: d.LastUpdatedTS}
 }
 
 func (w *World) fileStore() FileStore {
@@ -162,6 +174,11 @@ func (w *World) TidyFiles() {
 			used[id] = true
 		}
 	}
+	for _, g := range w.waysOut() {
+		for _, id := range g.draft.FileIDs {
+			used[id] = true
+		}
+	}
 	kept, now := w.fs.KeptFiles(), time.Now()
 	var at, gone []string
 	w.mu.Lock()
@@ -190,11 +207,20 @@ func (w *World) TidyFiles() {
 	s.Only(at)
 }
 
-// draftFiles are the files of the drafts that are kept here, by id.
+// draftFiles are the files of the drafts that are kept here, by id. What is on its way is
+// one only when the app closes: before, it is about to be nobody's.
 func (w *World) draftFiles() (ids []string) {
 	for _, d := range w.fs.KeptDrafts() {
 		if d.DateScheduled == 0 { // those are the service's
 			ids = append(ids, d.FileIDs...)
+		}
+	}
+	w.mu.Lock()
+	leaving := w.leaving
+	w.mu.Unlock()
+	if leaving {
+		for _, g := range w.waysOut() {
+			ids = append(ids, g.draft.FileIDs...)
 		}
 	}
 	return ids

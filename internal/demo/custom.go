@@ -1142,6 +1142,7 @@ func (w *World) share(f url.Values) any {
 	if !ok {
 		return failMap("file_not_found")
 	}
+	defer w.going(ch, m, f.Get("broadcast") == "true" || f.Get("broadcast") == "1", ids)()
 	if w.custom.Rewrite != nil {
 		m = w.custom.Rewrite(ch, m)
 	}
@@ -1270,6 +1271,13 @@ func (w *World) State(owner string) ([]byte, error) {
 	st := state{Owner: owner, Prefs: w.fs.Prefs()}
 	for _, d := range w.fs.KeptDrafts() {
 		if k := w.noteDraft(d); d.DateScheduled == 0 && (len(d.FileIDs) == 0 || len(k.Files) > 0 || d.Written()) {
+			k.Going = w.tryOfDraft(d)
+			st.Drafts = append(st.Drafts, k)
+		}
+	}
+	for _, g := range w.waysOut() {
+		if k := w.noteDraft(g.draft); len(k.Files) > 0 || g.draft.Written() {
+			k.Going = g.try
 			st.Drafts = append(st.Drafts, k)
 		}
 	}

@@ -447,6 +447,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 		said = append(said, f.Name, string(h[:]))
 	}
 	key, try, again := b.tryOf(said...)
+	b.sess.World.SentAs(m.ClientMsgID, try)
 	if again { // the last try may have arrived with only its answer lost
 		release := b.hold(conv)
 		id, err := b.remote.arrived(ctx, conv, thread, try)

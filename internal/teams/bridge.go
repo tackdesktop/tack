@@ -228,6 +228,9 @@ func (b *Bridge) Close() {
 	b.unhook()
 	b.closeAgent()
 	b.dropClips()
+	if n := b.sess.World.Settle(lastWords); n > 0 {
+		log.Printf("teams: %d mensagens sem resposta ao fechar: ficam como rascunho", n)
+	}
 	b.save()
 	b.snap()
 	b.archive.Flush()

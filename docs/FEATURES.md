@@ -78,7 +78,7 @@
 | Menu bar icon and Dock menu: unread, presence, pause (macOS) | 🧪 |
 | Activity: mentions, replies, reactions | ✅ |
 | Saved messages, on every device | ✅ |
-| Drafts, reminders | 🟡 only in Tack; the files of a draft are there again after Tack is closed 🧪 |
+| Drafts, reminders | 🟡 only in Tack; the files of a draft are there again after Tack is closed, and so is a message that was still going 🧪 |
 | Quiet hours | 🧪 they silence Tack; Teams has its own on the phone |
 
 ## You and other people

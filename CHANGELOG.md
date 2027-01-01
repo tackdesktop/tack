@@ -9,6 +9,10 @@
 - Who has their notifications paused has Slack's **z** beside their picture in the sidebar too. A green dot said that they were there to be called.
 - The day somebody returns shows also when they wrote a status message of their own.
 
+**Messages**
+
+- Closing Tack while a message is going doesn't lose it. Tack gives it three seconds to arrive, and what didn't is a draft the next time, in its conversation and with its files. If Teams got it after all, the draft goes away by itself. A big file that was going when you closed was lost, and so was what you wrote with it.
+
 **Files**
 
 - **Files & links**, when it is open, has what comes in the conversation at once. It was there only after you left the tab and came back.

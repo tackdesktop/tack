@@ -38,8 +38,14 @@ type World struct {
 	noting sync.Mutex
 	files  FileStore            // of drafts; nil: they go with this run (custom_drafts.go)
 	unused map[string]time.Time // its files no draft has, since when
-	hushed map[string]bool      // whose notifications are, by id (SetPresence)
-	over   int                  // files of drafts there is no room for
+
+	// what the viewer sent and has no answer (custom_going.go)
+	onWay   map[string]goingOut // by client_msg_id
+	ways    int
+	leaving bool                // the app is closing
+	back    map[string]cameBack // of the last run, by their draft
+	hushed  map[string]bool     // whose notifications are, by id (SetPresence)
+	over    int                 // files of drafts there is no room for
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

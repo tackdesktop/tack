@@ -1290,12 +1290,19 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	if m.Text == "" && len(m.Blocks) == 0 {
 		return failMap("no_text"), true
 	}
+	asked := m
 	if w.custom != nil && w.custom.Rewrite != nil {
 		m = w.custom.Rewrite(ch, m)
 	}
 	if r := w.remote(); r != nil {
 		var err error
-		if m.TS, err = r.Send(ch, m); err != nil {
+		gone := func() {}
+		if w.custom.Local == nil || !w.custom.Local(ch) {
+			gone = w.going(ch, asked, asked.Subtype != "", nil)
+		}
+		m.TS, err = r.Send(ch, m)
+		gone()
+		if err != nil {
 			return failMap("restricted_action"), true
 		}
 		if strings.HasPrefix(ch, "D") || strings.HasPrefix(ch, "G") { // Teams chats have no threads: a reply is a quote in the chat
