@@ -182,7 +182,9 @@ func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 	if until.IsZero() {
 		until = now.Add(6 * 7 * 24 * time.Hour) // what Slack pauses for with no end
 	}
-	if p.Dnd && until.After(snoozed) {
+	// the calendar's focus time pauses in the service by itself, and may end before the status
+	along := w.FocusIsAlong() && until.Unix() > w.endsAt(focusUnder)
+	if p.Dnd && (along || until.After(snoozed)) {
 		if s.Snooze(until) != nil {
 			w.mu.Lock()
 			if i := slices.Index(w.planned, p); i >= 0 {

@@ -178,8 +178,9 @@ func (w *World) FocusAlong(until time.Time) {
 // NoOtherPause is the service pausing only for its own focus time: a pause that was to go on
 // after it was ended on another device, perhaps while the app was closed.
 func (w *World) NoOtherPause() {
-	if w.FocusIsAlong() {
+	if w.FocusIsAlong() && w.endsAt(focusUnder) > 0 {
 		w.goesUnder(time.Time{})
+		w.paused(focusPause(w.focusEnds()))
 	}
 }
 

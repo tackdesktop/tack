@@ -93,6 +93,14 @@ func TestThisDevice(t *testing.T) {
 	later(2 * time.Minute)
 	since(0, 1, `"isActive":true`, "and two minutes later")
 	here(true)
+	shows := func(yes bool) { call.mu.Lock(); call.shows = yes; call.mu.Unlock() }
+	shows(true)
+	since(1, 0, `"activity":"Presenting"`, "showing the screen")
+	if got := p.lastOf("PUT", "/endpoints/"); !strings.Contains(got, `"availability":"DoNotDisturb"`) {
+		t.Errorf("registered as %s", got)
+	}
+	shows(false)
+	since(1, 0, `"activity":"InACall"`, "and not any more")
 	call.close()
 	eventually(t, "the huddle is over, and Teams isn't told", func() bool { return strings.Contains(p.lastOf("PUT", "/endpoints/"), `"activity":"Available"`) })
 	since(1, 0, "", "after the huddle")

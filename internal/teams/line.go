@@ -217,6 +217,7 @@ type line struct {
 	people   map[string]huddle.LinePerson
 	asked    map[string]rings // who was asked in later and isn't here yet, by MRI
 	over     bool
+	shows    bool // the viewer's screen went through, and may have been taken since
 	replayed bool
 	waiting  chan error      // who changed what the viewer sends, until it is answered
 	minor    bool            // and it is only our addresses, said again
@@ -1225,7 +1226,7 @@ func (l *line) renegotiate(ctx context.Context, leg *huddle.Leg, servers []huddl
 			return refuse(err)
 		}
 		if shape.screenOn(o.Media.Blob) {
-			leg.ScreenTaken()
+			l.screenTaken(leg)
 		}
 		if !direct && !goesOn {
 			leg.StopVideo()
@@ -1297,12 +1298,29 @@ func (l *line) reoffer(ctx context.Context, leg *huddle.Leg, servers []huddle.IC
 		return err
 	}
 	l.direct, l.shape, l.theirs = false, shape, ""
-	leg.ScreenTaken() // the camera goes along
+	l.screenTaken(leg) // the camera goes along
 	return nil
 }
 
+// screenTaken is somebody else showing their screen in place of the viewer's.
+func (l *line) screenTaken(leg *huddle.Leg) {
+	leg.ScreenTaken()
+	go l.b.tellDevice()
+}
+
 func (l *line) Renegotiate() error {
-	return l.change("video", 25*time.Second)
+	err := l.change("video", 25*time.Second)
+	l.mu.Lock()
+	leg := l.side
+	l.mu.Unlock()
+	if leg != nil {
+		_, screen := leg.Sends()
+		l.mu.Lock()
+		l.shows = screen && (err == nil || l.shows)
+		l.mu.Unlock()
+		go l.b.tellDevice()
+	}
+	return err
 }
 
 // sayAgain offers what there is once more, for the addresses in it. Whatever
@@ -1661,7 +1679,7 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 	l.logf("%d pessoa(s) além de você", n)
 	l.tell(leg)
 	if !l.direct && l.overtaken() {
-		leg.ScreenTaken()
+		l.screenTaken(leg)
 		if err := l.tellMixer(l.b.ctx, leg); err != nil {
 			l.logf("aviso de vídeo: %v", err)
 		}

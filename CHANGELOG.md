@@ -20,6 +20,11 @@
 
 - A message that you schedule, move, rewrite or cancel in Teams, or on the phone, is so in **Drafts & sent** at once. A new time or text wasn't taken at all.
 
+**Your availability**
+
+- While you share your screen in a huddle you are **Presenting** to everybody in Teams, and nothing rings on your phone, as in Teams.
+- In the focus time of your calendar, a pause that you ended on the phone doesn't outlast it here, and one that comes with a status you scheduled goes on when you turn focus mode off.
+
 **People**
 
 - A profile photo that somebody changes shows within some hours, with Tack open. It took a restart. One that couldn't be read at first takes the initials' place a minute later; they stayed.

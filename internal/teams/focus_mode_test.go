@@ -378,3 +378,74 @@ func TestPauseEndedWhileClosed(t *testing.T) {
 		t.Errorf("and Teams was asked for %s", got)
 	}
 }
+
+// The calendar's focus time, of an hour, began over a pause of a day, which is then
+// ended on the phone: when the hour is over nothing is paused, whether Tack was open
+// or not.
+func TestPauseEndedInTheFocusTime(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		b, p, call := serveRemoteAs(t, true)
+		look := func(activity, forced string) {
+			at := func(d time.Duration) string { return time.Now().Add(d).UTC().Format("2006-01-02T15:04:05.0000000") }
+			p.set("PUT /v1/me/forceavailability/", "null")
+			p.set("/me/calendarView", `{"value":[{"id":"f","subject":"f","isOrganizer":true,"start":{"dateTime":"`+at(-time.Minute)+`","timeZone":"UTC"},"end":{"dateTime":"`+at(time.Hour)+`","timeZone":"UTC"}}]}`)
+			p.set("/v1/presence/getpresence/", `[{"mri":"`+b.tenant.Self+`","presence":{"availability":"DoNotDisturb","activity":"`+activity+`","forcedAvailability":`+forced+`}}]`)
+			b.readOwn(t.Context())
+		}
+		look("Available", "null")
+		call("users.prefs.set", "name", "tack_focus_calendar", "value", "true")
+		if r := call("dnd.setSnooze", "num_minutes", "1440"); r["ok"] != true {
+			t.Fatal(r)
+		}
+		look("Focusing", `{"availability":"DoNotDisturb","expiry":"`+b.Standing().Until.UTC().Format(time.RFC3339)+`"}`)
+		if closed {
+			kept, err := b.sess.World.State(b.tenant.Self)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, p, call = serveRemoteAs(t, true)
+			if err := b.sess.World.Restore(kept); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b.mu.Lock()
+		b.own.last = time.Time{} // the pause was asked for long ago
+		b.mu.Unlock()
+		look("Focusing", "null")
+		if r := call("dnd.info"); r["snooze_enabled"] != true || r["snooze_remaining"].(float64) > 3700 {
+			t.Errorf("closed %v: in the focus time, paused for %v s", closed, r["snooze_remaining"])
+		}
+	}
+}
+
+// A status that was scheduled with a pause begins in the calendar's focus time, which
+// is then turned off: the pause goes on.
+func TestPlannedPauseInTheFocusTime(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	p.set("PUT /v1/me/forceavailability/", "null")
+	p.set("PUT /v1/me/publishnote", "null")
+	p.set("/me/calendarView", `{"value":[]}`)
+	look := func(forced string) {
+		p.set("/v1/presence/getpresence/", `[{"mri":"`+b.tenant.Self+`","presence":{"availability":"DoNotDisturb","activity":"Focusing","forcedAvailability":`+forced+`}}]`)
+		b.mu.Lock()
+		b.own.last = time.Time{}
+		b.mu.Unlock()
+		b.readOwn(t.Context())
+	}
+	call("users.prefs.set", "name", "tack_focus_calendar", "value", "true")
+	look("null")
+	now := time.Now()
+	at := func(d time.Duration) string { return strconv.FormatInt(now.Add(d).Unix(), 10) }
+	if r := call("users.customStatus.schedule", "emoji", ":palm_tree:", "text", "consulta", "date_scheduled", at(time.Minute), "date_expire", at(3*time.Hour), "is_dnd", "true", "duration", "custom"); r["ok"] != true {
+		t.Fatal(r)
+	}
+	b.sess.World.StartStatus(now.Add(2 * time.Minute))
+	if got := p.lastOf("PUT", "forceavailability"); !strings.Contains(got, "DoNotDisturb") {
+		t.Fatalf("Teams wasn't asked for the pause: %q", got)
+	}
+	look(`{"availability":"DoNotDisturb","expiry":"` + now.Add(3*time.Hour).UTC().Format(time.RFC3339) + `"}`)
+	call("users.prefs.set", "name", "focus_mode_expiration_ts", "value", "0")
+	if r := call("dnd.info"); r["snooze_enabled"] != true || r["snooze_remaining"].(float64) > 3*3600+60 {
+		t.Errorf("turned off, the pause is %v", r)
+	}
+}

@@ -192,10 +192,10 @@ func (b *Bridge) readOwn(ctx context.Context) {
 	if moved {
 		b.stands()
 	}
-	b.inFocusTime(ctx, p.Focus)
 	if p.Focus && p.Own.State != "DoNotDisturb" && b.remote.write && !fresh {
 		b.sess.World.NoOtherPause()
 	}
+	b.inFocusTime(ctx, p.Focus)
 	if !p.Focus && (p.Own.State != "DoNotDisturb" || b.sess.World.FocusIsAlong()) { // ended there, perhaps with Tack closed
 		b.sess.World.FocusOver(p.Own.quiet())
 	}

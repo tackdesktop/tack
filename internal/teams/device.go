@@ -21,15 +21,15 @@ const (
 
 // device is what Teams was told of this one.
 type device struct {
-	turn    sync.Mutex // one telling at a time; and for the rest
-	id      string     // as registered; "" when it isn't
-	calling bool
-	on      bool // somebody is there
-	told    time.Time
-	rest    time.Time // until when it isn't tried
+	turn  sync.Mutex // one telling at a time; and for the rest
+	id    string     // as registered; "" when it isn't
+	doing string     // what the viewer does in a huddle; "" outside one
+	on    bool       // somebody is there
+	told  time.Time
+	rest  time.Time // until when it isn't tried
 }
 
-// tellDevice has Teams know whether the viewer is here, and in a huddle.
+// tellDevice has Teams know whether the viewer is here, in a huddle, and showing their screen.
 func (b *Bridge) tellDevice() {
 	l := b.live
 	d := &l.device
@@ -47,18 +47,18 @@ func (b *Bridge) tellDevice() {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
-	calling := b.lines.talking()
-	on := b.present() || calling // somebody who only listens is there
+	doing := b.lines.doing()
+	on := b.present() || doing != "" // somebody who only listens is there
 	for range 2 {
-		if d.id != id || d.calling != calling {
-			if d.id != id && !on && !calling {
+		if d.id != id || d.doing != doing {
+			if d.id != id && !on {
 				return // it can only be registered as available, and nobody is here
 			}
-			if err := b.remote.registerDevice(ctx, id, calling); err != nil {
+			if err := b.remote.registerDevice(ctx, id, doing); err != nil {
 				d.failed(err, now)
 				return
 			}
-			d.id, d.calling, d.on, d.told = id, calling, true, now
+			d.id, d.doing, d.on, d.told = id, doing, true, now
 		}
 		if d.on == on && now.Sub(d.told) < deviceTells {
 			return
@@ -104,10 +104,15 @@ func deviceHeaders(id string) obj {
 	return h
 }
 
-func (r *Remote) registerDevice(ctx context.Context, id string, calling bool) error {
+const (
+	inACall    = "InACall"
+	presenting = "Presenting" // Teams disturbs nobody who shows their screen, on the phone either
+)
+
+func (r *Remote) registerDevice(ctx context.Context, id, doing string) error {
 	body := obj{"id": id, "availability": "Available", "activity": "Available", "activityReporting": "Transport", "deviceType": "Web"}
-	if calling {
-		body["availability"], body["activity"] = "Busy", "InACall"
+	if doing != "" {
+		body["availability"], body["activity"] = map[string]string{inACall: "Busy", presenting: "DoNotDisturb"}[doing], doing
 	}
 	return r.ask(ctx, request{what: "este aparelho", method: "PUT", aud: audUPS, url: r.ups + "/v1/me/endpoints/", body: body, headers: deviceHeaders(id)}, nil)
 }
@@ -116,8 +121,8 @@ func (r *Remote) tellActive(ctx context.Context, id string, on bool) error {
 	return r.ask(ctx, request{what: "este aparelho", method: "POST", aud: audUPS, url: r.ups + "/v1/me/reportmyactivity/", body: obj{"endpointId": id, "isActive": on}, headers: deviceHeaders(id)}, nil)
 }
 
-// talking is whether a call went through and goes on, a test one aside.
-func (s *lines) talking() bool {
+// doing is what the viewer does in the calls that went through and go on, a test one aside.
+func (s *lines) doing() (what string) {
 	s.mu.Lock()
 	all := make([]*line, 0, len(s.on))
 	for _, l := range s.on {
@@ -126,11 +131,17 @@ func (s *lines) talking() bool {
 	s.mu.Unlock()
 	for _, l := range all {
 		l.mu.Lock()
-		yes := l.up && !l.over && !l.echo
+		on, shows, leg := l.up && !l.over && !l.echo, l.shows, l.side
 		l.mu.Unlock()
-		if yes {
-			return true
+		if shows && leg != nil {
+			_, shows = leg.Sends()
+		}
+		switch {
+		case on && shows:
+			return presenting
+		case on:
+			what = inACall
 		}
 	}
-	return false
+	return what
 }

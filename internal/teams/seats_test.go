@@ -445,6 +445,7 @@ func TestGroupVideo(t *testing.T) {
 	if s.State().Share.State != huddle.ShareOn {
 		until("not sharing", func() bool { return s.State().Share.State == huddle.ShareOn })
 	}
+	until("Teams isn't told that the screen is shown", func() bool { return b.lines.doing() == presenting })
 	m.roster(obj{"8:orgid:ana": inCall("Ana", 414, 0, 425)})
 	time.Sleep(100 * time.Millisecond)
 	if s.State().Share.State != huddle.ShareOn {
@@ -454,6 +455,7 @@ func TestGroupVideo(t *testing.T) {
 	m.roster(obj{"8:orgid:ana": inCall("Ana", 414, 0, 425)})
 	until("both show their screens", func() bool { return s.State().Share.State == huddle.ShareOff })
 	until("the screen's end wasn't told", said("11 recvonly"))
+	until("the viewer goes on presenting", func() bool { return b.lines.doing() == inACall })
 
 	s.SetCamera(false)
 	until("the camera's end wasn't told", said("1 recvonly"))
