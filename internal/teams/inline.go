@@ -20,7 +20,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
@@ -54,21 +53,36 @@ const (
 
 var storedWait = 30 * time.Second
 
-// storedSlot is the answer for one file. Who holds asking asks; the rest is
+// storedSlot is the answer for one file. Who is in asking asks; the rest is
 // b.media1's.
 type storedSlot struct {
-	asking  sync.Mutex
+	asking  chan struct{}
 	f       storedFile
 	err     error // errFileGone, or none
 	at      time.Time
-	refused int // times in a row
+	refused int  // times in a row
+	bySite  bool // for its site, and not for itself
 	used    time.Time
 }
+
+// siteState is a site the sign-in gave no way into.
+type siteState struct {
+	refused   int // times in a row
+	at, until time.Time
+	shut      bool // it is about the site, and not about the viewer's whole session
+}
+
+// errSiteWaits is for a site that is let alone for now: nobody knows yet whose
+// the trouble is.
+var errSiteWaits = errors.New("teams: sem acesso ao site do arquivo agora")
 
 // stands is for how long the answer is good.
 func (s *storedSlot) stands() time.Duration {
 	if s.err == nil {
 		return storedFor
+	}
+	if s.bySite {
+		return 0 // the site's own wait
 	}
 	return min(storedNot<<min(s.refused-1, 5), time.Hour)
 }
@@ -111,11 +125,8 @@ func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 		key := slackID("", "stored:"+ch+ts+f.ID+f.URLPrivate)
 		in := inlineFile{link: f.URLPrivate, ch: ch, ts: ts, id: f.ID, copied: copied, kind: f.Filetype, at: b.base + "img/teams/media/" + key, w: w, h: h, seen: time.Now()}
 		b.keepInline(key, in)
-		known, gone, old := b.storedKnown(f.URLPrivate)
-		if !gone {
+		if known, gone := b.storedKnown(f.URLPrivate); !gone {
 			in.show(f, known)
-		} else if old && b.remote != nil { // access may have come since
-			go b.reconsider(in)
 		}
 	}
 	return files
@@ -160,23 +171,70 @@ func (in inlineFile) show(f *slack.File, known storedFile) {
 	measure(f, known)
 }
 
-// reconsider asks again for one the message has as a card.
-func (b *Bridge) reconsider(in inlineFile) {
-	ctx := b.ctx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	s, err := b.stored(ctx, in.link, false)
-	if err != nil {
+// reconsider asks again for the files that messages have as cards, each at its
+// time: access may have come since. One pass at a time.
+func (b *Bridge) reconsider(ctx context.Context) {
+	links := b.cardsDue(10)
+	if len(links) == 0 || !b.looking.TryLock() {
 		return
 	}
-	b.changeInline(in, func(f *slack.File) bool {
-		if f.Mimetype != "" {
-			return false
+	go func() {
+		defer b.looking.Unlock()
+		for _, link := range links {
+			if _, err := b.stored(ctx, link, false); err != nil && !errors.Is(err, errFileGone) {
+				return
+			}
 		}
-		in.show(f, s)
-		return true
-	})
+	}()
+}
+
+func (b *Bridge) cardsDue(most int) (out []string) {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	shown := map[string]bool{}
+	for _, in := range b.inlined {
+		shown[in.link] = true
+	}
+	for link, s := range b.storage {
+		if s.err == nil || !shown[link] || time.Since(s.at) < s.stands() {
+			continue
+		}
+		if st := b.sites[siteOf(link)]; st != nil && time.Until(st.until) > 0 {
+			continue
+		}
+		out = append(out, link)
+	}
+	slices.SortFunc(out, func(x, y string) int { return b.storage[x].at.Compare(b.storage[y].at) })
+	return out[:min(most, len(out))]
+}
+
+// showAgain has every message with link show the file it had as a card.
+func (b *Bridge) showAgain(link string, s storedFile) {
+	b.media1.Lock()
+	var all []inlineFile
+	for _, in := range b.inlined {
+		if in.link == link {
+			all = append(all, in)
+		}
+	}
+	b.media1.Unlock()
+	for _, in := range all {
+		b.changeInline(in, func(f *slack.File) bool {
+			if f.Mimetype != "" {
+				return false
+			}
+			in.show(f, s)
+			return true
+		})
+	}
+}
+
+func siteOf(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
 }
 
 func orSize(known ...int) int {
@@ -340,7 +398,7 @@ func (b *Bridge) storedSlotLocked(link string) *storedSlot {
 		if b.storage == nil {
 			b.storage = map[string]*storedSlot{}
 		}
-		s = &storedSlot{}
+		s = &storedSlot{asking: make(chan struct{}, 1)}
 		b.storage[link] = s
 	}
 	s.used = time.Now()
@@ -351,12 +409,12 @@ func (b *Bridge) storedSlotLocked(link string) *storedSlot {
 }
 
 // storedKnown is what was read of link before, without waiting for anything:
-// gone when it couldn't be, and old when it is time to ask again.
-func (b *Bridge) storedKnown(link string) (f storedFile, gone, old bool) {
+// gone when it couldn't be.
+func (b *Bridge) storedKnown(link string) (f storedFile, gone bool) {
 	b.media1.Lock()
 	defer b.media1.Unlock()
 	s := b.storedSlotLocked(link)
-	return s.f, s.err != nil, time.Since(s.at) > s.stands()
+	return s.f, s.err != nil
 }
 
 // learnSize keeps the shape of a picture SharePoint wasn't asked about.
@@ -373,48 +431,91 @@ func (b *Bridge) stored(ctx context.Context, link string, again bool) (storedFil
 	b.media1.Lock()
 	s := b.storedSlotLocked(link)
 	b.media1.Unlock()
-	s.asking.Lock()
-	defer s.asking.Unlock()
-	u, _ := url.Parse(link)
-	site := strings.ToLower(u.Hostname())
-	b.media1.Lock()
-	f, err, old := s.f, s.err, time.Since(s.at)
-	good := !s.at.IsZero() && old < s.stands() && (err != nil || !again)
-	shut := time.Until(b.shutSites[site]) > 0
-	b.media1.Unlock()
-	if good {
-		return f, err
+	select {
+	case s.asking <- struct{}{}:
+		defer func() { <-s.asking }()
+	case <-ctx.Done():
+		return storedFile{}, ctx.Err()
 	}
-	var noToken signInError
-	if shut {
-		f, err = storedFile{}, errFileGone
-	} else {
+	site := siteOf(link)
+	b.media1.Lock()
+	f, err := s.f, s.err
+	good := !s.at.IsZero() && time.Since(s.at) < s.stands() && (err != nil || !again)
+	waits, shut := false, false
+	if st := b.sites[site]; st != nil && time.Until(st.until) > 0 {
+		waits, shut = !st.shut, st.shut
+	}
+	b.media1.Unlock()
+	switch {
+	case good:
+		return f, err
+	case waits:
+		return storedFile{}, errSiteWaits
+	case shut:
+		err = errFileGone
+	default:
 		ctx, cancel := context.WithTimeout(ctx, storedWait)
 		defer cancel()
 		f, err = b.remote.describe(ctx, link)
 	}
 	b.media1.Lock()
 	defer b.media1.Unlock()
+	var noToken signInError
 	switch {
-	case errors.As(err, &noToken): // another organization's, or the company's rules: none of that site opens here
-		if b.shutSites == nil {
-			b.shutSites = map[string]time.Time{}
+	case errors.As(err, &noToken):
+		shut = b.siteRefusedLocked(site, noToken)
+		if !shut {
+			break
 		}
-		b.shutSites[site] = time.Now().Add(noToken.lasts())
 		err = errFileGone
-	case err != nil && !errors.Is(err, errFileGone):
-		return storedFile{}, err // not its answer: the next one asks
+	case err == nil || errors.Is(err, errFileGone) && !shut:
+		delete(b.sites, site)
+	}
+	if err != nil && !errors.Is(err, errFileGone) { // not its answer: the next one asks
+		if s.err != nil {
+			s.at = time.Now() // and a card waits its turn again
+		}
+		return storedFile{}, err
 	}
 	if err != nil {
-		s.err, s.at = errFileGone, time.Now()
-		s.refused++
+		s.err, s.at, s.bySite = errFileGone, time.Now(), shut
+		if !shut {
+			s.refused++
+		}
 		return storedFile{}, s.err
 	}
 	if f.W == 0 {
 		f.W, f.H = s.f.W, s.f.H
 	}
-	s.f, s.err, s.at, s.refused = f, nil, time.Now(), 0
+	if s.err != nil {
+		go b.showAgain(link, f)
+	}
+	s.f, s.err, s.at, s.refused, s.bySite = f, nil, time.Now(), 0, false
 	return f, nil
+}
+
+// siteRefusedLocked notes that the sign-in gave no way into site, and reports
+// whether that is the site's: another organization's, or one the company keeps
+// from here. What may be the viewer's session gone, or a network that answers
+// for everybody, is the site's only when it is so again after a while in which
+// Teams answered.
+func (b *Bridge) siteRefusedLocked(site string, e signInError) bool {
+	st := b.sites[site]
+	if st == nil {
+		if b.sites == nil {
+			b.sites = map[string]*siteState{}
+		}
+		st = &siteState{}
+		b.sites[site] = st
+	}
+	st.shut = st.shut || e.ofSite() || st.refused > 0 && b.remote.answered.Load() > st.at.UnixNano()
+	st.refused, st.at = st.refused+1, time.Now()
+	wait := storedNot
+	if st.shut {
+		wait = storedFor
+	}
+	st.until = st.at.Add(wait)
+	return st.shut
 }
 
 // describe reads what SharePoint says of the file link leads to.

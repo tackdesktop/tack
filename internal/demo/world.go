@@ -29,7 +29,9 @@ type World struct {
 	away   bool      // a custom workspace: the viewer set themselves away (mu)
 	snooze time.Time // and paused notifications until then (mu)
 	// planned are the statuses to be set later, by start (custom_status.go)
-	planned []plannedStatus
+	planned   []plannedStatus
+	planTries int       // refusals in a row
+	planRest  time.Time // none is tried before this
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

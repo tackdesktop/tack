@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
@@ -30,7 +31,9 @@ import (
 type Remote struct {
 	pace  pace
 	files pace // SharePoint's: a slow one holds no conversation back
-	page  interface {
+	// answered is when Teams last did, in nanoseconds
+	answered atomic.Int64
+	page     interface {
 		eval(ctx context.Context, expr string, out any) error
 	}
 	mt, csa, chat, ups, media string // the tenant's regional services
@@ -130,15 +133,13 @@ type signInError struct{ code string }
 func (e signInError) Error() string { return errSignIn.Error() + " (" + e.code + ")" }
 func (e signInError) Unwrap() error { return errSignIn }
 
-// lasts is for how long a site it was about isn't asked for again: what may be
-// the whole session's end is over when the viewer signs in, and another
-// organization's site stays one.
-func (e signInError) lasts() time.Duration {
+// ofSite reports whether it is about what was asked for, and not about who asks.
+func (e signInError) ofSite() bool {
 	switch e.code {
-	case "", "interaction_required", "login_required", "no_tokens_found":
-		return storedNot
+	case "invalid_resource", "invalid_scope", "unauthorized_client", "consent_required", "access_denied":
+		return true
 	}
-	return storedFor
+	return false
 }
 
 var errOffline = errors.New("sem renovar a sessão do Teams agora")
@@ -248,11 +249,14 @@ func (r *Remote) fetch(ctx context.Context, q request, req obj, fresh bool, out 
 	if q.method != http.MethodGet { // a write is never repeated on its own
 		return r.run(ctx, q.what, expr, out)
 	}
-	p, places := &r.pace, readsAtOnce
 	if InStorage(q.aud) {
-		p, places = &r.files, filesAtOnce
+		return r.files.read(ctx, filesAtOnce, func() error { return r.run(ctx, q.what, expr, out) })
 	}
-	return p.read(ctx, places, func() error { return r.run(ctx, q.what, expr, out) })
+	err = r.pace.read(ctx, readsAtOnce, func() error { return r.run(ctx, q.what, expr, out) })
+	if err == nil {
+		r.answered.Store(time.Now().UnixNano())
+	}
+	return err
 }
 
 // run evaluates an expression that answers as fetch.js does.
@@ -1105,6 +1109,7 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presen
 				Note         struct {
 					Message string `json:"message"`
 					Expiry  string `json:"expiry"`
+					At      string `json:"publishTime"`
 				} `json:"note"`
 				Forced struct {
 					Availability string `json:"availability"`
@@ -1128,7 +1133,7 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presen
 		}
 		for _, p := range res {
 			q := p.Presence
-			one := presence{State: mergePresence(q.Availability, q.Activity), Note: noteText(q.Note.Message), Until: expiry(q.Note.Expiry), Out: q.Calendar.Out, Back: expiry(q.Calendar.Note.Expiry)}
+			one := presence{State: mergePresence(q.Availability, q.Activity), Note: noteText(q.Note.Message), Until: expiry(q.Note.Expiry), Noted: expiry(q.Note.At), Out: q.Calendar.Out, Back: expiry(q.Calendar.Note.Expiry)}
 			one.Own.Place = map[string]string{"Office": "office", "Remote": "remote"}[q.Place.Location]
 			if end := expiry(q.Forced.Expiry); slices.Contains(standings, q.Forced.Availability) && (end.IsZero() || time.Until(end) > 0) {
 				one.Own.State, one.Own.Until = q.Forced.Availability, end

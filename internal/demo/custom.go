@@ -51,6 +51,8 @@ type Custom struct {
 	// OnTickle their signs of life. Neither may block.
 	OnTyping func(ch, threadTS string)
 	OnTickle func()
+	// Planned is told that the statuses to be set later changed.
+	Planned func()
 
 	// ReadOnly refuses everything the viewer would write.
 	ReadOnly bool
@@ -667,7 +669,9 @@ func (w *World) Sync(ch string, m slack.Message) {
 		})
 	}
 	// the viewer's own keep the copy they were sent with
-	if old.User != SelfID && !slices.EqualFunc(old.Files, m.Files, func(x, y slack.File) bool { return x.ID == y.ID && x.Title == y.Title && x.URLPrivate == y.URLPrivate }) {
+	if old.User != SelfID && !slices.EqualFunc(old.Files, m.Files, func(x, y slack.File) bool {
+		return x.ID == y.ID && x.Title == y.Title && x.URLPrivate == y.URLPrivate && x.Mimetype == y.Mimetype
+	}) {
 		w.change(ch, m.TS, func(o *slack.Message) { o.Files = m.Files })
 	}
 	type key struct{ user, name string }

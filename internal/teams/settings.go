@@ -61,6 +61,7 @@ type own struct {
 type presence struct {
 	State, Note string
 	Until       time.Time // the note's
+	Noted       time.Time // when it was set
 	Out         bool      // of office, by the calendar
 	Back        time.Time // when that ends, once known (away.go)
 	Own         Standing  // what the person chose
@@ -106,6 +107,28 @@ func (b *Bridge) Status(text, icon string, until time.Time) error {
 	}
 	b.setNote(b.tenant.Self, presence{Note: text, Until: until})
 	return nil
+}
+
+// StatusSince reports whether the viewer set a status after t, in any of Teams'
+// apps.
+func (b *Bridge) StatusSince(t time.Time) (bool, error) {
+	ctx, cancel := b.writing()
+	defer cancel()
+	me := b.tenant.Self
+	all, err := b.remote.presence(ctx, []string{me})
+	if err != nil {
+		return false, logged(err)
+	}
+	return all[me].Note != "" && all[me].Noted.After(t), nil
+}
+
+// planned wakes Follow, which may sleep past a status planned now, and keeps it.
+func (b *Bridge) planned() {
+	select {
+	case b.wake <- struct{}{}:
+	default:
+	}
+	go b.save()
 }
 
 var tags = regexp.MustCompile(`<[^>]*>`)

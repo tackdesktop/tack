@@ -5,7 +5,7 @@
 **Status**
 
 - **Set a status** saves in Teams. From the dialog it was refused every time, and nothing said so; only `/status` worked.
-- A status can start later. Tack keeps it and sets it in Teams at its time, with the pause of notifications if you asked for it. Tack has to be open then: if it isn't, the status is set once it opens.
+- A status can start later. Tack keeps it and sets it in Teams at its time, with the pause of notifications if you asked for it. Tack has to be open then: if it isn't, the status is set once it opens, unless it is over or you chose another one since. If Teams doesn't take it, Tack tells you.
 - The automatic reply is no longer offered with Teams, where it was never sent.
 
 **Files**
@@ -14,7 +14,7 @@
 - A recorded meeting plays in the conversation, when the organization lets you download it. Its link is still there.
 - **Download**, on a Teams file, is in its bar as in Slack, shows its progress, and can be paused. What the network cut off goes on from where it stopped, by itself when the computer changes networks, or with **Resume**. Files over 40 MB download too: they failed.
 - Sound files over 40 MB play. They showed a player that gave an error.
-- Who doesn't have access to a file sees it as a card, as before. That is the case of most files of other organizations.
+- Who doesn't have access to a file sees it as a card, as before. That is the case of most files of other organizations. Once the access comes, the card becomes the picture or the video by itself.
 - The line over an open picture is in your language: "in a direct message" was in English.
 
 ## 0.9.16

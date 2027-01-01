@@ -69,10 +69,62 @@ func TestInlineOfAnotherOrganization(t *testing.T) {
 	if n := asked.Load(); n != 1 {
 		t.Errorf("the site was asked %d times", n)
 	}
-	for code, want := range map[string]time.Duration{"interaction_required": storedNot, "": storedNot, "invalid_resource": storedFor} {
-		if got := (signInError{code}).lasts(); got != want {
-			t.Errorf("%q lasts %v", code, got)
+}
+
+// age has all that was learned of files be by older.
+func (b *Bridge) age(by time.Duration) {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	for _, s := range b.storage {
+		s.at = s.at.Add(-by)
+	}
+	for _, st := range b.sites {
+		st.at, st.until = st.at.Add(-by), st.until.Add(-by)
+	}
+}
+
+// A sign-in that gives nothing may be the viewer's session, or a network that
+// answers for everybody: the files wait, and only once Teams answers and their
+// site still doesn't are they cards.
+func TestInlineSessionGone(t *testing.T) {
+	inSharePoint(t, map[string][]byte{"mediap.svc.ms": aPNG})
+	for _, said := range []string{"", "interaction_required: all refresh tokens expired", "Teams web renews its tokens itself", "SyntaxError: Unexpected token '<'", "other_account: another", "server_error: AADSTS90033", "invalid_grant: AADSTS50173"} {
+		b, p, dm, ts := withFiles(t, videosAt(docs, 2))
+		refused := answers(fmt.Sprintf(`{"noToken":true,"refreshError":%q}`, said))
+		asked := p.storageSays(refused)
+		look := func() (video bool) {
+			for _, f := range b.filesAt(t, dm, ts) {
+				if f.ThumbVideo != "" {
+					b.media(keyOf(b, f.ThumbVideo))
+				}
+			}
+			f := b.filesAt(t, dm, ts)[0]
+			return slack.FileIsPlayableVideo(&f)
 		}
+		if !look() || !look() || asked.Load() != 1 {
+			t.Errorf("%q: a card at once, or asked %d times", said, asked.Load())
+		}
+		b.age(time.Hour)
+		b.remote.answered.Store(0)
+		if !look() || asked.Load() != 2 {
+			t.Errorf("%q: with Teams out too, a card, or asked %d times", said, asked.Load())
+		}
+		b.age(time.Hour)
+		b.remote.answered.Store(time.Now().UnixNano())
+		if look() || asked.Load() != 3 {
+			t.Errorf("%q: with Teams answering, no card, or asked %d times", said, asked.Load())
+		}
+		// and once it lets in, both come back, wherever they are
+		p.storageSays(answers(`{"results":[{"status":200,"body":` + described + `}]}`))
+		if b.reconsider(context.Background()); len(b.cardsDue(10)) != 0 {
+			t.Errorf("%q: asked before its time", said)
+		}
+		b.age(time.Hour)
+		b.reconsider(context.Background())
+		eventually(t, said+": they stayed cards", func() bool {
+			fs := b.filesAt(t, dm, ts)
+			return slack.FileIsPlayableVideo(&fs[0]) && slack.FileIsPlayableVideo(&fs[1]) && fs[1].OriginalH == 1920
+		})
 	}
 }
 
@@ -137,54 +189,84 @@ func TestSlowStorage(t *testing.T) {
 	}
 }
 
-// A card becomes the video once the viewer may see it, with nothing shown until
-// that is known.
+// A card becomes the video once the viewer may see it, in every message that has
+// it, with nothing shown until that is known.
 func TestInlineComesBack(t *testing.T) {
 	inSharePoint(t, map[string][]byte{"mediap.svc.ms": aPNG})
 	b, p, dm, ts := withFiles(t, videosAt(docs, 1))
 	asked := p.storageSays(answers(`{"results":[{"status":403,"body":null}]}`))
-	b.media(keyOf(b, b.filesAt(t, dm, ts)[0].ThumbVideo))
 	card := b.filesAt(t, dm, ts)[0]
-	read := func() slack.File { // what reading the conversation again does
-		return b.inline(dm, ts, []slack.File{{ID: card.ID, Filetype: "mp4", ExternalType: "onedrive", URLPrivate: card.URLPrivate}})[0]
+	const other = "1700000008.000000"
+	same := func() []slack.File {
+		return b.inline(dm, other, []slack.File{{ID: "FB", Name: "v0.mp4", Title: "v0.mp4", Filetype: "mp4", Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: card.URLPrivate}})
 	}
-	due := func() {
-		b.media1.Lock()
-		s := b.storage[card.URLPrivate]
-		s.at = time.Now().Add(-s.stands() - time.Second)
-		b.media1.Unlock()
-	}
-	if read(); asked.Load() != 1 {
-		t.Error("asked again at once")
-	}
-	refusals := func(n int) bool {
-		b.media1.Lock()
-		defer b.media1.Unlock()
-		return b.storage[card.URLPrivate].refused == n
-	}
-	wait := func(what string, done func() bool) {
-		t.Helper()
-		for end := time.Now().Add(5 * time.Second); !done(); time.Sleep(time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatal(what)
+	b.sess.World.Merge(dm, []slack.Message{{Type: "message", TS: other, User: "UANA", Text: "o mesmo", Files: same()}}, nil)
+	b.media(keyOf(b, card.ThumbVideo))
+	b.media(keyOf(b, b.filesAt(t, dm, other)[0].ThumbVideo))
+	videos := func() (n int) {
+		for _, at := range []string{ts, other} {
+			if f := b.filesAt(t, dm, at)[0]; slack.FileIsPlayableVideo(&f) {
+				n++
 			}
 		}
+		return n
 	}
-	due()
-	if f := read(); f.Mimetype != "" {
-		t.Error("it showed a video before knowing")
+	if videos() != 0 || asked.Load() != 1 {
+		t.Fatalf("%d videos, asked %d times", videos(), asked.Load())
 	}
-	wait("it didn't ask again", func() bool { return refusals(2) })
-	if s := (&storedSlot{err: errFileGone, refused: 2}); s.stands() != 2*storedNot {
+	slot := func() storedSlot {
+		b.media1.Lock()
+		defer b.media1.Unlock()
+		return *b.storage[card.URLPrivate]
+	}
+	if b.reconsider(context.Background()); asked.Load() != 1 {
+		t.Error("asked again at once")
+	}
+	b.age(storedNot + time.Second)
+	b.reconsider(context.Background())
+	eventually(t, "it didn't ask again", func() bool { return slot().refused == 2 })
+	if f := same()[0]; f.Mimetype != "" || videos() != 0 {
+		t.Error("a video before knowing")
+	}
+	if s := slot(); s.stands() != 2*storedNot {
 		t.Errorf("the second refusal stands for %v", s.stands())
 	}
 	if s := (&storedSlot{err: errFileGone, refused: 90}); s.stands() != time.Hour {
 		t.Errorf("the 90th refusal stands for %v", s.stands())
 	}
+	// in trouble, it waits its turn again
+	asked = p.storageSays(answers(`{"results":[{"status":503,"body":null}]}`))
+	b.age(time.Hour)
+	for range 20 {
+		b.reconsider(context.Background())
+		time.Sleep(time.Millisecond)
+	}
+	if n := asked.Load(); n != 1 {
+		t.Errorf("asked %d times of a service in trouble", n)
+	}
 	p.storageSays(answers(`{"results":[{"status":200,"body":` + described + `}]}`))
-	due()
-	read()
-	wait("it stayed a card", func() bool { f := b.filesAt(t, dm, ts)[0]; return slack.FileIsPlayableVideo(&f) && f.OriginalH == 1920 })
+	b.age(time.Hour)
+	eventually(t, "they stayed cards", func() bool { b.reconsider(context.Background()); return videos() == 2 })
+}
+
+// The picture of a video the player is opening waits no longer than others do.
+func TestPosterWait(t *testing.T) {
+	inSharePoint(t, nil)
+	b, p, _, _ := withFiles(t, videosAt(docs, 1))
+	stop := make(chan struct{})
+	asked := p.storageSays(func(context.Context, any) error { <-stop; return errors.New("x") })
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); _, _ = b.stored(context.Background(), docs+"v0.mp4", false) }()
+	eventually(t, "nobody asked", func() bool { return asked.Load() == 1 })
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	begun := time.Now()
+	if _, err := b.stored(ctx, docs+"v0.mp4", false); !errors.Is(err, context.DeadlineExceeded) || time.Since(begun) > 2*time.Second {
+		t.Errorf("%v after %v", err, time.Since(begun))
+	}
+	close(stop)
+	wg.Wait()
 }
 
 // A picture Teams has a copy of, with no word of its shape, has the copy's.
@@ -233,12 +315,20 @@ func TestInlineForgets(t *testing.T) {
 		show(i, "")
 	}
 	b.learnSize(docs+"2009.png", 3, 4)
-	show(5000, "")
+	onScreen := slackID("", "stored:D1000F"+docs+"1000.png")
+	b.media(onScreen)
+	for i := range inlinedKeep / 2 {
+		show(5000+i, "")
+	}
+	b.learnSize(docs+"2009.png", 3, 4)
 	if len(b.inlined) > inlinedKeep || len(b.storage) > storedKeep {
 		t.Errorf("%d files and %d answers", len(b.inlined), len(b.storage))
 	}
-	if f, _, _ := b.storedKnown(docs + "2009.png"); f.W != 3 {
+	if f, _ := b.storedKnown(docs + "2009.png"); f.W != 3 {
 		t.Error("the newest was forgotten")
+	}
+	if _, ok := b.inlined[onScreen]; !ok {
+		t.Error("one that was looked at was forgotten")
 	}
 }
 

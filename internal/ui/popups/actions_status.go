@@ -636,6 +636,9 @@ func (s *actStatus) clearStatus() {
 		if err == nil && ended {
 			actDNDUntil = time.Time{}
 		}
+		if err != nil && elsewhere(s.h) {
+			s.h.Toast(nsStatus.T("Something went wrong. Please try again later."))
+		}
 	})
 }
 

@@ -366,7 +366,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 	b.mu.Unlock()
 	failed := time.Duration(0)
 	var out outage
-	var openAt, seenAt, beatAt time.Time
+	var openAt, seenAt, beatAt, cardsAt time.Time
 	listedAt := time.Now()
 	for {
 		b.mu.Lock()
@@ -403,7 +403,17 @@ func (b *Bridge) Follow(ctx context.Context) {
 			b.reached(out)
 		}
 		if reached == nil {
-			b.sess.World.StartStatus(now)
+			changed, refused := b.sess.World.StartStatus(now)
+			if changed {
+				b.save()
+			}
+			if refused != "" {
+				b.notice(say("Teams didn't take the status you scheduled: ", "O Teams não aceitou o status que você agendou: ") + refused)
+			}
+		}
+		if err == nil && focused && now.Sub(cardsAt) > time.Minute {
+			cardsAt = now
+			b.reconsider(ctx)
 		}
 		if err == nil && focused && (now.Sub(seenAt) > time.Minute && !up || now.Sub(seenAt) > 15*time.Minute) {
 			seenAt = now

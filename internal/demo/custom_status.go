@@ -20,6 +20,8 @@ type plannedStatus struct {
 	Start     int64  `json:"date_scheduled"`
 	End       int64  `json:"date_expire"` // 0: it stays
 	Dnd       bool   `json:"is_dnd"`
+	// Set is one the service has, whose pause it didn't take yet.
+	Set bool `json:"set,omitempty"`
 }
 
 // maxPlanned is how many Slack allows.
@@ -33,7 +35,13 @@ func (w *World) statusAPI(method string, f url.Values) (out any, handled bool) {
 	case "users.customStatus.list":
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		return okMap("statuses", append([]plannedStatus{}, w.planned...)), true
+		out := []plannedStatus{}
+		for _, p := range w.planned {
+			if !p.Set {
+				out = append(out, p)
+			}
+		}
+		return okMap("statuses", out), true
 	case "users.customStatus.schedule":
 		num := func(k string) int64 { n, _ := strconv.ParseInt(f.Get(k), 10, 64); return n }
 		p := plannedStatus{ID: f.Get("custom_status_id"), Emoji: f.Get("emoji"), Text: f.Get("text"), Canonical: f.Get("text_canonical"),
@@ -41,6 +49,7 @@ func (w *World) statusAPI(method string, f url.Values) (out any, handled bool) {
 		if p.Text == "" && p.Emoji == "" || p.Start <= 0 || p.End != 0 && (p.End <= p.Start || p.End <= time.Now().Unix()) {
 			return failMap("invalid_arguments"), true
 		}
+		defer w.toldPlanned() // once w.mu is free
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		if p.ID != "" {
@@ -59,6 +68,7 @@ func (w *World) statusAPI(method string, f url.Values) (out any, handled bool) {
 		slices.SortStableFunc(w.planned, byStart)
 		return okMap("scheduled_status", p), true
 	case "users.customStatus.deleteScheduled":
+		defer w.toldPlanned()
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.planned = slices.DeleteFunc(w.planned, func(o plannedStatus) bool { return o.ID == f.Get("custom_status_id") })
@@ -77,48 +87,131 @@ func (w *World) NextStatus() time.Time {
 	return time.Unix(w.planned[0].Start, 0)
 }
 
-// StartStatus sets the planned status whose time came. Of several, as after a
-// night asleep, it is the last to have started, and one that would have ended
-// already is forgotten. One the service refused is tried again at the next call.
-func (w *World) StartStatus(now time.Time) {
+// toldPlanned follows a change of the list: what was refused before says nothing
+// of it.
+func (w *World) toldPlanned() {
+	w.mu.Lock()
+	w.planTries, w.planRest = 0, time.Time{}
+	w.mu.Unlock()
+	if w.custom != nil && w.custom.Planned != nil {
+		w.custom.Planned()
+	}
+}
+
+// StatusElsewhere is a Settings that knows of a status set in another of the
+// service's apps.
+type StatusElsewhere interface {
+	StatusSince(t time.Time) (bool, error)
+}
+
+// StartStatus sets the planned status whose time came, and reports whether the
+// list changed. Of several, as after a night asleep, it is the last to have
+// started that isn't over. One the service refused waits longer each time, and
+// refused is its text when that is to be told.
+func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 	s := w.settings()
 	if s == nil {
-		return
+		return false, ""
 	}
-	var due []plannedStatus
 	w.mu.Lock()
+	var due []plannedStatus
 	for _, p := range w.planned {
 		if p.Start <= now.Unix() {
 			due = append(due, p)
 		}
 	}
+	rests, snoozed := now.Before(w.planRest), w.snooze
 	w.mu.Unlock()
-	if len(due) == 0 {
-		return
+	if len(due) == 0 || rests {
+		return false, ""
 	}
-	if p := due[len(due)-1]; p.End == 0 || p.End > now.Unix() {
-		var until time.Time
-		if p.End != 0 {
-			until = time.Unix(p.End, 0)
+	forget := func() {
+		w.mu.Lock()
+		w.planned = slices.DeleteFunc(w.planned, func(o plannedStatus) bool { return slices.Contains(due, o) })
+		w.planTries, w.planRest = 0, time.Time{}
+		w.mu.Unlock()
+	}
+	wait := func() (again bool) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.planTries++
+		w.planRest = now.Add(min(15*time.Second<<min(w.planTries-1, 6), 15*time.Minute))
+		return w.planTries == 3
+	}
+	at := -1
+	for i, p := range due {
+		if p.End == 0 || p.End > now.Unix() {
+			at = i
+		}
+	}
+	if at < 0 {
+		forget()
+		return true, ""
+	}
+	p := due[at]
+	until := time.Time{}
+	if p.End != 0 {
+		until = time.Unix(p.End, 0)
+	}
+	if !p.Set {
+		if e, ok := s.(StatusElsewhere); ok && now.Unix()-p.Start > 120 {
+			later, err := e.StatusSince(time.Unix(p.Start, 0))
+			if err != nil {
+				wait()
+				return false, ""
+			}
+			if later { // what they chose after it stays
+				forget()
+				return true, ""
+			}
 		}
 		if s.Status(p.Text, p.Emoji, until) != nil {
-			return
+			if wait() {
+				return false, p.Text
+			}
+			return false, ""
+		}
+		w.mu.Lock()
+		gone := !slices.Contains(w.planned, p)
+		w.mu.Unlock()
+		if gone { // deleted, or changed, while the service answered
+			_ = s.Status("", "", time.Time{})
+			return false, ""
 		}
 		raw, _ := json.Marshal(map[string]any{"status_text": p.Text, "status_emoji": p.Emoji, "status_expiration": p.End})
 		w.setSelfProfile(url.Values{"profile": {string(raw)}})
-		if p.Dnd {
-			if until.IsZero() {
-				until = now.Add(6 * 7 * 24 * time.Hour) // what Slack pauses for with no end
-			}
-			if s.Snooze(until) == nil {
-				w.paused(until)
-			}
-		}
 		log.Print("teams: status agendado definido")
 	}
+	if until.IsZero() {
+		until = now.Add(6 * 7 * 24 * time.Hour) // what Slack pauses for with no end
+	}
+	if p.Dnd && until.After(snoozed) {
+		if s.Snooze(until) != nil {
+			w.mu.Lock()
+			if i := slices.Index(w.planned, p); i >= 0 {
+				w.planned[i].Set = true
+			}
+			w.mu.Unlock()
+			wait()
+			return true, ""
+		}
+		w.paused(until)
+	}
+	forget()
+	return true, ""
+}
+
+// outOfPlans forgets the planned statuses whose time came: the viewer set one
+// themselves since.
+func (w *World) outOfPlans() {
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.planned = slices.DeleteFunc(w.planned, func(o plannedStatus) bool { return slices.Contains(due, o) })
+	n := len(w.planned)
+	w.planned = slices.DeleteFunc(w.planned, func(p plannedStatus) bool { return p.Start <= time.Now().Unix() })
+	gone := len(w.planned) != n
+	w.mu.Unlock()
+	if gone {
+		w.toldPlanned()
+	}
 }
 
 // paused keeps until when notifications are paused, and tells the client.

@@ -202,6 +202,10 @@ func (b *Bridge) media(key string) ([]byte, string, bool) {
 	b.media1.Lock()
 	src := b.pics[key]
 	in, inlined := b.inlined[key]
+	if inlined {
+		in.seen = time.Now()
+		b.inlined[key] = in
+	}
 	b.media1.Unlock()
 	if inlined {
 		ctx := context.Background()

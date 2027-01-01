@@ -77,14 +77,14 @@ type Bridge struct {
 	starting   sync.Mutex    // Start
 	onSignedIn func()        // and answers once more
 
-	media1  sync.Mutex             // guards pics, inlined, storage, shutSites, photos and org
+	media1  sync.Mutex             // guards pics, inlined, storage, sites, photos and org
 	pics    map[string]string      // the pictures messages showed: key -> URL
 	inlined map[string]inlineFile  // and those kept in SharePoint (inline.go)
 	storage map[string]*storedSlot // what it says of them, by their link
-	// shutSites are those the viewer has no way into, until when
-	shutSites map[string]time.Time
-	photos    map[string]*photoSlot
-	org       map[string]string // the organisation's emoji: name -> Teams' key
+	sites   map[string]*siteState  // those the sign-in gave no way into
+	looking sync.Mutex             // reconsider
+	photos  map[string]*photoSlot
+	org     map[string]string // the organisation's emoji: name -> Teams' key
 
 	bookMu   sync.Mutex // one syncScheduled at a time
 	mu       sync.Mutex
@@ -162,7 +162,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 
 // Serve starts the workspace on ln, a loopback listener.
 func (b *Bridge) Serve(ln net.Listener) error {
-	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks, Shelf: b.onShelf}
+	c := demo.Custom{TeamName: b.tenant.Name, TeamDomain: b.tenant.Domain, Build: b.build, Images: b.image, OnCall: b.join, OnDecline: b.declined, Bookmarks: b.bookmarks, Shelf: b.onShelf, Planned: b.planned}
 	if b.remote != nil {
 		c.ReadOnly, c.Load, c.LoadThread, c.Members, c.Managers = !b.remote.write, b.load, b.loadThread, b.loadMembers, b.managers
 		c.Pins = b.showPins

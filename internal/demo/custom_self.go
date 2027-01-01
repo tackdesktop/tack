@@ -166,6 +166,7 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if s.Status(text, emoji, until) != nil {
 			return refused()
 		}
+		w.outOfPlans()
 		return w.setSelfProfile(f), true
 	case "conversations.leave":
 		if s.Leave(ch) != nil {
