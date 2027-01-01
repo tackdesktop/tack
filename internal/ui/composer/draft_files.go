@@ -70,6 +70,7 @@ func ForgetCore(c *core.App) {
 	forgetLater(c) // what it queued for the UI (restoreQ)
 	drafts.Lock()
 	clear(drafts.m)
+	clear(drafts.by)
 	drafts.Unlock()
 	serverDraftIDs.Range(func(k, _ any) bool {
 		serverDraftIDs.Delete(k)

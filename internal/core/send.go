@@ -508,7 +508,7 @@ func (a *App) saidLocked(o SendOpts, at time.Time) (gone []func()) {
 			continue
 		}
 		words := slack.Said(p.opts.Text, p.opts.Blocks)
-		same := words == said && slack.Unnamed(p.opts.Attachments) == slack.Unnamed(o.Attachments) && (words != "" || len(o.Attachments) > 0)
+		same := words == said && answers(p.opts) == answers(o) && slack.Unnamed(p.opts.Attachments) == slack.Unnamed(o.Attachments) && (words != "" || len(o.Attachments) > 0)
 		if same || slack.Within(words, said) && !p.at.After(at) {
 			if same {
 				gone = append(gone, p.gone...)
@@ -517,6 +517,12 @@ func (a *App) saidLocked(o SendOpts, at time.Time) (gone []func()) {
 		}
 	}
 	return gone
+}
+
+// answers is the message that o answers with a quote.
+func answers(o SendOpts) string {
+	ts, _ := slack.CutQuote(o.Blocks)
+	return ts
 }
 
 // pendingState reports whether a cached message is a local pending/failed copy.

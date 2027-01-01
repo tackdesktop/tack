@@ -191,3 +191,79 @@ func TestPutBackGifInAnother(t *testing.T) {
 		t.Errorf("it went, and the field has %q and %d GIFs", p.holds(), p.c.att.gifCount())
 	}
 }
+
+// The draft is the conversation's, and what was written last in any field of it: emptying
+// the one that has the message that went leaves it, now and once that field is closed.
+func TestPutBackAndMoreInAnother(t *testing.T) {
+	p := newPaneSend(t)
+	cid := p.refused(t, "look at this")
+	first := p.c
+	p.c = New(p.e.h, tChGen, "")
+	second := p.c
+	p.turns(5)
+	n := second.ed.Doc().Len()
+	second.ed.SetSelection(n, n)
+	second.ed.InsertText(" and more")
+	p.turns(200)
+	id := second.serverDraftID()
+	deleted := len(p.e.slack.called("drafts.delete"))
+	kept := func(when string) {
+		t.Helper()
+		if d := loadDraft(tChGen, ""); d == nil || strings.TrimSpace(d.Text()) != "look at this and more" {
+			t.Errorf("%s: the draft is %v", when, d)
+		}
+		if now := second.serverDraftID(); id == "" || now != id || len(p.e.slack.called("drafts.delete")) != deleted {
+			t.Errorf("%s: the one that is saved was %q and is %q", when, id, now)
+		}
+	}
+	p.again(t, cid, func() {})
+	p.c = first
+	p.turns(50)
+	if p.holds() != "" {
+		t.Errorf("it went, and the first has %q", p.holds())
+	}
+	kept("after it went")
+	p.c = second
+	if p.turns(5); p.holds() != "look at this and more" {
+		t.Errorf("the second has %q", p.holds())
+	}
+	second.Close()
+	p.c = first
+	p.turns(50)
+	if p.holds() != "look at this and more" {
+		t.Errorf("with the second closed the first has %q", p.holds())
+	}
+	kept("with the second closed")
+	first.Close()
+	kept("with both closed")
+}
+
+// Every field is closed when it arrives: its draft goes all the same.
+func TestPutBackClosedWhenItArrives(t *testing.T) {
+	p := newPaneSend(t)
+	p.again(t, p.refused(t, "look at this"), func() { p.c.Close() })
+	p.c = New(p.e.h, tChGen, "")
+	t.Cleanup(p.c.Close)
+	p.turns(50)
+	p.c.Close()
+	p.c = New(p.e.h, tChGen, "")
+	t.Cleanup(p.c.Close)
+	if p.turns(5); p.holds() != "" {
+		t.Errorf("it went, and the conversation has the draft %q", p.holds())
+	}
+}
+
+// It was sent from the field too, which was held by a question, and arrived from the list
+// before the answer was no.
+func TestPutBackWhileAsked(t *testing.T) {
+	p := newPaneSend(t)
+	cid := p.refused(t, "look at this")
+	o := &outgoing{doc: p.c.ed.Doc().Clone(), was: p.c.back, wasHad: p.c.backHad}
+	p.c.back = nil
+	p.c.clearForSend()()
+	p.again(t, cid, func() {})
+	p.c.restoreSend(o)
+	if p.turns(5); p.holds() != "" {
+		t.Errorf("it went, and the field has %q", p.holds())
+	}
+}

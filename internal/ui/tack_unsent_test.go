@@ -427,3 +427,71 @@ func TestTackRefusedWhileWriting(t *testing.T) {
 		t.Errorf("the field says %q", text())
 	}
 }
+
+// beside opens the conversation in the split view too, and gives its field.
+func (r *refusing) beside() composerBox {
+	r.Helper()
+	r.e.a.OpenSplit("c/" + r.ch)
+	r.e.until("the split view's field", 10*time.Second, func() bool {
+		cv := r.e.a.split.pane.convos[r.ch+"/"]
+		return cv != nil && cv.comp != nil
+	})
+	r.e.settle(500 * time.Millisecond)
+	return r.e.a.split.pane.convos[r.ch+"/"].comp.(composerBox)
+}
+
+func wrote(c composerBox) string { return strings.TrimSpace(c.DocText()) }
+
+// The conversation is in the split view too, with more written there. The message that
+// arrives leaves the main view's field, and what was written is the draft still, wherever
+// the conversation is opened next.
+func TestTackRefusedAndMoreBeside(t *testing.T) {
+	r := refuses(t)
+	r.sends("uma mensagem")
+	r.e.settle(2 * time.Second)
+	two := r.beside()
+	two.InsertText(" e mais uma coisa")
+	r.e.settle(2 * time.Second)
+	if err := r.retries(); err != nil {
+		t.Fatal(err)
+	}
+	r.e.settle(2 * time.Second)
+	if got := wrote(two); got != "uma mensagem e mais uma coisa" {
+		t.Errorf("the split view has %q", got)
+	}
+	r.keeps("it arrived", "uma mensagem e mais uma coisa")
+	r.e.a.CloseSplit()
+	r.e.settle(2 * time.Second)
+	if got := r.text(); got != "uma mensagem e mais uma coisa" {
+		t.Errorf("with the split view closed the main one has %q", got)
+	}
+	r.keeps("with the split view closed", "uma mensagem e mais uma coisa")
+}
+
+// It goes from the split view's field, slowly, and the next one is written there meanwhile.
+func TestTackRefusedAndNextBeside(t *testing.T) {
+	r := refuses(t)
+	r.sends("uma mensagem")
+	r.e.settle(2 * time.Second)
+	two := r.beside()
+	hold := make(chan struct{})
+	r.s.FS.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m == "chat.postMessage" {
+			<-hold
+		}
+		return nil, false
+	})
+	two.Focus()
+	r.e.frame()
+	r.e.press(key.NameReturn, 0)
+	r.e.until("on its way", 10*time.Second, func() bool { return wrote(two) == "" })
+	two.InsertText("a proxima coisa")
+	r.e.settle(2 * time.Second)
+	close(hold)
+	r.e.until("it arrived", 10*time.Second, func() bool { return len(r.e.a.Core().Queued()) == 0 })
+	r.e.settle(2 * time.Second)
+	r.keeps("it arrived", "a proxima coisa")
+	if got := wrote(two); got != "a proxima coisa" {
+		t.Errorf("the split view has %q", got)
+	}
+}
