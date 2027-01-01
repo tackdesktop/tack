@@ -49,6 +49,7 @@ import (
 	"gioui.org/op"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slackasset"
 	"github.com/some-du6e/clack/internal/ui/uipref"
@@ -438,6 +439,9 @@ func (l *lay) eventFaces(ev *richtext.Event, x, y int) int {
 		r := image.Rect(fx, fy, fx+g, fy+g)
 		rad := l.dp(4)
 		tg := l.d.addTarget(target{kind: tUser, id: gu.UserID})
+		if i == 7 && len(ev.Accepted) > 8 {
+			gu.Avatar = imgcache.Unlettered(gu.Avatar)
+		}
 		if gu.Avatar != "" {
 			l.d.imgs = append(l.d.imgs, imgPrim{r: r, url: gu.Avatar, radii: [4]int{rad, rad, rad, rad}, target: tg, px: g, onFail: DefaultAvatar})
 		} else {

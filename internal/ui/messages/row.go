@@ -6,6 +6,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/op/clip"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"image"
 	"image/color"
@@ -322,6 +323,7 @@ type replyAv struct {
 	w     int    // width drawn last frame (0: a plugin hid it)
 	drawn string // the picture drawn last frame (tests)
 	team  bool   // … the team icon (a Slackbot custom response in the thread)
+	over  bool   // a count goes over it (replyOverlay)
 }
 
 // reactPill is one reaction group's state (getReactionGroups: a pill for
@@ -2194,7 +2196,11 @@ func (av *replyAv) layout(gtx layout.Context, p slackc.Props) layout.Dimensions 
 		} // else asked for: the unknown avatar until "names"
 	}
 	av.drawn = url
-	drawAvatar(gtx, rc.h, url, image.Rect(0, 0, av.sz, av.sz), rc.c)
+	url = avatarFor(rc.h, url, av.sz)
+	if av.over {
+		url = imgcache.Unlettered(url)
+	}
+	paintAvatar(gtx, rc.h.Images(), url, image.Rect(0, 0, av.sz, av.sz), rc.c)
 	return layout.Dimensions{Size: image.Pt(av.sz, av.sz)}
 }
 
@@ -4170,12 +4176,12 @@ func (r *row) threadBar(gtx layout.Context, rc *rowCtx, x, y, w, count, total in
 			r.replyN = len(users)
 			for i, id := range users {
 				av := &r.replyAvs[i]
-				av.r, av.id, av.sz = r, id, as
+				av.r, av.id, av.sz, av.over = r, id, as, i == 4 && over > 0
 				g := gtx
 				g.Constraints = layout.Constraints{Max: image.Pt(max(bw-ax, as), as)}
 				t := op.Offset(image.Pt(ax, (bh-as)/2)).Push(gtx.Ops)
 				d := slackc.Component(g, "ReplyBarAvatar", av, (*replyAv).props, (*replyAv).layout)
-				if i == 4 && over > 0 && d.Size.X > 0 {
+				if av.over && d.Size.X > 0 {
 					replyOverlay(gtx, rc.th, over, as)
 				}
 				t.Pop()

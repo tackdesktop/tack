@@ -19,6 +19,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -460,6 +461,9 @@ func (p *ChannelHoverCard) codeFacepile(gtx layout.Context, th *theme.Theme, ids
 			if u, ok := c.User(id); ok {
 				url = pfAvatarURL(u, false)
 			}
+		}
+		if i == len(shown)-1 && rest > 0 {
+			url = imgcache.Unlettered(url)
 		}
 		func() {
 			defer op.Offset(o).Push(gtx.Ops).Pop()

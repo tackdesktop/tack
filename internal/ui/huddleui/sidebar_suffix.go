@@ -16,6 +16,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -449,8 +450,9 @@ func (c *Controller) channelTip(gtx C, th *theme.Theme, ch string, withChannel b
 		for i, u := range shown {
 			p := image.Pt(x0+i*fb, top)
 			theme.RRect(gtx, image.Rectangle{Min: p.Sub(image.Pt(ring, ring)), Max: p.Add(image.Pt(fs+ring, fs+ring))}, rad+ring, tipRingColor)
-			c.tipFace(gtx, th, u, p, fs, rad)
-			if i == len(shown)-1 && len(members) > tipMaxFace {
+			over := i == len(shown)-1 && len(members) > tipMaxFace
+			c.tipFace(gtx, th, u, p, fs, rad, over)
+			if over {
 				more := len(members) - len(shown) + 1
 				label := "+" + strconv.Itoa(more)
 				if more > 9 {
@@ -476,10 +478,14 @@ func (c *Controller) channelTip(gtx C, th *theme.Theme, ch string, withChannel b
 
 // tipFace draws one of the tooltip's avatars at p (s px, rad corners); one
 // that hasn't loaded is the base-ter tile.
-func (c *Controller) tipFace(gtx C, th *theme.Theme, id string, p image.Point, s, rad int) {
+func (c *Controller) tipFace(gtx C, th *theme.Theme, id string, p image.Point, s, rad int, over bool) {
 	defer op.Offset(p).Push(gtx.Ops).Pop()
 	sz := image.Pt(s, s)
-	if url := c.avatarURL(id, s); url != "" && c.h.Images() != nil {
+	url := c.avatarURL(id, s)
+	if over { // a count goes over it
+		url = imgcache.Unlettered(url)
+	}
+	if url != "" && c.h.Images() != nil {
 		if img, ok := c.h.Images().Get(url, s); ok {
 			theme.Image(gtx, img, sz, rad)
 			return

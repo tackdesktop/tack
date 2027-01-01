@@ -16,6 +16,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
@@ -471,8 +472,12 @@ func (v *Huddles) facepile(gtx C, ids []string, s int, maxFaces int, box image.R
 		func() {
 			defer opOffset(gtx, image.Pt(x0+i*(px+gap), y0)).Pop()
 			u, _ := v.user(ids[i])
+			extra := len(ids) - n
+			if i == n-1 && extra > 0 {
+				u.Avatar = imgcache.Unlettered(u.Avatar)
+			}
 			v.avatar(gtx, u.Avatar, unit.Dp(s))
-			if extra := len(ids) - n; i == n-1 && extra > 0 {
+			if i == n-1 && extra > 0 {
 				v.overlayCount(gtx, px, extra, argb(0x80000000), v.tok("dt_color-constants-white"), 15, wBlack)
 			}
 		}()

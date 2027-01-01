@@ -7,6 +7,7 @@ import (
 	"gioui.org/font"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 )
 
@@ -262,6 +263,9 @@ func (l *lay) facepile(c *richtext.CallCard, x, y, shown int) {
 			} else {
 				onFail = DefaultAvatar
 			}
+		}
+		if i == k-1 && extra > 0 {
+			avatar = imgcache.Unlettered(avatar)
 		}
 		if avatar != "" {
 			l.d.imgs = append(l.d.imgs, imgPrim{r: r, url: avatar, radii: [4]int{rad, rad, rad, rad}, target: -1, px: s, onFail: onFail})

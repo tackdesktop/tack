@@ -50,6 +50,13 @@ func PageURL(u string) string {
 	return pageKey(u)
 }
 
+// Unlettered is the picture to draw a count over, for a face's at u. Slack's stand-in for
+// a missing photo is a shape, which "+3" reads well on. The Teams bridge draws initials
+// (internal/teams/avatar.go), and has the same colour without them.
+func Unlettered(u string) string {
+	return strings.Replace(u, "/img/teams/avatar/", "/img/teams/face/", 1)
+}
+
 // pageKeys memoizes pageKey for the data: URLs pages drew lately, so a
 // sprite drawn every frame doesn't build its key's string every time. It
 // starts over when it holds pageKeysMax of them; URLs longer than

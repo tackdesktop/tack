@@ -16,6 +16,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
@@ -523,8 +524,12 @@ func (v *Huddles) faces(gtx C, c *widget.Clickable, ids []string, bg color.NRGBA
 				defer opOffset(gtx, image.Pt(pad+i*step, pad)).Pop()
 				rrect(gtx, image.Rect(-ring, -ring, s+ring, s+ring), gtx.Dp(6)+ring, ringC)
 				u, _ := v.user(ids[i])
+				extra := len(ids) - n
+				if i == n-1 && extra > 0 {
+					u.Avatar = imgcache.Unlettered(u.Avatar)
+				}
 				v.avatarRad(gtx, u.Avatar, s, gtx.Dp(6))
-				if extra := len(ids) - n; i == n-1 && extra > 0 {
+				if i == n-1 && extra > 0 {
 					label := "+" + formatInt(int64(extra))
 					if extra > 9 {
 						label = "9+"
