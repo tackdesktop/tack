@@ -713,7 +713,10 @@ func (p *h264Pub) encode(f *CameraFrame, write func(au []byte, d time.Duration) 
 type selfPreview struct {
 	// plain: not mirrored, up to 960 px wide and 10 frames a second (your
 	// screen share as the others see it)
-	plain     bool
+	plain bool
+	// fps and widest replace those (0: as said)
+	fps, widest int
+
 	mu        sync.Mutex
 	on        bool // between start and clear: a late frame doesn't come back
 	frame     VideoFrame
@@ -738,6 +741,9 @@ func (p *selfPreview) offer(f *CameraFrame, notify func()) {
 	fps, widest := maxFPS, 480
 	if p.plain {
 		fps, widest = 10, 960
+	}
+	if p.fps > 0 {
+		fps, widest = p.fps, p.widest
 	}
 	if now.Sub(last) < time.Second/time.Duration(fps) {
 		return

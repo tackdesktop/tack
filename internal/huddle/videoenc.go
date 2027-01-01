@@ -28,6 +28,9 @@ type encOpts struct {
 	// HD: the pictures' colours are BT.709's (CameraFrame.HD); what is sent
 	// says so, where the encoder can
 	HD bool
+	// Keep: the stream is a file's, which players seek in and nobody decodes as it
+	// comes: the profile that looks best, where the encoder has it.
+	Keep bool
 }
 
 // newHWEncoders are the OS's H.264 encoders, tried in order: VideoToolbox

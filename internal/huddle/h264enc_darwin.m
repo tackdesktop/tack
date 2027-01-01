@@ -114,9 +114,10 @@ static void setRate(clackVT *e, int bps) {
 	CFRelease(on);
 }
 
-// clack_vt_new makes a realtime constrained-baseline H.264 session (the
+// clack_vt_new makes a realtime H.264 session, constrained baseline or, for a file
+// that is kept, high (the
 // hardware encoder when there is one, else Apple's software one).
-void *clack_vt_new(int w, int h, int fps, int bps, int screen, int hd, uintptr_t handle, int *status) {
+void *clack_vt_new(int w, int h, int fps, int bps, int screen, int hd, int keep, uintptr_t handle, int *status) {
 	@autoreleasepool {
 		clackVT *e = calloc(1, sizeof *e);
 		e->h = handle;
@@ -139,6 +140,9 @@ void *clack_vt_new(int w, int h, int fps, int bps, int screen, int hd, uintptr_t
 		CFStringRef prof = kVTProfileLevel_H264_Baseline_AutoLevel;
 		if (@available(macOS 12.0, *)) {
 			prof = kVTProfileLevel_H264_ConstrainedBaseline_AutoLevel;
+		}
+		if (keep) {
+			prof = kVTProfileLevel_H264_High_AutoLevel;
 		}
 		if (VTSessionSetProperty(e->s, kVTCompressionPropertyKey_ProfileLevel, prof) != noErr) {
 			VTSessionSetProperty(e->s, kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_Baseline_AutoLevel);

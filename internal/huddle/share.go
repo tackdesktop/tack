@@ -300,6 +300,21 @@ type ShareStatus struct {
 	Audio  bool        // with system audio
 }
 
+// shareFailure is the state a capture that failed with err leaves.
+func shareFailure(err error) ShareState {
+	switch {
+	case errors.Is(err, ErrShareUnsupported):
+		return ShareUnsupported
+	case errors.Is(err, ErrShareDenied):
+		return ShareDenied
+	case errors.Is(err, ErrShareNotReadable):
+		return ShareNotReadable
+	case errors.Is(err, ErrShareNotFound):
+		return ShareNotFound
+	}
+	return ShareFailed
+}
+
 // SelfShareKey is Session.Frame's key for your own share as the others
 // see it (the content share tile the SDK binds to your stream).
 const SelfShareKey = "self#content"
@@ -415,17 +430,7 @@ func (s *Session) applyShare(gen uint64) {
 		return
 	}
 	if err := s.shareOn(gen, src, audio); err != nil {
-		st := ShareStatus{State: ShareFailed, Err: err.Error(), Source: src}
-		switch {
-		case errors.Is(err, ErrShareUnsupported):
-			st.State = ShareUnsupported
-		case errors.Is(err, ErrShareDenied):
-			st.State = ShareDenied
-		case errors.Is(err, ErrShareNotReadable):
-			st.State = ShareNotReadable
-		case errors.Is(err, ErrShareNotFound):
-			st.State = ShareNotFound
-		}
+		st := ShareStatus{State: shareFailure(err), Err: err.Error(), Source: src}
 		s.logf("huddle: screen share: %v", err)
 		s.shareOff()
 		p.mu.Lock()
@@ -451,14 +456,18 @@ func (s *Session) openShare(src ShareSource, audio bool) (ScreenCapture, error) 
 }
 
 func (s *Session) findShare(src ShareSource, audio bool) (ScreenCapture, error) {
-	if s.o.OpenShare != nil {
-		return s.o.OpenShare(src, audio, s.logf)
+	return findShareWith(s.o, src, audio, s.logf)
+}
+
+func findShareWith(o Options, src ShareSource, audio bool, logf func(string, ...any)) (ScreenCapture, error) {
+	if o.OpenShare != nil {
+		return o.OpenShare(src, audio, logf)
 	}
 	b := shareBackendFor()
 	if b == nil {
 		return nil, ErrShareUnsupported
 	}
-	return b.Open(src, audio && b.SystemAudio(), s.logf)
+	return b.Open(src, audio && b.SystemAudio(), logf)
 }
 
 func (s *Session) shareOn(gen uint64, src ShareSource, audio bool) error {

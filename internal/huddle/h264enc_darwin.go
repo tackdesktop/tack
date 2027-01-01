@@ -6,7 +6,7 @@ package huddle
 #cgo CFLAGS: -x objective-c -fobjc-arc
 #cgo LDFLAGS: -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework CoreFoundation -framework Foundation
 #include <stdint.h>
-void *clack_vt_new(int w, int h, int fps, int bps, int screen, int hd, uintptr_t handle, int *status);
+void *clack_vt_new(int w, int h, int fps, int bps, int screen, int hd, int keep, uintptr_t handle, int *status);
 int clack_vt_encode(void *p, const uint8_t *y, int ys, const uint8_t *uv, int uvs, int64_t ptsUs, int key);
 void clack_vt_bitrate(void *p, int bps);
 void clack_vt_free(void *p);
@@ -45,14 +45,17 @@ func newVTEncoder(o encOpts) (videoEncoder, error) {
 	e := &vtEncoder{w: w, hh: h, out: make(chan vtOut, 4), start: time.Now()}
 	e.h = cgo.NewHandle(e)
 	var st C.int
-	screen, hd := C.int(0), C.int(0)
+	screen, hd, keep := C.int(0), C.int(0), C.int(0)
 	if o.Screen {
 		screen = 1
 	}
 	if o.HD {
 		hd = 1
 	}
-	p := C.clack_vt_new(C.int(w), C.int(h), C.int(o.FPS), C.int(o.Bps), screen, hd, C.uintptr_t(e.h), &st)
+	if o.Keep {
+		keep = 1
+	}
+	p := C.clack_vt_new(C.int(w), C.int(h), C.int(o.FPS), C.int(o.Bps), screen, hd, keep, C.uintptr_t(e.h), &st)
 	if p == nil {
 		e.h.Delete()
 		return nil, fmt.Errorf("VTCompressionSessionCreate: OSStatus %d", int(st))
