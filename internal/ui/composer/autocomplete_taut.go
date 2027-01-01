@@ -33,6 +33,7 @@ type memberSources struct {
 	selfID   string
 	selfTeam string
 	groups   []core.Usergroup
+	teams    map[string]string // the team each group is of, where each is of one
 	// keywords are the broadcast keywords the viewer may use here
 	// (getBroadcastKeywordsForUser)
 	keywords []string
@@ -49,6 +50,7 @@ func (ac *Autocomplete) memberSourcesLocked() memberSources {
 		members: ac.members,
 		selfID:  ac.selfID,
 		groups:  ac.groups,
+		teams:   ac.grpTeams,
 		rk:      ac.rankCtxLocked(),
 	}
 	if self, ok := ac.known[ac.selfID]; ok {

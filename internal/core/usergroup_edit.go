@@ -101,6 +101,10 @@ const ugRightsMaxAge = time.Hour
 // CachedUsergroupRights is UsergroupRights from the last answers when
 // they are under an hour old (ok false: ask UsergroupRights).
 func (a *App) CachedUsergroupRights(team string) (UsergroupRights, bool) {
+	if a.GroupsInPlaces() { // each group has its own: GroupRights
+		some := len(a.GroupPlaces()) > 0
+		return UsergroupRights{Create: some, CreateAny: some}, true
+	}
 	c := a.ugRights()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -234,6 +238,8 @@ func (a *App) featuresNow(ctx context.Context) {
 
 // ---- writes ----
 
+// Each is a click: one that is made again after it failed goes at once (slack.NoBackoff).
+
 // UsergroupUpdate is updateUserGroup's arguments (boot-shared 55+m).
 type UsergroupUpdate struct {
 	ID, TeamID   string
@@ -274,7 +280,7 @@ func (a *App) UpdateUsergroup(ctx context.Context, u UsergroupUpdate) error {
 		p.Set("additional_channels", strings.Join(u.AdditionalChannels, ","))
 	}
 	p.Set("description", u.Description)
-	if err := a.C.Call(ctx, "usergroups.update", p, nil); err != nil {
+	if err := a.C.Call(slack.NoBackoff(ctx), "usergroups.update", p, nil); err != nil {
 		return err
 	}
 	a.S.SetUsergroupDescription(u.ID, u.Description)
@@ -296,7 +302,7 @@ func (a *App) SetUsergroupUsers(ctx context.Context, g Usergroup, users []string
 			Users []string `json:"users"`
 		} `json:"usergroup"`
 	}
-	if err := a.C.Call(ctx, "usergroups.users.update", p, &res); err != nil {
+	if err := a.C.Call(slack.NoBackoff(ctx), "usergroups.users.update", p, &res); err != nil {
 		return err
 	}
 	if res.Usergroup.ID != "" {
@@ -318,6 +324,7 @@ type UsergroupCreate struct {
 	AdditionalChannels []string
 	EnableSection      bool
 	Users              []string // the members step's picks
+	Place              string   // where groups are in places (GroupsInPlaces), which one's
 }
 
 // CreateUsergroup is createUserGroup (shared-js_modern_components_flexpane_
@@ -342,6 +349,10 @@ func (a *App) CreateUsergroup(ctx context.Context, c UsergroupCreate) (Usergroup
 	if c.Description != "" {
 		p.Set("description", c.Description)
 	}
+	if a.GroupsInPlaces() { // it can't be without anybody: they go with it
+		p.Set("place", c.Place)
+		p.Set("users", strings.Join(c.Users, ","))
+	}
 	p.Set("channels", strings.Join(c.Channels, ","))
 	p.Set("enable_section", strconv.FormatBool(c.EnableSection))
 	if a.experiment("internal_spaces") == "on" && len(c.AdditionalChannels) > 0 {
@@ -350,7 +361,7 @@ func (a *App) CreateUsergroup(ctx context.Context, c UsergroupCreate) (Usergroup
 	var res struct {
 		Usergroup usergroupRaw `json:"usergroup"`
 	}
-	if err := a.C.Call(ctx, "usergroups.create", p, &res); err != nil {
+	if err := a.C.Call(slack.NoBackoff(ctx), "usergroups.create", p, &res); err != nil {
 		return Usergroup{}, err
 	}
 	if res.Usergroup.ID == "" {
@@ -360,7 +371,10 @@ func (a *App) CreateUsergroup(ctx context.Context, c UsergroupCreate) (Usergroup
 	if len(c.Channels) > 0 {
 		a.S.SetGroupChannels(g.ID, c.Channels)
 	}
-	if len(c.Users) > 0 {
+	if a.GroupsInPlaces() {
+		a.S.SetGroupUsers(g.ID, c.Users, false)
+		a.S.SetUsergroupCount(g.ID, len(c.Users))
+	} else if len(c.Users) > 0 {
 		// Slack dispatches it without waiting or a catch: a failure shows
 		// nothing (the group stays, without members); it is only logged
 		if err := a.SetUsergroupUsers(ctx, Usergroup{ID: g.ID}, c.Users); err != nil {
@@ -387,7 +401,7 @@ func (a *App) RemoveUsergroupMember(ctx context.Context, id, member string) erro
 			rest = append(rest, u)
 		}
 	}
-	return a.C.Call(ctx, "usergroups.users.update", url.Values{"usergroup": {id}, "users": {strings.Join(rest, ",")}}, nil)
+	return a.C.Call(slack.NoBackoff(ctx), "usergroups.users.update", url.Values{"usergroup": {id}, "users": {strings.Join(rest, ",")}}, nil)
 }
 
 // RemoveUsergroupChannel is removeUserGroupChannel (oXTE ru): the
@@ -416,7 +430,7 @@ func (a *App) DisableUsergroup(ctx context.Context, id, team string) error {
 	if team != "" {
 		p.Set("team_id", team)
 	}
-	return a.C.Call(ctx, "usergroups.disable", p, nil)
+	return a.C.Call(slack.NoBackoff(ctx), "usergroups.disable", p, nil)
 }
 
 // EnableUsergroup is enableAndUpdateUserGroup (oXTE eY):
@@ -426,7 +440,7 @@ func (a *App) EnableUsergroup(ctx context.Context, id, team string) error {
 	if team != "" {
 		p.Set("team_id", team)
 	}
-	return a.C.Call(ctx, "usergroups.enable", p, nil)
+	return a.C.Call(slack.NoBackoff(ctx), "usergroups.enable", p, nil)
 }
 
 // CheckUsergroupName is subteams.validateName {name, target_team}

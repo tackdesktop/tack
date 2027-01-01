@@ -102,6 +102,7 @@ type Bridge struct {
 	writingLink string                 // the link in what is being written
 	rewrites    sync.Map               // conversation and ts -> *sync.Mutex (edit.go)
 	rolls       map[string]roll        // who is in a channel or a team, for a minute (rolls.go)
+	tagging     tagging                // the changes of groups (tag_edit.go)
 	shelves     map[string]*shelf      // channel -> its folder's files (shelf.go)
 	roots       map[string]channelRoot // channel -> its folder (in_folder.go)
 	docs        map[string]*docsFound  // what was asked -> the documents (mydocs.go)
@@ -150,6 +151,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u
 	}
+	b.tagging.ended = map[string][]Tag{}
 	b.doubt, b.retry = map[string]bool{}, map[string]string{}
 	b.bornAt = strconv.FormatInt(time.Now().UnixMilli(), 10)
 	b.notes, b.muted, b.own.marks = map[string]presence{}, map[string]bool{}, map[string]string{}

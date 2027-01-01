@@ -279,6 +279,15 @@ func (s *Server) usergroupJSON(st ugState, withUsers bool) map[string]any {
 	return m
 }
 
+// UsergroupAnswer is a group as a change of it is answered.
+func (s *Server) UsergroupAnswer(id string) (map[string]any, bool) {
+	st, ok := s.usergroupState(id)
+	if !ok {
+		return nil, false
+	}
+	return s.usergroupJSON(st, true), true
+}
+
 func nonNil(ids []string) []string {
 	if ids == nil {
 		return []string{}

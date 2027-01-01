@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.24
+
+**Groups**
+
+- A team's groups (Teams calls them tags) can be made and changed in Tack, as Slack's user groups are: **Directories**, **User groups**, **Create User Group**. You say of which team it is, and who is in it. In its panel you change its name, its purpose and its people, deactivate it, and have it back for as long as Teams keeps it.
+- Tack offers it only where the team lets you, and says why when Teams refuses: the name is taken, the team has no room for more, somebody has left the team.
+- The list of **@** says of which team each group is, and the one of this channel's team comes first when two have the same name. A group made a moment ago is in it, and in the directory, at once.
+
+**Connection**
+
+- When the computer has network and the hidden browser that talks to Teams doesn't get it back, Tack opens that browser again by itself. Until now only closing Tack solved it.
+
 ## 0.9.23
 
 **People**

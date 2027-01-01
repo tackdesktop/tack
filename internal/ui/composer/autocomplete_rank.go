@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -203,7 +204,9 @@ func (s memberSources) rankMembers(q string, includeAll bool) []acItem {
 		case sr.u != nil:
 			out = append(out, s.userItem(*sr.u))
 		case sr.g != nil:
-			out = append(out, groupItem(*sr.g))
+			it := groupItem(*sr.g)
+			it.Place = s.teams[sr.g.ID]
+			out = append(out, it)
 		default:
 			out = append(out, keywordItem(sr.kw))
 		}
@@ -224,6 +227,26 @@ func (s memberSources) userItem(u core.User) acItem {
 		it.Status, it.StatusURL, it.statusName = u.StatusText, u.StatusEmojiURL, u.StatusEmoji
 	}
 	return it
+}
+
+// teamsOfGroups is the team each group is of, where each is of one. Two teams may have one of
+// the same name: those of ch's team are put before the others.
+func teamsOfGroups(a *core.App, ch string, gs []core.Usergroup) map[string]string {
+	if !a.GroupsInPlaces() {
+		return nil
+	}
+	teams, here := map[string]string{}, a.ChannelTeam(ch)
+	for _, g := range gs {
+		teams[g.ID] = a.GroupHome(g.ID).Place.Name
+	}
+	other := func(g core.Usergroup) int {
+		if here != "" && teams[g.ID] == here {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(gs, func(x, y core.Usergroup) int { return other(x) - other(y) })
+	return teams
 }
 
 func groupItem(g core.Usergroup) acItem {

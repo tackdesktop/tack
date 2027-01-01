@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"image"
 	"image/color"
-	"strconv"
 	"strings"
 
 	"gioui.org/f32"
@@ -325,7 +324,11 @@ func (ac *Autocomplete) layoutRow(gtx layout.Context, i, w, rowH int) layout.Dim
 	case it.Kind == acChannel:
 		rc.channel(it)
 	case it.IsGroup():
-		rc.group(it, ac.teamName)
+		team := ac.teamName
+		if it.Place != "" {
+			team = it.Place
+		}
+		rc.group(it, team)
 	case it.IsBroadcast():
 		rc.broadcast(it)
 	default:
@@ -440,12 +443,8 @@ func (rc *acRowCtx) group(it acItem, team string) {
 	drawIcon(gtx, ic, icons.Get("user-groups"), rc.color(acText))
 	rc.line(acTextSize, font.Bold, acText, it.Name)
 	rc.gap(8)
-	members := "members"
-	if it.Count == 1 {
-		members = "member"
-	}
 	if rc.x < rc.right {
-		rc.line(acTextSize, font.Normal, acText, "("+strconv.Itoa(it.Count)+" "+members+")")
+		rc.line(acTextSize, font.Normal, acText, "("+i18n.F("{count, plural, =1 {# member} other {# members}}", "count", it.Count)+")")
 	}
 	if team != "" && rc.x+gtx.Dp(4) < rc.right {
 		rc.gap(4)

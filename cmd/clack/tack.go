@@ -454,6 +454,19 @@ func (t *tackRun) session(cacheDir string) session {
 		}
 		return out
 	}
+	svc.GroupsIn = core.Groups{
+		Places: func() (out []core.GroupPlace) {
+			for _, p := range t.bridge.GroupPlaces() {
+				out = append(out, core.GroupPlace(p))
+			}
+			return out
+		},
+		Home: func(id string) (core.GroupHome, bool) {
+			h, ok := t.bridge.GroupHome(id)
+			return core.GroupHome{Place: core.GroupPlace(h.Place), ID: h.ID, May: h.May}, ok
+		},
+		People: t.bridge.GroupPeople,
+	}
 	return session{c: c, svc: svc, st: st, creds: t.creds, dir: dir}
 }
 

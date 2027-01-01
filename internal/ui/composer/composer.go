@@ -2728,6 +2728,17 @@ func (c *Composer) DrawnLive(gtx layout.Context) bool { return DrawnLive(gtx, c.
 // up: Escape is the popup's then, not the thread pane's.
 func (c *Composer) PopupOpen() bool { return c.ac != nil && c.ac.Open() }
 
+// PopupIDs are the ids of what the open list offers, in its order.
+func (c *Composer) PopupIDs() (ids []string) {
+	if c.PopupOpen() {
+		items, _ := c.ac.Items()
+		for _, it := range items {
+			ids = append(ids, it.ID)
+		}
+	}
+	return ids
+}
+
 // DismissPopup closes the autocomplete as Escape does, until its token
 // changes: the ui root's thread reply box scrolled out of its list's
 // view, which the list drawn deferred and unclipped would float over.

@@ -50,6 +50,9 @@ type App struct {
 	// Places, when set, are the parts of the workspace a channel can be
 	// made in (create.go). Set it before the first call.
 	Places func() []ChannelPlace
+	// GroupsIn is set where user groups are each in a part of the workspace
+	// (group_places.go).
+	GroupsIn Groups
 	// TeamOf is the team ch is in, whether people added to ch join all of it,
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.

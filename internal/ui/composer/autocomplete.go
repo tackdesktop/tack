@@ -71,6 +71,7 @@ type acItem struct {
 	StatusURL  string        // user: custom status emoji image
 	statusName string        // user: status emoji name, resolved to StatusURL
 	Count      int           // usergroup: member count
+	Place      string        // usergroup: the team it is of, where each is of one
 	Private    bool          // channel: draw a lock instead of #
 	Archived   bool          // channel: dimmed, archive icon, " (archived)"
 	Member     bool          // user: in this conversation; channel: viewer is a member
@@ -177,6 +178,8 @@ type Autocomplete struct {
 	askedUsers map[string]bool
 	groups     []core.Usergroup
 	grpLoading bool
+	grpGen     uint64            // what was known of groups when they were read
+	grpTeams   map[string]string // the team each is of, where each is of one
 	chanHits   map[string]core.ChannelHit
 	askedChans map[string]bool
 	commands   []core.Command
@@ -657,14 +660,20 @@ func (ac *Autocomplete) load(t acTrigger) {
 			ac.memLoading = true
 			go ac.loadMembers(api)
 		}
-		if ac.groups == nil && !ac.grpLoading {
+		if gen := api.usergroupGen(); (ac.groups == nil || ac.grpGen != gen) && !ac.grpLoading { // Slack reads its store each time
 			ac.grpLoading = true
 			go func() {
-				gs, _ := api.usergroups(ac.ctx)
+				gs, err := api.usergroups(ac.ctx)
 				if gs == nil {
 					gs = []core.Usergroup{}
 				}
-				ac.land(func() { ac.groups = gs })
+				teams := teamsOfGroups(api.a, ac.channelID, gs)
+				ac.land(func() {
+					ac.grpLoading = false
+					if err == nil || ac.groups == nil {
+						ac.groups, ac.grpGen, ac.grpTeams = gs, gen, teams
+					}
+				})
 			}()
 		}
 		q := strings.ToLower(t.Query)

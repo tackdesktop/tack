@@ -368,6 +368,10 @@ func (v *UserGroupView) Layout(gtx layout.Context) layout.Dimensions {
 	v.paneW = sz.X
 	v.fetch()
 	v.watch()
+	if v.plain() { // they change with the group's place, and are asked of what is known here
+		v.rights, v.rightsOK = v.h.Core().GroupRights(v.id), true
+		v.tab = 0
+	}
 	v.editorClicks(gtx)
 	if v.closeBtn.Clicked(gtx) {
 		v.h.CloseSecondary()
@@ -428,7 +432,7 @@ func (v *UserGroupView) body(gtx layout.Context, th *theme.Theme, cl *Colors, w,
 		name = v.g.Handle
 	}
 	if v.g.Disabled {
-		name += " (Deactivated)"
+		name = nsSearch.T("{name} (Deactivated)", "name", name)
 	}
 	put := func(x, y int, wd layout.Widget) int {
 		d := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
@@ -449,6 +453,11 @@ func (v *UserGroupView) body(gtx layout.Context, th *theme.Theme, cl *Colors, w,
 		y += dp(gtx, 4)
 		y += put(pad, y, func(gtx layout.Context) layout.Dimensions {
 			return para(gtx, th, 13, 18, theme.Bold, cl.Fg2, "@"+v.g.Handle, 0)
+		})
+	}
+	if team := v.h.Core().GroupHome(v.id).Place.Name; team != "" {
+		y += put(pad, y, func(gtx layout.Context) layout.Dimensions {
+			return para(gtx, th, 13, 18, theme.Regular, cl.Fg2, i18n.F("Group of {team}", "team", team), 0)
 		})
 	}
 	if v.org && v.rightsOK { // UserGroupHeader's ManageUserGroupLink (userGroupDetailsManageGroupAlert: margin-top 24)
@@ -474,6 +483,9 @@ func (v *UserGroupView) body(gtx layout.Context, th *theme.Theme, cl *Colors, w,
 	tabH := dp(gtx, 40)
 	x := pad
 	for i, t := range tabs {
+		if i > 0 && v.plain() {
+			break
+		}
 		label, count := t.label, strconv.Itoa(t.n)
 		lw := textW(gtx, th, 15, theme.Bold, label)
 		cw := textW(gtx, th, 13, theme.Regular, count)

@@ -10,6 +10,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -125,6 +126,7 @@ type dirGroups struct {
 	total int
 	next  string
 	q     string
+	gen   uint64 // what was known of groups when they were asked for (followGroups)
 }
 
 // dirJoinOp is an optimistic Join/Leave in flight. prev is the membership
@@ -275,6 +277,7 @@ type Directories struct {
 	teamAsked map[string]bool // EnsureTeam started
 
 	groups   async[dirGroups]
+	groupGen uint64 // what was known of groups when the rows were last made the same
 	groupsQ  string
 	groupL   widget.List
 	gRows    map[string]*widget.Clickable
@@ -482,6 +485,7 @@ func (d *Directories) update(gtx C) {
 		if !d.groups.started() {
 			d.load(t, q)
 		}
+		d.followGroups()
 	}
 	if d.sorts[t].update(gtx) {
 		d.load(t, q)
@@ -826,15 +830,60 @@ func (d *Directories) loadGroups(q, cursor string, more bool) {
 	if c == nil {
 		return
 	}
+	gen := c.S.UsergroupGen()
 	d.groups.load(d.h, more, func(ctx context.Context) (dirGroups, error) {
 		pg, err := c.SearchUsergroups(ctx, o)
 		if err != nil {
 			if ctx.Err() != nil {
 				return dirGroups{}, err // superseded: async drops it
 			}
-			return dirGroups{list: prev, q: q}, nil
+			return dirGroups{list: prev, q: q, gen: gen}, nil
 		}
-		return dirGroups{list: append(prev, pg.Groups...), total: pg.Total, next: pg.Next, q: q}, nil
+		return dirGroups{list: append(prev, pg.Groups...), total: pg.Total, next: pg.Next, q: q, gen: gen}, nil
+	})
+}
+
+// followGroups has the rows say what is known of their groups by now: Slack's read theirs
+// from the store. What is made or ends elsewhere isn't in a list that was asked for before,
+// and outside Slack, where asking again costs nothing, it is.
+func (d *Directories) followGroups() {
+	c := d.h.Core()
+	st, loaded, _ := d.groups.get()
+	if c == nil || !loaded || d.groups.busy() {
+		return
+	}
+	gen := c.S.UsergroupGen()
+	if gen != d.groupGen {
+		d.groupGen = gen
+		d.groups.mutate(func(v *dirGroups) {
+			list := slices.Clone(v.list) // a frame may be drawing the other
+			for i, g := range list {
+				if now := c.StoredUsergroup(g.ID); now.ID != "" {
+					list[i] = now
+				}
+			}
+			v.list = list
+		})
+	}
+	if gen == st.gen || !c.GroupsInPlaces() {
+		return
+	}
+	gs := dirGroupSorts[min(d.sorts[dirTabGroups].sel, len(dirGroupSorts)-1)]
+	o := core.UsergroupOpts{Query: st.q, Sort: gs.sort, Desc: gs.desc, ExcludeDisabled: d.exclDisabled, Team: d.team[dirTabGroups]}
+	d.groups.load(d.h, true, func(ctx context.Context) (dirGroups, error) {
+		out := dirGroups{q: o.Query, gen: gen}
+		for {
+			pg, err := c.SearchUsergroups(ctx, o)
+			if err != nil {
+				st.gen = gen // what is shown stays
+				return st, ctx.Err()
+			}
+			out.list, out.total, out.next = append(out.list, pg.Groups...), pg.Total, pg.Next
+			if len(pg.Groups) == 0 || pg.Next == "" || len(out.list) >= len(st.list) {
+				return out, nil
+			}
+			o.Cursor = pg.Next
+		}
 	})
 }
 
@@ -2139,7 +2188,7 @@ func (d *Directories) groupRow(gtx C, g core.Usergroup, first, last bool) D {
 					)
 				}),
 				layout.Rigid(func(gtx C) D {
-					return d.label(gtx, 13, wReg, d.p.Muted, dirJoin("\u00a0\u00a0·\u00a0\u00a0", dirMembers(g.UserCount), oneLine(g.Description)))
+					return d.label(gtx, 13, wReg, d.p.Muted, dirJoin("\u00a0\u00a0·\u00a0\u00a0", dirMembers(g.UserCount), d.h.Core().GroupHome(g.ID).Place.Name, oneLine(g.Description)))
 				}),
 			)
 		})

@@ -91,6 +91,8 @@ type fakePage struct {
 	// pages is what the service of previews tells of a link, after about
 	pages map[string]string
 	about time.Duration
+	// version is the if-match of what is being asked
+	version string
 	// clip is a clip's bytes, as ranges or whole
 	clip      []byte
 	clipWhole bool
@@ -232,7 +234,10 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 		return json.Unmarshal([]byte(`{"OID":"me","Name":"Alex Exemplo","Email":"alex@contoso.example"}`), out)
 	}
 	var a struct {
-		Requests     []struct{ URL, Method, Body string }
+		Requests []struct {
+			URL, Method, Body string
+			Headers           map[string]string
+		}
 		ForceRefresh bool
 	}
 	if err := json.Unmarshal([]byte(m[1]), &a); err != nil {
@@ -243,6 +248,7 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 	defer p.mu.Unlock()
 	p.asked = append(p.asked, a.Requests[0].Method+" "+u)
 	p.sent = append(p.sent, a.Requests[0].Body)
+	p.version = a.Requests[0].Headers["if-match"]
 	if p.hook != nil {
 		if status, body := p.hook(a.Requests[0].Method, u, a.Requests[0].Body, a.ForceRefresh); status != 0 {
 			return json.Unmarshal([]byte(`{"results":[{"status":`+strconv.Itoa(status)+`,"body":`+body+`}]}`), out)

@@ -3,11 +3,13 @@ package teams
 import (
 	"context"
 	"log"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/fakeslack"
@@ -21,8 +23,12 @@ import (
 // Tag is a team's tag.
 type Tag struct {
 	ID, Name string
+	About    string   `json:",omitempty"`
+	Version  string   `json:",omitempty"` // what a change of it has to name
 	Mine     bool     // the viewer is in it
 	Members  []string // MRIs
+	partial  bool     // there are more of them
+	ended    time.Time
 }
 
 type rawTag struct {
@@ -31,6 +37,24 @@ type rawTag struct {
 	Mine    bool     `json:"currentMemberIsPartOfTag"`
 	Count   int      `json:"memberCount"`
 	Members []string `json:"memberIds"` // the first few
+	About   string   `json:"tagDescription"`
+	Version version  `json:"version"`
+}
+
+// version is a number or a text, as the service likes.
+type version string
+
+func (v *version) UnmarshalJSON(raw []byte) error {
+	*v = version(strings.Trim(string(raw), `"`))
+	if *v == "null" {
+		*v = ""
+	}
+	return nil
+}
+
+func (c rawTag) tag() Tag {
+	return Tag{ID: c.ID, Name: strings.TrimSpace(c.Name), About: strings.TrimSpace(c.About), Version: string(c.Version), Mine: c.Mine, Members: c.Members,
+		partial: c.Count > len(c.Members)}
 }
 
 const tagPages = 10
@@ -47,13 +71,13 @@ func (r *Remote) tags(ctx context.Context, team string) ([]Tag, error) {
 			return nil, err
 		}
 		for _, c := range page.Cards {
-			if c.ID == "" || strings.TrimSpace(c.Name) == "" {
+			t := c.tag()
+			if t.ID == "" || t.Name == "" {
 				continue
 			}
-			t := Tag{ID: c.ID, Name: strings.TrimSpace(c.Name), Mine: c.Mine, Members: c.Members}
-			if c.Count > len(c.Members) {
+			if t.partial {
 				if all, err := r.tagMembers(ctx, base, c.ID); err == nil {
-					t.Members = all
+					t.Members, t.partial = all, false
 				} else {
 					log.Printf("teams: %v", err) // the first few still show
 				}
@@ -104,7 +128,6 @@ func (b *Bridge) Tags(ctx context.Context) {
 	teams := slices.Clone(b.tenant.Teams)
 	b.umu.RUnlock()
 	got := make([][]Tag, len(teams))
-	ok := make([]bool, len(teams))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 3)
 	for i, t := range teams {
@@ -113,6 +136,7 @@ func (b *Bridge) Tags(ctx context.Context) {
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			before := b.tagChanges(t.ID)
 			tags, err := b.remote.tags(ctx, t.ID)
 			if err != nil {
 				if ctx.Err() == nil {
@@ -120,26 +144,23 @@ func (b *Bridge) Tags(ctx context.Context) {
 				}
 				return
 			}
-			got[i], ok[i] = tags, true
+			got[i] = tags
+			b.putTags(t.ID, tags, before)
 		}()
 	}
 	wg.Wait()
 	var people []string
 	n := 0
-	b.umu.Lock()
-	for i, t := range teams {
-		if j := slices.IndexFunc(b.tenant.Teams, func(x Team) bool { return x.ID == t.ID }); ok[i] && j >= 0 {
-			b.tenant.Teams[j].Tags = got[i]
-		}
-		n += len(got[i])
-		for _, g := range got[i] {
+	for _, tags := range got {
+		n += len(tags)
+		for _, g := range tags {
 			people = append(people, g.Members...)
 		}
 	}
-	b.umu.Unlock()
 	log.Printf("teams: %d grupos", n)
 	b.introduce(people)
-	b.sess.World.SetUsergroups(b.groups())
+	b.tellGroups()
+	b.readTagRules(ctx)
 }
 
 func tagID(team, tag string) string { return slackID("S", team+"/"+tag) }
@@ -147,6 +168,15 @@ func tagID(team, tag string) string { return slackID("S", team+"/"+tag) }
 // groups are the tags as Slack's user groups. Two teams may have a tag with
 // one name: the handle then says whose it is.
 func (b *Bridge) groups() []fakeslack.UsergroupFixture {
+	byID := map[string][2]string{}
+	defer func() {
+		b.tagging.mu.Lock()
+		b.tagging.byID = byID
+		b.tagging.mu.Unlock()
+	}()
+	b.tagging.mu.Lock()
+	ended := maps.Clone(b.tagging.ended)
+	b.tagging.mu.Unlock()
 	b.umu.RLock()
 	defer b.umu.RUnlock()
 	times := map[string]int{}
@@ -157,20 +187,25 @@ func (b *Bridge) groups() []fakeslack.UsergroupFixture {
 	}
 	out := []fakeslack.UsergroupFixture{} // not nil: that stands for the made-up ones
 	for _, t := range b.tenant.Teams {
-		for _, g := range t.Tags {
+		for _, g := range slices.Concat(t.Tags, ended[t.ID]) {
 			handle := slug(g.Name)
 			if handle == "" {
 				continue
 			}
-			if times[handle] > 1 {
+			if n := times[handle]; n > 1 || n > 0 && !g.ended.IsZero() { // one that was deactivated leaves its name to the others
 				handle += "-" + slug(t.Name)
 			}
 			members := b.userIDs(g.Members)
 			if g.Mine && !slices.Contains(members, demo.SelfID) {
 				members = append(members, demo.SelfID)
 			}
+			id, gone := tagID(t.ID, g.ID), int64(0)
+			if !g.ended.IsZero() {
+				gone = g.ended.Unix()
+			}
+			byID[id] = [2]string{t.ID, g.ID}
 			out = append(out, fakeslack.UsergroupFixture{Members: members,
-				Group: slack.Usergroup{ID: tagID(t.ID, g.ID), Handle: handle, Name: g.Name, Description: "Tag do time " + t.Name, TeamID: demo.TeamID, UserCount: len(members)}})
+				Group: slack.Usergroup{ID: id, Handle: handle, Name: g.Name, Description: g.About, TeamID: demo.TeamID, UserCount: len(members), DateDelete: gone}})
 		}
 	}
 	return out

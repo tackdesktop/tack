@@ -59,6 +59,7 @@ func OpenUserGroupCreate(h Host) *UserGroupEditModal {
 	e := &UserGroupEditModal{h: h, create: true}
 	if c != nil {
 		e.team = c.C.Creds.Team
+		e.plain = c.GroupsInPlaces()
 	}
 	for _, ed := range []*widget.Editor{&e.name, &e.handle} {
 		ed.SingleLine = true
@@ -75,7 +76,7 @@ func OpenUserGroupCreate(h Host) *UserGroupEditModal {
 	e.members = newUGSelect(h, true, nsUG.T("Search by name"))
 	e.members.member, e.members.allowEmpty, e.members.maxH = true, true, 148
 	e.members.search = func(ctx context.Context, q string) ([]ugOption, error) {
-		us, err := c.UsergroupMemberCandidates(ctx, q)
+		us, err := ugCandidates(ctx, c, q, e.plain, e.home.ID)
 		out := make([]ugOption, len(us))
 		for i, u := range us {
 			out[i] = ugMemberOption(u)
@@ -87,7 +88,9 @@ func OpenUserGroupCreate(h Host) *UserGroupEditModal {
 		e.reqEmpty = len(ids) == 0
 	}
 	e.seenSectionBadge()
-	if c != nil {
+	if e.plain {
+		e.pickGroupPlaces(c)
+	} else if c != nil {
 		if r, ok := c.CachedUsergroupRights(e.team); ok {
 			e.rights, e.rightsKnown = r, true
 		} else {
@@ -123,7 +126,7 @@ func OpenUserGroupCreate(h Host) *UserGroupEditModal {
 			if e.step == 1 {
 				return []event.Tag{&e.members.ed}
 			}
-			return []event.Tag{&e.name, &e.handle, &e.purpose, &e.chans.ed, &e.sectionClk}
+			return e.stops()
 		},
 		CloseGuard: func() bool { // getShouldShowSpeedBump: not on MEMBERS
 			if e.step == 1 {
@@ -144,7 +147,7 @@ func OpenUserGroupCreate(h Host) *UserGroupEditModal {
 // section switch's "New" tag counts one more showing.
 func (e *UserGroupEditModal) seenSectionBadge() {
 	c := e.h.Core()
-	if c == nil {
+	if c == nil || e.plain {
 		return
 	}
 	if raw, ok := c.Pref("seen_usergroup_section_new_badge"); ok {
@@ -195,9 +198,12 @@ func (e *UserGroupEditModal) createGo() {
 	// made while validate runs don't reach either (the form unmounts).
 	snap := ugDetails{name: e.name.Text(), handle: e.handle.Text(), purpose: e.purpose.Text(),
 		chans: append([]ugOption(nil), e.chans.picked...), section: e.section}
-	team := e.team
+	team, plain := e.targetTeam(), e.plain
 	type res struct{ nameErr, handleErr string }
 	run(e.h, func(ctx context.Context) (res, error) {
+		if plain {
+			return res{nameErr: ugValidateName(ctx, c, snap.name, "", team)}, nil
+		}
 		return res{ugValidateName(ctx, c, snap.name, "", team), ugValidateHandle(ctx, c, snap.handle, "", team)}, nil
 	}, func(r res, _ error) {
 		e.pending = false // validate's finally
@@ -207,6 +213,7 @@ func (e *UserGroupEditModal) createGo() {
 		}
 		e.details = snap // setDetailsFormValues, setDialogStep(MEMBERS)
 		e.step = 1
+		e.submitErr, e.refused = "", ""
 		e.nameAt, e.handleAt = time.Time{}, time.Time{} // the unmounted form's pending checks
 		e.nameGen++
 		e.handleGen++
@@ -257,14 +264,21 @@ func (e *UserGroupEditModal) submitCreate() {
 		chans[i] = o.ID
 	}
 	in := core.UsergroupCreate{TeamID: e.team, Name: d.name, Handle: d.handle, Description: d.purpose,
-		Channels: chans, EnableSection: d.section, Users: ids}
-	run(e.h, func(ctx context.Context) (core.Usergroup, error) { return c.CreateUsergroup(ctx, in) }, func(g core.Usergroup, err error) {
+		Channels: chans, EnableSection: d.section, Users: ids, Place: e.home.ID}
+	runFor(e.h, writeTimeout(c), func(ctx context.Context) (core.Usergroup, error) { return c.CreateUsergroup(ctx, in) }, func(g core.Usergroup, err error) {
 		e.pending = false
 		if err != nil { // onSubmitFailure: setApiError(e.name ?? e)
 			e.submitErr = "error"
 			var se *slack.Error
 			if errors.As(err, &se) {
 				e.submitErr = se.Code
+			}
+			if e.plain { // what was written and who was picked stay, to change what it is about
+				e.refused = groupRefused(c, err, e.home)
+				if e.submitErr == "name_already_exists" || e.submitErr == "name_of_ended_group" {
+					e.back()
+				}
+				return
 			}
 			e.h.Toast(nsUG.T("We’re not sure why, but that didn’t work. Try again?"))
 			e.m.Close()
@@ -290,6 +304,10 @@ func (e *UserGroupEditModal) membersLayout(gtx layout.Context) layout.Dimensions
 	// 24px padding (CDialog)
 	x, iw := 0, w
 	y := dp(gtx, 4)
+	if e.refused != "" {
+		dd := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions { return ugAlert(gtx, th, cl, "error", e.refused, iw) })
+		y += dd.Size.Y + dp(gtx, 8)
+	}
 	if e.noUsers {
 		dd := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
 			return ugAlert(gtx, th, cl, "error", nsUG.T("User groups need to have at least one member."), iw)

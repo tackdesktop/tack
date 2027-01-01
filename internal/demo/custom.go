@@ -283,7 +283,7 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		return out, true
 	}
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
-	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil)) {
+	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil) && !(groupsDo(method) && w.groups() != nil)) {
 		return failMap("restricted_action"), true
 	}
 	if changes(method) && !writes(method) && !keptHere(method) && !channelsDo(method) && !settingsDo(method) && !(method == "calendar.event.rsvp") {
@@ -316,6 +316,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		return out, true
 	}
 	if out, ok := w.channelAPI(method, f); ok {
+		return out, true
+	}
+	if out, ok := w.groupAPI(method, f); ok {
 		return out, true
 	}
 	if out, ok := w.selfAPI(method, f); ok {
@@ -917,6 +920,11 @@ func (w *World) UpdateView(view map[string]any) {
 	w.fs.Push(map[string]any{"type": "view_updated", "view_id": view["id"], "view_type": "modal", "app_id": view["app_id"], "view": view})
 }
 
+// without is a less those of b; never nil.
+func without(a, b []string) []string {
+	return append([]string{}, slices.DeleteFunc(slices.Clone(a), func(x string) bool { return slices.Contains(b, x) })...)
+}
+
 // SetUsergroups replaces the user groups and tells the client what changed.
 func (w *World) SetUsergroups(gs []fakeslack.UsergroupFixture) {
 	w.mu.Lock()
@@ -927,7 +935,9 @@ func (w *World) SetUsergroups(gs []fakeslack.UsergroupFixture) {
 	w.ws.Usergroups = gs
 	w.mu.Unlock()
 	w.fs.SetUsergroups(gs)
-	mine := func(g fakeslack.UsergroupFixture) bool { return slices.Contains(g.Members, SelfID) }
+	mine := func(g fakeslack.UsergroupFixture) bool {
+		return g.Group.DateDelete == 0 && slices.Contains(g.Members, SelfID)
+	}
 	belong := func(id string, in bool) {
 		w.fs.Push(map[string]any{"type": map[bool]string{true: "subteam_self_added", false: "subteam_self_removed"}[in], "subteam_id": id})
 	}
@@ -937,8 +947,13 @@ func (w *World) SetUsergroups(gs []fakeslack.UsergroupFixture) {
 		switch {
 		case !known:
 			w.fs.Push(map[string]any{"type": "subteam_created", "subteam": g.Group})
-		case was.Group.Handle != g.Group.Handle || was.Group.Name != g.Group.Name || !slices.Equal(was.Members, g.Members):
+		case was.Group.Handle != g.Group.Handle || was.Group.Name != g.Group.Name || was.Group.Description != g.Group.Description ||
+			(was.Group.DateDelete == 0) != (g.Group.DateDelete == 0) || !slices.Equal(was.Members, g.Members):
 			g.Group.DateUpdate = time.Now().Unix()
+			if came, left := without(g.Members, was.Members), without(was.Members, g.Members); len(came)+len(left) > 0 {
+				w.fs.Push(map[string]any{"type": "subteam_members_changed", "subteam_id": g.Group.ID, "team_id": g.Group.TeamID,
+					"added_users": came, "added_users_count": strconv.Itoa(len(came)), "removed_users": left, "removed_users_count": strconv.Itoa(len(left)), "date_update": g.Group.DateUpdate})
+			}
 			w.fs.Push(map[string]any{"type": "subteam_updated", "subteam": g.Group})
 		}
 		if mine(g) != (known && mine(was)) {

@@ -42,7 +42,7 @@ func (w *World) more(method string, f url.Values) (any, bool) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		for _, g := range w.ws.Usergroups {
-			if slices.Contains(g.Members, SelfID) {
+			if g.Group.DateDelete == 0 && slices.Contains(g.Members, SelfID) {
 				mine = append(mine, g.Group.ID)
 			}
 		}

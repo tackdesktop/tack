@@ -105,7 +105,7 @@ func (v *UserGroupView) editorClicks(gtx layout.Context) {
 		OpenUserGroupEdit(v.h, v.g, "")
 	}
 	if v.copyID.Clicked(gtx) {
-		copyText(gtx, v.g.ID)
+		copyText(gtx, shownGroupID(v.h.Core(), v.g.ID))
 	}
 	if v.enableBtn.Clicked(gtx) { // handleEnableUserGroup: with the team
 		v.enable(v.g.TeamID)
@@ -145,6 +145,10 @@ func (v *UserGroupView) actionBar(gtx layout.Context, th *theme.Theme, cl *Color
 	case r.Edit:
 		half := (inner - gap) / 2
 		btn(&v.editMembers, pad, half, nsUG.T("Edit Members"))
+		if v.plain() { // it has no channels of its own
+			btn(&v.editDetails, pad+half+gap, inner-half-gap, nsUG.T("Edit Details"))
+			break
+		}
 		btn(&v.editChannels, pad+half+gap, inner-half-gap, nsUG.T("Edit Channels"))
 	case r.Create || r.Delete:
 		btn(&v.copyID, pad, inner, nsUG.T("Copy Group ID"))
@@ -177,10 +181,10 @@ func (v *UserGroupView) optionItems() []MenuItem {
 			items = append(items, MenuItem{Key: "menu-edit-details", Label: nsUG.T("Edit group details..."),
 				Do: func() { OpenUserGroupEdit(v.h, v.g, "") }})
 		}
-		id := v.g.ID
+		id := shownGroupID(v.h.Core(), v.g.ID)
 		items = append(items, MenuItem{Key: "copy-id", Label: nsUG.T("Copy group ID"), DoCtx: func(gtx layout.Context) { copyText(gtx, id) }})
 	}
-	if r.CreateAny && !active {
+	if r.CreateAny && !active && (r.Create || !v.plain()) {
 		items = append(items, MenuItem{Key: "menu-enable", Label: nsUG.T("Enable group"), Do: func() { v.enable("") }})
 	}
 	if r.DeleteAny && active {
@@ -198,10 +202,10 @@ func (v *UserGroupView) confirmDisable() {
 		if c == nil {
 			return
 		}
-		run(v.h, func(ctx context.Context) (struct{}, error) {
+		runFor(v.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, c.DisableUsergroup(ctx, g.ID, g.TeamID)
 		},
-			func(struct{}, error) {})
+			func(_ struct{}, err error) { v.tellRefused(err) })
 	})
 }
 
@@ -213,8 +217,18 @@ func (v *UserGroupView) enable(team string) {
 		return
 	}
 	id := v.g.ID
-	run(v.h, func(ctx context.Context) (struct{}, error) { return struct{}{}, c.EnableUsergroup(ctx, id, team) },
-		func(struct{}, error) {})
+	runFor(v.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) { return struct{}{}, c.EnableUsergroup(ctx, id, team) },
+		func(_ struct{}, err error) { v.tellRefused(err) })
+}
+
+// plain reports whether the group is in a part of the workspace (group_places.go).
+func (v *UserGroupView) plain() bool { return v.h.Core().GroupsInPlaces() }
+
+// tellRefused says why a change didn't happen, where there is somebody to say it.
+func (v *UserGroupView) tellRefused(err error) {
+	if c := v.h.Core(); err != nil && v.plain() {
+		v.h.Toast(groupRefused(c, err, c.GroupHome(v.g.ID).Place))
+	}
 }
 
 // ugName is getUserGroupName.
@@ -258,7 +272,7 @@ func (v *UserGroupView) confirmRemoveMember(u core.User) {
 		if c == nil {
 			return
 		}
-		run(h, func(ctx context.Context) (struct{}, error) {
+		runFor(h, writeTimeout(c), func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, c.RemoveUsergroupMember(ctx, g.ID, u.ID)
 		},
 			func(_ struct{}, err error) {
@@ -267,6 +281,8 @@ func (v *UserGroupView) confirmRemoveMember(u core.User) {
 					h.Toast(nsUG.T("Member removed from group."))
 				case slackCode(err) == "no_users_provided":
 					h.Toast(nsUG.T("User groups need to have at least one member."))
+				default:
+					v.tellRefused(err)
 				}
 			})
 	})

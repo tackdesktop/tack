@@ -488,6 +488,9 @@ func withReason(st statusError, body json.RawMessage) error {
 		coded
 		Errors []coded `json:"errors"`
 	}
+	if code := saidOfTags(body); code != "" {
+		return refusedWith{st, teamsNo{st.what, code}}
+	}
 	if json.Unmarshal(body, &said) != nil {
 		return st
 	}

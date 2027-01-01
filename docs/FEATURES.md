@@ -30,6 +30,7 @@
 | Copy a link others can open in Teams; open theirs here | 🧪 |
 | Copy a link that opens in Tack (`tack://`) | 🧪 |
 | Groups (Teams' tags): complete with @, see who is in them, be notified | 🧪 reading them is checked |
+| Make a group, change its name, purpose and people, deactivate it and have it back | 🧪 |
 | @channel, @everyone, @here (as @channel) and #channel | ✅ @channel and #channel; 🧪 @everyone |
 | A question before a message calls a whole channel, with how many people it is | 🧪 |
 | Link previews: yours go with the message, for everybody in Teams too, and can be taken out; those of others, with their picture | 🧪 |

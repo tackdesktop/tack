@@ -111,11 +111,11 @@ func ugValidateName(ctx context.Context, c *core.App, name, prev, team string) s
 	if prev != "" && d == strings.ToLower(strings.TrimSpace(prev)) {
 		return ""
 	}
-	if d == strings.ToLower(nsUG.T("Team Admins")) || d == strings.ToLower(nsUG.T("Team Owners")) {
+	if inPlaces := c.GroupsInPlaces(); !inPlaces && (d == strings.ToLower(nsUG.T("Team Admins")) || d == strings.ToLower(nsUG.T("Team Owners"))) {
 		return nsUG.T(`The name "{name}" is reserved and cannot be used.`, "name", name)
 	}
-	if GraphemeLen(name) > 80 {
-		return nsUG.T("Names can’t be more than {maxLength} characters.", "maxLength", 80)
+	if n := c.MaxGroupName(); GraphemeLen(name) > n {
+		return nsUG.T("Names can’t be more than {maxLength} characters.", "maxLength", n)
 	}
 	code, err := c.CheckUsergroupName(ctx, name, team)
 	switch {
@@ -172,6 +172,9 @@ func ugConfirm(h Host, action, groupName, label string, onSubmit func()) *Modal 
 		title = nsUG.T("Deactivate {groupName}?", "groupName", groupName)
 		goText = nsUG.T("Deactivate")
 		body = nsUG.RT("If you deactivate this user group, you won’t be able to use <strong>{groupName}</strong> or view a list of its members. You can reactivate this group at any time.", "groupName", groupName)
+		if h.Core().GroupsInPlaces() { // the service keeps it for a while only
+			body = nsUG.RT("If you deactivate this user group, you won’t be able to use <strong>{groupName}</strong> or view a list of its members. You can only reactivate it for some time.", "groupName", groupName)
+		}
 	case "remove_member":
 		title, goText = nsUG.T("Remove from group?"), nsUG.T("Remove")
 		body = nsUG.RT("Are you sure you want to remove <strong>{label}</strong> from the <strong>{groupName}</strong> user group?", "label", label, "groupName", groupName)
@@ -208,6 +211,16 @@ type UserGroupMembersModal struct {
 	off     bool // disableGoButton
 	saving  bool
 	save    *ModalButton
+	refused string          // why the last Save didn't do it, where it is told (GroupsInPlaces)
+	home    core.GroupPlace // where the group is, there
+}
+
+// ugCandidates are who the members select offers for query.
+func ugCandidates(ctx context.Context, c *core.App, query string, plain bool, place string) ([]core.User, error) {
+	if plain {
+		return c.PlaceCandidates(ctx, query, place)
+	}
+	return c.UsergroupMemberCandidates(ctx, query)
 }
 
 // OpenUserGroupMembers opens Edit members for g.
@@ -216,8 +229,12 @@ func OpenUserGroupMembers(h Host, g core.Usergroup) *UserGroupMembersModal {
 	d.sel = newUGSelect(h, true, nsUG.T("Search by name"))
 	d.sel.member, d.sel.allowEmpty, d.sel.maxH = true, true, 148
 	c := h.Core()
+	plain := c.GroupsInPlaces()
+	if plain {
+		d.home = c.GroupHome(g.ID).Place
+	}
 	d.sel.search = func(ctx context.Context, q string) ([]ugOption, error) {
-		us, err := c.UsergroupMemberCandidates(ctx, q)
+		us, err := ugCandidates(ctx, c, q, plain, d.home.ID)
 		out := make([]ugOption, len(us))
 		for i, u := range us {
 			out[i] = ugMemberOption(u)
@@ -319,10 +336,13 @@ func (d *UserGroupMembersModal) Save() {
 	}
 	d.saving = true
 	g := d.g
-	run(d.h, func(ctx context.Context) (struct{}, error) { return struct{}{}, c.SetUsergroupUsers(ctx, g, ids) },
+	runFor(d.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) { return struct{}{}, c.SetUsergroupUsers(ctx, g, ids) },
 		func(_ struct{}, err error) {
-			d.saving = false
+			d.saving, d.refused = false, ""
 			if err != nil { // onUpsertFailure only logs
+				if c.GroupsInPlaces() {
+					d.refused = groupRefused(c, err, d.home)
+				}
 				return
 			}
 			d.h.Toast(nsUG.T("Group has been updated."))
@@ -347,6 +367,10 @@ func (d *UserGroupMembersModal) layout(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: image.Pt(sp, sp)}
 		})
 		return layout.Dimensions{Size: image.Pt(w, y+dp(gtx, 148)+dp(gtx, 24))}
+	}
+	if d.refused != "" {
+		dd := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions { return ugAlert(gtx, th, cl, "error", d.refused, iw) })
+		y += dd.Size.Y + dp(gtx, 8)
 	}
 	if d.noUsers {
 		dd := at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
@@ -424,6 +448,26 @@ type UserGroupEditModal struct {
 	reqEmpty    bool // requiredFieldsEmpty, set by the members step
 	cancel      *ModalButton
 	details     ugDetails // detailsFormValues, from Next
+
+	// where groups are in places (group_places.go)
+	plain    bool
+	places   []core.GroupPlace // where one can be made
+	home     core.GroupPlace
+	placeClk widget.Clickable
+	placeBox image.Rectangle
+	placeAt  time.Time
+	refused  string // why it wasn't done
+}
+
+// stops are the form's fields, for Tab.
+func (e *UserGroupEditModal) stops() []event.Tag {
+	if !e.plain {
+		return []event.Tag{&e.name, &e.handle, &e.purpose, &e.chans.ed, &e.sectionClk}
+	}
+	if e.create && len(e.places) > 1 {
+		return []event.Tag{&e.name, &e.placeClk, &e.purpose}
+	}
+	return []event.Tag{&e.name, &e.purpose}
 }
 
 // OpenUserGroupEdit opens Edit User Group for g; focus "channels" puts
@@ -438,6 +482,9 @@ func OpenUserGroupEdit(h Host, g core.UsergroupProfile, focus string) *UserGroup
 	e.purpose.SetText(g.Description)
 	e.nameQ, e.handleQ = g.Name, g.Handle
 	c := h.Core()
+	if e.plain = c.GroupsInPlaces(); e.plain {
+		e.home = c.GroupHome(g.ID).Place
+	}
 	e.chans = newUGSelect(h, false, "")
 	e.chans.search = func(ctx context.Context, q string) ([]ugOption, error) {
 		hs, err := c.UsergroupChannelCandidates(ctx, q)
@@ -452,7 +499,7 @@ func OpenUserGroupEdit(h Host, g core.UsergroupProfile, focus string) *UserGroup
 		picked = append(picked, ugChannelOption(c, id))
 	}
 	e.chans.SetPicked(picked)
-	if c != nil { // seenUserGroupSectionsNewBadge: under 4, count this one
+	if c != nil && !e.plain { // seenUserGroupSectionsNewBadge: under 4, count this one
 		if raw, ok := c.Pref("seen_usergroup_section_new_badge"); ok {
 			e.badgeCount = int(prefNumber(raw))
 		}
@@ -474,7 +521,7 @@ func OpenUserGroupEdit(h Host, g core.UsergroupProfile, focus string) *UserGroup
 			Do: func() bool { e.bump = true; return false }}, e.save}, // onRequestCancel: the speed bump
 		FooterLeft: e.footer,
 		FocusStops: func() []event.Tag {
-			return []event.Tag{&e.name, &e.handle, &e.purpose, &e.chans.ed, &e.sectionClk}
+			return e.stops()
 		},
 		OnEscape: ugEscape(e.chans), // MultiSelectInput onEscape: the list first
 		CloseGuard: func() bool { // getShouldShowSpeedBump: always, see above
@@ -544,6 +591,9 @@ func (e *UserGroupEditModal) fieldsOff() bool {
 // targetTeam is the validations' targetTeam: the form's workspaceId (the
 // group's team when editing).
 func (e *UserGroupEditModal) targetTeam() string {
+	if e.plain {
+		return e.home.ID
+	}
 	if e.create {
 		return e.team
 	}
@@ -561,7 +611,7 @@ func (e *UserGroupEditModal) CanSave() bool {
 	if e.create && !e.rights.Create {
 		return false
 	}
-	return e.nameErr == "" && e.handleErr == "" && e.name.Text() != "" && e.handle.Text() != "" && jsLen(e.purpose.Text()) <= 140
+	return e.nameErr == "" && e.handleErr == "" && e.name.Text() != "" && (e.plain || e.handle.Text() != "") && jsLen(e.purpose.Text()) <= 140
 }
 
 // jsLen is a JavaScript string's length (UTF-16 code units), what
@@ -601,7 +651,11 @@ func (e *UserGroupEditModal) Save() {
 	chans := e.chans.IDs()
 	section := e.section
 	type res struct{ nameErr, handleErr string }
+	plain, team := e.plain, e.targetTeam()
 	run(e.h, func(ctx context.Context) (res, error) {
+		if plain {
+			return res{nameErr: ugValidateName(ctx, c, name, g.Name, team)}, nil
+		}
 		return res{ugValidateName(ctx, c, name, g.Name, g.TeamID), ugValidateHandle(ctx, c, handle, g.Handle, g.TeamID)}, nil
 	}, func(r res, _ error) {
 		e.nameErr, e.handleErr = r.nameErr, r.handleErr
@@ -610,7 +664,7 @@ func (e *UserGroupEditModal) Save() {
 			return
 		}
 		e.pending = true
-		run(e.h, func(ctx context.Context) (struct{}, error) {
+		runFor(e.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) {
 			return struct{}{}, c.UpdateUsergroup(ctx, core.UsergroupUpdate{ID: g.ID, TeamID: g.TeamID, Name: strings.TrimSpace(name),
 				Handle: handle, Description: purpose, Channels: chans, AdditionalChannels: g.AdditionalChannels, EnableSection: section})
 		}, func(_ struct{}, err error) {
@@ -620,6 +674,9 @@ func (e *UserGroupEditModal) Save() {
 				var se *slack.Error
 				if errors.As(err, &se) {
 					e.submitErr = se.Code
+				}
+				if e.plain {
+					e.refused = groupRefused(c, err, e.home)
 				}
 				return
 			}
@@ -702,7 +759,7 @@ func (e *UserGroupEditModal) events(gtx layout.Context) {
 		}
 	}
 	if e.copyClk.Clicked(gtx) { // CopyUserGroupId
-		copyText(gtx, e.g.ID)
+		copyText(gtx, shownGroupID(c, e.g.ID))
 		e.copiedAt = gtx.Now
 	}
 }
@@ -741,7 +798,7 @@ func (e *UserGroupEditModal) handleChanged(now time.Time) {
 func (e *UserGroupEditModal) footer(gtx layout.Context) layout.Dimensions {
 	th := e.h.Theme()
 	cl := colorsOf(th)
-	s := nsUG.T("User Group ID: {id}", "id", e.g.ID)
+	s := nsUG.T("User Group ID: {id}", "id", shownGroupID(e.h.Core(), e.g.ID))
 	bh := dp(gtx, 28)
 	space := textW(gtx, th, 13, theme.Regular, " ")
 	tw := minInt(textW(gtx, th, 13, theme.Regular, s), maxInt(1, gtx.Constraints.Max.X-space-bh)) // the button stays in the room left of the footer's buttons
@@ -845,6 +902,9 @@ func (e *UserGroupEditModal) layout(gtx layout.Context) layout.Dimensions {
 		if e.submitErr == "too_many_linked_channels" {
 			msg = nsUG.T("User groups can’t have more than 100 default channels.")
 		}
+		if e.refused != "" {
+			msg = e.refused
+		}
 		put(at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions { return ugAlert(gtx, th, cl, "error", msg, w) }), dp(gtx, 8))
 	}
 	// maybeRenderAutogeneratedUserGroupAlert
@@ -856,6 +916,16 @@ func (e *UserGroupEditModal) layout(gtx layout.Context) layout.Dimensions {
 		put(at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions { return ugAlert(gtx, th, cl, "info", msg, w) }), dp(gtx, 8))
 	}
 	put(e.field(gtx, th, cl, y, w, nsUG.T("Name"), "", &e.name, nsUG.T("e.g. Accounts Team"), "", e.nameErr, e.fieldsOff(), 44), 0)
+	if e.plain {
+		if e.create {
+			d := e.placeField(gtx, th, cl, y, w)
+			lh := dp(gtx, 22) + dp(gtx, 8)
+			e.placeBox = image.Rect(0, y+lh, w, y+lh+dp(gtx, 36))
+			put(d, 0)
+		}
+		put(e.field(gtx, th, cl, y, w, nsUG.T("Purpose"), nsAppDialog.T("(optional)"), &e.purpose, "", "", "", false, 36), 0)
+		return layout.Dimensions{Size: image.Pt(w, y)}
+	}
 	put(e.field(gtx, th, cl, y, w, nsUG.T("Handle"), "", &e.handle, nsUG.T("e.g. accounts-team"), "mentions",
 		e.handleErr, e.fieldsOff(), 44), 0)
 	put(e.field(gtx, th, cl, y, w, nsUG.T("Purpose"), nsAppDialog.T("(optional)"), &e.purpose, "", "", "", false, 36), 0)

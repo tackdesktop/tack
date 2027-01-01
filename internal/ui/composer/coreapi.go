@@ -150,6 +150,14 @@ func (c coreAPI) addReminder(ctx context.Context, description json.RawMessage, d
 // recordFrecency is recordFrecencyEvent (the shared "frecency" pref).
 func (c coreAPI) recordFrecency(id, text string) { c.a.RecordFrecency(id, text) }
 
+// usergroupGen is another number once what is known of the groups changed.
+func (c coreAPI) usergroupGen() uint64 {
+	if c.a == nil {
+		return 0
+	}
+	return c.a.S.UsergroupGen()
+}
+
 func (c coreAPI) usergroups(ctx context.Context) ([]core.Usergroup, error) {
 	return c.a.Usergroups(ctx, "", 0)
 }
