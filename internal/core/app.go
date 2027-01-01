@@ -174,7 +174,6 @@ type App struct {
 	convHold   map[string]int
 
 	pending   map[string]*pendingSend   // client_msg_id -> optimistic send
-	resent    map[string]bool           // those put back in the field and sent again from the list (SentAgain)
 	sendMu    map[string]*sendLaneEntry // per-(channel, threadTS) FIFO send lanes (refcounted)
 	fileEvs   *fileEvents               // file_created seen / awaited (upload_send.go)
 	retired   map[string]string         // confirmed sends' local ts -> real ts (send.go LocalTS)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"math"
+	"slices"
 
 	"gioui.org/f32"
 	"gioui.org/gesture"
@@ -132,6 +133,18 @@ func (a *attachments) takeGifs() []*draftGif {
 	g := a.gifs
 	a.gifs = nil
 	return g
+}
+
+// dropGifs takes gs out of the draft: they went.
+func (a *attachments) dropGifs(gs []*draftGif) {
+	if len(gs) == 0 {
+		return
+	}
+	a.mu.Lock()
+	a.gifs = slices.DeleteFunc(slices.Clone(a.gifs), func(g *draftGif) bool { return slices.Contains(gs, g) })
+	a.mu.Unlock()
+	a.h.Invalidate()
+	a.notify()
 }
 
 // putBackGifs returns a failed send's GIFs to the draft.

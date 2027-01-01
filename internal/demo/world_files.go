@@ -422,18 +422,22 @@ func (w *World) deepen(ch, what string, want int, have func() int) bool {
 		more, err = w.custom.Load(ch, false)
 		return more && err == nil
 	}
+	whole := false
+	defer func() {
+		if !whole {
+			w.mu.Lock()
+			delete(w.dug, key)
+			w.mu.Unlock()
+		}
+		close(d.done)
+	}()
 	for range deepest {
 		if more, err = w.custom.Load(ch, true); err != nil || !more || have() >= want {
 			break
 		}
 	}
-	if err != nil {
-		w.mu.Lock()
-		delete(w.dug, key)
-		w.mu.Unlock()
-	}
-	close(d.done)
-	return more && err == nil
+	whole = err == nil
+	return more && whole
 }
 
 // dig is a looking back in a conversation.

@@ -3,6 +3,7 @@ package demo
 import (
 	"bytes"
 	"encoding/json"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,7 +40,7 @@ type Queued struct {
 	Blocks                    json.RawMessage
 	At                        time.Time // when it was sent
 	Failed                    bool
-	Back                      bool // it failed, and is in the field again: a draft
+	Back                      bool // it failed, and is in the field again: a draft, once that is saved
 }
 
 // Unsent is a message that was on its way when the app closed.
@@ -160,13 +161,18 @@ func (w *World) Settle(most time.Duration) int {
 	for end := time.Now().Add(most); ; time.Sleep(20 * time.Millisecond) {
 		queue := w.queue()
 		w.mu.Lock()
-		n := len(slices.DeleteFunc(queue, func(q Queued) bool { _, on := w.onWay[q.ID]; return on || q.Failed }))
+		n := len(slices.DeleteFunc(slices.Clone(queue), func(q Queued) bool { _, on := w.onWay[q.ID]; return on || q.Failed }))
 		for _, g := range w.onWay {
 			if g.failed.IsZero() {
 				n++
 			}
 		}
 		if n == 0 || !time.Now().Before(end) {
+			for _, q := range queue {
+				if _, on := w.onWay[q.ID]; !on && !q.Failed && q.Text == "" && len(q.Blocks) == 0 {
+					log.Print("demo: a message that is only a file, which wasn't read in time, isn't kept")
+				}
+			}
 			w.leaving = true
 			w.mu.Unlock()
 			return n
@@ -270,8 +276,14 @@ func destOf(d fakeslack.Draft) (to struct{ Channel, Thread string }) {
 // keptDrafts are the drafts as the state has them: what the service didn't take too.
 func (w *World) keptDrafts() (out []keptDraft) {
 	ways, back := w.waysOut()
+	drafts := w.fs.KeptDrafts()
+	for _, g := range back {
+		if !slices.ContainsFunc(drafts, func(d fakeslack.Draft) bool { return d.DateScheduled == 0 && destOf(d) == destOf(g.draft) }) {
+			ways = append(ways, g) // the field's draft takes a moment
+		}
+	}
 	back = append(back, ways...)
-	for _, d := range w.fs.KeptDrafts() {
+	for _, d := range drafts {
 		k := w.noteDraft(d)
 		if i := slices.IndexFunc(ways, func(g goingOut) bool { return g.isDraft(d) }); i >= 0 {
 			ways = slices.Delete(ways, i, i+1)

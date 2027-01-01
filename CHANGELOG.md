@@ -12,7 +12,7 @@
 **Messages**
 
 - Closing Tack while a message is going doesn't lose it. Tack gives it three seconds to arrive. The next time, Tack asks Teams whether it has it, and if it doesn't the message is a draft, in its conversation. The same goes for those that were waiting behind it, and for those that Teams refused and you didn't send again. Its files come with it while **Keep recent messages on this computer** is on.
-- A message that didn't go out, and is back in the field, is a draft as well. It was only in the field, and closing Tack lost it. If you send it again with the **Retry** of the list, it leaves the field, where Enter would send it twice.
+- A message that didn't go out, and is back in the field, is a draft as well. It was only in the field, and closing Tack lost it. Once it arrives, sent again with the **Retry** of the list, it leaves the field, where Enter would send it twice.
 
 **Files**
 

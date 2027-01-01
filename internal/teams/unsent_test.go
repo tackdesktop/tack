@@ -336,12 +336,18 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 	}{
 		"put back": {func(c *closing, svc *core.App) {
 			c.writes("one")
-			svc.PutBack("id-one")
+			svc.PutBack("id-one", nil)
 		}, []string{"one", "two"}},
 		"put back and changed": {func(c *closing, svc *core.App) {
 			c.writes("one and more")
-			svc.PutBack("id-one")
+			svc.PutBack("id-one", nil)
 		}, []string{"one and more", "two"}},
+		"put back, and not a draft yet": {func(_ *closing, svc *core.App) { svc.PutBack("id-one", nil) }, []string{"one", "two"}},
+		"put back and taken out": {func(c *closing, svc *core.App) {
+			svc.PutBack("id-one", nil)
+			svc.LeftField("id-one", false)
+			c.writes("another thing")
+		}, []string{"one", "two", "another thing"}},
 		"with something else in the field": {func(c *closing, svc *core.App) { c.writes("another thing") }, []string{"one", "two", "another thing"}},
 		"with no time":                     {func(*closing, *core.App) {}, []string{"one", "two"}},
 		"sent again from the list": {func(c *closing, svc *core.App) {
@@ -350,8 +356,18 @@ func TestRefusedBeforeItCloses(t *testing.T) {
 				c.Error(err)
 			}
 		}, []string{"two"}},
+		"refused again from the list": {func(c *closing, svc *core.App) {
+			c.writes("one and more")
+			svc.PutBack("id-one", nil)
+			for range 2 {
+				if _, err := svc.Resend(context.Background(), c.dm, "id-one"); err == nil {
+					c.Error("it went")
+				}
+			}
+		}, []string{"one and more", "two"}},
 		"put back and sent from the field": {func(c *closing, svc *core.App) {
-			svc.PutBack("id-one")
+			svc.PutBack("id-one", nil)
+			svc.LeftField("id-one", true)
 			c.answers(yes)
 			if _, err := svc.Send(context.Background(), core.SendOpts{Channel: c.dm, Text: "one", Blocks: json.RawMessage(asField("one", "again"))}); err != nil {
 				c.Error(err)
@@ -387,7 +403,7 @@ func TestRefusedAndArrived(t *testing.T) {
 	c.sends(svc, "one", "two")
 	eventually(t, "both refused", func() bool { return failed(svc) == 2 })
 	c.writes("one")
-	svc.PutBack("id-one")
+	svc.PutBack("id-one", nil)
 	began := time.Now()
 	c.again()
 	if took := time.Since(began); took > 5*time.Second {

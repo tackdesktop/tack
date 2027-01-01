@@ -165,10 +165,10 @@ type Composer struct {
 	// composer, after which server drafts no longer restore into it;
 	// srvGen is the core.DraftsGen last looked at.
 	attVer uint64
-	// backAs is the message that failed and was put back in the field, at the
-	// version backVer (takeBack)
-	backAs  string
-	backVer uint64
+	// back is the message that failed and was put back in the field, and
+	// backHad what the field had then (holds)
+	back    *outgoing
+	backHad string
 	touched bool
 	srvGen  uint64
 	closed  bool // Close ran
@@ -649,7 +649,9 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	// or the list's an edit composer or a Block Kit field is drawn inside
 	c.pane = slackc.CurrentPane()
 	c.maybeRestoreServerDraft()
-	c.takeBack()
+	if c.back != nil && c.ed.Empty() && c.att.gifCount() == 0 {
+		c.leaveBack(false) // emptied by hand: it is in the list only
+	}
 	syncHooks()
 	th := c.h.Theme()
 	// the style's colours are the theme's: rebuild them when it changes
@@ -1709,6 +1711,9 @@ func (c *Composer) submit() {
 		o.quoting = c.quote
 		o.quote = c.takeQuote()
 	}
+	if c.back != nil {
+		c.leaveBack(strings.Contains(o.text, c.back.text))
+	}
 	after := c.clearForSend()
 	switch {
 	case c.sendJS.ID != 0:
@@ -2221,26 +2226,54 @@ func (c *Composer) restoreSend(o *outgoing) {
 			c.quote = o.quoting
 		}
 		if a := c.api.a; a != nil && o.cid != "" {
-			a.PutBack(o.cid)
-			c.backAs, c.backVer = o.cid, c.ed.Version()
+			if c.back != nil {
+				c.leaveBack(false)
+			}
+			c.back, c.backHad = o, c.holds()
+			a.PutBack(o.cid, func() { c.later(func() { c.takeBack(o) }) })
 		}
 	})
 }
 
-// takeBack empties the field of a message that failed, was put back in it and then was sent
-// again with the list's Retry: it would go a second time. What was changed since stays.
-func (c *Composer) takeBack() {
-	a := c.api.a
-	if c.backAs == "" || a == nil || !a.SentAgain(c.backAs) {
+// holds is what the field has written in it, to compare.
+func (c *Composer) holds() string {
+	b, _ := json.Marshal(c.ed.Doc().Delta())
+	return string(b)
+}
+
+// leaveBack ends the message that was put back: it isn't in the field anymore, sent from
+// there or not.
+func (c *Composer) leaveBack(sent bool) {
+	if a := c.api.a; a != nil {
+		a.LeftField(c.back.cid, sent)
+	}
+	c.back = nil
+}
+
+// takeBack empties the field of o, which failed, was put back in it and arrived after all,
+// sent again with the list's Retry: from the field it would go a second time. What was
+// written since stays, and so does a file or an answer that was added to it.
+func (c *Composer) takeBack(o *outgoing) {
+	if c.back != o {
 		return
 	}
-	c.backAs = ""
-	if c.ed.Version() != c.backVer {
+	c.back = nil
+	if c.closed || c.holds() != c.backHad {
 		return
 	}
-	c.att.takeForSend()
-	c.quote = nil
-	c.clearForSend()()
+	c.att.dropGifs(o.gifs)
+	if c.quote == o.quoting {
+		c.quote = nil
+	}
+	if c.att.Len() == 0 && c.att.gifCount() == 0 && c.quote == nil {
+		c.clearForSend()()
+		return
+	}
+	c.ed.SetDoc(NewDoc())
+	c.lastVer = c.ed.Version()
+	c.saveDraft()
+	c.touched = true
+	c.syncDraftSoon()
 }
 
 // restoreWith is restore, running also (UI goroutine) once the message
