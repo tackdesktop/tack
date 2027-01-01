@@ -82,12 +82,8 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if s != nil && s.Snooze(until) != nil {
 			return refused()
 		}
-		w.mu.Lock()
-		w.snooze = until
-		w.mu.Unlock()
+		w.paused(until)
 		st := w.snoozeStatus()
-		w.fs.Push(map[string]any{"type": "dnd_updated", "user": SelfID, "dnd_status": st})
-		st = w.snoozeStatus()
 		st["ok"] = true
 		return st, true
 	case "users.prefs.set":
@@ -153,7 +149,10 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if json.Unmarshal([]byte(f.Get("profile")), &p) != nil || len(p) == 0 {
 			return failMap("invalid_profile"), true
 		}
-		for k := range p {
+		for k, v := range p {
+			if k == "ooo_message" && v == "" { // no automatic reply to clear
+				continue
+			}
 			if !strings.HasPrefix(k, "status_") { // the rest is the company's to change
 				return refused()
 			}

@@ -675,8 +675,8 @@ func (s *actStatus) save() bool {
 	}
 	// ooo_message: the reply for an Out of office status, else "" (which
 	// clears one); an unedited saved reply is left out and kept.
-	sv.OOOSet = true
-	if s.ooo {
+	sv.OOOSet = !elsewhere(h) // only Slack answers for who is away
+	if s.ooo && sv.OOOSet {
 		reply := strings.TrimSpace(s.replyText)
 		if s.replyInit != "" && reply == strings.TrimSpace(s.replyInit) {
 			sv.OOOSet = false
@@ -711,6 +711,9 @@ func (s *actStatus) save() bool {
 		return actApplyDND(ctx, a, st, dnd, time.Now())
 	}, func(snoozed bool, err error) {
 		if err != nil { // updateCustomStatus swallows a failed save (.catch(noop))
+			if elsewhere(h) { // where it is refused more often
+				h.Toast(nsStatus.T("Something went wrong. Please try again later."))
+			}
 			return
 		}
 		if snoozed {
@@ -1087,6 +1090,15 @@ func (s *actStatus) content(gtx layout.Context, th *theme.Theme, cl *Colors, fw,
 	y = selY + sh
 	if custom {
 		y = s.rangeRows(gtx, th, cl, padX, cw, boxTop)
+		if elsewhere(s.h) && s.startTime().After(gtx.Now.Add(30*time.Second)) { // the service can't be left to do it
+			y += dp(gtx, 8)
+			y += at(gtx, image.Pt(padX, y), func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints = layout.Constraints{Max: image.Pt(cw, 1<<20)}
+				return para(gtx, th, 13, 18, theme.Regular, cl.Fg2, ownText(
+					i18n.Brand()+" sets it at that time, so it has to be open then. If it isn't, the status is set once it opens.",
+					"O "+i18n.Brand()+" põe o status nessa hora, então precisa estar aberto. Se não estiver, o status entra quando ele abrir."), 0)
+			}).Size.Y
+		}
 	}
 	if s.dur != actDurNone && (!s.presetDnd || s.ooo) { // shouldShowPauseNotificationsOption
 		y += dp(gtx, 12)
@@ -1105,7 +1117,7 @@ func (s *actStatus) content(gtx layout.Context, th *theme.Theme, cl *Colors, fw,
 		})
 		y += dp(gtx, 22)
 	}
-	if s.ooo {
+	if s.ooo && !elsewhere(s.h) {
 		y += dp(gtx, 16)
 		at(gtx, image.Pt(padX, y), func(gtx layout.Context) layout.Dimensions {
 			return text(gtx, th, 15, theme.Bold, cl.Fg, nsStatus.T("Automatic reply:"))

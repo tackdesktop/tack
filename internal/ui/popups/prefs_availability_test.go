@@ -312,6 +312,11 @@ func TestStatusShots(t *testing.T) {
 			win := image.Pt(1000*stShotScale, 900*stShotScale)
 			img := stRender(t, h, win, func(gtx layout.Context) { s.modal.Layout(gtx) })
 			epSaveShot(t, dir, "status-ooo-later-"+mode, stCrop(img, s.modal.rect.Inset(-8*stShotScale)))
+			// with Teams: no automatic reply, and who sets it
+			h.a.NotSlack = true
+			s = stShotStatus(t, h, true)
+			img = stRender(t, h, win, func(gtx layout.Context) { s.modal.Layout(gtx) })
+			epSaveShot(t, dir, "status-elsewhere-later-"+mode, stCrop(img, s.modal.rect.Inset(-8*stShotScale)))
 		})
 	}
 }

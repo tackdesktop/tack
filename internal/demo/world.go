@@ -28,6 +28,8 @@ import (
 type World struct {
 	away   bool      // a custom workspace: the viewer set themselves away (mu)
 	snooze time.Time // and paused notifications until then (mu)
+	// planned are the statuses to be set later, by start (custom_status.go)
+	planned []plannedStatus
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

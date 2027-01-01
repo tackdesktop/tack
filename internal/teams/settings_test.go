@@ -55,6 +55,12 @@ func TestOwnStatus(t *testing.T) {
 	if prof, _ := r["profile"].(map[string]any); r["ok"] != true || prof["status_text"] != "almoço" {
 		t.Errorf("status: %v", r)
 	}
+	// what the "Set a status" dialog saves
+	dialog := `{"status_text":"foco","status_emoji":":headphones:","status_text_canonical":"","status_expiration":0,"status_duration":"today","ooo_message":""}`
+	r = call("users.profile.set", "profile", dialog)
+	if prof, _ := r["profile"].(map[string]any); r["ok"] != true || prof["status_text"] != "foco" {
+		t.Errorf("the dialog's status: %v", r)
+	}
 	if r := call("users.profile.set", "profile", `{"display_name":"Outro"}`); r["ok"] != false {
 		t.Error("changed the name, which is the company's")
 	}

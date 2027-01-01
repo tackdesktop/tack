@@ -5,6 +5,7 @@ import (
 	"image"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -93,6 +94,7 @@ func TestAvStatus(t *testing.T) {
 	t.Run("actApplyDND", testActApplyDND)
 	t.Run("actOOOBlocksRoundTrip", testActOOOBlocksRoundTrip)
 	t.Run("actStatusModalSaves", testActStatusModalSaves)
+	t.Run("actStatusElsewhere", testActStatusElsewhere)
 	t.Run("actStatusModalScheduledSection", testActStatusModalScheduledSection)
 	t.Run("actCalendarRules", testActCalendarRules)
 	t.Run("actStatusNoCalendar", testActStatusNoCalendar)
@@ -358,6 +360,39 @@ func testActStatusModalSaves(t *testing.T) {
 	if len(c.of("users.customStatus.schedule")) != 0 {
 		t.Error("a status starting now was scheduled")
 	}
+}
+
+// With a service that isn't Slack there is no automatic reply to save, and a
+// status it refused is said to have been.
+func testActStatusElsewhere(t *testing.T) {
+	h, fs := ccEnv(t)
+	h.a.NotSlack = true
+	c := actHook(t, fs)
+	s := actNewStatusState(h, false)
+	ccUntil(t, s.modal, "the loads", func() bool { return len(c.of("users.profile.get")) > 0 && len(c.of("users.customStatus.list")) > 0 })
+	s.pickPreset("no_entry", "Out of office", actOOOCanonical, actDurCustom)
+	if !s.save() {
+		t.Fatal("couldn't save")
+	}
+	ccUntil(t, s.modal, "users.profile.set", func() bool { return len(c.of("users.profile.set")) > 0 })
+	p := actProfileOf(t, c.of("users.profile.set")[0])
+	if _, ok := p["ooo_message"]; ok || p["status_text"] != "Out of office" {
+		t.Errorf("profile %v", p)
+	}
+	said := func() bool { return slices.Contains(h.toastList(), "Something went wrong. Please try again later.") }
+	if said() {
+		t.Error("a status that was set said it wasn't")
+	}
+	fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		if method == "users.profile.set" {
+			return map[string]any{"ok": false, "error": "restricted_action"}, true
+		}
+		return nil, false
+	})
+	s = actNewStatusState(h, false)
+	s.pickPreset("bus", "Commuting", "Commuting", actDur30m)
+	s.save()
+	ccUntil(t, s.modal, "the toast", said)
 }
 
 // The Scheduled section loads, its rows edit (custom_status_id) and the

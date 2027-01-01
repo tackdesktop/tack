@@ -2,6 +2,12 @@
 
 ## 0.9.17
 
+**Status**
+
+- **Set a status** saves in Teams. From the dialog it was refused every time, and nothing said so; only `/status` worked.
+- A status can start later. Tack keeps it and sets it in Teams at its time, with the pause of notifications if you asked for it. Tack has to be open then: if it isn't, the status is set once it opens.
+- The automatic reply is no longer offered with Teams, where it was never sent.
+
 **Files**
 
 - Pictures and videos attached as documents in Teams are in the conversation, as Slack's are. They were cards that opened the browser. A click on a picture shows it whole; a video plays where it is, with Slack's player, and starts at once: it is read as it plays, whatever its size. GIFs of up to 8 MB move.

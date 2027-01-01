@@ -78,6 +78,7 @@
 | Who is available, busy, in a call | ✅ |
 | Status messages of other people | ✅ |
 | Set a status message, with an end time | ✅ |
+| One that starts later: Tack keeps it and sets it, when open | 🧪 |
 | Choose any of Teams' states, and for how long | 🧪 |
 | Say where you work today (office or remote) | 🧪 |
 | Pause notifications (Do not disturb) | 🧪 |

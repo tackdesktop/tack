@@ -379,6 +379,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 		}
 		focused := b.focused
 		b.mu.Unlock()
+		if left := time.Until(b.sess.World.NextStatus()); left > 0 { // one Teams refused waits for its turn
+			wait = min(wait, left)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -398,6 +401,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 		}
 		if out.tell(now, reached) && ctx.Err() == nil {
 			b.reached(out)
+		}
+		if reached == nil {
+			b.sess.World.StartStatus(now)
 		}
 		if err == nil && focused && (now.Sub(seenAt) > time.Minute && !up || now.Sub(seenAt) > 15*time.Minute) {
 			seenAt = now

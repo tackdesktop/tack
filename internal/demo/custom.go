@@ -244,6 +244,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if out, ok := w.selfAPI(method, f); ok {
 		return out, true
 	}
+	if out, ok := w.statusAPI(method, f); ok {
+		return out, true
+	}
 	switch method {
 	case "blocks.actions":
 		var acts []struct {
@@ -432,7 +435,8 @@ func keptHere(method string) bool {
 	switch method {
 	case "users.prefs.set", "users.prefs.setNotifications", "users.interactions.set", "megaphone.setNotificationAsSeen", "dnd.setSnooze", "dnd.endSnooze",
 		"users.channelSections.create", "users.channelSections.set", "users.channelSections.update", "users.channelSections.delete", "users.channelSections.channels.bulkUpdate",
-		"activity.archive", "activity.unarchive", "activity.clearAll", "activity.clearBefore", "activity.prefs.update", "views.submit", "calls.request":
+		"activity.archive", "activity.unarchive", "activity.clearAll", "activity.clearBefore", "activity.prefs.update", "views.submit", "calls.request",
+		"users.customStatus.schedule", "users.customStatus.deleteScheduled":
 		return true
 	}
 	for _, p := range []string{"drafts.", "saved.", "stars.", "subscriptions.thread.", "users.priority.", "activity.views.", "search.", "rooms."} {
@@ -1117,6 +1121,7 @@ type state struct {
 	Threads  map[string]threadSub `json:"threads,omitempty"`
 	Activity map[string]int64     `json:"activity,omitempty"`
 	Cleared  map[string]int64     `json:"cleared,omitempty"`
+	Statuses []plannedStatus      `json:"statuses,omitempty"`
 }
 
 type savedState struct {
@@ -1151,6 +1156,7 @@ func (w *World) State(owner string) ([]byte, error) {
 		}
 	}
 	st.Threads, st.Activity, st.Cleared = w.keptSubsLocked(), latest(w.actDone), latest(w.cleared)
+	st.Statuses = slices.Clone(w.planned)
 	w.mu.Unlock()
 	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
 	return json.Marshal(st)
@@ -1168,6 +1174,7 @@ func (w *World) Restore(raw []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.planned = st.Statuses
 	for id, at := range st.Activity {
 		w.actDone[id] = at
 	}
