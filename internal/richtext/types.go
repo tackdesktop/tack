@@ -68,6 +68,7 @@ type Span struct {
 	URL   string // Link: target. Emoji: image URL (custom or Slack CDN standard).
 	ID    string // User/Channel/Usergroup id; Emoji: name (with ::skin-tone-N); Broadcast: "here"|"channel"|"everyone"; Date: unix seconds
 	Self  bool   // User mention of the viewer, or a broadcast (yellow highlight)
+	Form  string `json:",omitempty"` // Date: the tokens Text was written from ("" when it stays as it is), for Shown
 
 	// Additions (MessageMention and Channel; channel.go):
 	Lock bool // the label's channel is private (lock icon before its name)

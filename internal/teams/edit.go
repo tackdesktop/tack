@@ -41,11 +41,8 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	default: // a kind of its own, which an edit would undo
 		return "", nil, errNotHere
 	}
-	if _, _, meets := old.meeting(""); meets || carded(old) {
-		return "", nil, errors.New("teams: mensagem com cartão não pode ser editada aqui")
-	}
-	if _, _, mail := old.email(); mail {
-		return "", nil, errors.New("teams: e-mail não pode ser editado")
+	if err := resendable(old); err != nil {
+		return "", nil, err
 	}
 	if strings.Contains(old.Content, "<table") && old.MessageType != "Text" { // shown as lines, and would be saved as them
 		return "", nil, errors.New("teams: mensagem com tabela não pode ser editada aqui")
@@ -167,6 +164,18 @@ func carded(m rawMessage) bool {
 	return len(list) > 0 || len(cards(m)) > 0
 }
 
+// resendable says why m can't be sent again with a change: an edit would leave it
+// without what makes it a meeting, an email or a card.
+func resendable(m rawMessage) error {
+	if _, _, meets := m.meeting(""); meets || carded(m) {
+		return errors.New("teams: mensagem com cartão não pode ser editada aqui")
+	}
+	if _, _, mail := m.email(); mail {
+		return errors.New("teams: e-mail não pode ser editado")
+	}
+	return nil
+}
+
 // sameProps are the properties to send again when the text stays as it is.
 func sameProps(old rawMessage) obj {
 	props := obj{}
@@ -201,8 +210,8 @@ func (b *Bridge) TakeFile(ch, ts string, f slack.File) error {
 	if err != nil {
 		return logged(err)
 	}
-	if carded(old) {
-		return logged(errNotHere)
+	if err := resendable(old); err != nil {
+		return logged(err)
 	}
 	content, props, err := without(old, f)
 	if err != nil {

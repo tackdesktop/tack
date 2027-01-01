@@ -104,7 +104,7 @@ func (b *Bridge) ownLink() *regexp.Regexp {
 var (
 	// what may follow the link that a message ends with
 	onlyEnds = regexp.MustCompile(`^(?:\s|&nbsp;|<br ?/?>|</[a-z]+>)*$`)
-	noLine   = regexp.MustCompile(`(?:<br ?/?>|\s)+(</[a-z]+>\s*)*$|<(p|div)>\s*</(?:p|div)>`)
+	noLine   = regexp.MustCompile(`(?:<br ?/?>|\s)+((?:</[a-z]+>\s*)*)$|<(?:p|div)>\s*</(?:p|div)>`)
 )
 
 // forwardOf is the message that content ends with a link to, as Slack's Forward
@@ -138,20 +138,17 @@ func (r *Remote) forward(ctx context.Context, from, id, conv, note, name string,
 	if err != nil {
 		return "", err
 	}
-	var res []struct {
-		Status int             `json:"statusCode"`
-		ID     flexInt         `json:"messageId"`
-		Error  json.RawMessage `json:"error"`
-	}
+	var res json.RawMessage
 	err = r.do(ctx, "encaminhar", "POST", audIC3, r.conversation(from, "")+"/messages/forward",
 		obj{"targetThreadIds": []string{conv}, "messageIds": []string{id}, "additionalMessage": msg, "templateId": "basic_forward_message_template"}, &res)
-	switch {
-	case err != nil:
+	if err != nil {
 		return "", err
-	case len(res) > 0 && res[0].Status >= 300:
-		return "", statusError{"encaminhar", res[0].Status}
-	case len(res) > 0 && res[0].ID != 0:
-		return strconv.FormatInt(int64(res[0].ID), 10), nil
+	}
+	switch status, made := forwardAnswer(res); {
+	case status >= 300:
+		return "", statusError{"encaminhar", status}
+	case made != 0:
+		return strconv.FormatInt(made, 10), nil
 	}
 	// it took it, and doesn't say which one it made
 	for _, d := range []time.Duration{0, time.Second, 3 * time.Second} {
@@ -163,6 +160,24 @@ func (r *Remote) forward(ctx context.Context, from, id, conv, note, name string,
 		}
 	}
 	return "", errors.New("teams: o encaminhamento não devolveu a mensagem")
+}
+
+// forwardAnswer reads what Teams says of a forward: a list with one for each
+// conversation, or that one alone. What it says otherwise is no refusal: 0, 0.
+func forwardAnswer(raw json.RawMessage) (status int, made int64) {
+	type one struct {
+		Status flexInt `json:"statusCode"`
+		ID     flexInt `json:"messageId"`
+	}
+	var list []one
+	if json.Unmarshal(raw, &list) != nil {
+		list = make([]one, 1)
+		_ = json.Unmarshal(raw, &list[0])
+	}
+	if len(list) == 0 {
+		return 0, 0
+	}
+	return int(list[0].Status), int64(list[0].ID)
 }
 
 func unquoted(raw json.RawMessage) string {

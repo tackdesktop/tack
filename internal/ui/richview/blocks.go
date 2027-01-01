@@ -1251,7 +1251,7 @@ func (l *lay) cellWidth(cell []richtext.Span, k faceKey, comp0 int, next *int) f
 	pills := l.mode&modePills != 0 && !l.inAtt
 	for i := range cell {
 		sp := &cell[i]
-		txt := sp.Text
+		txt := sp.Shown()
 		var ex float32
 		pad := l.dpf(2)
 		if sp.Style&richtext.Code != 0 {

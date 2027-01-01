@@ -2,6 +2,7 @@ package teams
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,7 +69,7 @@ func (m rawMessage) email() (file slack.File, rest string, ok bool) {
 	take("img", "script", "link", "video", "iframe")
 	page := inside(body)
 	take("style")
-	words := strings.TrimSpace(plain(body))
+	words := written(body)
 	name := strings.TrimSpace(subject)
 	if name == "" {
 		name = say("(No subject)", "(Sem assunto)")
@@ -82,6 +83,46 @@ func (m rawMessage) email() (file slack.File, rest string, ok bool) {
 		file.URLPrivate, file.Permalink = v.Link, v.Link
 	}
 	return file, rest, true
+}
+
+var (
+	spaced = regexp.MustCompile(`[ \t]*\n[ \t]*`)
+	gaps   = regexp.MustCompile(`\n{3,}`)
+)
+
+// written is a page's text, its lines and paragraphs apart as they are there.
+func written(n *html.Node) string {
+	var b strings.Builder
+	var walk func(n *html.Node, pre bool)
+	walk = func(n *html.Node, pre bool) {
+		around := ""
+		switch n.Data {
+		case "br":
+			b.WriteByte('\n')
+		case "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "ul", "ol", "table", "hr":
+			around = "\n\n"
+		case "div", "li", "tr", "pre", "section", "article", "header", "footer":
+			around = "\n"
+		case "td", "th":
+			around = " "
+		}
+		if n.Type == html.TextNode {
+			if pre {
+				b.WriteString(n.Data)
+			} else {
+				b.WriteString(spaces.ReplaceAllString(n.Data, " "))
+			}
+			return
+		}
+		b.WriteString(around)
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, pre || n.Data == "pre")
+		}
+		b.WriteString(around)
+	}
+	walk(n, false)
+	s := strings.ReplaceAll(b.String(), "\u00a0", " ")
+	return strings.TrimSpace(gaps.ReplaceAllString(spaced.ReplaceAllString(s, "\n"), "\n\n"))
 }
 
 // knowSenders says which of an email's people are members.

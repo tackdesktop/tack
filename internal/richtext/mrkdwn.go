@@ -749,7 +749,7 @@ func dateToken(target, fallback string) Span {
 	if err != nil {
 		return Span{Kind: Text, Text: fallback}
 	}
-	sp := Span{Kind: Date, Text: FormatDate(time.Unix(sec, 0), parts[1]), ID: strconv.FormatInt(sec, 10)}
+	sp := Span{Kind: Date, Text: FormatDate(time.Unix(sec, 0), parts[1]), ID: strconv.FormatInt(sec, 10), Form: parts[1]}
 	if len(parts) == 3 {
 		sp.URL = SafeURL(unescape(parts[2]))
 	}

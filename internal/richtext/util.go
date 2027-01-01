@@ -79,7 +79,21 @@ func firstNonEmpty(s ...string) string {
 // {time_secs}, {ago}) in t's location, relative to now for the pretty and
 // {ago} forms. Unknown tokens are left as is.
 func FormatDate(t time.Time, format string) string {
-	return formatDate(t, format, time.Now().In(t.Location()))
+	return formatDate(t, format, Now().In(t.Location()))
+}
+
+// Now is the clock that days are told by (tests set it).
+var Now = time.Now
+
+// Shown is the span's text as of now: a date's "Tomorrow" is "Today" a day later, and
+// its time goes by the clock that is preferred now.
+func (s *Span) Shown() string {
+	if s.Kind == Date && s.Form != "" {
+		if sec, err := strconv.ParseInt(s.ID, 10, 64); err == nil {
+			return FormatDate(time.Unix(sec, 0), s.Form)
+		}
+	}
+	return s.Text
 }
 
 // Time24 reports the "Show times with 24-hour clock" preference, which

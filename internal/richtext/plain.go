@@ -153,7 +153,7 @@ func spansText(ss []Span, text SpanText) string {
 					continue
 				}
 			}
-			b.WriteString(s.Text)
+			b.WriteString(s.Shown())
 		}
 	}
 	return b.String()

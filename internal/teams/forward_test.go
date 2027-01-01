@@ -6,6 +6,7 @@ import (
 	"maps"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -146,6 +147,8 @@ func TestForwardByTeams(t *testing.T) {
 		{"with a note", func(b *Bridge) string { return "veja isso\n" + link(b, at) }, "", `[{"statusCode":201,"messageId":"1700000020000"}]`, 207, "<p>veja isso</p>", false},
 		{"alone", func(b *Bridge) string { return link(b, at) }, "", `[{"statusCode":201,"messageId":1700000020000}]`, 207, "", false},
 		{"with no id in the answer", func(b *Bridge) string { return link(b, at) }, "", `[{"statusCode":202}]`, 202, "", false},
+		{"with one answer, and no list", func(b *Bridge) string { return link(b, at) }, "", `{"statusCode":"201","messageId":"1700000020000"}`, 200, "", false},
+		{"with an answer of another kind", func(b *Bridge) string { return link(b, at) }, "", `{"results":"ok"}`, 200, "", false},
 		{"refused", func(b *Bridge) string { return "veja " + link(b, at) }, "", `[{"statusCode":403,"error":{"code":1}}]`, 207, "<p>veja</p>", false},
 		{"refused at once", func(b *Bridge) string { return "veja " + link(b, at) }, "", `{}`, 400, "<p>veja</p>", false},
 		{"lost on the way", func(b *Bridge) string { return link(b, at) }, "", `{}`, 502, "", true},
@@ -213,6 +216,94 @@ func TestForwardByTeams(t *testing.T) {
 			if ts, err = b.Send(ch, m); err != nil || ts != "1700000021.000000" || len(asked) != 2 || len(text) != 1 || !strings.Contains(text[0], "blockquote") {
 				t.Errorf("%s, again: %s %v, %d texts", c.name, ts, err, len(text))
 			}
+		}
+	}
+}
+
+// What is taken from a note's end leaves its tags closed.
+func TestNoteEnds(t *testing.T) {
+	for in, want := range map[string]string{
+		"<p><strong>veja </strong></p>":                 "<p><strong>veja</strong></p>",
+		"<ul><li>um</li><li>veja <br></li></ul>":        "<ul><li>um</li><li>veja</li></ul>",
+		"<p>veja</p><p></p>":                            "<p>veja</p>",
+		"<p>veja<br></p>":                               "<p>veja</p>",
+		"<pre><code>x</code></pre><div> </div>":         "<pre><code>x</code></pre>",
+		"<p>duas <br>linhas</p>":                        "<p>duas <br>linhas</p>",
+		"<blockquote><p>a <em>b </em></p></blockquote>": "<blockquote><p>a <em>b</em></p></blockquote>",
+	} {
+		if got := noLine.ReplaceAllString(in, "$1"); got != want {
+			t.Errorf("%s\n got  %s\n want %s", in, got, want)
+		}
+	}
+}
+
+// A meeting and an email that go as a text, where Teams refuses to forward them or
+// they are quoted, say what they are.
+func TestQuotedPosts(t *testing.T) {
+	b, _, _ := serveRemoteAs(t, true)
+	ch, _ := b.idOf(chatID)
+	quote := func(content string, props map[string]any) (html, files, short string) {
+		t.Helper()
+		m := forwardedIn(t, b, chatID, content, props)
+		b.sess.World.Merge(ch, []slack.Message{m}, nil)
+		link := "https://" + b.tenant.Domain + ".slack.com/archives/" + ch + "/p" + strings.Replace(m.TS, ".", "", 1)
+		html, files, err := b.forwarded(context.Background(), chatID, `<p>veja <a href="`+link+`">`+link+`</a></p>`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return html, files, preview(m)
+	}
+	at := time.Unix(1799082000, 0).Format("02/01 15:04")
+	text, _, short := quote("", postedMeeting("ScheduledMeetingCreated", "Revisão <2>", `,"location":"Sala 2"`))
+	for _, w := range []string{"Ana", "Reunião marcada", "Revisão &lt;2&gt;", at, "Sala 2", `<a href="https://teams.microsoft.com/l/meetup-join/`, ">Entrar</a>"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("no %q in %s", w, text)
+		}
+	}
+	if strings.Contains(text, "!date") || strings.Contains(text, "manhã") || short != "Reunião marcada: Revisão <2>" {
+		t.Errorf("%q in %s", short, text)
+	}
+	text, files, short := quote("<p>Bom dia,</p><p>O prazo é <b>sexta</b>.</p>", map[string]any{"subject": "Proposta", "emaildetails": aMail})
+	if !strings.Contains(text, "<strong>Proposta</strong>") || !strings.Contains(text, "Bom dia,<br><br>O prazo é sexta.") || !strings.Contains(files, "Proposta.eml") || short != "Proposta" {
+		t.Errorf("%q, %s in %s", short, files, text)
+	}
+	text, _, _ = quote("<p>oi</p>", map[string]any{"subject": "Aviso", "emaildetails": `{"from":{"name":"Ana"}}`})
+	if !strings.Contains(text, "Aviso") || !strings.Contains(text, "oi") {
+		t.Errorf("without an address: %s", text)
+	}
+}
+
+// Neither loses what it is when a file or a link's preview is taken out of it.
+func TestPostsStayWhole(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	ch, _ := b.idOf(chatID)
+	for what, props := range map[string]map[string]any{
+		"a meeting": postedMeeting("ScheduledMeetingCreated", "Revisão", ""),
+		"an email":  {"subject": "Proposta", "emaildetails": aMail},
+	} {
+		props["files"] = `[{"id":"1","fileName":"a.docx","fileType":"docx","fileInfo":{"fileUrl":"https://contoso.sharepoint.com/a.docx"}}]`
+		props["links"] = `[{"url":"https://site.example/a","preview":{"title":"A"}}]`
+		raw, _ := json.Marshal(map[string]any{"id": "1700000009000", "from": "8:orgid:me", "conversationLink": "https://x/v1/users/ME/conversations/" + chatID, "messagetype": "RichText/Html", "content": "<p>x</p>", "properties": props})
+		puts := 0
+		p.mu.Lock()
+		p.hook = func(method, url, _ string, _ bool) (int, string) {
+			switch {
+			case method == "PUT":
+				puts++
+			case method == "GET" && strings.Contains(url, "/messages/1700000009000"):
+				return 200, string(raw)
+			}
+			return 0, ""
+		}
+		p.mu.Unlock()
+		if err := b.TakeFile(ch, "1700000009.000000", slack.File{Name: "a.docx", URLPrivate: "https://contoso.sharepoint.com/a.docx"}); err == nil {
+			t.Errorf("%s: a file was taken out", what)
+		}
+		if err := b.Unpreview(ch, "1700000009.000000"); err == nil {
+			t.Errorf("%s: a preview was taken out", what)
+		}
+		if puts != 0 {
+			t.Errorf("%s: it was sent again %d times", what, puts)
 		}
 	}
 }

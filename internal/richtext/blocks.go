@@ -1163,6 +1163,9 @@ func (c *builder) richInline(els []bk, m brMode) []Span {
 			}
 			if sec > 0 && e.Format != "" {
 				sp.Text = FormatDate(t, e.Format)
+				if t.Location() == time.Local {
+					sp.Form = e.Format
+				}
 			}
 			if sp.Text == "" {
 				sp.Text = i18n.DateAt(FormatDate(t, "{date_short_pretty}"), FormatDate(t, "{time}"))

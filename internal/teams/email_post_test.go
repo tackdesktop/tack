@@ -24,6 +24,9 @@ func TestChannelEmail(t *testing.T) {
 	if h := f.SimplifiedHTML; strings.Contains(h, "rastreio") || strings.Contains(h, "<img") || strings.Contains(h, "script") || !strings.Contains(h, "Bom dia &amp; obrigado") {
 		t.Errorf("page %s", h)
 	}
+	if f.PlainText != "Bom dia & obrigado\n\nAna" {
+		t.Errorf("its lines: %q", f.PlainText)
+	}
 	if f.PlainText != f.PreviewPlainText || !strings.HasPrefix(f.PlainText, "Bom dia & obrigado") || strings.Contains(f.PlainText, "color") {
 		t.Errorf("text %q", f.PlainText)
 	}

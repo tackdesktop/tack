@@ -63,7 +63,7 @@ func testRichTextInline(t *testing.T) {
 		chn("C1", "#general"), chn("C404", "#C404"), grp("S1", "@design"), bcast("channel"),
 		em("wave::skin-tone-3"), em("smile"),
 		Span{Kind: Emoji, Text: "😀", ID: "grinning"}, tx(":mystery:"),
-		Span{Kind: Date, Text: date, ID: "1700000000"}, Span{Kind: Date, Text: date, ID: "1700000000", URL: "https://d.test"},
+		Span{Kind: Date, Text: date, Form: "{date_num}", ID: "1700000000"}, Span{Kind: Date, Text: date, Form: "{date_num}", ID: "1700000000", URL: "https://d.test"},
 		Span{Kind: ColorSwatch, Text: "#FF0000"}, tx("red"),
 		tx("a"), brk(BrPara), brk(BrNone), tx("b"),
 	)}

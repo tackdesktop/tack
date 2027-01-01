@@ -962,7 +962,7 @@ func (l *lay) addSpan(sp *richtext.Span, fs *flowStyle) {
 	pill := false
 	n0 := len(l.items)
 	var cmp int16 // a mention pill laid out as a Slack component
-	txt := sp.Text
+	txt := sp.Shown()
 	switch sp.Kind {
 	case richtext.Break:
 		p0, p1 := l.plainAdd("\n")

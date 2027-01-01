@@ -52,8 +52,16 @@ func init() { richtext.Time24 = func() bool { return Get().Time24 } }
 
 // Gen is the layout generation: it changes when a pref that changes laid
 // out text (jumbomoji, swatches, link underlines, inline media) does.
-// The locale counts too: a new catalog changes every label's width.
-func Gen() uint32 { return gen.Load() + uint32(i18n.Gen()) }
+// The locale counts too: a new catalog changes every label's width; and the day,
+// which turns "Tomorrow" into "Today".
+func Gen() uint32 { return gen.Load() + uint32(i18n.Gen()) + today() }
+
+// today numbers the days where the user is.
+func today() uint32 {
+	now := richtext.Now()
+	_, off := now.Zone()
+	return uint32((now.Unix() + int64(off)) / 86400)
+}
 
 type lkey struct {
 	jumbo, underline, swatch, noInt, noImg, noText, real, t24 bool

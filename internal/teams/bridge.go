@@ -525,8 +525,11 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		if m.Properties.Title != "" {
 			content = "<h1>" + html.EscapeString(m.Properties.Title) + "</h1>" + content
 		}
-		if out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed); m.MessageType == markdownKind {
-			out.Text, out.Blocks = markdown(m.Content)
+		who := b.mentions(m.Properties.Mentions, convIn(m.ConversationLink))
+		if m.MessageType == markdownKind {
+			out.Text, out.Blocks = markdown(m.Content, who)
+		} else {
+			out.Text, out.Blocks = toSlackWith(content, who, b.orgEmojiNamed)
 		}
 		ch, _ := b.idOf(convIn(m.ConversationLink))
 		out.Files = append(b.pictures(m.ID, content), b.inline(ch, out.TS, m.Files)...)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -77,15 +78,68 @@ func otherKind(m rawMessage) (content string, open slack.Attachment) {
 }
 
 var (
-	isHTML    = regexp.MustCompile(`^\s*<(?:p|div|h[1-6]|ul|ol|table|blockquote|pre|span)[\s>]`)
+	isHTML    = regexp.MustCompile(`^\s*<(?:p|div|h[1-6]|ul|ol|table|blockquote|pre)[\s>]`)
 	htmlBreak = regexp.MustCompile(`<br ?/?>`)
 	marks     = regexp.MustCompile("(?m)^\\s*#{1,6} |\\*\\*|__|~~|`+")
 	mdAnchor  = regexp.MustCompile(`!?\[([^\]]*)\]\(([^)\s]+)[^)]*\)`)
+	mdFence   = regexp.MustCompile("(?s)```.*?(?:```|$)|`[^`\n]*`")
+
+	// what the service writes as HTML in the middle of it: who is called, a link,
+	// emphasis. What the agent wrote looking like that comes escaped.
+	mdCalled = regexp.MustCompile(`(?s)<(?:span|at)\b([^>]*)>(.*?)</(?:span|at)>`)
+	mdLinked = regexp.MustCompile(`(?s)<a\b[^>]*href="(https?://[^"]*)"[^>]*>(.*?)</a>`)
+	mdNumber = regexp.MustCompile(`\b(?:itemid|id)="(\d+)"`)
+	mdMarks  = strings.NewReplacer("<strong>", "**", "</strong>", "**", "<b>", "**", "</b>", "**", "<em>", "*", "</em>", "*", "<i>", "*", "</i>", "*", "<code>", "`", "</code>", "`")
+	mdTag    = regexp.MustCompile(`</?[a-zA-Z][^>]*>`)
+	mdBare   = regexp.MustCompile(`(^|[\s])(https?://[^\s<>()\[\]\x02]+)`)
+	mdKept   = regexp.MustCompile("\x02(\\d+)\x02")
 )
 
-// markdown is an agent's Markdown as Slack's block for it, and as plain text.
-func markdown(s string) (text string, blocks json.RawMessage) {
-	s = html.UnescapeString(spans.ReplaceAllString(htmlBreak.ReplaceAllString(s, "\n"), ""))
-	blocks, _ = json.Marshal([]any{obj{"type": "markdown", "text": s}})
-	return escape(strings.TrimSpace(marks.ReplaceAllString(mdAnchor.ReplaceAllString(s, "$1"), ""))), blocks
+// markdown is an agent's Markdown as Slack's block for it, and as plain text; who
+// says who is called. The block takes what Slack's text does: <, > and & escaped.
+func markdown(s string, who func(itemid int, name string) string) (text string, blocks json.RawMessage) {
+	var kept []string // what is Slack's own, out of the way of the rest
+	keep := func(s string) string {
+		kept = append(kept, s)
+		return "\x02" + strconv.Itoa(len(kept)-1) + "\x02"
+	}
+	s = strings.ReplaceAll(htmlBreak.ReplaceAllString(s, "\n"), "\x02", "")
+	s = mdCalled.ReplaceAllStringFunc(s, func(m string) string {
+		p := mdCalled.FindStringSubmatch(m)
+		name := html.UnescapeString(mdTag.ReplaceAllString(p[2], ""))
+		id := mdNumber.FindStringSubmatch(p[1])
+		if id == nil {
+			return p[2]
+		}
+		if n, err := strconv.Atoi(id[1]); err == nil && who != nil {
+			if u := who(n, name); u != "" {
+				return keep(mrkdwn([]any{obj{"type": "rich_text_section", "elements": []any{called(u)}}}))
+			}
+		}
+		return keep("@" + escape(strings.TrimPrefix(name, "@")))
+	})
+	s = mdLinked.ReplaceAllString(s, "[$2]($1)")
+	s = html.UnescapeString(mdTag.ReplaceAllString(mdMarks.Replace(s), ""))
+	// code is as it is
+	out, at := "", 0
+	links := func(s string) string {
+		return mdBare.ReplaceAllStringFunc(s, func(m string) string {
+			p := mdBare.FindStringSubmatch(m)
+			return p[1] + keep("<"+escape(p[2])+">")
+		})
+	}
+	for _, c := range mdFence.FindAllStringIndex(s, -1) {
+		out, at = out+links(s[at:c[0]])+s[c[0]:c[1]], c[1]
+	}
+	out += links(s[at:])
+	back := func(s string) string {
+		return mdKept.ReplaceAllStringFunc(s, func(m string) string {
+			if n, err := strconv.Atoi(strings.Trim(m, "\x02")); err == nil && n < len(kept) {
+				return kept[n]
+			}
+			return ""
+		})
+	}
+	blocks, _ = json.Marshal([]any{obj{"type": "markdown", "text": back(escape(out))}})
+	return back(escape(strings.TrimSpace(marks.ReplaceAllString(mdAnchor.ReplaceAllString(out, "$1"), "")))), blocks
 }

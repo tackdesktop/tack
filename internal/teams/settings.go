@@ -16,6 +16,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -411,6 +412,11 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 		if m.Text != "" || len(files) > 0 || !slices.ContainsFunc(m.Attachments, func(a slack.Attachment) bool { return a.IsShare }) {
 			text = b.passed(b.nameOf(m.User), m.Blocks, m.Text)
 		}
+		for _, a := range m.Attachments {
+			if !a.IsShare && len(a.Blocks) > 0 {
+				text += b.cardText(a.Blocks)
+			}
+		}
 		for _, a := range m.Attachments { // what it forwards
 			if !a.IsShare {
 				continue
@@ -425,6 +431,11 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 			key, picture := strings.CutPrefix(f.URLPrivate, b.base+"img/teams/media/")
 			switch {
 			case err != nil:
+			case f.Mode == "email":
+				text += `<p><strong>` + html.EscapeString(f.Subject) + `</strong></p><p>` + inLines(clip(f.PlainText, 4000)) + `</p>`
+				if safeURL(f.URLPrivate) {
+					docs = append(docs, document{Name: f.Name + ".eml", URL: f.URLPrivate, UID: uuid()}.property())
+				}
 			case isClip(f.URLPrivate): // it plays only where it is
 				text += `<p>` + html.EscapeString(f.Title)
 				if at := b.linkTo(p[1], p[2]+"."+p[3]); at != "" {
@@ -451,6 +462,60 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 	}
 	return text + pics, files, nil
 }
+
+// inLines is a plain text in a message.
+func inLines(s string) string { return strings.ReplaceAll(html.EscapeString(s), "\n", "<br>") }
+
+// dated is a date in a card. In a text it can't say "tomorrow": it is read later.
+var dated = regexp.MustCompile(`<!date\^[^|>]*\|([^>]*)>`)
+
+// cardText is a card's words and links, for where the card itself can't go.
+func (b *Bridge) cardText(blocks json.RawMessage) string {
+	var list []any
+	if json.Unmarshal(blocks, &list) != nil {
+		return ""
+	}
+	links := ""
+	var walk func(v any) any
+	walk = func(v any) any {
+		switch v := v.(type) {
+		case string:
+			return dated.ReplaceAllString(v, "$1")
+		case []any:
+			for i := range v {
+				v[i] = walk(v[i])
+			}
+		case map[string]any:
+			for k := range v {
+				v[k] = walk(v[k])
+			}
+			at, _ := v["url"].(string)
+			label, _ := v["text"].(map[string]any)
+			if name, _ := label["text"].(string); v["type"] == "button" && name != "" && safeURL(at) {
+				links += `<p><a href="` + html.EscapeString(at) + `">` + html.EscapeString(name) + `</a></p>`
+			}
+		}
+		return v
+	}
+	raw, err := json.Marshal(walk(list))
+	if err != nil {
+		return ""
+	}
+	said := richtext.PlainText(richtext.FromMessage(cardNames{b}, &slack.Message{Blocks: raw}))
+	if said = strings.TrimSpace(said); said != "" {
+		said = "<p>" + inLines(said) + "</p>"
+	}
+	return said + links
+}
+
+// cardNames has a card's mentions read as names.
+type cardNames struct{ b *Bridge }
+
+func (n cardNames) UserName(id string) string        { return n.b.nameOf(id) }
+func (cardNames) ChannelName(string) string          { return "" }
+func (cardNames) UsergroupName(string) string        { return "" }
+func (cardNames) Emoji(string) (_, _ string, _ bool) { return "", "", false }
+func (cardNames) SelfID() string                     { return "" }
 
 // passed is what somebody wrote, to be sent in another message: their name, and
 // the text without what only works where it was.
