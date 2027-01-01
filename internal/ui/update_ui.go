@@ -270,7 +270,7 @@ const updateQuiet = 4 * time.Second
 // itself (update_idle.go).
 func (a *App) offerUpdate(gtx layout.Context) {
 	u := &a.update
-	if !a.opts.UpdateDialog || u.phase != updReady || u.offered == u.info.Tag || a.idleUpdates() && a.prefs.UpdateIdleTried != u.info.Tag {
+	if !a.opts.UpdateDialog || u.phase != updReady || u.offered == u.info.Tag || a.idleWaits() {
 		return
 	}
 	if a.login != nil || a.intro != nil || a.inHuddle() || a.overlayOpen() || slackc.ModalOpen() {

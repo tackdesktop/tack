@@ -66,7 +66,12 @@ func (e *cellEdit) opened() {
 	e.active = true
 	if !e.noted {
 		e.noted = true
-		composer.Unkept(e, func(e *cellEdit) bool { return e.active })
+		composer.Unkept(e, func(e *cellEdit) bool {
+			if e.rich != nil {
+				return e.active && e.rich.Changed()
+			}
+			return e.active && e.ed.Text() != e.original
+		})
 	}
 }
 

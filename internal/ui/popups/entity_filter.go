@@ -204,7 +204,7 @@ func (v *SearchView) refID(key, val string) string {
 		return c.Self().ID
 	}
 	k := [2]string{key, val}
-	if r, ok := v.refs[k]; ok && (r.id != val || time.Since(r.at) < time.Second) {
+	if r, ok := v.refs[k]; ok && time.Since(r.at) < time.Second {
 		return r.id
 	}
 	id := whoIs(c, key, val)
@@ -216,7 +216,7 @@ func (v *SearchView) refID(key, val string) string {
 }
 
 // foundRef is who or what a typed value named, and when that was looked up: it is asked
-// for in every frame, and one that nobody has may be somebody still to come.
+// for in every frame, and names come and change.
 type foundRef struct {
 	id string
 	at time.Time
@@ -229,6 +229,9 @@ func whoIs(c *core.App, key, val string) string {
 			if cv.Name == name {
 				return cv.ID
 			}
+		}
+		if strings.HasPrefix(val, "#") {
+			return val
 		}
 	}
 	for _, u := range c.KnownUsersRaw() {

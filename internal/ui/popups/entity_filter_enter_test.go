@@ -38,6 +38,21 @@ func TestEntityFilterEnterAtOnce(t *testing.T) {
 	if got := v.values("from"); !slices.Equal(got, []string{"<@U9AND>"}) {
 		t.Errorf("nobody has that name, and it takes %q", got)
 	}
+	// the letters and Enter in the same frame
+	v.setQuery(v.q.Toggle("from", "<@U9AND>"))
+	s.ed.SetText("an")
+	d.frame()
+	d.until(t, "an again", func() bool { return s.query == "an" && s.due.IsZero() && len(s.rows) > 1 })
+	d.frame()
+	s.ed.SetCaret(2, 2)
+	d.r.Queue(key.EditEvent{Range: key.Range{Start: 2, End: 2}, Text: "dre"}, key.Event{Name: key.NameReturn, State: key.Press})
+	d.frame()
+	if got := v.values("from"); !slices.Equal(got, []string{"<@U9AND>"}) {
+		t.Errorf("typed and entered at once, it takes %q; the field has %q", got, s.ed.Text())
+	}
+	if got := v.refID("in", "#andre"); got != "#andre" {
+		t.Errorf("a channel's name is somebody's: %q", got)
+	}
 	// who a typed name is doesn't wait for a second look once they are here
 	if got := v.refID("from", "@caio.novo"); got != "@caio.novo" {
 		t.Fatalf("nobody yet: %q", got)

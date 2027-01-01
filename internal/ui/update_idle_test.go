@@ -164,7 +164,12 @@ func TestUpdateWhileIdle(t *testing.T) {
 		a.dismissOverlay(o)
 	}
 	ready("v9.0.2")
+	idle.Store(0)
+	a.watchIdle()
 	if e.settle(updateQuiet + time.Second); u.dialog.open() {
 		t.Error("it asks about one that goes in by itself")
 	}
+	u.waitsFrom = u.waitsFrom.Add(-idleAsks) // something has held it since yesterday
+	a.Invalidate()
+	e.until("the question, after a day", 10*time.Second, func() bool { return u.dialog.open() })
 }

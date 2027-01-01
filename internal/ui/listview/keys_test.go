@@ -456,6 +456,9 @@ func TestListKeysEnterEdits(t *testing.T) {
 		if !e.v.edit.editing(rec3, e.v.grid.cols[0].c) || e.v.edit.ed.Text() != "Record the demo video" {
 			t.Fatalf("Enter: editor %v %q", e.v.edit.active, e.v.edit.ed.Text())
 		}
+		if composer.HalfDone() {
+			t.Error("a cell that is open and as it was has nothing to lose")
+		}
 		e.v.edit.ed.SetText("Record the demo video again")
 		if !composer.HalfDone() {
 			t.Error("what is written in the cell would be lost, and nothing says so")

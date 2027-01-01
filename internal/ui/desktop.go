@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"runtime"
 	"strings"
+	"time"
 
 	"gioui.org/io/system"
 	"gioui.org/widget"
@@ -259,6 +260,9 @@ type updateState struct {
 	// what it was last in the middle of then (update_idle.go).
 	idling  bool
 	idleWhy string
+	// waits is the update that waits for it, since waitsFrom.
+	waits     string
+	waitsFrom time.Time
 	// quit closes Clack after a successful InstallUpdate (tests replace it).
 	quit func()
 }

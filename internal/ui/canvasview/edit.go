@@ -943,6 +943,7 @@ func (e *editState) finish(v *View) bool {
 			}
 		}
 	}
+	e.cur.ed.Closed()
 	e.cur = nil
 	e.pick = picker{}
 	local := bs
@@ -1050,6 +1051,9 @@ func (e *editState) escape(v *View) bool {
 func (e *editState) discard(v *View) {
 	if s := e.cur; s != nil && s.place != nil {
 		e.dropPlace(v, s)
+	}
+	if e.cur != nil {
+		e.cur.ed.Closed()
 	}
 	e.cur = nil
 	e.pick = picker{}
@@ -1273,6 +1277,7 @@ func (e *editState) docChanged(v *View) {
 		}
 	}
 	if found == nil {
+		e.cur.ed.Closed()
 		e.cur = nil // someone deleted it
 		v.h.Toast("The block you were editing was deleted")
 		return

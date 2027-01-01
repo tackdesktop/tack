@@ -15,6 +15,7 @@ import (
 const (
 	idleBefore = 10 * time.Minute // with no key and no mouse
 	idleCheck  = time.Minute
+	idleAsks   = 24 * time.Hour // it didn't get to go in by then: the dialog asks
 )
 
 // idleUpdates is Preferences' "Update when the computer is idle".
@@ -36,6 +37,9 @@ func (a *App) watchIdle() {
 		return
 	}
 	u.idling = true
+	if u.waits != u.info.Tag {
+		u.waits, u.waitsFrom = u.info.Tag, time.Now().Round(0)
+	}
 	go func() {
 		for time.Duration(systemIdleTime())*time.Second < idleBefore {
 			time.Sleep(idleCheck)
@@ -45,6 +49,12 @@ func (a *App) watchIdle() {
 		}
 		a.Post(a.updateIdle)
 	}()
+}
+
+// idleWaits is whether the update may still go in by itself, so that nothing is asked.
+func (a *App) idleWaits() bool {
+	u := &a.update
+	return a.idleUpdates() && a.prefs.UpdateIdleTried != u.info.Tag && (u.waits != u.info.Tag || time.Now().Round(0).Sub(u.waitsFrom) < idleAsks)
 }
 
 // updateIdle restarts into the update, or waits again.

@@ -42,11 +42,8 @@ func HalfDone() bool {
 
 // wrote notes that somebody changed what is in the editor.
 func (e *Editor) wrote() {
-	if e.kept {
-		return
-	}
 	e.dirty = true
-	if !e.noted {
+	if !e.kept && !e.noted {
 		e.noted = true
 		Unkept(e, func(e *Editor) bool { return e.dirty && !e.Empty() })
 	}
@@ -55,3 +52,10 @@ func (e *Editor) wrote() {
 // Kept says that what is written here is kept by the editor's owner, or that the owner
 // tells of it (Unkept).
 func (e *Editor) Kept() { e.kept = true }
+
+// Changed is whether somebody changed what SetDoc put in.
+func (e *Editor) Changed() bool { return e.dirty }
+
+// Closed says that what is written here was saved or given up: the editor may outlive its
+// view, held by what remembers the last field with the focus.
+func (e *Editor) Closed() { e.dirty = false }

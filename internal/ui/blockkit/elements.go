@@ -211,10 +211,13 @@ func (w *ew) wrote() {
 	w.sent = w.sends()
 }
 
-// sends is how many actions went out of the message the field is in.
+// sends is how many actions went out of the message, or the app's page, the field is in.
 func (w *ew) sends() uint64 {
-	if me, ok := w.o.(*Message); ok {
-		return me.fired.Load()
+	switch o := w.o.(type) {
+	case *Message:
+		return o.fired.Load()
+	case *Surface:
+		return o.sent
 	}
 	return 0
 }

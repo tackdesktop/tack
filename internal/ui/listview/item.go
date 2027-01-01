@@ -20,6 +20,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/lists"
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -102,6 +103,7 @@ func NewItem(h Host, listID, recID string, act Actions) *Item {
 		rvs: map[string]*richview.View{}, rvDoc: map[string]*core.Message{}, hover: image.Pt(-1<<20, -1<<20)}
 	it.handler = &handler{h: h, act: &it.act}
 	it.composer.Submit = true
+	composer.Unkept(it, func(it *Item) bool { return it.composer.Len() > 0 })
 	return it
 }
 

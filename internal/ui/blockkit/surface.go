@@ -240,7 +240,8 @@ func (s *surfHandler) Button(b richtext.Button) {
 
 // Surface is a Block Kit surface: a modal's body or an App Home tab.
 type Surface struct {
-	h Host
+	h    Host
+	sent uint64 // how many actions its elements sent
 	// confirm, when set (a Block Kit modal's surface), shows its
 	// elements' confirm objects (confirmIn)
 	confirm func(c *Confirm, ok, deny func())
@@ -470,6 +471,7 @@ func (s *Surface) fire(w *ew, action json.RawMessage, done func(error)) {
 	if s.onAction != nil {
 		s.onAction()
 	}
+	s.sent++
 	b := s.base()
 	b.Action = action
 	b.State = s.vals.JSON(false)

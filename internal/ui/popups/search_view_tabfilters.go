@@ -641,7 +641,7 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 		s.Dismiss()
 		return layout.Dimensions{}
 	}
-	enter := false // before what was typed was searched for: the first of what it finds
+	enter := false
 	for {
 		e, ok := gtx.Event(
 			key.Filter{Focus: &s.ed, Name: key.NameUpArrow},
@@ -662,9 +662,7 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 		case key.NameDownArrow:
 			s.step(1)
 		default:
-			if enter = !s.due.IsZero() || strings.TrimSpace(s.ed.Text()) != s.query; !enter {
-				s.pick(s.active)
-			}
+			enter = true
 		}
 	}
 	for {
@@ -672,6 +670,10 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 			break
 		}
 	}
+	if enter && s.due.IsZero() && strings.TrimSpace(s.ed.Text()) == s.query {
+		s.pick(s.active)
+		enter = false
+	} // else what was typed wasn't searched for yet: the first of what it finds
 	if q := strings.TrimSpace(s.ed.Text()); q != s.query {
 		// handleSelectStateChange: a new query is searched 200 ms later;
 		// none clears the hits at once

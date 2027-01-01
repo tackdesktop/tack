@@ -755,6 +755,7 @@ func (d *Drafts) closeEdit() {
 	if d.edit == nil {
 		return
 	}
+	d.edit.ed.Closed()
 	d.edit = nil
 	d.dirty = true
 }
