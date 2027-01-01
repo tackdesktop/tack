@@ -154,7 +154,8 @@ type Remote interface {
 
 // Linker is a Remote whose messages carry the previews of their links.
 type Linker interface {
-	// Drafted is told of a message being written. It must not block.
+	// Drafted is told of a message being written; nil: it was given up. It must
+	// not block.
 	Drafted(blocks json.RawMessage)
 	// Unpreview takes the previews out of a message.
 	Unpreview(ch, ts string) error
@@ -295,6 +296,8 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 			if w.goesOut(f.Get("destinations")) {
 				l.Drafted(json.RawMessage(f.Get("blocks")))
 			}
+		case "drafts.delete":
+			l.Drafted(nil)
 		case "chat.deleteAttachment":
 			return w.unpreview(l, f), true
 		}

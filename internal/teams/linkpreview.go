@@ -166,17 +166,20 @@ const linkTyped = 3 * time.Second
 // Drafted is told of a message being written: its link's preview is at hand when
 // it goes.
 func (b *Bridge) Drafted(blocks json.RawMessage) {
-	if b.remote == nil || !b.remote.write || !strings.Contains(string(blocks), "http") {
+	if b.remote == nil || !b.remote.write {
 		return
 	}
-	content, _ := toTeams(blocks, "", b.who, b.emojiHTML)
-	link := firstLink(content)
+	content, link := "", ""
+	if strings.Contains(string(blocks), "http") {
+		content, _ = toTeams(blocks, "", b.who, b.emojiHTML)
+		link = firstLink(content)
+	}
 	b.mu.Lock()
 	b.writingLink = link
 	b.mu.Unlock()
 	switch {
 	case link == "":
-	case !strings.HasSuffix(content, `<a href="`+html.EscapeString(link)+`">`+html.EscapeString(link)+"</a></p>"):
+	case lastSaid(content) != link:
 		b.look(link, false)
 	default:
 		time.AfterFunc(linkTyped, func() {
@@ -242,6 +245,30 @@ func (b *Bridge) linksAfter(ctx context.Context, old rawMessage, content string)
 		return ""
 	}
 	return b.links(ctx, content)
+}
+
+// lastSaid is the address of the link that content ends with; "" when it ends
+// with something else.
+func lastSaid(content string) string {
+	root, err := html.Parse(strings.NewReader(content))
+	if err != nil {
+		return ""
+	}
+	last := ""
+	var walk func(n *html.Node, link string)
+	walk = func(n *html.Node, link string) {
+		switch {
+		case n.Type == html.TextNode && strings.TrimSpace(n.Data) != "", n.Data == "img":
+			last = link
+		case n.Data == "a":
+			link = attr(n, "href")
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c, link)
+		}
+	}
+	walk(root, "")
+	return last
 }
 
 // sameLink is a link as it is compared: Teams may have added the last slash.

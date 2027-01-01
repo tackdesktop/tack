@@ -286,6 +286,17 @@ func TestDraftedLink(t *testing.T) {
 	if n := p.count("INFO "); n != 1 || p.count("INFO https://guia.example/segundo") != 1 {
 		t.Errorf("%d were asked about", n)
 	}
+	// given up before it was asked about
+	draft("https://guia.example/apagado", at(b.byConv[chatID]))
+	if r := call("drafts.delete", "draft_id", "x"); r == nil {
+		t.Fatal("no answer")
+	}
+	draft("https://guia.example/trocado", at(b.byConv[chatID]))
+	call("drafts.create", "blocks", `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"oi"}]}]}]`, "destinations", at(b.byConv[chatID]), "client_msg_id", "x")
+	time.Sleep(linkTyped + 200*time.Millisecond)
+	if n := p.count("INFO "); n != 1 {
+		t.Errorf("%d were asked about, with what was given up", n)
+	}
 }
 
 // Trouble that isn't about the page isn't taken for an answer about it.
@@ -318,5 +329,22 @@ func TestLinkPreviewTrouble(t *testing.T) {
 	p.mu.Unlock()
 	if n := previews(); n != 1 {
 		t.Errorf("%d previews after it answers again", n)
+	}
+}
+
+func TestLastSaid(t *testing.T) {
+	const a = `<a href="http://www.guia.example">www.guia.example</a>`
+	for content, want := range map[string]bool{
+		"<p>veja " + a + "</p>":                          true,
+		"<p>veja <b>" + a + "</b> </p><p>&nbsp;</p>":     true,
+		"<ul><li>um</li><li>" + a + "</li></ul>":         true,
+		"<p>" + a + " e</p>":                             false,
+		"<p>" + a + "</p><p>mais</p>":                    false,
+		"<p>" + a + ` <img alt="🎉" src="https://x"></p>`: false,
+		"": false,
+	} {
+		if got := lastSaid(content) == "http://www.guia.example"; got != want {
+			t.Errorf("%s: %v", content, got)
+		}
 	}
 }

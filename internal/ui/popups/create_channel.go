@@ -620,10 +620,10 @@ type AddPeopleModal struct {
 	focused bool
 	query   string
 	gen     int
-	found   []core.User       // who the search brought
-	results []core.User       // who of them is shown
-	cant    map[string]string // of found, who can't be added, and why
-	rowBtn  []widget.Clickable
+	found   []core.User                  // who the search brought
+	results []core.User                  // who of them is shown
+	cant    map[string]string            // of found, who can't be added, and why
+	rowBtn  map[string]*widget.Clickable // by user: a row may change places under the pointer
 	picked  []core.User
 	chipBtn []widget.Clickable
 	adding  bool
@@ -985,9 +985,9 @@ func (p *AddPeopleModal) events(gtx layout.Context) {
 			}
 		}
 	}
-	for i := range p.rowBtn {
-		if i < len(p.results) && p.rowBtn[i].Clicked(gtx) && p.cant[p.results[i].ID] == "" {
-			p.Pick(p.results[i])
+	for _, u := range p.results {
+		if c := p.rowBtn[u.ID]; c != nil && c.Clicked(gtx) && p.cant[u.ID] == "" {
+			p.Pick(u)
 			break
 		}
 	}
@@ -1069,8 +1069,8 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 	})
 	y += ih
 	if len(p.results) > 0 {
-		for len(p.rowBtn) < len(p.results) {
-			p.rowBtn = append(p.rowBtn, widget.Clickable{})
+		if p.rowBtn == nil {
+			p.rowBtn = map[string]*widget.Clickable{}
 		}
 		y += dp(gtx, 4)
 		rh := dp(gtx, 36)
@@ -1079,10 +1079,14 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 		ry := y + dp(gtx, 6)
 		first := p.first()
 		for i, u := range p.results {
-			cant := p.cant[u.ID]
+			cant, row := p.cant[u.ID], p.rowBtn[u.ID]
+			if row == nil {
+				row = &widget.Clickable{}
+				p.rowBtn[u.ID] = row
+			}
 			at(gtx, image.Pt(0, ry), func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints = layout.Exact(image.Pt(w, rh))
-				return clickBox(gtx, &p.rowBtn[i], func(gtx layout.Context, sz image.Point, hovered bool) {
+				return clickBox(gtx, row, func(gtx layout.Context, sz image.Point, hovered bool) {
 					if cant == "" && (hovered || i == first) {
 						fill(gtx, image.Rectangle{Max: sz}, cl.Highlight)
 					}
@@ -1091,7 +1095,7 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 					switch {
 					case cant != "": // isDisabled: dimmed, with its reason beside the name
 						fg, fg2, more = cl.Muted, cl.Muted, cant
-					case p.rowBtn[i].Hovered() || i == first:
+					case row.Hovered() || i == first:
 						fg, fg2 = cl.HighText, cl.HighText
 					}
 					at(gtx, image.Pt(dp(gtx, 16), (rh-dp(gtx, 20))/2), func(gtx layout.Context) layout.Dimensions {
