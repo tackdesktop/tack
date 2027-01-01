@@ -25,6 +25,7 @@ type doorLine struct {
 	did          []string
 	refuse       string
 	hold         chan struct{}
+	away         func(user string) // takes them off the list, as the real one does
 }
 
 func (l *doorLine) Doors() (bool, bool) { return l.mute, l.remove }
@@ -43,8 +44,13 @@ func (l *doorLine) Admit(_ context.Context, u string) error {
 	}
 	return l.note("admit", u)
 }
-func (l *doorLine) Remove(_ context.Context, u string) error { return l.note("remove", u) }
-func (l *doorLine) Mute(_ context.Context, u string) error   { return l.note("mute", u) }
+func (l *doorLine) Remove(_ context.Context, u string) error {
+	if l.away != nil {
+		l.away(u)
+	}
+	return l.note("remove", u)
+}
+func (l *doorLine) Mute(_ context.Context, u string) error { return l.note("mute", u) }
 func (l *doorLine) done() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -142,7 +148,17 @@ func TestPeopleAskToComeIn(t *testing.T) {
 		t.Errorf("Slack's rules in another service's call: %q", got)
 	}
 
+	// where the call lets nobody be sent away, only Accept is there
+	e.l.remove = false
+	if strings.Contains(e.strings(), "Decline") {
+		t.Error("offers to turn away, and can't")
+	}
+	e.l.remove = true
+
 	// turned away: off the list at once
+	e.l.away = func(u string) {
+		e.leg.Knocking(slices.DeleteFunc(e.s.State().Knocking, func(k string) bool { return k == u }))
+	}
 	e.w.click("people:0:U0FOURTH01::no").Click()
 	e.draw()
 	waitFor(t, "turned away", func() bool { return slices.Equal(e.l.done(), []string{"remove U0FOURTH01"}) })
@@ -156,11 +172,11 @@ func TestPeopleAskToComeIn(t *testing.T) {
 	e.draw()
 	e.w.click("people:0:U0THIRD001::yes").Click()
 	e.draw()
-	if !e.w.people.busy["U0THIRD001"] {
+	if !e.w.letIn["U0THIRD001"] {
 		t.Error("the button doesn't wait")
 	}
 	close(e.l.hold)
-	waitFor(t, "let in", func() bool { e.draw(); return !e.w.people.busy["U0THIRD001"] })
+	waitFor(t, "let in", func() bool { e.draw(); return !e.w.letIn["U0THIRD001"] })
 	if got := e.l.done(); !slices.Equal(got[1:], []string{"admit U0THIRD001"}) {
 		t.Errorf("asked twice: %v", got)
 	}
@@ -265,6 +281,34 @@ func TestTileMenu(t *testing.T) {
 	}
 	waitFor(t, "both asked", func() bool { return len(e.l.done()) == 2 })
 	waitFor(t, "said", func() bool { e.draw(); return e.w.notice == "Remote Example was removed from the huddle." })
+
+	// what the call refuses is said
+	e.l.mu.Lock()
+	e.l.refuse = huddle.FakeRemoteUser
+	e.l.mu.Unlock()
+	e.c.mutePerson(e.s, e.s.State().Participants[1])
+	waitFor(t, "refused", func() bool { e.draw(); return e.w.notice == "Couldn’t mute Remote Example. Try again." })
+
+	// your own, opened before somebody muted you, doesn't turn it on
+	mine := e.w.tileMenu(e.s, e.s.State(), e.s.State().Participants[0])[0]
+	e.s.SetMuted(true)
+	mine.Do()
+	if !e.s.State().Muted {
+		t.Error("Mute microphone turned it on")
+	}
+
+	// the menu goes with its person
+	e.w.closeMenus()
+	e.w.togglePerson(e.s, e.s.State(), e.s.State().Participants[1], key, e.w.personBtn)
+	e.draw()
+	if e.w.person == nil {
+		t.Fatal("the menu didn't open")
+	}
+	e.leg.People([]huddle.LinePerson{{User: "U0THIRD001"}})
+	e.draw()
+	if e.w.person != nil {
+		t.Error("they left, and their menu stays")
+	}
 }
 
 // galleryRect is where the window puts the tiles with nobody's camera on.

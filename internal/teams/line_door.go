@@ -71,7 +71,9 @@ func (l *line) standing(role string, roles []string) {
 	case slices.Contains(roles, "attendee"):
 		l.door.role = "attendee"
 	case role != "":
-		l.door.role = role
+		l.door.role = strings.ToLower(role)
+	case len(roles) > 0: // no longer one
+		l.door.role = strings.ToLower(roles[0])
 	}
 }
 
@@ -100,9 +102,11 @@ func (l *line) at(mri string, outside, in bool) {
 
 // knocking tells the viewer who asks to come in, where they may answer.
 func (l *line) knocking(leg *huddle.Leg) {
+	l.telling.Lock() // in the order things happened
+	defer l.telling.Unlock()
 	l.mu.Lock()
 	n := len(l.door.knocks)
-	may := l.links["admit"] != "" && l.door.role != "attendee" && (!l.door.organizers || l.door.role == "organizer")
+	may := l.links["admit"] != "" && l.door.role != "attendee" && (!l.door.organizers || l.door.role == "organizer" || l.door.role == "coorganizer")
 	role := l.door.role
 	var who []string
 	if may {
@@ -170,7 +174,7 @@ func (l *line) doorOf(ctx context.Context, user string, in bool, what, link stri
 	l.mu.Lock()
 	if _, twice := l.door.asked[mri]; twice {
 		l.mu.Unlock()
-		return errors.New("teams: já pedi isso")
+		return huddle.ErrAsked
 	}
 	if l.door.asked == nil {
 		l.door.asked = map[string]doorAsk{}
@@ -180,20 +184,27 @@ func (l *line) doorOf(ctx context.Context, user string, in bool, what, link stri
 	if !in { // whom the viewer turns away asks no more
 		if i = slices.Index(l.door.knocks, mri); i >= 0 {
 			l.door.knocks = slices.Delete(slices.Clone(l.door.knocks), i, i+1)
-			l.door.outside = -1 // the session took them off its list too: it is told anew
 		}
 	}
+	leg := l.side
 	l.mu.Unlock()
+	if i >= 0 && leg != nil {
+		l.knocking(leg)
+	}
 	defer func() {
 		l.mu.Lock()
+		select {
+		case err = <-a.done: // the call said what became of them while this gave up
+		default:
+		}
 		if l.door.asked[mri] == a {
 			delete(l.door.asked, mri)
 		}
-		back := err != nil && i >= 0 && !slices.Contains(l.door.knocks, mri)
+		_, here := l.people[mri] // somebody else let them in
+		back := err != nil && i >= 0 && !here && !slices.Contains(l.door.knocks, mri)
 		if back { // they are there still
 			l.door.knocks = append(slices.Clone(l.door.knocks), mri)
 		}
-		leg := l.side
 		l.mu.Unlock()
 		if back && leg != nil {
 			l.knocking(leg)

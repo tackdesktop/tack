@@ -2,6 +2,7 @@ package huddleui
 
 import (
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"slices"
@@ -59,9 +60,8 @@ type peoplePanel struct {
 	tabs  [2]widget.Clickable
 	lists [2]widget.List
 	all   widget.Clickable
-	busy  map[string]bool // being let in
-	asked bool            // somebody was asking
-	focus bool            // took the keyboard's (Escape closes it)
+	asked bool // somebody was asking
+	focus bool // took the keyboard's (Escape closes it)
 	scrim int
 	card  image.Rectangle
 	done  bool
@@ -69,7 +69,7 @@ type peoplePanel struct {
 
 func (w *window) openPeople(s *huddle.Session) {
 	w.closeMenus()
-	p := &peoplePanel{w: w, s: s, busy: map[string]bool{}}
+	p := &peoplePanel{w: w, s: s}
 	for i := range p.lists {
 		p.lists[i].Axis = layout.Vertical
 	}
@@ -86,16 +86,22 @@ func (p *peoplePanel) admit(users []string) {
 	c, s, h := p.w.c, p.s, winHost{p.w}
 	var ask []string
 	for _, u := range users {
-		if !p.busy[u] {
-			p.busy[u] = true
+		if !p.w.letIn[u] {
+			if p.w.letIn == nil {
+				p.w.letIn = map[string]bool{}
+			}
+			p.w.letIn[u] = true
 			ask = append(ask, u)
 		}
+	}
+	if len(ask) == 0 {
+		return
 	}
 	left, failed := len(ask), []string{}
 	for _, u := range ask {
 		c.doing("let somebody in", func(ctx context.Context) error { return s.Admit(ctx, u) }, func(err error) {
 			h.post(func() {
-				delete(p.busy, u)
+				delete(p.w.letIn, u)
 				if err != nil {
 					failed = append(failed, u)
 				}
@@ -113,8 +119,12 @@ func (p *peoplePanel) admit(users []string) {
 }
 
 func (p *peoplePanel) decline(user string) {
-	s := p.s
-	p.w.c.doing("turn somebody away", func(ctx context.Context) error { return s.Decline(ctx, user) }, nil)
+	s, c := p.s, p.w.c
+	c.doing("turn somebody away", func(ctx context.Context) error { return s.Decline(ctx, user) }, func(err error) {
+		if err != nil && !errors.Is(err, huddle.ErrAsked) {
+			c.say(nsHuddles.T("Couldn’t remove {userName} from the huddle. Try again.", "userName", c.displayName(user)))
+		}
+	})
 }
 
 // Layout draws the card over the whole window. A press outside closes it.
@@ -313,19 +323,25 @@ func (p *peoplePanel) row(gtx C, th *theme.Theme, r ppRow, tab int, sz image.Poi
 		if yes.Clicked(gtx) {
 			p.admit([]string{r.user})
 		}
-		if no.Clicked(gtx) && !p.busy[r.user] {
+		if no.Clicked(gtx) && !p.w.letIn[r.user] {
 			p.decline(r.user)
 		}
 		kind := popups.BtnPrimary
-		if p.busy[r.user] {
+		if p.w.letIn[r.user] {
 			kind = popups.BtnDisabled
 		}
 		put(func(gtx C) D {
 			return popups.Button(gtx, th, yes, kind, popups.BtnMedium, nsHuddles.T("Accept"), "", 80)
 		}, gtx.Dp(4))
-		put(func(gtx C) D {
-			return popups.Button(gtx, th, no, popups.BtnOutline, popups.BtnMedium, nsHuddles.T("Decline"), "", 80)
-		}, gtx.Dp(8))
+		if p.s.CanRemovePeople() {
+			away := popups.BtnOutline
+			if p.w.letIn[r.user] {
+				away = popups.BtnDisabled
+			}
+			put(func(gtx C) D {
+				return popups.Button(gtx, th, no, away, popups.BtnMedium, nsHuddles.T("Decline"), "", 80)
+			}, gtx.Dp(8))
+		}
 		if u, ok := c.user(r.user); ok {
 			sub = u.Email
 		}

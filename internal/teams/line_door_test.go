@@ -235,3 +235,64 @@ func TestWhom(t *testing.T) {
 		}
 	}
 }
+
+// Whom the viewer turns away asks again only where they are waiting still, and
+// what is asked twice, or can't be asked, changes nothing.
+func TestTurnedAwayMeanwhile(t *testing.T) {
+	b, page, _ := serveRemoteAs(t, true)
+	b.meet("8:orgid:caio", "Caio")
+	caio := b.userID("8:orgid:caio")
+	l := b.newLine("GGROUP")
+	wait := func() {}
+	page.mu.Lock()
+	page.hook = func(_, u, _ string, _ bool) (int, string) {
+		if u == mixerAt+"remove" {
+			wait()
+			return 404, `{}`
+		}
+		return 0, ""
+	}
+	page.mu.Unlock()
+	asks := func() bool { l.mu.Lock(); defer l.mu.Unlock(); return slices.Contains(l.door.knocks, "8:orgid:caio") }
+	ctx := context.Background()
+	l.door.knocks = []string{"8:orgid:caio"}
+	if err := l.Remove(ctx, caio); err == nil || !asks() {
+		t.Errorf("no way to ask: %v, asks %v", err, asks())
+	}
+	l.links["removeParticipant"] = mixerAt + "remove"
+	if err := l.Remove(ctx, caio); err == nil || !asks() {
+		t.Errorf("the call refused it: %v, asks %v", err, asks())
+	}
+	l.door.asked = map[string]doorAsk{"8:orgid:caio": {in: true, done: make(chan error, 1)}}
+	if err := l.Remove(ctx, caio); err != huddle.ErrAsked || !asks() {
+		t.Errorf("being let in: %v, asks %v", err, asks())
+	}
+	l.door.asked = nil
+	wait = func() { l.mu.Lock(); l.at("8:orgid:caio", false, false); l.mu.Unlock() }
+	if err := l.Remove(ctx, caio); err != nil || asks() {
+		t.Errorf("gone meanwhile: %v, asks %v", err, asks())
+	}
+	l.door.knocks = []string{"8:orgid:caio"}
+	wait = func() {
+		l.mu.Lock()
+		l.at("8:orgid:caio", false, true)
+		l.people["8:orgid:caio"] = huddle.LinePerson{User: caio}
+		l.mu.Unlock()
+	}
+	if err := l.Remove(ctx, caio); err == nil || asks() {
+		t.Errorf("somebody else let them in: %v, asks %v", err, asks())
+	}
+}
+
+func TestMeetingRole(t *testing.T) {
+	l := &line{}
+	for _, c := range []struct {
+		role  string
+		roles []string
+		want  string
+	}{{"", nil, ""}, {"Organizer", nil, "organizer"}, {"", nil, "organizer"}, {"presenter", []string{"attendee"}, "attendee"}, {"", []string{"Presenter"}, "presenter"}, {"coOrganizer", nil, "coorganizer"}} {
+		if l.standing(c.role, c.roles); l.door.role != c.want {
+			t.Errorf("%q %q: %q", c.role, c.roles, l.door.role)
+		}
+	}
+}

@@ -450,7 +450,8 @@ func (f *Files) update(gtx C) {
 		f.reload = false
 		f.start()
 	}
-	if p, ok, err := f.data.get(); ok && err == nil && (f.page == 0 || f.came.Swap(false)) {
+	late := f.came.Swap(false) // before the look: what comes in between is next frame's
+	if p, ok, err := f.data.get(); ok && err == nil && (f.page == 0 || late) {
 		f.items = append(f.items[:0], f.cleanTitles(p.Files)...)
 		f.page, f.pages = max(p.Page, 1), p.Pages
 		for i := range f.items {

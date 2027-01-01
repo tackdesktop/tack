@@ -22,13 +22,27 @@ func TestMutedBySomebody(t *testing.T) {
 		posts  []string
 		refuse bool
 		told   int
+		shown  []string      // what the others were told of the microphone, in order
+		hold   chan struct{} // the call takes its time to unmute
 	)
 	page.mu.Lock()
 	page.hook = func(method, u, body string, fresh bool) (int, string) {
-		if u == mixerAt+"unmute" {
+		if u == mixerAt+"microphone" {
 			mu.Lock()
 			defer mu.Unlock()
+			shown = append(shown, map[bool]string{true: "off", false: "on"}[strings.Contains(body, `"isMuted":true`)])
+			return 200, `{}`
+		}
+		if u == mixerAt+"unmute" {
+			mu.Lock()
 			posts = append(posts, body)
+			wait := hold
+			mu.Unlock()
+			if wait != nil {
+				<-wait
+			}
+			mu.Lock()
+			defer mu.Unlock()
 			if refuse {
 				return 403, `{}`
 			}
@@ -36,7 +50,7 @@ func TestMutedBySomebody(t *testing.T) {
 		}
 		status, answer := m.hook(method, u, body, fresh)
 		if u == callService {
-			answer = strings.Replace(answer, `{"links":{`, `{"links":{"unmute":"`+mixerAt+`unmute",`, 1)
+			answer = strings.Replace(answer, `{"links":{`, `{"links":{"updateEndpointState":"`+mixerAt+`microphone","unmute":"`+mixerAt+`unmute",`, 1)
 		}
 		return status, answer
 	}
@@ -122,4 +136,58 @@ func TestMutedBySomebody(t *testing.T) {
 	until("muted again", func() bool { return s.State().Muted })
 	s.SetMuted(false)
 	until("the microphone shows on, and nobody hears it", func() bool { asked, said := count(); return asked == 2 && said == 3 && s.State().Muted })
+	// what the others see last is how it is
+	last := func() string {
+		time.Sleep(100 * time.Millisecond)
+		mu.Lock()
+		defer mu.Unlock()
+		return shown[len(shown)-1]
+	}
+	if got := last(); got != "off" {
+		t.Errorf("refused, and the others see it %s", got)
+	}
+	wait := make(chan struct{})
+	mu.Lock()
+	refuse, hold = false, wait
+	mu.Unlock()
+	s.SetMuted(false)
+	until("the call wasn't asked again", func() bool { asked, _ := count(); return asked == 3 })
+	s.SetMuted(true)
+	time.Sleep(50 * time.Millisecond)
+	close(wait)
+	if got := last(); got != "off" || !s.State().Muted {
+		t.Errorf("turned off while the call was asked, and the others see it %s", got)
+	}
+}
+
+// The call's word that the viewer is muted still counts once an older list can't
+// say it; what it says of their phone never does.
+func TestOwnMute(t *testing.T) {
+	l := &line{}
+	for _, c := range []struct {
+		named bool
+		of    int
+		want  bool
+	}{{false, 1, true}, {false, 2, false}, {true, 2, true}, {false, 1, false}} {
+		if got := l.ownDevice(c.named, c.of); got != c.want {
+			t.Errorf("%+v", c)
+		}
+	}
+	m := &l.muted
+	m.version, m.asked = 4, time.Now()
+	l.ownMute(nil, true, 4)
+	l.ownMute(nil, true, 3)
+	if m.on {
+		t.Fatal("a list from before muted it")
+	}
+	m.asked = time.Now().Add(-staleMute)
+	l.ownMute(nil, true, 3)
+	if m.on {
+		t.Fatal("an older version muted it")
+	}
+	m.on = true // told already: no session here to tell
+	l.ownMute(nil, true, 4)
+	if !m.on {
+		t.Error("the call says they are muted still")
+	}
 }

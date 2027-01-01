@@ -191,6 +191,18 @@ func (a *App) onDNDUpdated(ctx context.Context, raw json.RawMessage) {
 	}
 }
 
+// snoozed takes what the server answered the viewer's pause with. Its
+// dnd_updated says so too, some time later: a second /dnd typed before it came
+// paused again instead of ending the pause.
+func (a *App) snoozed(on bool, end int64) {
+	a.dnd.mu.Lock()
+	defer a.dnd.mu.Unlock()
+	if !a.dnd.known { // the next look asks dnd.info
+		return
+	}
+	a.dnd.status.SnoozeEnabled, a.dnd.status.SnoozeEnd = on, end
+}
+
 // dndEvents is how many of the viewer's dnd_updated events onDNDUpdated has
 // applied.
 func (a *App) dndEvents() uint64 {

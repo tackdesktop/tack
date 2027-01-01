@@ -54,6 +54,21 @@ func TestDNDUpdated(t *testing.T) {
 	}
 }
 
+// The server's answer to a pause counts before its dnd_updated comes: /dnd typed
+// twice in a row pauses, and ends the pause.
+func TestPauseKnownAtOnce(t *testing.T) {
+	a := New(slack.New(slack.Creds{}), store.New(""))
+	a.SetDNDStatus(DNDStatus{DNDEnabled: true, NextStart: 1, NextEnd: 1})
+	a.snoozed(true, time.Now().Add(time.Hour).Unix())
+	if !a.snoozing(t.Context()) {
+		t.Error("paused, and not known")
+	}
+	a.snoozed(false, 0)
+	if a.snoozing(t.Context()) || !a.dnd.status.DNDEnabled {
+		t.Errorf("ended: %+v", a.dnd.status)
+	}
+}
+
 // The control strip's status emoji (T6Tm): a preset status's own emoji;
 // the headphones in a huddle; under availability_prefs_section, with no
 // status emoji, dnd.info's dnd_profile_status (its emoji, the mantelpiece

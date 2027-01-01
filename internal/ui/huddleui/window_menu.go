@@ -77,7 +77,7 @@ func (h winHost) OpenEmojiPicker(image.Point, func(string)) {}
 func (h winHost) OpenProfile(image.Point, string)           {}
 func (h winHost) OpenMessageMenu(image.Point, core.Message) {}
 func (h winHost) OpenLightbox(richtext.Image, core.Message) {}
-func (h winHost) Toast(text string)                         { h.w.c.h.Toast(text) }
+func (h winHost) Toast(text string)                         { h.post(func() { h.w.note(text) }) }
 
 // moreMenu is the ⋯ menu for the huddle you're in; w is the huddle
 // window when the menu opens there (nil: the docked bar).
@@ -278,6 +278,9 @@ func (w *window) layoutMore(gtx C) {
 		if p.done && w.people == p {
 			w.people = nil
 		}
+	}
+	if w.person != nil && !w.personSeen.IsZero() && !w.personSeen.Equal(gtx.Now) { // they left, or aren't shown
+		w.person.Dismiss()
 	}
 	for _, m := range []**popups.Menu{&w.video, &w.leaveMenu, &w.lounge.menu, &w.more, &w.audio, &w.person} {
 		if mm := *m; mm != nil {

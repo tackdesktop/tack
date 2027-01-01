@@ -2,6 +2,7 @@ package huddleui
 
 import (
 	"context"
+	"errors"
 	"image"
 	"image/color"
 	"log"
@@ -92,7 +93,11 @@ func (w *window) tileMenu(s *huddle.Session, st huddle.State, p huddle.Participa
 		if p.Muted {
 			label = nsHuddles.T("Unmute microphone")
 		}
-		items := []popups.MenuItem{{Key: "mute", Label: label, Do: func() { w.c.micClick(s, s.State(), winHost{w}) }}}
+		items := []popups.MenuItem{{Key: "mute", Label: label, Do: func() {
+			if now := s.State(); now.Muted == p.Muted { // else it is as they want already
+				w.c.micClick(s, now, winHost{w})
+			}
+		}}}
 		if len(st.Participants) > 1 {
 			items = append(items, w.c.hideSelfItem())
 		}
@@ -131,12 +136,20 @@ func (c *Controller) doing(what string, do func(context.Context) error, after fu
 }
 
 func (c *Controller) mutePerson(s *huddle.Session, p huddle.Participant) {
-	c.doing("mute somebody", func(ctx context.Context) error { return s.MutePerson(ctx, p) }, nil)
+	name := c.displayName(p.UserID)
+	c.doing("mute somebody", func(ctx context.Context) error { return s.MutePerson(ctx, p) }, func(err error) {
+		if err != nil {
+			c.say(nsHuddles.T("Couldn’t mute {userName}. Try again.", "userName", name))
+		}
+	})
 }
 
 func (c *Controller) removePerson(s *huddle.Session, user string) {
 	name := c.displayName(user)
 	c.doing("remove somebody", func(ctx context.Context) error { return s.RemovePerson(ctx, user) }, func(err error) {
+		if errors.Is(err, huddle.ErrAsked) {
+			return
+		}
 		if err != nil {
 			c.say(nsHuddles.T("Couldn’t remove {userName} from the huddle. Try again.", "userName", name))
 			return
@@ -216,11 +229,17 @@ func (w *window) tileOver(gtx C, st huddle.State, p huddle.Participant, r image.
 		return D{Size: sz}
 	})
 	open := w.person != nil && w.personKey == key
+	if open {
+		w.personSeen = gtx.Now
+	}
 	if !hov && !open {
 		return
 	}
 	br := w.personPlace(gtx, r)
 	w.personBtn = br
+	if open && br != w.personAt { // the pictures moved from under it
+		w.person.Dismiss()
+	}
 	cl := w.click(key + ":menu")
 	if cl.Hovered() {
 		w.hint(nsHuddles.T("More actions"), br)
@@ -295,7 +314,7 @@ func (w *window) togglePerson(s *huddle.Session, st huddle.State, p huddle.Parti
 	if same {
 		return
 	}
-	w.personKey = key
+	w.personKey, w.personAt, w.personSeen = key, btn, time.Time{}
 	w.person = popups.NewMenuOpts(winHost{w}, w.tileMenu(s, st, p), popups.MenuOpts{Anchor: btn, Side: popups.Right,
 		MenuClass: "p-huddle_peer_tile__menu"})
 }

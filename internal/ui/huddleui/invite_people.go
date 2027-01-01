@@ -2,6 +2,7 @@ package huddleui
 
 import (
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strings"
@@ -24,6 +25,11 @@ func (c *Controller) invitePeople(s *huddle.Session, ph popups.Host) {
 	ch := s.State().Channel
 	cv, _ := app.Conv(ch)
 	o := popups.HuddleInvite{Private: cv.Kind != "channel", Suggest: suggestFor(app, cv, ph.Invalidate), Send: s.Invite,
+		Whose: func(err error) string {
+			var who huddle.NotInvited
+			_ = errors.As(err, &who)
+			return who.User
+		},
 		State: func() (in []string, invited map[string]string) {
 			st := s.State()
 			invited = map[string]string{}
@@ -71,7 +77,7 @@ func suggestFor(app *core.App, cv core.Conv, redraw func()) func() []core.User {
 	})
 	var often []string
 	for _, x := range ims {
-		if u, ok := app.User(x.User); ok && !u.IsBot && len(often) < close {
+		if u, ok := app.User(x.User); ok && !u.IsBot && u.ID != app.Self().ID && len(often) < close {
 			often = append(often, x.User)
 		}
 	}

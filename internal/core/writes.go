@@ -829,10 +829,20 @@ func (a *App) SetPresence(ctx context.Context, presence string) error {
 
 // SetDND snoozes notifications for minutes (0 ends the snooze).
 func (a *App) SetDND(ctx context.Context, minutes int) error {
+	now := struct {
+		On  bool  `json:"snooze_enabled"`
+		End int64 `json:"snooze_endtime"`
+	}{}
+	method, args := "dnd.endSnooze", url.Values(nil)
 	if minutes > 0 {
-		return a.C.Call(ctx, "dnd.setSnooze", url.Values{"num_minutes": {strconv.Itoa(minutes)}}, nil)
+		method, args = "dnd.setSnooze", url.Values{"num_minutes": {strconv.Itoa(minutes)}}
+		now.On, now.End = true, time.Now().Add(time.Duration(minutes)*time.Minute).Unix()
 	}
-	return a.C.Call(ctx, "dnd.endSnooze", nil, nil)
+	if err := a.C.Call(ctx, method, args, &now); err != nil {
+		return err
+	}
+	a.snoozed(now.On, now.End)
+	return nil
 }
 
 // Command runs a slash command as executeCommand does: CheckCommand first

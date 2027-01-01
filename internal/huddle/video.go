@@ -151,7 +151,7 @@ func (v *videoSink) run(track *webrtc.TrackRemote, done <-chan struct{}) {
 			wait = pictureWait * 3 / 4
 		}
 		next, open := in.open()
-		if open && asked < endTries {
+		if open && asked < endTries && !v.idle.Load() {
 			wait = endAfter << asked
 		}
 		_ = track.SetReadDeadline(time.Now().Add(wait))

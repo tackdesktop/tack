@@ -15,6 +15,15 @@ type InviteLine interface {
 	Invite(ctx context.Context, users []string) error
 }
 
+// NotInvited is somebody who couldn't be rung.
+type NotInvited struct {
+	User string
+	Err  error
+}
+
+func (e NotInvited) Error() string { return "huddle: inviting " + e.User + ": " + e.Err.Error() }
+func (e NotInvited) Unwrap() error { return e.Err }
+
 // CanInvite reports whether more people can be rung into the huddle.
 func (s *Session) CanInvite() bool {
 	if s.line == nil {
@@ -42,7 +51,7 @@ func (s *Session) Invite(ctx context.Context, users []string) error {
 			OK bool `json:"ok"`
 		}
 		if err := s.o.Client.Call(ctx, "rooms.notifyMember", url.Values{"channel_id": {s.join.Channel}, "user_id": {u}}, &out); err != nil {
-			failed = append(failed, err)
+			failed = append(failed, NotInvited{User: u, Err: err})
 		}
 	}
 	return errors.Join(failed...)

@@ -5,6 +5,10 @@ import (
 	"errors"
 )
 
+// ErrAsked is what a DoorLine answers of somebody it is letting in or sending
+// away already: what was asked first says how it went.
+var ErrAsked = errors.New("huddle: asked already")
+
 // DoorLine is a Line whose call may keep people waiting to come in, and in which
 // the others can be muted or sent away.
 type DoorLine interface {
@@ -70,22 +74,13 @@ func (s *Session) Admit(ctx context.Context, user string) error {
 	return l.Admit(ctx, user)
 }
 
-// Decline turns away somebody who asks to come in. They are off the list at once.
+// Decline turns away somebody who asks to come in. The line takes them off the
+// list at once, and puts them back where the call doesn't do it.
 func (s *Session) Decline(ctx context.Context, user string) error {
 	l, err := s.door()
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	var left []string
-	for _, u := range s.knocking {
-		if u != user {
-			left = append(left, u)
-		}
-	}
-	s.knocking = left
-	s.mu.Unlock()
-	s.changed()
 	return l.Remove(ctx, user)
 }
 

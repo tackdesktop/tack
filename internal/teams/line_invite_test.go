@@ -111,21 +111,24 @@ func TestInviteIntoCall(t *testing.T) {
 // made first, once.
 func TestInviteIntoCallOfTwo(t *testing.T) {
 	b, page, _ := serveRemoteAs(t, true)
-	for _, n := range []string{"ana", "bia"} {
+	for _, n := range []string{"ana", "bia", "caio"} {
 		b.meet("8:orgid:"+n, n)
 	}
-	ana, bia := b.userID("8:orgid:ana"), b.userID("8:orgid:bia")
+	ana, bia, caio := b.userID("8:orgid:ana"), b.userID("8:orgid:bia"), b.userID("8:orgid:caio")
 	const ch = "DANA"
 	b.umu.Lock()
 	b.members[ch], b.convs[ch] = []string{demo.SelfID, ana}, "19:one@unq.gbl.spaces"
 	b.umu.Unlock()
-	var made, added []string
+	var made, joined, added []string
 	page.mu.Lock()
 	page.hook = func(method, u, body string, _ bool) (int, string) {
 		switch {
 		case method == "POST" && strings.HasSuffix(u, "/v1/threads"):
 			made = append(made, body)
 			return 201, `{"threadId":"19:three@thread.v2"}`
+		case method == "PUT" && strings.HasSuffix(u, "/members"):
+			joined = append(joined, u+" "+body)
+			return 200, `{}`
 		case u == mixerAt+"add":
 			added = append(added, body)
 			return 200, `{}`
@@ -140,8 +143,30 @@ func TestInviteIntoCallOfTwo(t *testing.T) {
 	if err := l.Invite(context.Background(), []string{bia}); err != nil {
 		t.Fatal(err)
 	}
+	// while Bia's phone rings, somebody else: in the same conversation
+	if err := l.Invite(context.Background(), []string{caio}); err != nil {
+		t.Fatal(err)
+	}
+	// Bia declines, and is called again: her first minute no longer counts
+	l.mu.Lock()
+	first := l.asked["8:orgid:bia"].since
+	l.mu.Unlock()
+	l.quiet([]string{"8:orgid:bia"}, time.Time{})
+	time.Sleep(time.Millisecond)
+	if err := l.Invite(context.Background(), []string{bia}); err != nil {
+		t.Fatal(err)
+	}
+	if l.quiet([]string{"8:orgid:bia"}, first); len(l.rung()) != 2 {
+		t.Errorf("rung %v", l.rung())
+	}
 	page.mu.Lock()
 	defer page.mu.Unlock()
+	if len(joined) != 1 || !strings.Contains(joined[0], "three") || !strings.Contains(joined[0], "8:orgid:caio") {
+		t.Errorf("added to it: %q", joined)
+	}
+	if len(added) == 3 && strings.Contains(added[1], `"threadId":"19:three@thread.v2"`) {
+		added = added[:1]
+	}
 	if len(made) != 1 || !strings.Contains(made[0], "8:orgid:ana") || !strings.Contains(made[0], "8:orgid:bia") {
 		t.Errorf("conversations made: %q", made)
 	}

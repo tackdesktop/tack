@@ -44,7 +44,9 @@ type HuddleInvite struct {
 	// Suggest are people to offer, the closest first. It is asked every frame.
 	Suggest func() []core.User
 	Send    func(ctx context.Context, users []string) error
-	Link    func() // copies the huddle's link; nil where it has none
+	// Whose is who Send's error is about; "" where it doesn't say.
+	Whose func(error) string
+	Link  func() // copies the huddle's link; nil where it has none
 }
 
 const (
@@ -95,8 +97,10 @@ func (p *AddPeopleModal) ring(ids []string) {
 		if err != nil {
 			log.Printf("popups: huddle invite: %v", err)
 			name := ""
-			if len(p.picked) > 0 {
-				name = userName(p.picked[0])
+			for i, u := range p.picked {
+				if i == 0 || p.huddle.Whose != nil && u.ID == p.huddle.Whose(err) {
+					name = userName(u)
+				}
 			}
 			p.h.Toast(nsHuddles.T("{userName} could not be invited to the Huddle.", "userName", name))
 			return

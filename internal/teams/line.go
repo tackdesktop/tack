@@ -195,11 +195,14 @@ type line struct {
 	raising sync.Mutex   // one change of the viewer's hand at a time
 	turning atomic.Int32 // changes of it still being told
 
-	mu    sync.Mutex
-	side  *huddle.Leg // the session's, once connected
-	muted silenced
-	door  door
-	hand  struct { // the viewer's, while it is up
+	mu       sync.Mutex
+	side     *huddle.Leg // the session's, once connected
+	inviting sync.Mutex  // one invitation at a time
+	grown    string      // the conversation made for a call between two that grew (mu)
+	muted    silenced
+	door     door
+	telling  sync.Mutex // one telling of who waits at a time
+	hand     struct {   // the viewer's, while it is up
 		id    string
 		seen  bool // the call told everybody of it
 		waits bool // for the call to go through
@@ -212,7 +215,7 @@ type line struct {
 	up       bool
 	room     time.Time
 	people   map[string]huddle.LinePerson
-	asked    map[string]string // who was asked in later and isn't here yet, by MRI
+	asked    map[string]rings // who was asked in later and isn't here yet, by MRI
 	over     bool
 	replayed bool
 	waiting  chan error      // who changed what the viewer sends, until it is answered
@@ -1473,13 +1476,21 @@ func (l *line) hangup(ctx context.Context, accepted bool) {
 
 // SetMuted implements huddle.Line: the others see the microphone's state.
 func (l *line) SetMuted(muted bool) {
-	if !muted {
-		l.unmute()
-	}
 	l.mu.Lock()
 	l.seq++
 	seq, up := l.seq, l.up
 	l.mu.Unlock()
+	if !muted {
+		if !l.unmute() {
+			return // it is off again, which is told already
+		}
+		l.mu.Lock()
+		late := l.seq != seq // they turned it off meanwhile
+		l.mu.Unlock()
+		if late {
+			return
+		}
+	}
 	if u := l.link("updateEndpointState"); up && u != "" {
 		_ = l.post(l.b.ctx, "microfone", "POST", u, obj{"from": l.from, "endpointState": endpointState(seq, muted)}, nil)
 	}
@@ -1565,7 +1576,7 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		me, _ := l.from["endpointId"].(string)
 		for id, e := range own.Endpoints {
 			for _, s := range e.Call.Streams {
-				if s.Type == "audio" && s.Muted != nil && (strings.EqualFold(id, me) || len(own.Endpoints) == 1) {
+				if s.Type == "audio" && s.Muted != nil && l.ownDevice(strings.EqualFold(id, me), len(own.Endpoints)) {
 					l.ownMute(leg, *s.Muted, int(e.Call.MuteVersion))
 				}
 			}
@@ -1587,9 +1598,13 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 			}
 			continue
 		}
-		waits := false // in the lobby, and not in the call
+		waits, in := false, false // in the lobby, or in the call
 		for _, e := range p.Endpoints {
 			waits = waits || len(e.Lobby) > 0 && string(e.Lobby) != "null" && len(e.Call.Streams) == 0
+			in = in || len(e.Call.Streams) > 0
+		}
+		if !waits && !in && slices.Contains(l.door.knocks, mri) { // it is about something else
+			continue
 		}
 		l.b.meet(mri, p.Details.Name)
 		l.at(mri, waits, !waits)

@@ -46,27 +46,30 @@ type window struct {
 	cam    camUI        // window_camera.go
 	phase  huddle.Phase // this frame's (tiles: your spinner until connected)
 
-	more      *popups.Menu    // the ⋯ More actions menu (window_menu.go)
-	moreBtn   image.Rectangle // its button, in the toolbar
-	reactBtn  image.Rectangle // the emoji button, in the toolbar
-	stickBtn  image.Rectangle // the sticker caret, in the toolbar
-	video     *popups.Menu    // the camera's Video settings menu (window_camera.go)
-	videoBtn  image.Rectangle // its caret, in the toolbar
-	leaveMenu *popups.Menu    // Leave options (leave_options.go)
-	leaveBtn  image.Rectangle // its caret, in the toolbar
-	person    *popups.Menu    // a tile's menu (tile_menu.go)
-	personKey string          // whose
-	personBtn image.Rectangle // the ⋮ of the tile under the pointer
-	people    *peoplePanel    // people_panel.go
-	hushed    []string        // who asked to come in when their banner was closed
-	st        huddle.State    // this frame's, for the tiles
-	audio     *popups.Menu    // the mic's Audio settings menu (audiomenu.go)
-	audioBtn  image.Rectangle // its caret, in the toolbar
-	barTop    int             // the toolbar's top in the window
-	cc        ccState         // the closed captions' fade (captions.go)
-	banner    banner          // HuddlesInformationalBanner (captions.go)
-	lounge    loungeUI        // HuddleLoungeMusicBanner (lounge.go)
-	tips      map[string]*popups.TipState
+	more       *popups.Menu    // the ⋯ More actions menu (window_menu.go)
+	moreBtn    image.Rectangle // its button, in the toolbar
+	reactBtn   image.Rectangle // the emoji button, in the toolbar
+	stickBtn   image.Rectangle // the sticker caret, in the toolbar
+	video      *popups.Menu    // the camera's Video settings menu (window_camera.go)
+	videoBtn   image.Rectangle // its caret, in the toolbar
+	leaveMenu  *popups.Menu    // Leave options (leave_options.go)
+	leaveBtn   image.Rectangle // its caret, in the toolbar
+	person     *popups.Menu    // a tile's menu (tile_menu.go)
+	letIn      map[string]bool // who is being let in (people_panel.go)
+	personKey  string          // whose
+	personAt   image.Rectangle // the button it opened at
+	personSeen time.Time       // the last frame with their picture
+	personBtn  image.Rectangle // the ⋮ of the tile under the pointer
+	people     *peoplePanel    // people_panel.go
+	hushed     []string        // who asked to come in when their banner was closed
+	st         huddle.State    // this frame's, for the tiles
+	audio      *popups.Menu    // the mic's Audio settings menu (audiomenu.go)
+	audioBtn   image.Rectangle // its caret, in the toolbar
+	barTop     int             // the toolbar's top in the window
+	cc         ccState         // the closed captions' fade (captions.go)
+	banner     banner          // HuddlesInformationalBanner (captions.go)
+	lounge     loungeUI        // HuddleLoungeMusicBanner (lounge.go)
+	tips       map[string]*popups.TipState
 
 	overlays []popups.Overlay             // modals over the window (winHost.ShowOverlay; under mu)
 	layers   map[popups.Overlay]*winLayer // the overlays' layers in the window's stack (window_menu.go)

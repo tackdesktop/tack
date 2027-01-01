@@ -1172,6 +1172,7 @@
  "Couldn’t move to Saved. Try again?": "Não foi possível mover para Salvos. Tentar de novo?",
  "Couldn’t move to your to-dos. The item couldn’t be found.": "Não foi possível mover para suas tarefas. O item não foi encontrado.",
  "Couldn’t move to your to-dos. Try again?": "Não foi possível mover para suas tarefas. Tentar de novo?",
+ "Couldn’t mute {userName}. Try again.": "Não foi possível silenciar {userName}. Tente de novo.",
  "Couldn’t reach GitHub. Check your internet connection and try again.": "Não foi possível acessar o GitHub. Verifique sua conexão com a internet e tente novamente.",
  "Couldn’t reach Slack. Check your connection.": "Não foi possível acessar o Slack. Verifique sua conexão.",
  "Couldn’t read {name}: {error}": "Não foi possível ler {name}: {error}",
