@@ -82,7 +82,7 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if s != nil && s.Snooze(until) != nil {
 			return refused()
 		}
-		w.paused(until)
+		w.pausedByHand(until)
 		st := w.snoozeStatus()
 		st["ok"] = true
 		return st, true

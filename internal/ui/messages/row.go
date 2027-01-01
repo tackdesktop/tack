@@ -2367,7 +2367,7 @@ func (r *row) nameLineEnd(gtx layout.Context, withTS bool, gap int) (layout.Dime
 		t := op.Offset(image.Pt(x, h-lh+baseline-(d.Size.Y-d.Baseline))).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		t.Pop()
-		if d.Size.X > 0 {
+		if d.Size.X > 0 && h == lh { // under it, the name's own line is free after the name
 			end = x + d.Size.X
 		}
 	}

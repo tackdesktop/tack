@@ -99,6 +99,40 @@ func TestFocusMode(t *testing.T) {
 	}
 	call("dnd.endSnooze")
 
+	// nor does it end sooner for focus mode, turned on meanwhile, and ended or left to end
+	ends := func() time.Duration { return time.Until(b.Standing().Until).Round(time.Minute) }
+	half, long := time.Now().Add(30*time.Minute), time.Now().Add(3*time.Hour)
+	for _, x := range []struct {
+		name         string
+		focus        time.Time
+		before, then string // the minutes of a pause there was, and of one asked for with focus mode on
+		with, after  time.Duration
+	}{
+		{name: "a longer one", focus: half, before: "1440", with: 24 * time.Hour, after: 24 * time.Hour},
+		{name: "a shorter one", focus: long, before: "60", with: 3 * time.Hour, after: time.Hour},
+		{name: "one asked for later", focus: half, then: "120", with: 2 * time.Hour, after: 2 * time.Hour},
+		{name: "none", focus: half, with: 30 * time.Minute},
+	} {
+		if x.before != "" {
+			call("dnd.setSnooze", "num_minutes", x.before)
+		}
+		turn(x.focus.Unix())
+		if x.then != "" {
+			call("dnd.setSnooze", "num_minutes", x.then)
+		}
+		if got := ends(); !on() || got != x.with {
+			t.Errorf("%s: with focus mode on (%v), paused for %v, want %v", x.name, on(), got, x.with)
+		}
+		turn(0)
+		ok, by := paused()
+		if got := ends(); ok != (x.after > 0) || by != "" || ok && got != x.after {
+			t.Errorf("%s: afterwards, paused %v by %q, for %v, want %v", x.name, ok, by, got, x.after)
+		}
+		if call("dnd.endSnooze"); b.Standing().State == "DoNotDisturb" {
+			t.Errorf("%s: the pause doesn't end", x.name)
+		}
+	}
+
 	p.set("PUT /v1/me/forceavailability/", "")
 	p.mu.Lock()
 	p.hook = func(_, u, _ string, _ bool) (int, string) {

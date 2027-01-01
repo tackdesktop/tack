@@ -369,7 +369,7 @@ func countsModel(t *testing.T, r *rand.Rand, turns int) {
 				t.Fatal(err)
 			}
 		}
-		if err := b.threadsAsThere(ctx, false); err != nil {
+		if err := b.threadsAsThere(ctx, time.Now(), false); err != nil {
 			t.Fatal(err)
 		}
 		why := ""

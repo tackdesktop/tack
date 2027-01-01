@@ -34,7 +34,7 @@ func TestTimeUnderALongName(t *testing.T) {
 		t.Errorf("with room: %v tall (one line is %v), ends at %d", d.Size.Y, one.Size.Y, end)
 	}
 	d, end := line(long, 240)
-	if d.Size.Y != 2*one.Size.Y || end > 240 {
+	if d.Size.Y != 2*one.Size.Y || end > 240 || end < 150 { // it ends where the name does, for what a plugin puts after it
 		t.Errorf("without: %v tall (one line is %v), ends at %d of 240", d.Size.Y, one.Size.Y, end)
 	}
 	if got, want := d.Size.Y-d.Baseline, one.Size.Y-one.Baseline; got != want {

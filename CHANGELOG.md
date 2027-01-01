@@ -22,7 +22,7 @@
 
 **Focus mode**
 
-- The moon pauses notifications, as it says: Teams is asked not to disturb you, on every device, until the time you chose. It only changed how Tack looks. Ended on the phone or in Teams, it is over here too.
+- The moon pauses notifications, as it says: Teams is asked not to disturb you, on every device, until the time you chose. It only changed how Tack looks. Ended on the phone or in Teams, it is over here too. A pause that you had asked for isn't cut short, and goes on when focus mode ends.
 - **Turn on focus mode when your calendar has a focus block**, in Preferences, **Availability**: it comes and goes with the focus time that Teams keeps in your calendar. Off until you turn it on.
 - The automatic statuses of that page are gone with Teams, which sets its own: they did nothing.
 

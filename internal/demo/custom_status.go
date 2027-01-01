@@ -192,7 +192,7 @@ func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 			wait()
 			return true, ""
 		}
-		w.paused(until)
+		w.pausedByHand(until)
 	}
 	forget()
 	return true, ""

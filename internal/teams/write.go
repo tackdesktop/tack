@@ -393,12 +393,19 @@ var slackLink = regexp.MustCompile(`<([^>|]+)(?:\|([^>]*))?>`)
 func plainText(s string) string {
 	s = slackLink.ReplaceAllStringFunc(s, func(l string) string {
 		m := slackLink.FindStringSubmatch(l)
-		if m[2] != "" {
+		if m[2] != "" && !cutAddress(m[2], m[1]) {
 			return m[2]
 		}
 		return m[1]
 	})
 	return html.UnescapeString(s)
+}
+
+// cutAddress is whether a link's text is its own address with the middle left out, as the
+// message field writes a long one (composer, shortenPasted).
+func cutAddress(text, address string) bool {
+	head, tail, cut := strings.Cut(text, "[…]")
+	return cut && head != "" && strings.HasPrefix(address, head) && strings.HasSuffix(address, tail)
 }
 
 func (b *Bridge) Edit(ch, ts string, m slack.Message) error {

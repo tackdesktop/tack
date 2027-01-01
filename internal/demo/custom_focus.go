@@ -17,12 +17,18 @@ const (
 	// focusLasts is the pause asked for when focus mode has no end: no service takes that.
 	// It is asked for again before it ends (FocusForever).
 	focusLasts = 7 * 24 * time.Hour
+	// focusUnder keeps when a pause that isn't focus mode's ends: one there was before it, or
+	// asked for while it is on. Focus mode doesn't cut it short, and it goes on afterwards.
+	focusUnder = "tack_focus_under"
 )
 
 // focusEnds is when focus mode ends, in Unix seconds; 0 when it is off.
-func (w *World) focusEnds() int64 {
+func (w *World) focusEnds() int64 { return w.endsAt(focusPref) }
+
+// endsAt is the time, in Unix seconds, that a preference keeps; 0 once it is past.
+func (w *World) endsAt(name string) int64 {
 	var at int64
-	switch v := w.fs.Prefs()[focusPref].(type) {
+	switch v := w.fs.Prefs()[name].(type) {
 	case int:
 		at = int64(v)
 	case int64:
@@ -45,20 +51,56 @@ func (w *World) FocusForever() bool { return w.focusEnds() == focusForever }
 // service took it.
 func (w *World) focusMode(s Settings, f url.Values) (ok bool) {
 	at, _ := strconv.ParseInt(f.Get("value"), 10, 64)
+	was, under := w.focusEnds() > 0, time.Time{}
+	w.mu.Lock()
+	has := w.snooze
+	w.mu.Unlock()
+	if ends := w.endsAt(focusUnder); was && ends > 0 {
+		under = time.Unix(ends, 0)
+	} else if !was && time.Until(has) > 0 {
+		under = has
+	}
 	var until time.Time
 	switch {
 	case at == focusForever:
 		until = time.Now().Add(focusLasts)
 	case at > time.Now().Unix():
 		until = time.Unix(at, 0)
-	case w.focusEnds() == 0:
+	case !was:
 		return true // it is off: a pause there may be isn't its
 	}
-	if s != nil && s.Snooze(until) != nil {
+	on := !until.IsZero()
+	if under.After(until) {
+		until = under
+	}
+	if s != nil && !until.Equal(has) && s.Snooze(until) != nil {
 		return false
 	}
+	if !on {
+		under = time.Time{}
+	}
+	w.goesUnder(under)
 	w.paused(until)
 	return true
+}
+
+// goesUnder notes that a pause that isn't focus mode's goes on until then; zero: there is none.
+func (w *World) goesUnder(until time.Time) {
+	at := 0
+	if !until.IsZero() {
+		at = int(until.Unix())
+	}
+	if at > 0 || w.endsAt(focusUnder) > 0 {
+		w.fs.SetPrefs(map[string]any{focusUnder: at})
+	}
+}
+
+// pausedByHand is a pause the viewer asked for, which stays when focus mode ends.
+func (w *World) pausedByHand(until time.Time) {
+	if !until.IsZero() && w.focusEnds() > 0 {
+		w.goesUnder(until)
+	}
+	w.paused(until)
 }
 
 // FocusCalendar is the preference that has focus mode come with the calendar's focus time.
@@ -78,6 +120,17 @@ func (w *World) FocusAlong(until time.Time) {
 	if !until.IsZero() {
 		at, pause = until.Unix(), until
 	}
+	w.mu.Lock()
+	has := w.snooze
+	w.mu.Unlock()
+	if time.Until(has) > 0 {
+		w.goesUnder(has)
+	} else {
+		w.goesUnder(time.Time{})
+	}
+	if has.After(pause) {
+		pause = has
+	}
 	w.fs.SetPrefs(map[string]any{focusPref: int(at)})
 	w.fs.Push(map[string]any{"type": "pref_change", "name": focusPref, "value": at})
 	w.paused(pause)
@@ -88,7 +141,7 @@ func (w *World) FocusOver() {
 	if w.focusEnds() == 0 {
 		return
 	}
-	w.fs.SetPrefs(map[string]any{focusPref: 0})
+	w.fs.SetPrefs(map[string]any{focusPref: 0, focusUnder: 0})
 	w.fs.Push(map[string]any{"type": "pref_change", "name": focusPref, "value": 0})
 	w.mu.Lock()
 	paused := time.Until(w.snooze) > 0

@@ -47,7 +47,7 @@ func TestThreadMarks(t *testing.T) {
 	there := func(meta string) {
 		t.Helper()
 		p.set("POST /getrcmetadata", `{"rcMetadataList":[{"rootMessageId":`+id(root)+`,"rcMetadata":{`+meta+`}},{"rootMessageId":1,"rcMetadata":{"ch":5}}]}`)
-		if err := b.threadsAsThere(ctx, false); err != nil {
+		if err := b.threadsAsThere(ctx, time.Now(), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -144,6 +144,76 @@ func TestThreadMarksReadOnly(t *testing.T) {
 	} {
 		if got := allowed("POST", u); got != want {
 			t.Errorf("POST %s: %v", u, got)
+		}
+	}
+}
+
+// A channel that refuses to say, one the viewer left, is asked again in an hour, and doesn't
+// hold the others.
+func TestThreadsOfAChannelThatRefuses(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	good, gone := b.byConv["19:t@thread.tacv2"], b.byConv["19:x@thread.tacv2"]
+	b.setChannel(gone, func(c *channelInfo) { c.Hidden = false })
+	for _, ch := range []string{good, gone} {
+		root := b.sess.World.Receive(ch, slack.Message{User: b.userID("8:orgid:ana"), Text: "post"})
+		b.sess.World.Receive(ch, slack.Message{User: b.userID("8:orgid:ana"), Text: "resposta", ThreadTS: root})
+	}
+	var all atomic.Bool
+	p.mu.Lock()
+	p.hook = func(_, u, _ string, _ bool) (int, string) {
+		switch {
+		case !strings.Contains(u, "/getrcmetadata"):
+			return 0, ""
+		case all.Load() || strings.Contains(u, "19:x@"):
+			return http.StatusNotFound, "null"
+		}
+		return http.StatusOK, `{"rcMetadataList":[]}`
+	}
+	p.mu.Unlock()
+	asked := func() [2]int {
+		return [2]int{p.count("19:t@thread.tacv2/getrcmetadata"), p.count("19:x@thread.tacv2/getrcmetadata")}
+	}
+	begun := time.Now()
+	look := func(after time.Duration) [2]int {
+		b.lookAtThreads(context.Background(), begun.Add(after))
+		eventually(t, "it doesn't end", func() bool {
+			b.threads.mu.Lock()
+			defer b.threads.mu.Unlock()
+			return !b.threads.busy
+		})
+		return asked()
+	}
+	for _, x := range []struct {
+		after time.Duration
+		want  [2]int
+	}{{0, [2]int{1, 1}}, {16 * time.Minute, [2]int{2, 1}}, {32 * time.Minute, [2]int{3, 1}}, {62 * time.Minute, [2]int{4, 2}}} {
+		if got := look(x.after); got != x.want {
+			t.Errorf("after %v, asked %v times, want %v", x.after, got, x.want)
+		}
+	}
+	all.Store(true)
+	for _, x := range []struct {
+		after time.Duration
+		want  [2]int
+	}{{79 * time.Minute, [2]int{5, 2}}, {100 * time.Minute, [2]int{5, 2}}, {141 * time.Minute, [2]int{6, 3}}} {
+		if got := look(x.after); got != x.want {
+			t.Errorf("none says anything: after %v, asked %v times, want %v", x.after, got, x.want)
+		}
+	}
+}
+
+// Who reads a message as text gets a link's address where its text is the same with the
+// middle left out.
+func TestPlainTextOfACutAddress(t *testing.T) {
+	long := "https://contoso.example/pasta/" + strings.Repeat("a", 150) + "/fim"
+	for in, want := range map[string]string{
+		"veja <" + long + "|" + long[:60] + "[…]" + long[len(long)-20:] + ">": "veja " + long,
+		"veja <" + long + "|o guia>":              "veja o guia",
+		"veja <" + long + "|a parte […] do guia>": "veja a parte […] do guia",
+		"veja <" + long + ">":                     "veja " + long,
+	} {
+		if got := plainText(in); got != want {
+			t.Errorf("%q: %q", in, got)
 		}
 	}
 }

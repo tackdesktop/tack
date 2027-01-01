@@ -104,6 +104,8 @@ type threadLook struct {
 	mu        sync.Mutex
 	busy      bool
 	some, all time.Time // those with something unread, and every one
+
+	refused map[string]time.Time // until when a channel that refused isn't asked about
 }
 
 // lookAtThreads has the threads read, left unread and followed on other devices come here:
@@ -122,34 +124,50 @@ func (b *Bridge) lookAtThreads(ctx context.Context, now time.Time) {
 		t.all = now
 	}
 	go func() {
-		err := b.threadsAsThere(ctx, !every)
+		err := b.threadsAsThere(ctx, now, !every)
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		if t.busy = false; err != nil && ctx.Err() == nil {
 			log.Printf("teams: threads: %v", err)
-			if isStatus(err, 400) || isStatus(err, 403) || isStatus(err, 404) { // it isn't to be had here
-				t.some, t.all = now.Add(time.Hour), now.Add(time.Hour)
-			}
 		}
 	}()
 }
 
-func (b *Bridge) threadsAsThere(ctx context.Context, unread bool) error {
+// threadsAsThere asks about the threads of each channel. One that refuses, as one the viewer
+// left does, is left alone for an hour, and doesn't hold the others.
+func (b *Bridge) threadsAsThere(ctx context.Context, now time.Time, unread bool) error {
 	var failed error
 	days := 7 // anyone may be followed there
 	if unread {
 		days = 60
 	}
+	t := &b.threads
 	for ch, roots := range b.sess.World.ThreadsSince(time.Now().AddDate(0, 0, -days), unread) {
 		conv, ok := b.convOf(ch)
 		if _, _, channel := b.channel(ch); !ok || !channel || b.hiddenChannel(ch) {
 			continue
 		}
-		if err := b.threadsOf(ctx, ch, conv, roots[:min(len(roots), threadsAsked)]); err != nil {
-			if ctx.Err() != nil || isStatus(err, 400) {
-				return err
+		t.mu.Lock()
+		wait := now.Before(t.refused[ch])
+		t.mu.Unlock()
+		if wait {
+			continue
+		}
+		err := b.threadsOf(ctx, ch, conv, roots[:min(len(roots), threadsAsked)])
+		switch {
+		case err == nil:
+		case ctx.Err() != nil:
+			return err
+		case isStatus(err, 400), isStatus(err, 403), isStatus(err, 404):
+			log.Printf("teams: threads: %v", err)
+			t.mu.Lock()
+			if t.refused == nil {
+				t.refused = map[string]time.Time{}
 			}
-			failed = err // one channel refused doesn't hold the others
+			t.refused[ch] = now.Add(time.Hour)
+			t.mu.Unlock()
+		default:
+			failed = err
 		}
 	}
 	return failed
