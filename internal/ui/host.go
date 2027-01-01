@@ -494,7 +494,7 @@ func (a *App) windowTitle() string {
 		b.WriteString(i18n.F(kind, "name", c.displayName()))
 		b.WriteString(" - ")
 	} else if p := pageTitle(r); p != "" {
-		b.WriteString(p)
+		b.WriteString(i18n.L(p))
 		b.WriteString(" - ")
 	}
 	b.WriteString(a.teamName())

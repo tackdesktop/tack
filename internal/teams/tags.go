@@ -59,7 +59,31 @@ func (c rawTag) tag() Tag {
 const tagPages = 10
 
 func (r *Remote) tags(ctx context.Context, team string) ([]Tag, error) {
-	base := r.csa + "/api/v1/teams/" + url.PathEscape(team)
+	out, err := r.tagCards(ctx, team)
+	for i := range out {
+		if err := r.fill(ctx, team, &out[i]); err != nil {
+			log.Printf("teams: %v", err) // the first few still show
+		}
+	}
+	return out, err
+}
+
+// fill has everybody in a tag that came with the first few.
+func (r *Remote) fill(ctx context.Context, team string, t *Tag) error {
+	if !t.partial {
+		return nil
+	}
+	all, err := r.tagMembers(ctx, r.tagsOf(team), t.ID)
+	if err == nil {
+		t.Members, t.partial = all, false
+	}
+	return err
+}
+
+// tagCards are a team's tags with the first few people of each: a large team has too many
+// to ask for everybody when it is about one.
+func (r *Remote) tagCards(ctx context.Context, team string) ([]Tag, error) {
+	base := r.tagsOf(team)
 	var out []Tag
 	for next, n := "", 0; n < tagPages; n++ {
 		var page struct {
@@ -73,13 +97,6 @@ func (r *Remote) tags(ctx context.Context, team string) ([]Tag, error) {
 			t := c.tag()
 			if t.ID == "" || t.Name == "" {
 				continue
-			}
-			if t.partial {
-				if all, err := r.tagMembers(ctx, base, c.ID); err == nil {
-					t.Members, t.partial = all, false
-				} else {
-					log.Printf("teams: %v", err) // the first few still show
-				}
 			}
 			out = append(out, t)
 		}

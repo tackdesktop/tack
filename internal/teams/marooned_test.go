@@ -112,7 +112,7 @@ func TestRescue(t *testing.T) {
 	}
 	for what, on := range map[string]func(bool){
 		"who signs in":         func(on bool) { w.signing = on },
-		"who is in its window": func(on bool) { w.callWin = map[bool]string{true: "the-call"}[on] },
+		"who is in its window": func(on bool) { w.callWin, w.called = map[bool]string{true: "the-call"}[on], on },
 		"who is in a huddle": func(on bool) {
 			b.lines.mu.Lock()
 			defer b.lines.mu.Unlock()
@@ -130,6 +130,13 @@ func TestRescue(t *testing.T) {
 			t.Errorf("it was opened again under somebody %s", what)
 		}
 	}
+	w.mu.Lock()
+	w.callWin, w.called = "warm", false // loaded for a call that somebody answered elsewhere
+	w.mu.Unlock()
+	if !b.rescue(ctx) {
+		t.Error("a window nobody was shown keeps it from being opened again")
+	}
+	waitBack(t, back)
 	w.mu.Lock()
 	dead, reviving := w.dead, w.reviving
 	w.mu.Unlock()

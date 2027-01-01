@@ -71,26 +71,14 @@ func TestVideoTiles(t *testing.T) {
 func TestVideoPanePages(t *testing.T) {
 	for _, n := range []int{2, 4, 6, 9, 14} {
 		e, _, _ := crowd(t, true, n)
-		tweak := e.w.tweak
-		e.w.vids.set = map[string]paint.ImageOp{}
-		e.w.tweak = func(st *huddle.State) {
-			tweak(st)
-			for i := range st.Participants {
-				if p := &st.Participants[i]; i%2 == 1 {
-					p.Camera = true
-					key := "cam-" + p.AttendeeID
-					st.Videos = append(st.Videos, huddle.Video{Key: key, AttendeeID: p.AttendeeID, UserID: p.UserID, W: 1280, H: 720})
-					e.w.vids.set[key] = testScreen()
-				}
-			}
-		}
+		cameras(e)
 		settle(t, e, 589, 351)
 		number := regexp.MustCompile(`^\d+$`)
 		draw := func(name string) string {
 			for range 2 {
 				render(t, fmt.Sprintf("compact-video-%d%s", n, name), 589, 351, func(gtx C) { e.w.layout(gtx) })
 			}
-			told := []string{fmt.Sprint(e.w.page, ":")}
+			told := []string{fmt.Sprint(e.w.from/min(n, videoPage), ":")}
 			for _, l := range hudStrings(hudSurface{w: 589, h: 351, draw: func(gtx C) { e.w.layout(gtx) }}) {
 				if number.MatchString(l) {
 					told = append(told, l)
@@ -120,5 +108,79 @@ func TestVideoPanePages(t *testing.T) {
 				t.Errorf("back to the first page: %q", got)
 			}
 		}
+	}
+}
+
+// cameras has every other person's on.
+func cameras(e *shotEnv) {
+	tweak := e.w.tweak
+	e.w.vids.set = map[string]paint.ImageOp{}
+	e.w.tweak = func(st *huddle.State) {
+		tweak(st)
+		for i := range st.Participants {
+			if p := &st.Participants[i]; i%2 == 1 {
+				p.Camera = true
+				key := "cam-" + p.AttendeeID
+				st.Videos = append(st.Videos, huddle.Video{Key: key, AttendeeID: p.AttendeeID, UserID: p.UserID, W: 1280, H: 720})
+				e.w.vids.set[key] = testScreen()
+			}
+		}
+	}
+}
+
+// At every size the small window has, with a banner over the tiles and without, everybody is
+// on some page and in the window, and nobody over another.
+func TestVideoTilesFit(t *testing.T) {
+	for _, scale := range []float32{1, 2} {
+		gtx := layout.Context{Metric: unit.Metric{PxPerDp: scale, PxPerSp: scale}}
+		for _, banner := range []int{0, 58} {
+			for w := 455; w <= 820; w += 15 {
+				for h := 302; h <= 1000; h += 12 {
+					r := image.Rect(gtx.Dp(4), gtx.Dp(unit.Dp(76+banner)), gtx.Dp(unit.Dp(w-4)), gtx.Dp(unit.Dp(h-56)))
+					for n := 1; n <= 20; n++ {
+						full, seen := min(n, videoPage), 0
+						for first := 0; first < n; first += full {
+							tiles := videoTiles(gtx, r, min(full, n-first), full)
+							seen += len(tiles)
+							for i, a := range tiles {
+								if a.Empty() || !a.In(r) || slices.ContainsFunc(tiles[:i], a.Overlaps) {
+									t.Fatalf("%dx%d, scale %v, banner %d, %d people: a tile at %v of %v", w, h, scale, banner, n, a, r)
+								}
+							}
+						}
+						if seen != n {
+							t.Fatalf("%dx%d, %d people: %d tiles", w, h, n, seen)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// Who is shown stays so when the window becomes large, which has more people on a page, and
+// small again.
+func TestVideoPageAcrossSizes(t *testing.T) {
+	e, _, _ := crowd(t, true, 20)
+	cameras(e)
+	settle(t, e, 589, 351)
+	draw := func(w, h int) {
+		for range 3 {
+			render(t, "", w, h, func(gtx C) { e.w.layout(gtx) })
+		}
+	}
+	draw(589, 351)
+	e.w.click("page-next").Click()
+	draw(589, 351)
+	if e.w.from != 6 {
+		t.Fatalf("the second page is from %d", e.w.from)
+	}
+	draw(1280, 800)
+	if got := e.w.pageOf(gridPage, 20); !e.w.large || got != 0 {
+		t.Errorf("large (%v), with who was shown on page %d", e.w.large, got)
+	}
+	draw(589, 351)
+	if e.w.large || e.w.from != 6 {
+		t.Errorf("small again, from %d", e.w.from)
 	}
 }

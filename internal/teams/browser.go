@@ -41,6 +41,7 @@ type Browser struct {
 	bound     map[string]bool // these bindings
 	notices   notices
 	callWin   string // the calls' window
+	called    bool   // and it was shown: somebody may be in a call in it
 	first     bool   // the profile is new: the viewer has to sign in
 	ended     chan struct{}
 	quit      chan struct{} // closed by Close
@@ -280,7 +281,7 @@ func (b *Browser) launch() error {
 	}
 	b.mu.Lock()
 	b.cmd, b.in, b.dead, b.ended, b.openedAt = cmd, in, nil, make(chan struct{}), time.Now()
-	b.session, b.target, b.callWin, b.boundTo, b.replacing = "", "", "", "", false
+	b.session, b.target, b.callWin, b.boundTo, b.called, b.replacing = "", "", "", "", false, false
 	if b.signing { // the one before ended with the sign-in up: they closed it, and are asked again
 		b.signing, b.shut = false, true
 	}
@@ -472,7 +473,7 @@ func (b *Browser) closed(target string) {
 	switch target {
 	case "":
 	case b.callWin:
-		b.callWin = ""
+		b.callWin, b.called = "", false
 	case b.target:
 		b.target, b.session = "", ""
 		if b.dead == nil && !b.closing && !b.signing && !b.replacing && !b.reviving && b.back != nil {
@@ -554,7 +555,7 @@ func (b *Browser) Again(ctx context.Context) bool {
 	b.turning.Lock()
 	defer b.turning.Unlock()
 	b.mu.Lock()
-	if b.reviving || b.closing || b.signing || b.callWin != "" || b.cmd == nil || b.dead != nil || b.back == nil {
+	if b.reviving || b.closing || b.signing || b.callWin != "" && b.called || b.cmd == nil || b.dead != nil || b.back == nil {
 		b.mu.Unlock()
 		return false
 	}

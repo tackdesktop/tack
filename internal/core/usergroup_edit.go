@@ -417,7 +417,11 @@ func (a *App) RemoveUsergroupMember(ctx context.Context, id, member string) erro
 			rest = append(rest, u)
 		}
 	}
-	return a.C.Call(slack.NoBackoff(ctx), "usergroups.users.update", url.Values{"usergroup": {id}, "users": {strings.Join(rest, ",")}}, nil)
+	p := url.Values{"usergroup": {id}, "users": {strings.Join(rest, ",")}}
+	if a.GroupsInPlaces() { // only who was seen in it can go
+		p.Set("shown", strings.Join(ids, ","))
+	}
+	return a.C.Call(slack.NoBackoff(ctx), "usergroups.users.update", p, nil)
 }
 
 // RemoveUsergroupChannel is removeUserGroupChannel (oXTE ru): the

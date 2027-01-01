@@ -668,6 +668,19 @@ func TestUsergroupWritesLikeSlack(t *testing.T) {
 	if f.Get("users") != fakeslack.SelfID+","+fakeslack.ProfileID || f.Has("team_id") {
 		t.Errorf("removeUserGroupMember %v", f)
 	}
+	if f.Has("shown") {
+		t.Errorf("Slack was told who was shown: %v", f)
+	}
+	// outside Slack only who was seen in it can go
+	a.NotSlack = true
+	a.S.SetGroupUsers(ws.ID, []string{fakeslack.SelfID, fakeslack.ProfileID}, false)
+	if err := a.RemoveUsergroupMember(ctx, ws.ID, fakeslack.ProfileID); err != nil {
+		t.Fatal(err)
+	}
+	if f := e.last("usergroups.users.update"); f.Get("users") != fakeslack.SelfID || f.Get("shown") != fakeslack.SelfID+","+fakeslack.ProfileID {
+		t.Errorf("without one of those shown: %v", f)
+	}
+	a.NotSlack = false
 	n := e.count("usergroups.users.update")
 	if err := a.RemoveUsergroupMember(ctx, ws.ID, "U0NOTHERE1"); err != nil || e.count("usergroups.users.update") != n {
 		t.Errorf("removing a non-member sent a call (%v)", err)

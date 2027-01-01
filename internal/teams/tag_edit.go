@@ -393,7 +393,7 @@ func (b *Bridge) tagDone(team string, err error, is func([]Tag) bool) error {
 	}
 	ctx, cancel := b.checking()
 	defer cancel()
-	got, e := b.remote.tags(ctx, team)
+	got, e := b.remote.tagCards(ctx, team)
 	if e != nil || !is(got) {
 		return err
 	}
@@ -445,21 +445,20 @@ func (b *Bridge) NewGroup(place, name, about string, users []string) (string, er
 func (b *Bridge) madeAnyway(t Team, name string, who []string, err error) (Tag, error) {
 	ctx, cancel := b.checking()
 	defer cancel()
-	before := b.tagChanges(t.ID)
-	got, e := b.remote.tags(ctx, t.ID)
+	got, e := b.remote.tagCards(ctx, t.ID)
 	if e != nil {
 		return Tag{}, err
 	}
 	i := slices.IndexFunc(got, func(g Tag) bool {
-		return strings.EqualFold(g.Name, name) && !slices.ContainsFunc(t.Tags, sameTag(g.ID)) &&
+		return strings.EqualFold(g.Name, name) && !slices.ContainsFunc(t.Tags, sameTag(g.ID)) && b.remote.fill(ctx, t.ID, &g) == nil &&
 			same(slices.DeleteFunc(slices.Clone(g.Members), func(m string) bool { return m == b.tenant.Self && !slices.Contains(who, m) }), who)
 	})
 	if i >= 0 && (unsure(err) || errors.As(err, new(noTag))) {
 		return got[i], nil
 	}
-	b.introduce(membersOf(got))
-	b.putTags(t.ID, got, before)
-	b.tellGroups()
+	if b.reread(ctx, t.ID) == nil {
+		b.tellGroups()
+	}
 	return Tag{}, err
 }
 
@@ -543,7 +542,7 @@ func (b *Bridge) EditGroup(id string, name, about *string) error {
 
 // tagNow is a tag as it is in Teams, with everybody in it.
 func (b *Bridge) tagNow(ctx context.Context, team, id string) (Tag, error) {
-	got, err := b.remote.tags(ctx, team)
+	got, err := b.remote.tagCards(ctx, team)
 	if err != nil {
 		return Tag{}, err
 	}
@@ -551,11 +550,7 @@ func (b *Bridge) tagNow(ctx context.Context, team, id string) (Tag, error) {
 	if i < 0 {
 		return Tag{}, &demo.Refusal{Code: refusedNoGroup, Err: errors.New("teams: o grupo não existe mais")}
 	}
-	is := got[i]
-	if is.partial {
-		is.Members, err = b.remote.tagMembers(ctx, b.remote.tagsOf(team), id)
-	}
-	return is, err
+	return got[i], b.remote.fill(ctx, team, &got[i])
 }
 
 // SetGroupUsers has who was shown in a group be users. It is what they changed of that which

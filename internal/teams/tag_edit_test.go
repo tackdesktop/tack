@@ -23,11 +23,17 @@ type tagsOnly struct {
 	deaf        bool   // it says yes to who comes in, and does nothing
 	fail        func() // what happens instead of a group being made, with no answer
 	wrote       []string
+	few         int      // a card has only the first of its people, when it isn't 0
+	asked       []string // the tags whose people were asked for
 }
 
 func (s *tagsOnly) card(t *rawTag) string {
+	members := t.Members
+	if s.few > 0 {
+		members = members[:min(s.few, len(members))]
+	}
 	return fmt.Sprintf(`{"tagId":%q,"tagName":%q,"tagDescription":%q,"version":%q,"memberCount":%d,"currentMemberIsPartOfTag":%v,"memberIds":["%s"]}`,
-		t.ID, t.Name, t.About, t.Version, len(t.Members), slices.Contains(t.Members, "8:orgid:me"), strings.Join(t.Members, `","`))
+		t.ID, t.Name, t.About, t.Version, len(t.Members), slices.Contains(t.Members, "8:orgid:me"), strings.Join(members, `","`))
 }
 
 func (s *tagsOnly) cards(of map[string]*rawTag) string {
@@ -88,6 +94,7 @@ func (s *tagsOnly) answer(method, at, body, version string) (int, string) {
 		if t == nil {
 			return 404, `"Tag not found"`
 		}
+		s.asked = append(s.asked, parts[1])
 		return 200, `{"members":[{"memberId":"` + strings.Join(t.Members, `"},{"memberId":"`) + `"}]}`
 	case method == "POST" && path == "tags" && s.fail != nil:
 		s.fail()
@@ -638,5 +645,38 @@ func TestTagWritesAllowed(t *testing.T) {
 	r.only = "19:x@thread.v2"
 	if r.allowedWrite("POST", base+"/tags") {
 		t.Error("allowed with one conversation only")
+	}
+}
+
+// In a team with many groups only the one that changes is read whole.
+func TestPeopleOfOneOfMany(t *testing.T) {
+	b, s, call := withGroups(t)
+	for i := range 40 {
+		id := fmt.Sprintf("many%d", i)
+		s.tags[id] = &rawTag{ID: id, Name: id, Version: "v", Members: []string{"8:orgid:me", ana, bia}}
+	}
+	s.few, s.asked = 1, nil
+	id := tagID(teamID, "tag1")
+	people := strings.Join([]string{demo.SelfID, b.userID(ana), b.userID(bia)}, ",")
+	if r := call("usergroups.users.update", "usergroup", id, "shown", people, "users", people); r["ok"] != true {
+		t.Fatal(r)
+	}
+	if r := call("usergroups.users.update", "usergroup", id, "shown", people, "users", b.userID(bia)); r["ok"] != true {
+		t.Fatal(r)
+	}
+	if got := s.tags["tag1"].Members; !same(got, []string{bia}) {
+		t.Errorf("it has %q", got)
+	}
+	for _, one := range s.asked {
+		if one != "tag1" {
+			t.Fatalf("the people of %q were asked for", s.asked)
+		}
+	}
+	s.lose = true
+	if r := call("usergroups.update", "usergroup", id, "name", "Outro nome"); r["ok"] != true || s.tags["tag1"].Name != "Outro nome" {
+		t.Errorf("%v, and it is %+v", r, s.tags["tag1"])
+	}
+	if slices.ContainsFunc(s.asked, func(one string) bool { return one != "tag1" }) {
+		t.Errorf("after an answer that was lost the people of %q were asked for", s.asked)
 	}
 }

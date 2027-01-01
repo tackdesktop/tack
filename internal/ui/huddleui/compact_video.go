@@ -44,6 +44,9 @@ func videoTiles(gtx C, r image.Rectangle, n, full int) []image.Rectangle {
 		if cols, cell = gridFit(in, full, widest, most(videoTileOne), least); full > cols {
 			cols, cell = gridFit(in, full, widest, most(videoTileMax), least)
 		}
+		if (full+cols-1)/cols*cell > in.Y { // the window is too low for them
+			cols, cell = gridFit(in, full, widest, most(videoTileMax), gap+1)
+		}
 		return cols, cell
 	}
 	theirs := 3
@@ -51,7 +54,7 @@ func videoTiles(gtx C, r image.Rectangle, n, full int) []image.Rectangle {
 		theirs = 2
 	}
 	cols, cell := fit(theirs)
-	if c, s := fit(videoPage); s*4 > cell*5 { // the window is too low for two rows, or high enough for more
+	if c, s := fit(videoPage); s*4 > cell*5 || cell < least && s > cell { // the window is too low for two rows, or high enough for more
 		cols, cell = c, s
 	}
 	rows := (n + cols - 1) / cols
@@ -73,8 +76,8 @@ func (w *window) videoPane(gtx C, g gallery, r image.Rectangle) {
 	if full == 0 {
 		return
 	}
-	w.page = max(0, min(w.page, (n+full-1)/full-1))
-	first := w.page * full
+	page := w.pageOf(full, n)
+	first := page * full
 	rad := gtx.Dp(videoRadius)
 	for i, tr := range videoTiles(gtx, r, min(full, n-first), full) {
 		if i += first; i < len(g.ps) {
@@ -83,11 +86,11 @@ func (w *window) videoPane(gtx C, g gallery, r image.Rectangle) {
 			w.inviteTileR(gtx, g.st.Invites[i-len(g.ps)], tr, rad)
 		}
 	}
-	if w.page > 0 {
-		w.pageButton(gtx, "page-prev", nsHuddles.T("Go to previous page"), first, nil, r, -1)
+	if page > 0 {
+		w.pageButton(gtx, "page-prev", nsHuddles.T("Go to previous page"), first, nil, r, -full)
 	}
 	if after := n - first - full; after > 0 {
-		w.pageButton(gtx, "page-next", nsHuddles.T("Go to next page"), after, nil, r, 1)
+		w.pageButton(gtx, "page-next", nsHuddles.T("Go to next page"), after, nil, r, full)
 	}
 }
 

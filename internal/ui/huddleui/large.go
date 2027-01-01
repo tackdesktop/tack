@@ -666,8 +666,7 @@ func (w *window) grid(gtx C, g gallery, r image.Rectangle) {
 		return
 	}
 	pages := (n + gridPage - 1) / gridPage
-	w.page = max(0, min(w.page, pages-1))
-	first, shown := w.page*gridPage, n
+	first, shown := w.pageOf(gridPage, n)*gridPage, n
 	area := r
 	if pages > 1 {
 		shown = gridPage // the tiles keep their size on the last page
@@ -694,50 +693,59 @@ func (w *window) grid(gtx C, g gallery, r image.Rectangle) {
 	}
 }
 
+// pageOf is the page of per people, out of n, that has the first of those who were shown:
+// the small window has fewer on one than the large, and who is shown stays so.
+func (w *window) pageOf(per, n int) int {
+	w.from = max(0, min(w.from, n-1))
+	return w.from / per
+}
+
 // pages is the grid's dots and its two buttons, with how many are before and
 // after this page and who.
 func (w *window) pages(gtx C, g gallery, n int, r image.Rectangle) {
 	dot, m := gtx.Dp(6), gtx.Dp(4)
 	x := r.Min.X + (r.Dx()-n*(dot+2*m))/2
+	page := w.pageOf(gridPage, g.len())
 	for i := range n {
 		cl := w.click("page:" + itoa(i))
 		if cl.Clicked(gtx) {
-			w.page = i
+			w.from = i * gridPage
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		b := image.Pt(dot+2*m, dot+2*m)
 		at(gtx, image.Pt(x+i*b.X, r.Max.Y-gtx.Dp(8)-b.Y), b, func(gtx C) D {
 			return button(gtx, cl, b, func(gtx C, _ bool) {
 				ink := theme.WithAlpha(hudWhite, 0x99)
-				if i == w.page {
+				if i == page {
 					ink = hudWhite
 				}
 				theme.RRect(gtx, image.Rect(m, m, m+dot, m+dot), dot/2, ink)
 			}, nil)
 		})
 	}
-	before := w.page * gridPage
+	before := page * gridPage
 	after := g.len() - before - gridPage
-	if w.page > 0 {
+	if page > 0 {
 		var who []string
 		for i := before - 1; i >= max(0, before-3); i-- {
 			who = append(who, g.user(i))
 		}
-		w.pageButton(gtx, "page-prev", nsHuddles.T("Go to previous page"), before, who, r, -1)
+		w.pageButton(gtx, "page-prev", nsHuddles.T("Go to previous page"), before, who, r, -gridPage)
 	}
 	if after > 0 {
 		var who []string
 		for i := before + gridPage; i < min(g.len(), before+gridPage+3); i++ {
 			who = append(who, g.user(i))
 		}
-		w.pageButton(gtx, "page-next", nsHuddles.T("Go to next page"), after, who, r, 1)
+		w.pageButton(gtx, "page-next", nsHuddles.T("Go to next page"), after, who, r, gridPage)
 	}
 }
 
-func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image.Rectangle, dir int) {
+// pageButton turns the page by people: to those before for a negative number.
+func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image.Rectangle, by int) {
 	cl := w.click(key)
 	if cl.Clicked(gtx) {
-		w.page += dir
+		w.from = max(0, w.from+by)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	num := itoa(n)
@@ -751,7 +759,7 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 	h := gtx.Dp(32)
 	sz := image.Pt(gtx.Dp(8+4+20)+faces+ns.X, h)
 	p := image.Pt(r.Min.X+gtx.Dp(8), r.Min.Y+(r.Dy()-h)/2)
-	if dir > 0 {
+	if by > 0 {
 		p.X = r.Max.X - gtx.Dp(8) - sz.X
 	}
 	at(gtx, p, sz, func(gtx C) D {
@@ -769,7 +777,7 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 			if len(who) == 0 {
 				x = gtx.Dp(10)
 			}
-			if dir < 0 {
+			if by < 0 {
 				at(gtx, image.Pt(gtx.Dp(2), 0), ic, func(gtx C) D { iconAt(gtx, ic, "chevron-left", 20, hudInk); return D{} })
 				x = gtx.Dp(2 + 20)
 			}
@@ -781,7 +789,7 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 			}
 			x += faces
 			at(gtx, image.Pt(x, (h-ns.Y)/2), ns, func(gtx C) D { return w.th.Label(gtx, 15, look, hudInk, num) })
-			if dir > 0 {
+			if by > 0 {
 				at(gtx, image.Pt(sz.X-gtx.Dp(2)-ic.X, 0), ic, func(gtx C) D { iconAt(gtx, ic, "chevron-right", 20, hudInk); return D{} })
 			}
 			return D{}
@@ -1058,7 +1066,7 @@ type largeUI struct {
 	shares    []string               // those this window has
 	seen      []string               // and those in windows of their own
 	expanded  bool                   // only the screen: Slack's isFullscreen
-	page      int
+	from      int                    // the first person of the page that is shown
 	stripList widget.List
 	zoom      zoom          // zoom.go
 	awake     time.Time     // the pointer last moved, or a key was pressed

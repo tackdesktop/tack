@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"gioui.org/io/key"
+
+	"github.com/some-du6e/clack/internal/i18n"
 )
 
 func TestShortcuts(t *testing.T) {
@@ -285,6 +287,13 @@ func testFilterSections(t *testing.T) {
 			if !strings.Contains(strings.ToLower(r.Title), "thread") {
 				t.Errorf("%q matched thread", r.Title)
 			}
+		}
+	}
+	i18n.SetLocale("pt-BR", nil)
+	defer i18n.SetLocale(i18n.EnUS, nil)
+	for _, words := range []string{"mensagem", "THREAD"} { // as it is shown, and as it is known
+		if CountShortcuts(FilterSections(secs, words)) == 0 {
+			t.Errorf("nothing for %q", words)
 		}
 	}
 	if len(FilterSections(secs, "zzzz")) != 0 {

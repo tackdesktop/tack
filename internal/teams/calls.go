@@ -330,6 +330,7 @@ func (b *Browser) Call(ctx context.Context, u string, hidden bool) error {
 	}
 	b.mu.Lock()
 	target, windowed := b.callWin, b.windowed
+	b.called = b.called || target != "" && !hidden
 	b.mu.Unlock()
 	if !windowed {
 		return ErrNoWindow
@@ -361,7 +362,7 @@ func (b *Browser) Call(ctx context.Context, u string, hidden bool) error {
 		return err
 	}
 	b.mu.Lock()
-	b.callWin = made.TargetID
+	b.callWin, b.called = made.TargetID, !hidden
 	b.mu.Unlock()
 	if hidden {
 		return nil

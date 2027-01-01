@@ -3200,7 +3200,7 @@ func (v *Activity) writeThen(fail string, f func(context.Context, *core.App) err
 		}
 		v.notes.mu.Lock()
 		if err != nil && fail != "" {
-			v.notes.msgs = append(v.notes.msgs, fail+friendlyErr(err))
+			v.notes.msgs = append(v.notes.msgs, i18n.L(fail)+friendlyErr(err))
 		}
 		switch {
 		case after == nil:

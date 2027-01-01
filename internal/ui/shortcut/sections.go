@@ -1,6 +1,10 @@
 package shortcut
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/some-du6e/clack/internal/i18n"
+)
 
 // The Keyboard Shortcuts pane's list: Slack's shortcutsData (boot-shared
 // vLSD qu, build 4d0c78085232), as the desktop app shows it. Keys are
@@ -434,7 +438,7 @@ func FilterSections(secs []Section, q string) []Section {
 	for _, s := range secs {
 		var rows []Shortcut
 		for _, r := range s.Shortcuts {
-			if r.Title != "" && strings.Contains(strings.ToLower(r.Title), q) {
+			if r.Title != "" && (strings.Contains(strings.ToLower(r.Title), q) || strings.Contains(strings.ToLower(i18n.L(r.Title)), q)) {
 				rows = append(rows, r)
 			}
 		}

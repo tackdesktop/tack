@@ -95,8 +95,8 @@ func TestLargeWindow(t *testing.T) {
 				e.w.click("page-next").Click()
 				render(t, "large-20-next"+name, 1280, 800, func(gtx C) { e.w.layout(gtx) })
 				render(t, "large-20-next"+name, 1280, 800, func(gtx C) { e.w.layout(gtx) })
-				if e.w.page != 1 {
-					t.Errorf("page %d", e.w.page)
+				if e.w.from != gridPage {
+					t.Errorf("the page from %d", e.w.from)
 				}
 			}
 		}

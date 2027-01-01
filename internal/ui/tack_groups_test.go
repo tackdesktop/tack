@@ -325,6 +325,10 @@ func TestTackJoinedPhrases(t *testing.T) {
 	if got := e.a.windowTitle(); !strings.Contains(got, "(canal)") || strings.Contains(got, "new item") {
 		t.Errorf("the window's title: %q", got)
 	}
+	e.a.Navigate("files")
+	if got := e.a.windowTitle(); !strings.HasPrefix(got, i18n.L("Files")+" - ") || i18n.L("Files") == "Files" {
+		t.Errorf("the title of a page: %q", got)
+	}
 	for src, want := range map[string]string{"In 20 minutes": "Em 20 minutos", "Copy member ID": "Copiar ID do membro", "In this DM": "Nesta DM", "Search results": "Resultados da busca"} {
 		if got := i18n.L(src); got != want {
 			t.Errorf("%q: %q", src, got)
