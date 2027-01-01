@@ -247,6 +247,18 @@ func (b *Bridge) filed(l folderList) {
 	}
 }
 
+// folderOrder is the order that a general list may have beside the folders. What
+// isn't a list of ids is none, and the rest of the answer stands.
+type folderOrder []string
+
+func (o *folderOrder) UnmarshalJSON(raw []byte) error {
+	var ids []string
+	if json.Unmarshal(raw, &ids) == nil {
+		*o = ids
+	}
+	return nil
+}
+
 func ownFolder(id string) func(rawFolder) bool {
 	return func(f rawFolder) bool { return f.Type == "UserCreated" && slackID("L", f.ID) == id }
 }

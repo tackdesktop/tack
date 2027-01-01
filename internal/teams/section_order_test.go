@@ -159,6 +159,8 @@ func TestDraggedOrderOutlivesTheList(t *testing.T) {
 			return 200, `{` + teams + `,"conversationFolders":{"folderHierarchyVersion":9,"conversationFolders":` + folders + `,"conversationFolderOrder":` + order + `}}`
 		case "beside":
 			return 200, `{` + teams + `,"conversationFolders":` + folders + `,"conversationFolderOrder":` + order + `}`
+		case "odd":
+			return 200, `{` + teams + `,"conversationFolders":` + folders + `,"conversationFolderOrder":{"fav":1}}`
 		}
 		return 200, `{` + teams + `,"conversationFolders":` + folders + `}`
 	}
@@ -171,8 +173,12 @@ func TestDraggedOrderOutlivesTheList(t *testing.T) {
 	if r := call("users.channelSections.set", "channel_section_id", slackID("L", "f2"), "next_channel_section_id", slackID("L", "f1")); r["ok"] != true {
 		t.Fatal(r)
 	}
-	for _, shape = range []string{"inside", "beside", "nowhere"} {
+	for _, shape = range []string{"inside", "beside", "odd", "nowhere"} {
+		asked := p.count("/api/v3/teams/users/me?")
 		b.refreshChannels(t.Context())
+		if p.count("/api/v3/teams/users/me?") == asked {
+			t.Fatal("the list wasn't read")
+		}
 		if got := only(sectionNames(call), func(n string) bool { return n == "Uma" || n == "Outra" }); !slices.Equal(got, []string{"Outra", "Uma"}) {
 			t.Errorf("the order is %s: %v", shape, got)
 		}

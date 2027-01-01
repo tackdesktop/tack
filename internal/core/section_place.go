@@ -288,3 +288,89 @@ func (a *App) sectionsLater() bool {
 	a.held.late = a.held.late || a.held.n > 0
 	return a.held.n > 0
 }
+
+// sectionsMissed is a list that couldn't be read: the next change reads it.
+func (a *App) sectionsMissed() {
+	a.held.mu.Lock()
+	a.held.late = true
+	a.held.mu.Unlock()
+}
+
+// The three below are what the service has already done, in the sidebar before
+// the list that says so is read.
+
+func (a *App) changeSections(f func([]slack.Section) []slack.Section) {
+	a.S.RLock()
+	secs := slices.Clone(a.S.Sections)
+	a.S.RUnlock()
+	if secs = f(secs); secs != nil {
+		a.S.SetSections(secs)
+		a.emit(Event{Type: "sidebar_changed"})
+	}
+}
+
+// sectionMade has s before s.Next, or where a new section goes without one:
+// over the first that isn't Starred.
+func (a *App) sectionMade(s slack.Section) {
+	a.changeSections(func(secs []slack.Section) []slack.Section {
+		at := func(id string) int { return slices.IndexFunc(secs, func(o slack.Section) bool { return o.ID == id }) }
+		if at(s.ID) >= 0 {
+			return nil
+		}
+		if at(s.Next) < 0 {
+			s.Next = ""
+			for _, o := range orderSections(secs) {
+				if o.Type != "stars" {
+					s.Next = o.ID
+					break
+				}
+			}
+		}
+		for i := range secs {
+			if secs[i].Next == s.Next {
+				secs[i].Next = s.ID
+			}
+		}
+		return append(secs, s)
+	})
+}
+
+func (a *App) sectionRenamed(id, name, emoji string) {
+	a.changeSections(func(secs []slack.Section) []slack.Section {
+		i := slices.IndexFunc(secs, func(s slack.Section) bool { return s.ID == id })
+		if i < 0 {
+			return nil
+		}
+		secs[i].Name, secs[i].Emoji = name, emoji
+		return secs
+	})
+}
+
+// sectionGone takes a section out, and its conversations to where they belong.
+func (a *App) sectionGone(id string) {
+	a.changeSections(func(secs []slack.Section) []slack.Section {
+		i := slices.IndexFunc(secs, func(s slack.Section) bool { return s.ID == id })
+		if i < 0 {
+			return nil
+		}
+		gone := secs[i]
+		secs = slices.Delete(secs, i, i+1)
+		for i := range secs {
+			s := &secs[i]
+			if s.Next == id {
+				s.Next = gone.Next
+			}
+			if a.HomeSection == nil {
+				continue
+			}
+			ids := slices.Clone(s.ChannelIDsPage.ChannelIDs)
+			for _, ch := range gone.ChannelIDsPage.ChannelIDs {
+				if home, _ := a.HomeSection(ch); home == s.ID && !slices.Contains(ids, ch) {
+					ids = append(ids, ch)
+				}
+			}
+			s.ChannelIDsPage.ChannelIDs, s.ChannelIDsPage.Count = ids, len(ids)
+		}
+		return secs
+	})
+}

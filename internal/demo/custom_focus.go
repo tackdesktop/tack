@@ -175,6 +175,14 @@ func (w *World) FocusAlong(until time.Time) {
 	w.paused(pause)
 }
 
+// NoOtherPause is the service pausing only for its own focus time: a pause that was to go on
+// after it was ended on another device, perhaps while the app was closed.
+func (w *World) NoOtherPause() {
+	if w.FocusIsAlong() {
+		w.goesUnder(time.Time{})
+	}
+}
+
 // focusPause is until when a focus mode that ends at at pauses.
 func focusPause(at int64) time.Time {
 	if at == focusForever {

@@ -333,3 +333,80 @@ func TestPutBack(t *testing.T) {
 		}
 	}
 }
+
+// A section made, renamed or deleted while a move is on its way is so at once,
+// also for what comes next: the list that says it is only read after the move.
+func TestSectionsChangedDuringAMove(t *testing.T) {
+	fs, a := bootFake(t)
+	ctx := slack.NoBackoff(context.Background())
+	s, _ := a.rawSection("L0FAKE01")
+	one, two := s.ChannelIDsPage.ChannelIDs[0], s.ChannelIDsPage.ChannelIDs[1]
+	out, gate := make(chan struct{}), make(chan struct{})
+	fs.SetHook(answering("users.channelSections.channels.bulkUpdate", func(f url.Values) (any, bool) {
+		if strings.Contains(f.Get("insert"), one) {
+			close(out)
+			<-gate
+		}
+		return nil, false
+	}))
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.MoveMany(ctx, []SectionItems{{"L0FAKE03", []string{one}}}, []SectionItems{{"L0FAKE01", []string{one}}})
+		done <- err
+	}()
+	<-out
+	before := func(id string) string {
+		a.S.RLock()
+		defer a.S.RUnlock()
+		at := ""
+		for _, s := range orderSections(a.S.Sections) {
+			if s.ID == id {
+				return at
+			}
+			at = s.ID
+		}
+		return "nowhere"
+	}
+	over := before("L0FAKE03")
+	id, err := a.CreateSection(ctx, "New", "", "L0FAKE03")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := before("L0FAKE03"); got != id || before(id) != over {
+		t.Errorf("the new one goes after %s, and the section it was put over goes after %s", before(id), got)
+	}
+	if err := a.SetSectionPref(ctx, id, "sort", "alpha"); err != nil {
+		t.Error(err)
+	}
+	if err := a.MoveToSection(ctx, id, []string{two}, nil); err != nil {
+		t.Fatalf("into the new one: %v", err)
+	}
+	if err := a.RenameSection(ctx, id, "Newer", ""); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := a.rawSection(id); s.Name != "Newer" || !slices.Contains(s.ChannelIDsPage.ChannelIDs, two) {
+		t.Errorf("renamed, with one in it: %+v", s)
+	}
+	gone, err := a.DeleteSection(ctx, id)
+	if _, still := a.rawSection(id); err != nil || still || before("L0FAKE03") != over {
+		t.Errorf("deleted (%v), it is still there: %v; the next goes after %s", err, still, before("L0FAKE03"))
+	}
+	back, err := a.UndoDeleteSection(ctx, gone)
+	if s, _ := a.rawSection(back); err != nil || !slices.Contains(s.ChannelIDsPage.ChannelIDs, two) {
+		t.Errorf("brought back (%v): %+v", err, s)
+	}
+	select {
+	case <-done:
+		t.Fatal("the move didn't last long enough")
+	default:
+	}
+	close(gate)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	s, _ = a.rawSection(back)
+	to, _ := a.rawSection("L0FAKE03")
+	if !slices.Contains(s.ChannelIDsPage.ChannelIDs, two) || !slices.Contains(to.ChannelIDsPage.ChannelIDs, one) || before("L0FAKE03") != back {
+		t.Errorf("after the move: %+v, %+v", s, to)
+	}
+}

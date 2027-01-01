@@ -506,7 +506,7 @@ func (b *Bridge) refreshChannels(ctx context.Context) {
 	var all struct {
 		Teams   []rawTeam       `json:"teams"`
 		Folders json.RawMessage `json:"conversationFolders"`
-		Order   []string        `json:"conversationFolderOrder"`
+		Order   folderOrder     `json:"conversationFolderOrder"`
 	}
 	q := request{what: "lista de canais", method: "GET", aud: audCSA, url: b.remote.csa + "/api/v3/teams/users/me?isPrefetch=false&enableMembershipSummary=true",
 		pick: `(body) => ({conversationFolders: body.conversationFolders, conversationFolderOrder: body.conversationFolderOrder, teams: (body.teams || []).map((team) => ({...team, channels: (team.channels || []).map(({lastMessage, ...rest}) => rest)}))})`}

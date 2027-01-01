@@ -185,6 +185,7 @@ func (b *Bridge) readOwn(ctx context.Context) {
 	}
 	moved := b.own.State != p.Own.State || !b.own.Until.Equal(p.Own.Until)
 	b.own.Standing = p.Own
+	fresh := time.Since(b.own.last) < time.Minute // what was asked here may not be told yet
 	b.mu.Unlock()
 	b.setNote(self, p)
 	b.setPresence(self, p.State, p.Quiet)
@@ -192,6 +193,9 @@ func (b *Bridge) readOwn(ctx context.Context) {
 		b.stands()
 	}
 	b.inFocusTime(ctx, p.Focus)
+	if p.Focus && p.Own.State != "DoNotDisturb" && b.remote.write && !fresh {
+		b.sess.World.NoOtherPause()
+	}
 	if !p.Focus && (p.Own.State != "DoNotDisturb" || b.sess.World.FocusIsAlong()) { // ended there, perhaps with Tack closed
 		b.sess.World.FocusOver(p.Own.quiet())
 	}

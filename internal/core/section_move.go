@@ -77,8 +77,7 @@ func (m SectionMove) Channels() []string {
 }
 
 // MoveToSectionRecord is MoveToSection, returning what moved.
-func (a *App) MoveToSectionRecord(ctx context.Context, id string, insert, remove []string) (SectionMove, error) {
-	var m SectionMove
+func (a *App) MoveToSectionRecord(ctx context.Context, id string, insert, remove []string) (m SectionMove, err error) {
 	s, ok := a.rawSection(id)
 	if !ok {
 		return m, errors.New("core: no such section")
@@ -129,7 +128,11 @@ func (a *App) MoveToSectionRecord(ctx context.Context, id string, insert, remove
 	if len(remove) > 0 {
 		rem = append(rem, SectionItems{id, remove})
 	}
+	a.holdSections()
+	defer func() { a.letSections(ctx, err) }()
+	back := a.moveHere(nil, nil, ins, rem)
 	if err := a.bulkUpdateSections(ctx, ins, rem); err != nil {
+		back(m)
 		return m, err
 	}
 	m.Insert, m.Remove = ins, rem

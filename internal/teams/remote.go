@@ -874,7 +874,7 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		Teams   []rawTeam       `json:"teams"`
 		Chats   []rawChat       `json:"chats"`
 		Folders json.RawMessage `json:"conversationFolders"`
-		Order   []string        `json:"conversationFolderOrder"`
+		Order   folderOrder     `json:"conversationFolderOrder"`
 	}
 	query := "/teams/users/me?isPrefetch=false&enableMembershipSummary=true"
 	if err := r.do(ctx, "lista de conversas", "GET", audCSA, r.csa+"/api/v3"+query, nil, &all); err != nil {

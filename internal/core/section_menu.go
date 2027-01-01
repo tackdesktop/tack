@@ -137,20 +137,24 @@ func (a *App) rawSection(id string) (slack.Section, bool) {
 // refreshSections re-reads users.channelSections.list and redraws the
 // sidebar, after a section write Slack accepted: the write itself moves
 // the journal first, so a list fetched before it (Boot's) can't undo it
-// while this read is out (store/journal.go).
-func (a *App) refreshSections(ctx context.Context) {
+// while this read is out (store/journal.go). It reports whether the sidebar
+// has that list: while a move is on its way (section_place.go) it comes later.
+func (a *App) refreshSections(ctx context.Context) bool {
 	a.S.NoteSectionsChanged()
 	if a.sectionsLater() {
-		return
+		return false
 	}
 	since := a.S.Seq()
 	secs, err := a.C.SectionsAll(ctx)
 	if err != nil {
-		return
+		a.sectionsMissed()
+		return false
 	}
-	if a.S.SetSectionsSince(secs, since) { // a newer list (another move's refresh) stays
-		a.emit(Event{Type: "sidebar_changed"})
+	if !a.S.SetSectionsSince(secs, since) { // a newer list (another move's refresh) stays
+		return false
 	}
+	a.emit(Event{Type: "sidebar_changed"})
+	return true
 }
 
 // SetSectionPref is setChannelSectionPrefByApi: pref is "sidebar" (the
@@ -239,7 +243,9 @@ func (a *App) CreateSection(ctx context.Context, name, emoji, next string) (stri
 	if r.ID == "" {
 		return "", errors.New("core: users.channelSections.create answered no section")
 	}
-	a.refreshSections(ctx)
+	if !a.refreshSections(ctx) { // what comes next needs it to be there
+		a.sectionMade(slack.Section{ID: r.ID, Name: name, Emoji: emoji, Type: "standard", Next: next})
+	}
 	return r.ID, nil
 }
 
@@ -249,7 +255,9 @@ func (a *App) RenameSection(ctx context.Context, id, name, emoji string) error {
 	if err := a.C.Call(ctx, "users.channelSections.set", p, nil); err != nil {
 		return err
 	}
-	a.refreshSections(ctx)
+	if !a.refreshSections(ctx) {
+		a.sectionRenamed(id, name, emoji)
+	}
 	return nil
 }
 
@@ -268,7 +276,9 @@ func (a *App) DeleteSection(ctx context.Context, id string) (DeletedSection, err
 	if err != nil && !isCode(err, "section_not_found") {
 		return d, err
 	}
-	a.refreshSections(ctx)
+	if !a.refreshSections(ctx) {
+		a.sectionGone(id)
+	}
 	return d, nil
 }
 
