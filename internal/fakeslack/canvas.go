@@ -923,6 +923,9 @@ func (s *Server) filesPri(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/files-pri/")
 	key, tail, _ := strings.Cut(rest, "/")
 	_, id, _ := strings.Cut(key, "-")
+	if s.serveUpload(w, r, key) { // a draft's file (drafts_keep.go)
+		return
+	}
 	if kind, _, _ := strings.Cut(tail, "/"); kind == "csv" || kind == "json" {
 		if s.serveListDownload(w, r, id, kind) { // lists.go
 			return

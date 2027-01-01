@@ -101,11 +101,7 @@ func (a *Archive) read(conv string) []rawMessage {
 }
 
 func (a *Archive) open(b []byte, name string) ([]rawMessage, error) {
-	n := a.aead.NonceSize()
-	if len(b) < n {
-		return nil, errors.New("short")
-	}
-	plain, err := a.aead.Open(nil, b[:n], b[n:], []byte(name))
+	plain, err := a.unseal(b, name)
 	if err != nil {
 		return nil, err
 	}
@@ -127,13 +123,26 @@ func (a *Archive) write(conv string, raws []rawMessage) error {
 	if err := z.Close(); err != nil {
 		return err
 	}
-	name := a.name(conv)
-	nonce := make([]byte, a.aead.NonceSize())
+	return a.seal(a.name(conv), buf.Bytes())
+}
+
+func (a *Archive) unseal(b []byte, name string) ([]byte, error) {
+	n := a.aead.NonceSize()
+	if len(b) < n {
+		return nil, errors.New("short")
+	}
+	return a.aead.Open(nil, b[:n], b[n:], []byte(name))
+}
+
+// seal writes plain in the file name, which it can't be moved from.
+func (a *Archive) seal(name string, plain []byte) error {
+	nonce := make([]byte, a.aead.NonceSize(), a.aead.NonceSize()+len(plain)+a.aead.Overhead())
 	if _, err := rand.Read(nonce); err != nil {
 		return err
 	}
 	path := filepath.Join(a.dir, name)
-	if err := os.WriteFile(path+".tmp", a.aead.Seal(nonce, nonce, buf.Bytes(), []byte(name)), 0o600); err != nil {
+	if err := os.WriteFile(path+".tmp", a.aead.Seal(nonce, nonce, plain, []byte(name)), 0o600); err != nil {
+		_ = os.Remove(path + ".tmp")
 		return err
 	}
 	return os.Rename(path+".tmp", path)

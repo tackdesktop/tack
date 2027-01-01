@@ -32,15 +32,27 @@ func (t *tackRun) keepMessages() {
 	if err != nil {
 		log.Printf("teams: sem cache de mensagens: %v", err)
 		_ = os.RemoveAll(dir)
+		_ = t.keepDrafts(nil)
 		return
 	}
+	t.sealed = key
+	drafts := key
 	if !(keeping{t}).On() {
 		_ = t.archive.Wipe()
+		drafts = nil
+	}
+	if err := t.keepDrafts(drafts); err != nil {
+		log.Printf("teams: arquivos de rascunhos: %v", err)
 	}
 	t.bridge.KeepMessages(t.ctx, t.archive)
 	if err := t.bridge.KeepCalls(filepath.Join(t.start.dir, "calls"), key); err != nil {
 		log.Printf("teams: transcrições: %v", err)
 	}
+}
+
+// keepDrafts keeps the files of drafts with that key, or none of them without it.
+func (t *tackRun) keepDrafts(key []byte) error {
+	return t.bridge.KeepDraftFiles(filepath.Join(t.start.dir, "drafts"), key)
 }
 
 // keeping is the answer in Preferences to keeping messages on this computer.
@@ -59,12 +71,12 @@ func (k keeping) Set(on bool) error {
 		if err := os.Remove(k.file()); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		return k.t.archive.Reopen()
+		return errors.Join(k.t.archive.Reopen(), k.t.keepDrafts(k.t.sealed))
 	}
 	if err := os.WriteFile(k.file(), nil, 0o600); err != nil {
 		return err
 	}
-	return k.t.archive.Wipe()
+	return errors.Join(k.t.archive.Wipe(), k.t.keepDrafts(nil))
 }
 
 const (

@@ -1,8 +1,13 @@
 package fakeslack
 
 import (
+	"bytes"
+	"net/http"
+	"net/url"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -75,4 +80,130 @@ func (s *Server) DraftSent(id string) {
 	obj := s.draftJSON(d)
 	s.draftMu.Unlock()
 	s.Push(map[string]any{"type": "draft_send", "draft_id": id, "draft": obj, "event_ts": strconv.FormatInt(time.Now().Unix(), 10) + ".000200"})
+}
+
+// KeptFile is what is noted of a draft's file to have it again in another run. Its
+// bytes are somewhere else, under the name At.
+type KeptFile struct {
+	Name    string `json:"name"`
+	Title   string `json:"title,omitempty"`
+	Type    string `json:"type,omitempty"`
+	Snippet string `json:"snippet,omitempty"`
+	Subtype string `json:"subtype,omitempty"`
+	Size    int64  `json:"size"`
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
+	Millis  int64  `json:"millis,omitempty"`
+	At      string `json:"at"`
+}
+
+func (f *UploadedFile) bytes() []byte {
+	if f.data == nil && f.read != nil {
+		return f.read()
+	}
+	return f.data
+}
+
+func (f *UploadedFile) duration() int64 {
+	if f.data == nil {
+		return f.millis
+	}
+	return mp4DurationMS(f.data)
+}
+
+// At is where the file's bytes are kept, "" when they aren't.
+func (f UploadedFile) At() string { return f.at }
+
+// FileKept says where a file's bytes are kept from now on; "" is nowhere, and then
+// those that were only there are held here.
+func (s *Server) FileKept(id, at string) {
+	up, ok := s.File(id)
+	if !ok {
+		return
+	}
+	var held []byte
+	if at == "" && up.data == nil && up.read != nil {
+		held = up.read()
+	}
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	if f := s.files[id]; f != nil {
+		f.at = at
+		if held != nil && f.read != nil {
+			f.data, f.read = held, nil
+		}
+	}
+}
+
+// Note is what to note of a file that is kept.
+func (f UploadedFile) Note() KeptFile {
+	return KeptFile{Name: f.Name, Title: f.Title, Type: f.PartType, Snippet: f.URLArgs.Get("snippet_type"),
+		Subtype: firstSet(f.CompleteSubtype, f.Subtype), Size: f.Size, Width: f.W, Height: f.H, Millis: f.duration(), At: f.at}
+}
+
+// KeepFile has a file of another run again, under a new id. read gets its bytes.
+func (s *Server) KeepFile(k KeptFile, read func() []byte) string {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	f := &UploadedFile{ID: s.newID("F"), Name: k.Name, Title: k.Title, Size: k.Size, Subtype: k.Subtype, CompleteSubtype: k.Subtype,
+		PartType: k.Type, PartName: k.Name, W: k.Width, H: k.Height, Bytes: int(k.Size), Completed: true, Processed: true,
+		URLArgs: url.Values{}, at: k.At, read: read, millis: k.Millis}
+	if k.Snippet != "" {
+		f.URLArgs.Set("snippet_type", k.Snippet)
+	}
+	s.files[f.ID] = f
+	return f.ID
+}
+
+// DropFiles takes out of the drafts the files that lost says are gone, and the drafts
+// that had nothing else.
+func (s *Server) DropFiles(lost func(f UploadedFile) bool) {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	for _, d := range s.drafts {
+		if d.IsDeleted || d.IsSent || len(d.FileIDs) == 0 {
+			continue
+		}
+		d.FileIDs = slices.DeleteFunc(slices.Clone(d.FileIDs), func(id string) bool {
+			f := s.files[id]
+			return f == nil || lost(*f)
+		})
+		if len(d.FileIDs) == 0 && !d.Written() {
+			d.IsDeleted = true
+		}
+	}
+}
+
+// Written reports whether the draft says something, besides its files.
+func (d Draft) Written() bool { return bytes.Contains(d.Blocks, []byte(`"text"`)) }
+
+// uploadedPicture is what raw shows of a file that was uploaded as a picture, which needs
+// no request.
+func (s *Server) uploadedPicture(raw string) []byte {
+	rest, ok := strings.CutPrefix(raw, s.URL+"img/")
+	_, name, _ := strings.Cut(rest, "/")
+	id, png := strings.CutSuffix(name, ".png")
+	if !ok || !png {
+		return nil
+	}
+	if f, ok := s.File(id); ok && f.W > 0 {
+		return f.bytes()
+	}
+	return nil
+}
+
+// serveUpload answers a request for an uploaded file, which a draft's tile plays.
+func (s *Server) serveUpload(w http.ResponseWriter, r *http.Request, id string) bool {
+	f, ok := s.File(id)
+	if !ok {
+		return false
+	}
+	b := f.bytes()
+	if b == nil {
+		return false
+	}
+	mt, _, _ := f.types()
+	w.Header().Set("Content-Type", mt)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+	return true
 }

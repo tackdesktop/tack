@@ -38,6 +38,7 @@ import (
 // nothing of it is saved.
 type tackRun struct {
 	archive *teams.Archive // nil: no messages stay on disk
+	sealed  []byte         // the key of what is kept
 	creds   slack.Creds
 	name    string // the company's
 	bridge  *teams.Bridge
@@ -233,7 +234,7 @@ func (t *tackRun) open() error {
 		b.WarmCall = func() { win("", true) }
 	}
 	if b.Keep(filepath.Join(t.start.dir, "state.json")) { // somebody else's
-		for _, n := range []string{"messages", "calls"} {
+		for _, n := range []string{"messages", "calls", "drafts"} {
 			if err := os.RemoveAll(filepath.Join(t.start.dir, n)); err != nil {
 				return err
 			}
@@ -338,7 +339,7 @@ func finishSignOut(dir string) error {
 	if _, err := os.Stat(mark); err != nil {
 		return nil
 	}
-	names := []string{"browser", "messages", "calls", "agent", "cache", "backgrounds", "list.json", "state.json"}
+	names := []string{"browser", "messages", "calls", "drafts", "agent", "cache", "backgrounds", "list.json", "state.json"}
 	aside, _ := filepath.Glob(filepath.Join(dir, "state-*.json")) // of accounts that were here before
 	for _, f := range aside {
 		names = append(names, filepath.Base(f))

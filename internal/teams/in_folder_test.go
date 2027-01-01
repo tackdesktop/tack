@@ -29,7 +29,7 @@ func TestInFolder(t *testing.T) {
 		case strings.Contains(u, "/items/3/"):
 			return 200, `{"value":[]}`
 		}
-		return 200, `{"@odata.nextLink":"https://graph.microsoft.com/v1.0/drives/b!dr/items/01ROOT/children?$top=200&$skiptoken=abc","value":[
+		return 200, `{"@odata.nextLink":"https://other.example/v1.0/drives('b!dr')/items('01ROOT')/children?$top=200&$skiptoken=abc","value":[
 			{"id":"1","name":"Acordo.docx","size":10,"webUrl":"https://contoso.sharepoint.com/Acordo.docx","lastModifiedDateTime":"2026-02-01T10:00:00Z","createdBy":{"user":{"id":"me"}},"lastModifiedBy":{"user":{"id":"ana"}}},
 			{"id":"3","name":"Atas","webUrl":"https://contoso.sharepoint.com/Atas","folder":{"childCount":2}},
 			{"id":"4","name":"x.txt","webUrl":"javascript:alert(1)"}]}`
@@ -63,6 +63,9 @@ func TestInFolder(t *testing.T) {
 	if names, more, _ = read("", "", more); names != "z.txt" || more != "" {
 		t.Errorf("then %q, more %q", names, more)
 	}
+	if last := asked[len(asked)-1]; last != "GET https://graph.microsoft.com/v1.0/drives/b!dr/items/01ROOT/children?$top=200&$skiptoken=abc" {
+		t.Errorf("more was asked of %s", last)
+	}
 	if names, _, web = read("3", "", ""); names != "" || web != "" {
 		t.Errorf("inside: %q at %q", names, web)
 	}
@@ -76,15 +79,8 @@ func TestInFolder(t *testing.T) {
 		t.Errorf("the channel's folder was asked for %d times", n)
 	}
 	n := len(asked)
-	for what, c := range map[string][4]string{
-		"a chat":               {dm, "", "", ""},
-		"another folder's":     {ch, "3", "", "https://graph.microsoft.com/v1.0/drives/b!dr/items/01ROOT/children?$skiptoken=a"},
-		"another site's":       {ch, "", "", "https://example.com/v1.0/drives/b!dr/items/01ROOT/children?$skiptoken=a"},
-		"one that says it all": {ch, "", "", "https://u@graph.microsoft.com/v1.0/drives/b!dr/items/01ROOT/children"},
-	} {
-		if _, _, _, err := b.InFolder(ctx, c[0], c[1], c[2], c[3]); err == nil {
-			t.Errorf("%s was read", what)
-		}
+	if _, _, _, err := b.InFolder(ctx, dm, "", "", ""); err == nil {
+		t.Error("a chat's was read")
 	}
 	if len(asked) != n {
 		t.Errorf("asked %v", asked[n:])

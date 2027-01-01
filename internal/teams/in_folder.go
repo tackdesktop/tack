@@ -33,7 +33,7 @@ func (b *Bridge) InFolder(ctx context.Context, ch, id, words, next string) (list
 	conv, ok := b.convOf(ch)
 	_, t, channel := b.channel(ch)
 	if channel && b.remote == nil {
-		return madeUpFolder(id, words), "", "", nil
+		return madeUpFolder(id, words), "", "https://contoso.example/files", nil
 	}
 	if !ok || !channel || t.Group == "" || b.remote == nil {
 		return nil, "", "", errNotHere
@@ -50,16 +50,12 @@ func (b *Bridge) InFolder(ctx context.Context, ch, id, words, next string) (list
 	if id != "" { // its page came with the folder it is in
 		at, web = drive+"/items/"+url.PathEscape(id), ""
 	}
-	ask := at + "/children?$top=" + shelfPage + "&$orderby=name&$select=" + folderFields
-	words = strings.Join(strings.Fields(strings.ReplaceAll(words, "/", " ")), " ")
-	switch {
-	case next != "":
-		if !goesOn(next, at) {
-			return nil, "", "", errNotHere
-		}
-		ask = next
-	case words != "":
-		ask = at + "/search(q='" + url.PathEscape(strings.ReplaceAll(words, "'", "''")) + "')?$top=" + shelfPage + "&$select=" + folderFields
+	ask, query := at+"/children", "$top="+shelfPage+"&$orderby=name&$select="+folderFields
+	if words = strings.Join(strings.Fields(strings.ReplaceAll(words, "/", " ")), " "); words != "" {
+		ask, query = at+"/search(q='"+url.PathEscape(strings.ReplaceAll(words, "'", "''"))+"')", "$top="+shelfPage+"&$select="+folderFields
+	}
+	if next != "" {
+		query = next
 	}
 	var got struct {
 		Value []struct {
@@ -75,7 +71,7 @@ func (b *Bridge) InFolder(ctx context.Context, ch, id, words, next string) (list
 		} `json:"value"`
 		Next string `json:"@odata.nextLink"`
 	}
-	if err := b.remote.do(ctx, "pasta", http.MethodGet, audGraph, ask, nil, &got); err != nil {
+	if err := b.remote.do(ctx, "pasta", http.MethodGet, audGraph, ask+"?"+query, nil, &got); err != nil {
 		if id == "" { // the channel may have another by now
 			b.mu.Lock()
 			delete(b.roots, ch)
@@ -113,8 +109,8 @@ func (b *Bridge) InFolder(ctx context.Context, ch, id, words, next string) (list
 			return 1
 		})
 	}
-	if goesOn(got.Next, at) {
-		more = got.Next
+	if u, err := url.Parse(got.Next); err == nil { // where it is is known: only what it asks for is taken
+		more = u.RawQuery
 	}
 	return list, more, web, nil
 }
@@ -140,11 +136,4 @@ func (b *Bridge) rootOf(ctx context.Context, ch, group, conv string) (r channelR
 	b.roots[ch] = r
 	b.mu.Unlock()
 	return r, nil
-}
-
-// goesOn is whether next, as the service gave it, is more of the folder at.
-func goesOn(next, at string) bool {
-	n, err := url.Parse(next)
-	a, bad := url.Parse(at)
-	return err == nil && bad == nil && n.Scheme == a.Scheme && n.Host == a.Host && n.User == nil && strings.HasPrefix(n.Path, a.Path+"/")
 }

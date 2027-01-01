@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
@@ -41,6 +42,7 @@ type cfFolderBrowser struct {
 	taken bool   // and its answer is in items
 	back  bool   // the list goes where it was left
 	kind  widget.Clickable
+	web   widget.Clickable
 }
 
 func (b *cfFolderBrowser) here() *cfPlace { return b.way[len(b.way)-1] }
@@ -145,6 +147,9 @@ func (v *ChannelFiles) updateFolders(gtx C) {
 		b.back = false
 		v.list.Position = b.here().at
 	}
+	if b.web.Clicked(gtx) && len(b.way) > 0 && b.here().web != "" {
+		v.openLink(b.here().web)
+	}
 	for i, p := range b.way {
 		if p.crumb.Clicked(gtx) {
 			v.backTo(i)
@@ -236,6 +241,12 @@ func (v *ChannelFiles) folderRows() []cfRow {
 func (v *ChannelFiles) wayRow(gtx C) D {
 	b := &v.folders
 	w := gtx.Constraints.Max.X
+	open := nsFiles.T("Open in browser")
+	if b.here().web == "" {
+		open = ""
+	} else {
+		w -= v.th.Measure(gtx, 13, wReg, open) + gtx.Dp(16)
+	}
 	sep := gtx.Dp(16 + 2*4)
 	width := func(p *cfPlace, last bool) int {
 		if last {
@@ -260,6 +271,17 @@ func (v *ChannelFiles) wayRow(gtx C) D {
 		from++
 	}
 	var ch []layout.FlexChild
+	link := func(gtx C, c *widget.Clickable, size unit.Sp, label string) D {
+		return c.Layout(gtx, func(gtx C) D {
+			pointerCursor(gtx)
+			d := v.label(gtx, size, wReg, v.p.Link, label)
+			if c.Hovered() {
+				y := d.Size.Y - gtx.Dp(2)
+				fill(gtx, image.Rect(0, y, d.Size.X, y+max(1, gtx.Dp(1))), v.p.Link)
+			}
+			return d
+		})
+	}
 	crumb := func(p *cfPlace, label string, last bool) {
 		if len(ch) > 0 {
 			ch = append(ch, layout.Rigid(func(gtx C) D {
@@ -273,17 +295,7 @@ func (v *ChannelFiles) wayRow(gtx C) D {
 			}))
 			return
 		}
-		ch = append(ch, layout.Rigid(func(gtx C) D {
-			return p.crumb.Layout(gtx, func(gtx C) D {
-				pointerCursor(gtx)
-				d := v.label(gtx, 15, wReg, v.p.Link, label)
-				if p.crumb.Hovered() {
-					y := d.Size.Y - gtx.Dp(2)
-					fill(gtx, image.Rect(0, y, d.Size.X, y+max(1, gtx.Dp(1))), v.p.Link)
-				}
-				return d
-			})
-		}))
+		ch = append(ch, layout.Rigid(func(gtx C) D { return link(gtx, &p.crumb, 15, label) }))
 	}
 	for i, p := range b.way {
 		switch {
@@ -292,6 +304,9 @@ func (v *ChannelFiles) wayRow(gtx C) D {
 		case i == from-1:
 			crumb(p, "…", false)
 		}
+	}
+	if open != "" {
+		ch = append(ch, hgap(16), layout.Rigid(func(gtx C) D { return link(gtx, &b.web, 13, open) }))
 	}
 	return layout.Inset{Top: 4, Bottom: 12, Left: 2}.Layout(gtx, func(gtx C) D { return row(gtx, layout.Middle, ch...) })
 }

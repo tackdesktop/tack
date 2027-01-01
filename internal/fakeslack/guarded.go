@@ -30,7 +30,14 @@ func (s *Server) tokenOK(method string, form url.Values, edge map[string]json.Ra
 	return s.tokenIs(t)
 }
 
-// serveGuarded answers calls, the socket and pictures, and nothing else.
+// cookieOK is whether a request for a file is the client's own.
+func (s *Server) cookieOK(r *http.Request) bool {
+	c, err := r.Cookie("d")
+	return err == nil && s.tokenIs(c.Value)
+}
+
+// serveGuarded answers calls, the socket, pictures and the files of drafts, and nothing
+// else.
 func (s *Server) serveGuarded(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
@@ -43,6 +50,10 @@ func (s *Server) serveGuarded(w http.ResponseWriter, r *http.Request) {
 		s.ws(w, r)
 	case strings.HasPrefix(r.URL.Path, "/img/") && r.Method == http.MethodGet:
 		s.picture(w, r)
+	case strings.HasPrefix(r.URL.Path, "/files-pri/") && r.Method == http.MethodGet && s.cookieOK(r):
+		if id, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/files-pri/"), "/"); !s.serveUpload(w, r, id) {
+			http.NotFound(w, r)
+		}
 	default:
 		http.NotFound(w, r)
 	}

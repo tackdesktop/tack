@@ -1078,7 +1078,11 @@ func (w *World) uploads(ids []string) (files []Upload, ok bool) {
 		if !ok {
 			return nil, false
 		}
-		files = append(files, Upload{Name: orStr(up.Title, up.Name), Subtype: orStr(up.CompleteSubtype, up.Subtype), Data: up.Data(), Width: up.W, Height: up.H})
+		data := up.Data()
+		if len(data) == 0 && up.Size > 0 { // kept for another run, and no longer there
+			return nil, false
+		}
+		files = append(files, Upload{Name: orStr(up.Title, up.Name), Subtype: orStr(up.CompleteSubtype, up.Subtype), Data: data, Width: up.W, Height: up.H})
 	}
 	return files, true
 }
@@ -1201,7 +1205,7 @@ type state struct {
 	Prefs map[string]any `json:"prefs"`
 	Saved []savedState   `json:"saved"`
 	// Drafts are the ones not sent; the scheduled are the service's.
-	Drafts   []fakeslack.Draft    `json:"drafts,omitempty"`
+	Drafts   []keptDraft          `json:"drafts,omitempty"`
 	Threads  map[string]threadSub `json:"threads,omitempty"`
 	Activity map[string]int64     `json:"activity,omitempty"`
 	Cleared  map[string]int64     `json:"cleared,omitempty"`
@@ -1223,14 +1227,8 @@ type savedState struct {
 func (w *World) State(owner string) ([]byte, error) {
 	st := state{Owner: owner, Prefs: w.fs.Prefs()}
 	for _, d := range w.fs.KeptDrafts() {
-		if len(d.FileIDs) > 0 { // the files go with this run; what was written stays
-			d.FileIDs = nil
-			if !bytes.Contains(d.Blocks, []byte(`"text"`)) {
-				continue
-			}
-		}
-		if d.DateScheduled == 0 {
-			st.Drafts = append(st.Drafts, d)
+		if k := w.noteDraft(d); d.DateScheduled == 0 && (len(d.FileIDs) == 0 || len(k.Files) > 0 || d.Written()) {
+			st.Drafts = append(st.Drafts, k)
 		}
 	}
 	w.mu.Lock()
@@ -1254,7 +1252,7 @@ func (w *World) Restore(raw []byte) error {
 	}
 	w.fs.SetPrefs(st.Prefs)
 	for _, d := range st.Drafts {
-		w.fs.KeepDraft(d)
+		w.keepDraft(d)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

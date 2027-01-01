@@ -86,7 +86,7 @@ func (p *prefsModal) keepingRow(f *prefsForm) {
 	}
 	on := k.On()
 	f.option("keeping", quickText("Keep recent messages on this computer", "Guardar mensagens recentes neste computador"),
-		quickText("Encrypted, so conversations open at once. Turning this off deletes them.", "Criptografadas, para as conversas abrirem na hora. Desligar apaga todas."), on, false, func() {
+		quickText("Encrypted, so conversations open at once, and the files of your drafts with them. Turning this off deletes them.", "Criptografadas, para as conversas abrirem na hora, e com elas os arquivos dos seus rascunhos. Desligar apaga tudo."), on, false, func() {
 			if err := k.Set(!on); err != nil {
 				log.Printf("ui: keeping recent messages: %v", err)
 			}

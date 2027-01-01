@@ -36,6 +36,7 @@ type World struct {
 	// noting is held while the service is given a status: the last to be chosen is
 	// the last it gets. Before mu.
 	noting sync.Mutex
+	files  FileStore // of drafts; nil: they go with this run (custom_drafts.go)
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

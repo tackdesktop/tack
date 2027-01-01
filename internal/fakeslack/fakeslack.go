@@ -952,7 +952,7 @@ const (
 // the fake.
 func (s *Server) Creds() slack.Creds {
 	if t := s.Size.Token; t != "" {
-		return slack.Creds{Token: t, Cookie: "xoxd-fake", Team: TeamID, EnterpriseToken: t,
+		return slack.Creds{Token: t, Cookie: t, Team: TeamID, EnterpriseToken: t,
 			EnterpriseID: EnterpriseID, UserID: SelfID, TeamURL: s.URL, EnterpriseURL: s.URL}
 	}
 	if s.OffGrid {
@@ -2537,6 +2537,9 @@ func (s *Server) WriteCreds(path string) error {
 func (s *Server) Fetch(ctx context.Context, raw string) ([]byte, error) {
 	if !strings.HasPrefix(raw, s.URL) {
 		raw = s.URL + "img/64x64/ext/" + url.PathEscape(raw)
+	}
+	if b := s.uploadedPicture(raw); b != nil {
+		return b, nil
 	}
 	req, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
 	if err != nil {

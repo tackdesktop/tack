@@ -78,7 +78,7 @@
 | Menu bar icon and Dock menu: unread, presence, pause (macOS) | 🧪 |
 | Activity: mentions, replies, reactions | ✅ |
 | Saved messages, on every device | ✅ |
-| Drafts, reminders | 🟡 only in Tack |
+| Drafts, reminders | 🟡 only in Tack; the files of a draft are there again after Tack is closed 🧪 |
 | Quiet hours | 🧪 they silence Tack; Teams has its own on the phone |
 
 ## You and other people
@@ -102,6 +102,7 @@
 | Your sections and favorites, kept in Teams | ✅ reading, making, renaming and deleting them; 🧪 moving conversations between them |
 | A conversation's files and links, in a tab next to its messages | 🧪 as far back as you scroll |
 | A channel's folder in SharePoint, in its Files tab | ✅ the 200 changed last |
+| The folders in it: going into them and back, searching from there down, downloading | 🧪 |
 | A channel's people | ✅ |
 | The apps and pages pinned to a channel, in its Bookmarks tab | ✅ reading them; opening one 🧪 |
 | Add people to a team, for its owners | 🧪 |

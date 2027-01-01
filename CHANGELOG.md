@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.22
+
+**Files**
+
+- **Files & links** of a channel has **Folders**: the folders of the team's site, as they are there. You go into one, see where you are and go back, search from there down, and download or copy the link of what is in it. The tab had only the files that changed last.
+- What you attached to a message and didn't send is there again after Tack is closed, as what you wrote already was: files, pictures, and a clip you recorded. They are kept encrypted, up to 500 MB in all, and only while **Keep recent messages on this computer** is on.
+
 ## 0.9.21
 
 **Video clips**

@@ -85,6 +85,10 @@ type UploadedFile struct {
 	PartType     string
 	CompleteArgs url.Values
 	data         []byte
+	// a file of an earlier run (drafts_keep.go)
+	at     string
+	read   func() []byte
+	millis int64
 }
 
 // SharedFiles is one files.share call.
@@ -116,7 +120,7 @@ func (f *UploadedFile) object(base string) map[string]any {
 		// it audio/mp4
 		o["subtype"], o["media_display_type"] = sub, "audio"
 		o["mimetype"], o["filetype"], o["pretty_type"] = "audio/mp4", "m4a", "MPEG 4 Audio"
-		if ms := mp4DurationMS(f.data); ms > 0 {
+		if ms := f.duration(); ms > 0 {
 			o["duration_ms"] = ms
 		}
 	}
@@ -613,14 +617,14 @@ func (s *Server) Uploads() []UploadedFile {
 }
 
 // Data is the file part the upload POST carried (a copy).
-func (f UploadedFile) Data() []byte { return append([]byte(nil), f.data...) }
+func (f UploadedFile) Data() []byte { return append([]byte(nil), f.bytes()...) }
 
 // Forget lets go of a file's bytes: whoever it was for has them.
 func (s *Server) Forget(id string) {
 	s.draftMu.Lock()
 	defer s.draftMu.Unlock()
 	if up := s.files[id]; up != nil {
-		up.data = nil
+		up.data, up.read = nil, nil
 		s.imgMu.Lock()
 		delete(s.imgs, up.imgPath())
 		s.imgMu.Unlock()

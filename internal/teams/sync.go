@@ -394,6 +394,11 @@ func OwnState(path, owner string) string {
 func (b *Bridge) save() {
 	b.saveMu.Lock()
 	defer b.saveMu.Unlock()
+	if b.statePath != "" {
+		if err := b.sess.World.StoreFiles(); err != nil {
+			log.Printf("teams: arquivos de rascunhos: %v", err)
+		}
+	}
 	raw, err := b.sess.World.State(b.tenant.Self)
 	if b.statePath == "" || err != nil || bytes.Equal(raw, b.saved) {
 		return
@@ -407,6 +412,7 @@ func (b *Bridge) save() {
 		return
 	}
 	b.saved = raw
+	b.sess.World.TidyFiles()
 }
 
 // Focus tells the bridge whether the viewer is looking: what nobody looks at
@@ -435,7 +441,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 	b.mu.Unlock()
 	failed := time.Duration(0)
 	var out outage
-	var openAt, seenAt, beatAt, cardsAt time.Time
+	var openAt, seenAt, beatAt, looseAt, cardsAt time.Time
 	listedAt := time.Now()
 	for {
 		b.mu.Lock()
@@ -497,10 +503,14 @@ func (b *Bridge) Follow(ctx context.Context) {
 			b.Tags(ctx)
 		}
 		if now.Sub(beatAt) > 4*time.Minute {
-			beatAt = now
+			beatAt, looseAt = now, now
 			b.sess.World.Beat()
 			b.save()
 			b.snap()
+		}
+		if now.Sub(looseAt) > time.Minute && b.sess.World.LooseFiles() { // a clip that was just recorded can't be made again
+			looseAt = now
+			b.save()
 		}
 		switch {
 		case err == nil:
