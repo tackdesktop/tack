@@ -6,6 +6,9 @@ import (
 	"image"
 	"log"
 	"math"
+	"mime"
+	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,6 +50,7 @@ func (s VideoState) String() string {
 
 // VideoFile is a recorded clip.
 type VideoFile struct {
+	Name          string // "" for a recording, which is named by who attaches it
 	Mime, Subtype string
 	Data          []byte
 	Duration      time.Duration
@@ -714,4 +718,13 @@ func (t *videoTake) endLocked() {
 		t.enc = nil
 	}
 	t.movie = movie{}
+}
+
+// FileOf is a video chosen from the computer, as a clip.
+func FileOf(name string, data []byte) VideoFile {
+	f := VideoFile{Name: name, Mime: VideoMime, Data: data, Made: time.Now()}
+	if t := mime.TypeByExtension(strings.ToLower(filepath.Ext(name))); strings.HasPrefix(t, "video/") {
+		f.Mime = t
+	}
+	return f
 }

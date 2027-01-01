@@ -9,8 +9,10 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -55,6 +57,7 @@ const (
 type backgroundPicker struct {
 	c    *Controller
 	s    *huddle.Session
+	from *huddle.Booth // a clip's recorder, in a huddle's place
 	h    popups.Host
 	m    *popups.Modal
 	keys []string // "", "blur" and the pictures, as they are shown
@@ -92,7 +95,17 @@ func backgroundName(key string) string {
 
 // pickBackground opens it on ph, the window the menu is in.
 func (c *Controller) pickBackground(s *huddle.Session, ph popups.Host) {
-	b := &backgroundPicker{c: c, s: s, h: ph, clicks: map[string]*widget.Clickable{}, thumbs: map[string]paint.ImageOp{}}
+	c.openBackgrounds(&backgroundPicker{c: c, s: s, h: ph, clicks: map[string]*widget.Clickable{}, thumbs: map[string]paint.ImageOp{}})
+}
+
+// pickClipBackground opens it over a clip's recorder.
+func (c *Controller) pickClipBackground(ph popups.Host, from *huddle.Booth) {
+	b := &backgroundPicker{c: c, h: ph, from: from, clicks: map[string]*widget.Clickable{}, thumbs: map[string]paint.ImageOp{}}
+	c.openBackgrounds(b)
+}
+
+func (c *Controller) openBackgrounds(b *backgroundPicker) {
+	ph := b.h
 	b.list.Axis = layout.Vertical
 	e := c.videoEffect()
 	b.pick, _ = e.Picture()
@@ -122,7 +135,7 @@ func (c *Controller) pickBackground(s *huddle.Session, ph popups.Host) {
 			if backdrop.IsYours(b.pick) {
 				file.Label, file.Icon, file.Kind = i18n.L("Remove image"), "close", popups.BtnDanger
 			}
-			if b.s != b.c.Session() { // the huddle is over
+			if b.from == nil && b.s != b.c.Session() { // the huddle is over
 				b.m.Dismiss()
 			}
 			for _, k := range b.keys {
@@ -336,8 +349,13 @@ func (b *backgroundPicker) face(gtx C, th *theme.Theme, col color.NRGBA, icon, w
 // live is your camera as it goes out, or your picture.
 func (b *backgroundPicker) live(gtx C, th *theme.Theme, d int) {
 	sz := image.Pt(d, d)
-	st := b.s.State()
-	if st.Camera.State == huddle.CameraOn {
+	if b.from != nil {
+		if f := b.from.Frame(); f.Img != nil && !b.from.Screen().State.Sharing() {
+			cover(gtx, b.vids.frame("clip", f.Img, f.Seq), sz, gtx.Dp(8))
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second / 30)})
+			return
+		}
+	} else if b.s.State().Camera.State == huddle.CameraOn {
 		if img, ok := b.vids.get(b.s, huddle.SelfVideoKey); ok {
 			cover(gtx, img, sz, gtx.Dp(8))
 			return

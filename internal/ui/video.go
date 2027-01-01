@@ -19,6 +19,7 @@ import (
 	"github.com/some-du6e/clack/internal/media"
 	"github.com/some-du6e/clack/internal/media/goaudio"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -243,6 +244,9 @@ func (a *App) OpenVideoViewer(f *richtext.File, m core.Message, at time.Duration
 // openVideo is a player's source: core.App.OpenRange (Range from off, the
 // session's TLS fingerprint and cookie, the bytes in memory only).
 func openVideo(ctx context.Context, c *core.App, rawURL string, off int64) (io.ReadCloser, media.Info, error) {
+	if huddleui.IsClip(rawURL) {
+		return openClip(rawURL, off)
+	}
 	if c == nil {
 		return nil, media.Info{Total: -1}, errors.New("video: signed out")
 	}

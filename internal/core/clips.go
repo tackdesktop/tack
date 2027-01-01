@@ -15,11 +15,21 @@ package core
 //     clips out (M8Ke f: with the external_huddles experiment on, an
 //     external guest, or a huddle channel).
 func (a *App) AudioClipsAllowed(ch string) bool {
+	return a.clipsAllowed(ch, "allow_audio_clips", "allow_audio_clip_sharing_slack_connect")
+}
+
+// VideoClipsAllowed is the same of the video clip's button (canPostVideoMessage, with
+// the video's two preferences).
+func (a *App) VideoClipsAllowed(ch string) bool {
+	return a.clipsAllowed(ch, "allow_video_clips", "allow_video_clip_sharing_slack_connect")
+}
+
+func (a *App) clipsAllowed(ch, pref, connect string) bool {
 	c, _ := a.S.Conv(ch)
-	if !a.teamPrefOn("allow_audio_clips") {
+	if !a.teamPrefOn(pref) {
 		return false
 	}
-	if c != nil && c.IsExtShared && !a.teamPrefOn("allow_audio_clip_sharing_slack_connect") {
+	if c != nil && c.IsExtShared && !a.teamPrefOn(connect) {
 		return false
 	}
 	if a.experiment(ExpExternalHuddles) == "on" {

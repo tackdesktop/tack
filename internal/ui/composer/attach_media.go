@@ -40,10 +40,10 @@ import (
 // card and a video the pending tile even once it's up.
 
 // pendingVideoLocked: c is this session's File of a video type
-// (isPendingVideoFile: Chromium's File.type; a video clip's subtype, 7OiV,
-// needs a video recorder, which Clack doesn't have) (a.mu held).
+// (isPendingVideoFile: Chromium's File.type), or a video clip (7OiV)
+// (a.mu held).
 func (c *attChip) pendingVideoLocked() bool {
-	return c.data != nil && c.clip == nil && strings.HasPrefix(c.ftype, "video/")
+	return c.data != nil && (c.clip.video() || c.clip == nil && strings.HasPrefix(c.ftype, "video/"))
 }
 
 // draftVideoLocked: c is a restored playable video (a.mu held).
@@ -61,13 +61,16 @@ func (c *attChip) restoredAudioLocked() bool {
 // frame at 0.1 s, at most 960px, cover), or while there's none
 // p-pending_video_file__video_thumb_placeholder's black, under the white
 // play-filled (Icon, 20px) and the tile's 1px rgba(sk_foreground_low,
-// .13) ring (its :after). Clack has no frame for it yet: the media
-// backends draw a frame only into a window's GPU frame
-// (media.FrameCopier reads that one back), so the tile is the
-// placeholder Slack draws until its frame is ready, or when Chromium
-// can't decode the file.
+// .13) ring (its :after). Clack has a frame only for a clip it recorded
+// (videoclip.go): the media backends draw one only into a window's GPU
+// frame (media.FrameCopier reads that one back), so the tile of another
+// is the placeholder Slack draws until its frame is ready, or when
+// Chromium can't decode the file.
 func (a *attachments) drawPendingVideo(gtx layout.Context, th *theme.Theme, v attView, r image.Rectangle, rad int) {
 	fillRRect(gtx, r, rad, color.NRGBA{A: 0xff})
+	if v.thumbPx > 0 {
+		paintThumb(gtx, v, r, rad)
+	}
 	drawPlayGlyph(gtx, r)
 	strokeRRect(gtx, r, rad, max(1, gtx.Dp(1)), th.C.Border)
 }

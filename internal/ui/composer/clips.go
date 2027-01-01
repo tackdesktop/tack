@@ -39,8 +39,7 @@ import (
 //     clip", the microphone SvgIcon, shown when InputContainer's
 //     canPostAudioMessage holds (Qre6 hP: the team's clip prefs,
 //     core.AudioClipsAllowed, and window.MediaRecorder, here a build that
-//     can open a microphone). The video button stays hidden: Clack
-//     doesn't record video clips yet.
+//     can open a microphone). The video button is videoclip.go's.
 //   - A click opens AudioPopover: a PopoverButton at "top-left" with
 //     offsetX -64, offsetY 28 and allowanceX 4, so its footer's Stop
 //     recording button sits on the microphone button. It doesn't close on
@@ -88,9 +87,12 @@ func init() {
 var nsStoriesAV = i18n.NS("stories_av")
 
 // clipHide is the clip buttons this composer leaves out: the video one
-// always, the audio one unless audioClipOn.
+// unless videoClipOn, the audio one unless audioClipOn.
 func (c *Composer) clipHide() uint32 {
-	h := uint32(1) << crVideo
+	var h uint32
+	if !c.videoClipOn() {
+		h |= 1 << crVideo
+	}
 	if !c.audioClipOn() {
 		h |= 1 << crAudio
 	}
@@ -149,6 +151,7 @@ func CloseClips() {
 	for _, p := range ps {
 		p.unmount()
 	}
+	closeVideos()
 	popups.CloseNameRecorders() // and the profile's name recorder (popups)
 }
 
@@ -227,6 +230,7 @@ func (c *Composer) closeClip() {
 	if p := c.clipPop; p != nil {
 		p.unmount()
 	}
+	c.closeVideo()
 }
 
 // closed is the popover's onClose: the recorder hook unmounts (w.stop(),
@@ -493,7 +497,13 @@ type clipMeta struct {
 	mime     string
 	samples  []float64
 	duration float64 // seconds
+	// a video's first picture, and its size
+	first *image.RGBA
+	w, h  int
 }
+
+// video is whether it is a video clip's.
+func (m *clipMeta) video() bool { return m != nil && m.subtype == vclip.VideoSubtype }
 
 // addClip attaches a recorded clip (addAndUploadPendingFile with the
 // clip's File). Slack's eager upload adds it whatever the draft holds
@@ -502,6 +512,10 @@ type clipMeta struct {
 // (isComposerDraftSendable's tooManyFiles, Composer.tooManyFiles), so a
 // recording is never lost to the limit.
 func (a *attachments) addClip(f vclip.File) bool {
+	return a.addClipOf(f, &clipMeta{subtype: f.Subtype, mime: f.Mime, samples: f.WaveSamples, duration: f.Duration})
+}
+
+func (a *attachments) addClipOf(f vclip.File, meta *clipMeta) bool {
 	ft := attFileType(f.Name, f.Mime) // the recorder's type (no OS lookup unless it has none), before the lock
 	a.mu.Lock()
 	err := attCheckAdd(0, a.total, int64(len(f.Data)))
@@ -510,7 +524,7 @@ func (a *attachments) addClip(f vclip.File) bool {
 	if err == nil {
 		c = &attChip{id: int(attNextID.Add(1)), name: f.Name, title: f.Name, data: f.Data, kind: attKindOf(f.Name, f.Data),
 			pf: pendingClip(f), preparing: upload, ptotal: int64(len(f.Data)), ftype: ft,
-			clip: &clipMeta{subtype: f.Subtype, mime: f.Mime, samples: f.WaveSamples, duration: f.Duration}}
+			clip: meta}
 		a.chips = append(a.chips, c)
 		a.total += int64(len(f.Data))
 	}

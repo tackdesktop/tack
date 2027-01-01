@@ -77,6 +77,11 @@ type miniPanel struct {
 	c   *Controller
 	src huddle.ShareSource
 
+	// another's contents in the same kind of window, and its size (clip_panel.go)
+	own        func(gtx C, th *theme.Theme, sz image.Point)
+	wide, tall float32
+	light      bool
+
 	mu     sync.Mutex
 	w      *app.Window
 	closed bool
@@ -158,11 +163,23 @@ func (p *miniPanel) close() {
 	}
 }
 
+// size is the window's, in dp.
+func (p *miniPanel) size() (w, h float32) {
+	if p.own != nil {
+		return p.wide, p.tall
+	}
+	return panelW, panelH
+}
+
 // panelPlace is where HuddleMiniPanelMounter puts the panel on bounds
 // (the shared screen): centred, its bottom 100px above the screen's, in
 // units of scale per dp.
 func panelPlace(bounds image.Rectangle, scale float32) image.Rectangle {
-	w, h := int(panelW*scale+0.5), int(panelH*scale+0.5)
+	return panelPlaceOf(bounds, scale, panelW, panelH)
+}
+
+func panelPlaceOf(bounds image.Rectangle, scale, wide, tall float32) image.Rectangle {
+	w, h := int(wide*scale+0.5), int(tall*scale+0.5)
 	x := bounds.Min.X + (bounds.Dx()-w)/2
 	y := bounds.Min.Y + bounds.Dy() - h - int(100*scale+0.5)
 	return image.Rect(x, y, x+w, y+h)
@@ -188,9 +205,10 @@ func screenOf(src huddle.ShareSource) image.Rectangle {
 
 func (p *miniPanel) run() {
 	ww := new(app.Window)
-	ww.Option(app.Title(AppName), app.Size(unit.Dp(panelW), unit.Dp(panelH)), app.MinSize(unit.Dp(panelW), unit.Dp(panelH)),
-		app.MaxSize(unit.Dp(panelW), unit.Dp(panelH)), app.Decorated(false), app.TopMost(true), app.Panel(true))
-	th := theme.Bare(true)
+	wide, tall := p.size()
+	ww.Option(app.Title(AppName), app.Size(unit.Dp(wide), unit.Dp(tall)), app.MinSize(unit.Dp(wide), unit.Dp(tall)),
+		app.MaxSize(unit.Dp(wide), unit.Dp(tall)), app.Decorated(false), app.TopMost(true), app.Panel(true))
+	th := theme.Bare(!p.light)
 	sh := theme.NewShaper()
 	th.SetShapers(sh, sh)
 	p.insp = p.newInspect(th)
@@ -249,7 +267,8 @@ func (p *miniPanel) place(bounds image.Rectangle, m unit.Metric) bool {
 		return false
 	}
 	p.placed = true
-	p.at = panelPlace(bounds, panelScale(m))
+	wide, tall := p.size()
+	p.at = panelPlaceOf(bounds, panelScale(m), wide, tall)
 	h := p.handle
 	at := p.at
 	go huddle.SetupPresenterPanel(h, at)
@@ -362,6 +381,10 @@ func (p *miniPanel) joins(st huddle.State, now time.Time) []string {
 func (p *miniPanel) layout(gtx C, th *theme.Theme) {
 	c := p.c
 	sz := gtx.Constraints.Max
+	if p.own != nil {
+		p.own(gtx, th, sz)
+		return
+	}
 	theme.Fill(gtx, image.Rectangle{Max: sz}, panelBg)
 	s := c.Session()
 	if s == nil {

@@ -1,9 +1,12 @@
 package popups
 
 import (
+	"errors"
 	"strings"
 
+	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 )
 
@@ -27,4 +30,24 @@ func SaveDownload(h Host, f *richtext.File, src string) bool {
 	}
 	h.Invalidate()
 	return true
+}
+
+// SaveBytes puts f, whose bytes are data, in the download folder, with the download
+// toast.
+func SaveBytes(h Host, f *richtext.File, data []byte) {
+	c := h.Core()
+	if c == nil {
+		return
+	}
+	go func() {
+		err := c.Downloads().Keep(core.DownloadRequest{ID: f.ID, File: *f, Dir: downloadDir}, data)
+		if err != nil && !errors.Is(err, core.ErrDownloadCanceled) {
+			applog.Debugf("popups: save: %v", err)
+			h.Toast(i18n.T("files", "Download failed"))
+		}
+		if DownloadsChanged != nil {
+			DownloadsChanged(h)
+		}
+		h.Invalidate()
+	}()
 }

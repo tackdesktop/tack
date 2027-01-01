@@ -313,6 +313,49 @@ func (ds *Downloads) Start(req DownloadRequest) {
 	}()
 }
 
+// Keep is Start of a file whose bytes are here already (a clip that is being looked at:
+// its download link is a blob's). Any goroutine.
+func (ds *Downloads) Keep(req DownloadRequest, data []byte) error {
+	dir, err := "", error(nil)
+	if req.Dir != nil {
+		if dir, err = req.Dir(context.Background()); err != nil {
+			return err
+		}
+	}
+	if dir == "" {
+		if dir, err = DefaultDownloadDir(); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	p, partial, err := ds.reserve(dir, CleanFileName(req.File.Name))
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(partial, data, 0o644); err != nil {
+		os.Remove(partial)
+		return err
+	}
+	if p, err = finishDownload(partial, p); err != nil {
+		os.Remove(partial)
+		return err
+	}
+	now, n := time.Now(), int64(len(data))
+	ds.mu.Lock()
+	if ds.closed {
+		ds.mu.Unlock()
+		return nil
+	}
+	ds.items[req.ID] = &dlItem{req: req, d: Download{ID: req.ID, File: req.File, Path: p, State: DownloadCompleted, Received: n, Total: n, Start: now, End: now}}
+	notify := ds.changedLocked()
+	ds.mu.Unlock()
+	notify()
+	ds.AddActive(req.ID)
+	return nil
+}
+
 // Pause is the item's pause(): the stream stops (the request ends), the
 // bytes so far stay in the partial file.
 func (ds *Downloads) Pause(id string) {

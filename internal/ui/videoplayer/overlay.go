@@ -653,7 +653,7 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 	// clips_pip, a lone video wider than 154px), Expand; 2px apart
 	// (gallery_v3's small buttons)
 	bs := dp(28)
-	if !mini && !inPip { // the mini player's own controls stand for the corner (PipControls)
+	if _, none := r.h.(interface{ NoCorner() }); !none && !mini && !inPip { // the mini player's own controls stand for the corner (PipControls)
 		z.more = image.Rect(sz.X-m8-bs, m8, sz.X-m8, m8+bs)
 		next := z.more
 		if c.PipOn() && w > 154 {

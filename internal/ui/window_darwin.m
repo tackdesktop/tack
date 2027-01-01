@@ -96,6 +96,36 @@ static void becameActive(void) {
 	});
 }
 
+// clack_window_aside puts the main window in the Dock if it is on display, and
+// clack_window_bring brings it back and to the front, if that did.
+static BOOL steppedAside;
+
+void clack_window_aside(uint32_t display) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSWindow *main = mainView.window;
+		NSNumber *on = main.screen.deviceDescription[@"NSScreenNumber"];
+		if (main == nil || on == nil || on.unsignedIntValue != display || main.miniaturized) {
+			return;
+		}
+		steppedAside = YES;
+		[main miniaturize:nil];
+	});
+}
+
+void clack_window_bring(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSWindow *main = mainView.window;
+		if (main == nil || !steppedAside) {
+			return;
+		}
+		steppedAside = NO;
+		if (main.miniaturized) {
+			[main deminiaturize:nil];
+		}
+		show(main);
+	});
+}
+
 void clack_window_install(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		static BOOL installed;

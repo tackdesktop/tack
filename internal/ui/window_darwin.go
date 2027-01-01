@@ -8,10 +8,13 @@ package ui
 #include <stdint.h>
 void clack_window_install(void);
 void clack_window_set_main(uintptr_t view);
+void clack_window_aside(uint32_t display);
+void clack_window_bring(void);
 */
 import "C"
 
 import (
+	"strconv"
 	"sync/atomic"
 
 	"gioui.org/app"
@@ -27,6 +30,14 @@ import (
 var windowApp atomic.Pointer[App]
 
 func init() {
+	stepAside = func(display string) bool {
+		n, err := strconv.ParseUint(display, 10, 32)
+		if err == nil {
+			C.clack_window_aside(C.uint32_t(n))
+		}
+		return err == nil
+	}
+	stepBack = func() { C.clack_window_bring() }
 	startMacWindow = func(a *App) {
 		windowApp.Store(a)
 		C.clack_window_install()

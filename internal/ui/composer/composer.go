@@ -1149,6 +1149,8 @@ func (c *Composer) handleActions(gtx layout.Context) {
 			c.ed.Focus(gtx)
 		case caAudio:
 			c.openAudioRecorder(a.Anchor) // clips.go
+		case caVideo:
+			c.openVideoRecorder() // videoclip.go
 		case caShortcut:
 			// maybeTriggerSlashCommandsAutocomplete: only into an empty
 			// input without a block format (the button is disabled

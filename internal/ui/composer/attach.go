@@ -1366,6 +1366,9 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 			c.thumbBusy = true
 			go a.makeThumb(c, px)
 		}
+		if c.clip.video() && c.clip.first != nil && c.thumbPx != px {
+			c.thumb, c.thumbPx = clipThumb(c.clip.first, px), px
+		}
 		views[i] = attView{c: c, name: c.name, title: c.title, typ: c.fileTypeLocked(), server: c.server, thumb: c.thumb, thumbPx: c.thumbPx,
 			preparing: c.preparing, failed: c.prepErr != nil && c.prepared == nil,
 			asImage: asImage, size: c.size(), loading: c.loading, gone: c.gone,
@@ -1386,6 +1389,7 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 	for _, v := range views {
 		w := px // an image, PendingVideoFile and DraftVideoFile: 62px
 		switch {
+		case v.pendingVideo:
 		case v.c.clip != nil || v.audio: // the pillow around the 184px audio player
 			w = min(gtx.Dp(attClipW), avail)
 		case !v.asImage && !v.pendingVideo && !v.draftVideo:

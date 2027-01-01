@@ -1,0 +1,241 @@
+package huddleui
+
+import (
+	"image"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+
+	vclip "github.com/some-du6e/clack/internal/clip"
+	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/ui/popups"
+)
+
+// studio opens a recorder in a window of w by h dp, with a made-up camera, screen and
+// microphone.
+func studio(t *testing.T, w, h int, o ClipOptions) (*hand, *clipWindow) {
+	t.Helper()
+	if !huddle.VideoClipsSupported() {
+		t.Skip("nothing encodes video here")
+	}
+	t.Setenv("CLACK_HUDDLE_TESTSCREEN", "1")
+	twoCameras(t)
+	e, _ := windowShotEnv(t, false, 2)
+	e.c.NoWindow = true
+	e.c.Tweak = func(o *huddle.Options) {
+		o.OpenCamera = shotCamera
+		o.OpenShare = func(huddle.ShareSource, bool, func(string, ...any)) (huddle.ScreenCapture, error) {
+			return huddle.NewTestScreen(640, 400, 15, false), nil
+		}
+	}
+	settle(t, e, w, h)
+	o.OpenMic = func() huddle.Device { return huddle.NewToneDevice(440) }
+	hd := &hand{t: t, e: e, r: new(input.Router), w: w, h: h}
+	e.c.RecordClip(winHost{e.w}, o)
+	cw := e.c.clip.Load()
+	if cw == nil {
+		t.Fatal("it didn't open")
+	}
+	t.Cleanup(e.c.CloseClip)
+	return hd, cw
+}
+
+func (h *hand) says(what string, wants ...string) {
+	h.t.Helper()
+	got := strings.Join(hudStrings(hudSurface{w: h.w, h: h.h, draw: h.e.w.layout}), "|")
+	for _, want := range wants {
+		if !strings.Contains(got, want) {
+			h.t.Errorf("%s: no %q in %s", what, want, got)
+		}
+	}
+}
+
+func (h *hand) never(what string, words ...string) {
+	h.t.Helper()
+	got := strings.Join(hudStrings(hudSurface{w: h.w, h: h.h, draw: h.e.w.layout}), "|")
+	for _, w := range words {
+		if strings.Contains(got, w) {
+			h.t.Errorf("%s: %q in %s", what, w, got)
+		}
+	}
+}
+
+// right clicks the footer's last button.
+func (h *hand) right(w *clipWindow) {
+	r := w.m.Rect()
+	h.click(r.Max.X-2*50, r.Max.Y-2*clipBar/2)
+}
+
+func TestClipWindow(t *testing.T) {
+	var counts, closed atomic.Int32
+	var got, saved *vclip.VideoFile
+	h, w := studio(t, 900, 760, ClipOptions{
+		PlayCount: func() { counts.Add(1) },
+		Attach:    func(f vclip.VideoFile) { got = &f },
+		Save:      func(f vclip.VideoFile) { saved = &f },
+		Closed:    func() { closed.Add(1) },
+	})
+	h.e.c.RecordClip(winHost{h.e.w}, ClipOptions{}) // one at a time
+	if h.e.c.clip.Load() != w {
+		t.Fatal("a second one opened")
+	}
+	waitFor(t, "the picture and the screens", func() bool {
+		h.frame()
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.rec.Booth().Frame().Img != nil && len(w.sources) > 0
+	})
+	h.says("before", "Record video clip", "Share your screen (optional)", "Upload Video", "Record")
+	render(t, "clip-before", h.w, h.h, h.e.w.layout)
+
+	// the camera's button, and back; nothing to record without it
+	at := w.camAt.Add(w.m.Rect().Min)
+	h.click(at.Min.X+20, at.Min.Y+20)
+	if w.rec.CameraOn() {
+		t.Error("the camera is still on")
+	}
+	render(t, "clip-no-camera", h.w, h.h, h.e.w.layout)
+	h.right(w)
+	if st := w.rec.State(); st != vclip.Framing {
+		t.Errorf("nothing to record, and it is %v", st)
+	}
+	// a screen: a click picks it, another lets go of it
+	tile := func() {
+		r := w.m.Rect()
+		h.click(r.Min.X+2*((clipWide-3*clipTileW)/2+40), r.Min.Y+2*(clipBar+clipGap+clipCamH+clipGap+8+18+50))
+	}
+	tile()
+	if src, ok := w.rec.Picked(); !ok || src.Name != "Entire Screen" || !w.rec.Ready() {
+		t.Errorf("after a click on a screen: %q, %v", src.Name, ok)
+	}
+	render(t, "clip-screen", h.w, h.h, h.e.w.layout)
+	tile()
+	if _, ok := w.rec.Picked(); ok || w.rec.Ready() {
+		t.Error("a second click doesn't let go of it")
+	}
+	h.click(at.Min.X+20, at.Min.Y+20)
+	waitFor(t, "the camera", func() bool { h.frame(); return w.rec.Ready() && w.rec.Booth().Frame().Img != nil })
+
+	// counted down, recorded, paused with the space bar and gone on with it
+	h.right(w)
+	if w.rec.State() != vclip.Counting {
+		t.Fatalf("after Record: %v", w.rec.State())
+	}
+	h.says("counting", "Recording begins in 3…", "Stop")
+	h.never("counting", "Share your screen", "Upload Video", "Record video clip")
+	render(t, "clip-counting", h.w, h.h, h.e.w.layout)
+	waitFor(t, "the recording", func() bool { h.frame(); return w.rec.State() == vclip.Filming })
+	if counts.Load() != 3 {
+		t.Errorf("it sounded %d times", counts.Load())
+	}
+	h.says("recording", "0:00 / 5:00", "Share Screen", "Pause", "Stop")
+	h.never("recording", "Start Over")
+	waitFor(t, "a second", func() bool { h.frame(); return w.rec.Elapsed() > time.Second })
+	render(t, "clip-recording", h.w, h.h, h.e.w.layout)
+	space := func() {
+		h.r.Queue(key.Event{Name: key.NameSpace, State: key.Press}, key.Event{Name: key.NameSpace, State: key.Release})
+		h.frame()
+		h.frame()
+	}
+	space()
+	if w.rec.State() != vclip.Paused {
+		t.Fatalf("after Space: %v", w.rec.State())
+	}
+	h.says("paused", "Resume", "Start Over")
+	space()
+	if w.rec.State() != vclip.Filming {
+		t.Fatalf("after Space again: %v", w.rec.State())
+	}
+
+	// closing asks; "Keep Recording" keeps it
+	h.r.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	h.frame()
+	h.frame()
+	h.says("closing", "Delete clip?", "Keep Recording", "Delete Clip")
+	ask, ok := h.top().(*popups.Modal)
+	if !ok || ask == w.m {
+		t.Fatalf("on top: %T", h.top())
+	}
+	ask.Press("Keep Recording")
+	h.frame()
+	if w.rec.State() != vclip.Filming || h.top() != popups.Overlay(w.m) {
+		t.Fatalf("after Keep Recording: %v, %T", w.rec.State(), h.top())
+	}
+
+	h.right(w)
+	waitFor(t, "the clip", func() bool { h.frame(); return w.took != nil })
+	h.says("after", "Start Over", "Download", "Done")
+	h.never("after", "Record video clip", "Pause")
+	render(t, "clip-review", h.w, h.h, h.e.w.layout)
+	if b, ok := ClipFile(w.seen); !ok || len(b) != len(w.took.Data) {
+		t.Error("the player has nothing to play")
+	}
+	if !strings.HasPrefix(w.took.Name, "Video - ") || !strings.HasSuffix(w.took.Name, ".mp4") || strings.ContainsAny(w.took.Name, ":/") {
+		t.Errorf("it is called %q", w.took.Name)
+	}
+	r := w.m.Rect()
+	h.click(r.Max.X-2*170, r.Max.Y-2*clipBar/2)
+	if saved == nil {
+		t.Error("Download did nothing")
+	}
+	seen := w.seen
+	h.right(w)
+	if got == nil || got.W != 1280 && got.W != 640 || closed.Load() != 1 || h.e.c.ClipOpen() {
+		t.Errorf("Done: %v, closed %d times, open %v", got != nil, closed.Load(), h.e.c.ClipOpen())
+	}
+	if _, ok := ClipFile(seen); ok {
+		t.Error("the clip stays in memory")
+	}
+}
+
+// Start Over goes back to the beginning, and Delete Clip, or the end of the session,
+// leaves nothing behind.
+func TestClipWindowGoes(t *testing.T) {
+	attached := false
+	h, w := studio(t, 900, 760, ClipOptions{Attach: func(vclip.VideoFile) { attached = true }})
+	waitFor(t, "the camera", func() bool { h.frame(); return w.rec.Ready() })
+	film := func() {
+		t.Helper()
+		w.rec.Start()
+		waitFor(t, "a recording", func() bool { h.frame(); return w.rec.Elapsed() > 300*time.Millisecond })
+		w.rec.Stop()
+		waitFor(t, "the clip", func() bool { h.frame(); return w.took != nil })
+	}
+	film()
+	r := w.m.Rect()
+	h.click(r.Max.X-2*(20+36+8+40), r.Min.Y+2*38)
+	if w.took != nil || w.rec.State() != vclip.Framing {
+		t.Fatalf("after Start Over: %v, %v", w.took != nil, w.rec.State())
+	}
+	waitFor(t, "the camera again", func() bool { h.frame(); return w.rec.Ready() })
+	h.says("again", "Record video clip")
+	film()
+	w.m.Dismiss()
+	h.frame()
+	ask, ok := h.top().(*popups.Modal)
+	if !ok || ask == w.m || !ask.Press("Delete Clip") {
+		t.Fatalf("on top: %T", h.top())
+	}
+	h.frame()
+	if h.e.c.ClipOpen() || attached || w.rec.State() != vclip.Closed {
+		t.Errorf("after Delete Clip: open %v, attached %v, %v", h.e.c.ClipOpen(), attached, w.rec.State())
+	}
+}
+
+// In a small window everything still can be reached.
+func TestClipWindowSmall(t *testing.T) {
+	h, w := studio(t, 480, 420, ClipOptions{})
+	waitFor(t, "the picture", func() bool { h.frame(); return w.rec.Booth().Frame().Img != nil })
+	render(t, "clip-small", h.w, h.h, h.e.w.layout)
+	if r := w.m.Rect(); !r.In(image.Rect(0, 0, 2*h.w, 2*h.h)) {
+		t.Errorf("the dialog is at %v", r)
+	}
+	h.right(w)
+	if w.rec.State() != vclip.Counting {
+		t.Errorf("after Record: %v", w.rec.State())
+	}
+}

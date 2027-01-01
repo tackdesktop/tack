@@ -212,6 +212,13 @@ func init() {
 	// centerlines of Slack's own (channel, user-add, channel-search,
 	// mark-as-read, share-message, lists, add-channel-canvas; held to
 	// Slack's ink and shape by TestIconsMatchSlack).
+	// the video recorder's Upload Video and Download: a cloud, and an arrow out of or
+	// into it
+	reg("cloud-upload", s("M5.9 14.9 H5.4 A3.15 3.15 0 0 1 4.75 8.67 A5.05 5.05 0 0 1 14.55 7.75 A3.6 3.6 0 0 1 14.4 14.9 H14.1"), s("M10 17.25 V10.35 M7.6 12.55 L10 10.1 L12.4 12.55"))
+	reg("cloud-download", s("M5.9 14.9 H5.4 A3.15 3.15 0 0 1 4.75 8.67 A5.05 5.05 0 0 1 14.55 7.75 A3.6 3.6 0 0 1 14.4 14.9 H14.1"), s("M10 10.1 V17 M7.6 14.8 L10 17.25 L12.4 14.8"))
+	// … and its Start Over: two arrows round
+	reg("repeat", s("M4 9.5 V8.5 A2.75 2.75 0 0 1 6.75 5.75 H15.5 M13 3.25 L15.5 5.75 L13 8.25"),
+		s("M16 10.5 V11.5 A2.75 2.75 0 0 1 13.25 14.25 H4.5 M7 11.75 L4.5 14.25 L7 16.75"))
 	// Activity's "Cleared items" filter: Slack's eraser on the centrelines
 	// of its 1.5-unit outline (body, the band, and the two crumbs).
 	reg("eraser", s("M10.244 4.01 A1.644 1.644 0 0 1 12.569 4.01 L16.345 7.786 A1.644 1.644 0 0 1 16.345 10.111 L10.498 15.96 A1.65 1.65 0 0 1 9.331 16.443 H6.51 A1.65 1.65 0 0 1 5.343 15.96 L2.98 13.596 A1.644 1.644 0 0 1 2.98 11.271 Z"),

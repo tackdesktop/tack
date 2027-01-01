@@ -67,6 +67,7 @@ type liveRoom struct {
 // goroutine unless noted.
 type Controller struct {
 	looking atomic.Pointer[huddle.Preview] // the camera preview that is open (camera_preview.go)
+	clip    atomic.Pointer[clipWindow]     // the video clip's recorder that is open (clip_window.go)
 	h       Host
 
 	// Client and SelfID override core's Slack client and user (the fake
