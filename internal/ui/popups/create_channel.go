@@ -1018,6 +1018,10 @@ func (p *AddPeopleModal) layout(gtx layout.Context) layout.Dimensions {
 		})
 		y += d.Size.Y + dp(gtx, 12)
 	}
+	if !p.may() { // it has said who does; a field would take names for nothing
+		p.skip.Label = i18n.L("Close")
+		return layout.Dimensions{Size: image.Pt(w, y)}
+	}
 	// picked people: chips (name + ×), wrapping
 	if len(p.picked) > 0 {
 		for len(p.chipBtn) < len(p.picked) {
