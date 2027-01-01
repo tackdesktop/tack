@@ -45,7 +45,7 @@ func allowedGraph(method, raw string, write bool) bool {
 	p := u.EscapedPath()
 	switch method {
 	case "GET":
-		return graphRead.MatchString(p) || graphPerson.MatchString(p)
+		return graphRead.MatchString(p) || graphPerson.MatchString(p) || graphSearch.MatchString(p)
 	case "POST":
 		if p == graphFind && u.RawQuery == "" { // it only reads
 			return true
@@ -163,16 +163,26 @@ func (b *Bridge) folderFor(ctx context.Context, conv string) (string, error) {
 	if group == "" {
 		return graph + "/me/drive/root:/Microsoft%20Teams%20Chat%20Files", nil
 	}
+	at, _, err := b.remote.channelFolder(ctx, group, conv)
+	return at + ":", err
+}
+
+// channelFolder is the address of a channel's folder, and its page.
+func (r *Remote) channelFolder(ctx context.Context, group, conv string) (at, web string, err error) {
 	var f struct {
 		ID     string `json:"id"`
+		Web    string `json:"webUrl"`
 		Parent struct {
 			Drive string `json:"driveId"`
 		} `json:"parentReference"`
 	}
-	if err := b.remote.do(ctx, "pasta do canal", "GET", audGraph, graph+"/teams/"+url.PathEscape(group)+"/channels/"+url.PathEscape(conv)+"/filesFolder", nil, &f); err != nil {
-		return "", err
+	if err := r.do(ctx, "pasta do canal", "GET", audGraph, graph+"/teams/"+url.PathEscape(group)+"/channels/"+url.PathEscape(conv)+"/filesFolder", nil, &f); err != nil {
+		return "", "", err
 	}
-	return graph + "/drives/" + url.PathEscape(f.Parent.Drive) + "/items/" + url.PathEscape(f.ID) + ":", nil
+	if f.ID == "" || f.Parent.Drive == "" {
+		return "", "", errNotHere
+	}
+	return graph + "/drives/" + url.PathEscape(f.Parent.Drive) + "/items/" + url.PathEscape(f.ID), f.Web, nil
 }
 
 // sendDocuments uploads files and returns what the message says of them.

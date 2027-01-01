@@ -54,6 +54,8 @@ type App struct {
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.
 	TeamOf func(ch string) (team string, whole, may bool)
+	// Folder reads the folder a channel keeps its files in (folders.go). nil: there is none.
+	Folder func(ctx context.Context, ask FolderAsk) (list []FolderEntry, next, web string, err error)
 	// CantJoin says of users which can't be added to ch, each with its reason's
 	// code (WhyNotJoin). nil: nothing is known before they are.
 	CantJoin func(ctx context.Context, ch string, users []string) map[string]string

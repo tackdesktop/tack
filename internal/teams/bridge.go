@@ -96,14 +96,15 @@ type Bridge struct {
 	backs       map[string]back        // MRI -> when they return (away.go)
 	backing     atomic.Bool            // that is being looked up
 	cal         calendar
-	muted       map[string]bool       // conversation -> as Teams last said
-	offers      []*gifOffer           // GIFs being chosen (gif.go)
-	looked      map[string]*linkSlot  // links asked about, by address (linkpreview.go)
-	writingLink string                // the link in what is being written
-	rewrites    sync.Map              // conversation and ts -> *sync.Mutex (edit.go)
-	rolls       map[string]roll       // who is in a channel or a team, for a minute (rolls.go)
-	shelves     map[string]*shelf     // channel -> its folder's files (shelf.go)
-	docs        map[string]*docsFound // what was asked -> the documents (mydocs.go)
+	muted       map[string]bool        // conversation -> as Teams last said
+	offers      []*gifOffer            // GIFs being chosen (gif.go)
+	looked      map[string]*linkSlot   // links asked about, by address (linkpreview.go)
+	writingLink string                 // the link in what is being written
+	rewrites    sync.Map               // conversation and ts -> *sync.Mutex (edit.go)
+	rolls       map[string]roll        // who is in a channel or a team, for a minute (rolls.go)
+	shelves     map[string]*shelf      // channel -> its folder's files (shelf.go)
+	roots       map[string]channelRoot // channel -> its folder (in_folder.go)
+	docs        map[string]*docsFound  // what was asked -> the documents (mydocs.go)
 	loads       map[string]*loaded
 	archive     *Archive // nil: no messages on disk
 
