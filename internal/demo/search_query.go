@@ -83,20 +83,22 @@ func (w *World) parseQuery(q string) searchQuery {
 			case "in":
 				id := ref(v)
 				var two string // the conversation with somebody
-				p := who(v)
+				name := strings.TrimLeft(v, "\"\u201c<")
+				p, channel := "", ""
+				if !strings.HasPrefix(name, "#") {
+					p = who(v)
+				}
 				w.mu.Lock()
 				for _, c := range w.convs {
-					if c.Name == id {
-						id = c.ID
+					if c.Name == id && !strings.HasPrefix(name, "@") {
+						channel = c.ID
 					}
-					if c.IsIM && c.User == p {
+					if c.IsIM && p != "" && c.User == p {
 						two = c.ID
 					}
 				}
 				w.mu.Unlock()
-				if two != "" {
-					id = two
-				}
+				id = orStr(channel, orStr(two, id))
 				if neg {
 					o.conds = append(o.conds, cond{k, id, true})
 				} else {

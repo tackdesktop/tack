@@ -330,7 +330,7 @@ func NewEdit(h Host, m core.Message, onDone func()) *Composer {
 	mm := m
 	c.edit = &mm
 	c.init()
-	noteEdit(c)
+	Unkept(c, func(c *Composer) bool { return !c.Done() })
 	var r AtomResolver
 	if c.api.a != nil {
 		r = c.api.resolver()
@@ -408,6 +408,7 @@ func (c *Composer) noDraft() bool { return c.edit != nil || c.field != nil }
 
 func (c *Composer) init() {
 	c.ed = NewEditor()
+	c.ed.Kept() // a draft, or NewEdit's, or a field of a card, which tells of itself
 	c.ed.TautKind = c.ui.tautKind
 	c.ed.Snippets = !c.noDraft()      // MessageInput's enableSnippetCreation; not the edit composer
 	c.ed.CmdKCoachmark = !c.noDraft() // MessageInput's onCmdKWhenSelected; the edit composer (cjbg) has none

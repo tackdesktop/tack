@@ -49,7 +49,7 @@
 | Search on the server | ✅ |
 | Search boxes that don't mind accents ("joao" finds João) | ✅ |
 | Search by date, person and channel, up to 200 messages | ✅ |
-| Filters with a list that finds people and conversations by name, several at a time; who is in the conversation, what is saved, the type of the files | ✅ |
+| Filters with a list that finds people and conversations by name, several at a time; who is in the conversation (in a channel, only among the threads Tack has already read), what is saved, the type of the files | ✅ |
 | "Is typing" | 🧪 |
 
 ## Replies and reactions

@@ -5,6 +5,7 @@ import (
 	"image"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/layout"
 
@@ -202,6 +203,26 @@ func (v *SearchView) refID(key, val string) string {
 	if strings.EqualFold(val, "me") {
 		return c.Self().ID
 	}
+	k := [2]string{key, val}
+	if r, ok := v.refs[k]; ok && (r.id != val || time.Since(r.at) < time.Second) {
+		return r.id
+	}
+	id := whoIs(c, key, val)
+	if v.refs == nil {
+		v.refs = map[[2]string]foundRef{}
+	}
+	v.refs[k] = foundRef{id, time.Now()}
+	return id
+}
+
+// foundRef is who or what a typed value named, and when that was looked up: it is asked
+// for in every frame, and one that nobody has may be somebody still to come.
+type foundRef struct {
+	id string
+	at time.Time
+}
+
+func whoIs(c *core.App, key, val string) string {
 	name := strings.TrimLeft(val, "@#")
 	if key == "in" && !strings.HasPrefix(val, "@") {
 		for _, cv := range c.RecentSnapshot().Convs {
@@ -210,7 +231,7 @@ func (v *SearchView) refID(key, val string) string {
 			}
 		}
 	}
-	for _, u := range c.KnownUsers() {
+	for _, u := range c.KnownUsersRaw() {
 		if u.Handle == name {
 			return u.ID
 		}

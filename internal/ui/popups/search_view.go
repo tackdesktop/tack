@@ -328,6 +328,7 @@ var srBarShadow = linearAlpha(rgba(0x000000, .08), rgb(0xffffff))
 type SearchView struct {
 	h     Host
 	typed string // the query the page opened with (the title's)
+	refs  map[[2]string]foundRef
 	// the cards' rich style without the ui root's (srRichStyle)
 	richSt   *richview.Style
 	richDark bool

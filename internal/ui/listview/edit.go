@@ -58,6 +58,16 @@ type cellEdit struct {
 	// the plain editor), richOrig the cell's rich_text when it opened.
 	rich     *composer.Editor
 	richOrig json.RawMessage
+	noted    bool // composer.Unkept
+}
+
+// opened is the editor open on a cell: until it closes, nothing keeps what it holds.
+func (e *cellEdit) opened() {
+	e.active = true
+	if !e.noted {
+		e.noted = true
+		composer.Unkept(e, func(e *cellEdit) bool { return e.active })
+	}
 }
 
 // errViewOnly is the reason an edit is refused when the viewer can't edit.
@@ -188,7 +198,8 @@ func editText(h Host, c *lists.Column, f *lists.Field) string {
 }
 
 func (e *cellEdit) start(rec string, c *lists.Column, text string) {
-	e.active, e.rec, e.col, e.focus, e.focused = true, rec, c, true, false
+	e.opened()
+	e.rec, e.col, e.focus, e.focused = rec, c, true, false
 	e.rich, e.richOrig = nil, nil
 	e.ed.SingleLine = true
 	e.ed.Submit = true

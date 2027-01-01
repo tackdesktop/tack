@@ -717,16 +717,20 @@ func TestLineWithoutOpusIsMute(t *testing.T) {
 type burstCard struct {
 	voiceCard
 	every time.Duration
+	late  atomic.Int64 // the longest it was held up beyond that
 }
 
 func (c *burstCard) Start(capture, playback func([]int16)) error {
 	go func() {
 		out := make([]int16, sampleRate/100*playChannels)
+		last := time.Now()
 		for n, began := 0, time.Now(); ; {
 			select {
 			case <-c.stop:
 				return
-			case <-time.After(c.every):
+			case at := <-time.After(c.every):
+				c.late.Store(max(c.late.Load(), int64(max(time.Since(at), time.Since(last)-c.every))))
+				last = time.Now()
 			}
 			in := make([]int16, int(time.Since(began).Seconds()*sampleRate)-n)
 			for i := range in {
@@ -749,7 +753,7 @@ func TestLateMicrophoneIsWaitedFor(t *testing.T) {
 }
 
 func lateMicrophone(t *testing.T, every time.Duration) {
-	l, card := &scripted{do: make(chan func()), up: make(chan struct{})}, &burstCard{voiceCard{hz: ourHz, stop: make(chan struct{})}, every}
+	l, card := &scripted{do: make(chan func()), up: make(chan struct{})}, &burstCard{voiceCard: voiceCard{hz: ourHz, stop: make(chan struct{})}, every: every}
 	s, err := Join(context.Background(), Options{Client: lineRooms{}, SelfID: "U1", Device: card, Logf: t.Logf, Line: func(string) Line { return l }}, "D1")
 	if err != nil {
 		t.Fatal(err)
@@ -763,16 +767,23 @@ func lateMicrophone(t *testing.T, every time.Duration) {
 			t.Fatal("they never hear us")
 		}
 	}
-	time.Sleep(500 * time.Millisecond)
-	p.heard()
-	began := time.Now()
-	time.Sleep(3 * time.Second)
-	pcm := p.heard()
-	if much := float64(len(pcm)) / sampleRate / time.Since(began).Seconds(); much > 1.25 || much < .8 {
-		t.Errorf("%.2f seconds of sound a second", much)
-	}
-	if at, rest := steady(pcm, ourHz); at < -30 || rest > at-15 {
-		t.Errorf("they hear %.0f dB of us and %.0f of noise", at, rest)
+	for tries := 5; ; tries-- {
+		time.Sleep(500 * time.Millisecond)
+		p.heard()
+		card.late.Store(0)
+		began := time.Now()
+		time.Sleep(3 * time.Second)
+		pcm := p.heard()
+		much := float64(len(pcm)) / sampleRate / time.Since(began).Seconds()
+		at, rest := steady(pcm, ourHz)
+		if much <= 1.25 && much >= .8 && at >= -30 && rest <= at-15 {
+			return
+		}
+		if late := time.Duration(card.late.Load()); tries > 1 && late > 100*time.Millisecond { // the computer itself stopped: nothing is told by that
+			t.Logf("held up for %v, and %.2f seconds of sound a second", late, much)
+			continue
+		}
+		t.Fatalf("%.2f seconds of sound a second; they hear %.0f dB of us and %.0f of noise", much, at, rest)
 	}
 }
 

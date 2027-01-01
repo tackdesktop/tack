@@ -641,6 +641,7 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 		s.Dismiss()
 		return layout.Dimensions{}
 	}
+	enter := false // before what was typed was searched for: the first of what it finds
 	for {
 		e, ok := gtx.Event(
 			key.Filter{Focus: &s.ed, Name: key.NameUpArrow},
@@ -661,7 +662,9 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 		case key.NameDownArrow:
 			s.step(1)
 		default:
-			s.pick(s.active)
+			if enter = !s.due.IsZero() || strings.TrimSpace(s.ed.Text()) != s.query; !enter {
+				s.pick(s.active)
+			}
 		}
 	}
 	for {
@@ -680,7 +683,7 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	if !s.due.IsZero() {
-		if !gtx.Now.Before(s.due) {
+		if enter || !gtx.Now.Before(s.due) {
 			s.due = time.Time{}
 			if s.who != nil {
 				q := s.query
@@ -723,6 +726,11 @@ func (s *srFacetSelect) Layout(gtx layout.Context) layout.Dimensions {
 		s.active = -1
 		s.step(1) // shouldAlwaysHaveActiveRow
 		s.moved = false
+	}
+	if enter && s.query != "" {
+		s.active = -1
+		s.step(1)
+		s.pick(s.active)
 	}
 
 	th := s.h.Theme()

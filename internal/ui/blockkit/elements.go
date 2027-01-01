@@ -113,6 +113,8 @@ type ew struct {
 	more  tap
 	ed    *widget.Editor
 	edSet bool
+	typed bool               // somebody wrote in it
+	sent  uint64             // what had been sent from its message by then
 	rc    *composer.Composer // rich_text_input (richinput.go)
 	files []*upFile          // file_input (richinput.go)
 
@@ -191,6 +193,30 @@ func (w *ew) configure() {
 	if e.Type == "password" { // PasswordElement: <input type="password">, Chromium's bullets
 		w.ed.Mask = '•'
 	}
+}
+
+// wrote notes that somebody writes in the field. What a message's card holds is kept
+// nowhere until one of its buttons sends it.
+func (w *ew) wrote() {
+	if !w.typed {
+		w.typed = true
+		composer.Unkept(w, func(w *ew) bool {
+			if w.o.modal() { // a dialog's: gone with it, and seen while it is open
+				return false
+			}
+			v := w.o.values().get(w.bid, w.e.ActionID)
+			return v != nil && (v.Text != "" || len(v.Rich) > 0) && w.sent == w.sends()
+		})
+	}
+	w.sent = w.sends()
+}
+
+// sends is how many actions went out of the message the field is in.
+func (w *ew) sends() uint64 {
+	if me, ok := w.o.(*Message); ok {
+		return me.fired.Load()
+	}
+	return 0
 }
 
 func (w *ew) value() *Value {
@@ -901,6 +927,7 @@ func (w *ew) layoutText(gtx C, sz image.Point) {
 		case widget.ChangeEvent:
 			before := textValue(w.e.Type, v.Text)
 			v.Text = w.ed.Text()
+			w.wrote()
 			if w.e.Type == "rich_text_input" {
 				v.Rich = nil
 			}

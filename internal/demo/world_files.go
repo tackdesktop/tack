@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -170,18 +171,26 @@ func (o fileQuery) of(sf sharedFile) bool {
 	if len(o.in) > 0 && !hasStr(o.in, sf.ch) || len(o.from) > 0 && !hasStr(o.from, sf.f.User) {
 		return false
 	}
-	if at := time.Unix(max(sf.f.Timestamp, sf.f.Created, sf.f.Updated), 0); at.Before(o.from0) || !o.to0.IsZero() && !at.Before(o.to0) {
+	at := time.Unix(max(sf.f.Timestamp, sf.f.Created, sf.f.Updated), 0)
+	if at.Unix() == 0 { // one that came with a message, as fileItemLocked has it
+		at = time.UnixMicro(tsMicros(sf.ts))
+	}
+	if at.Before(o.from0) || !o.to0.IsZero() && !at.Before(o.to0) {
 		return false
 	}
+	asked, by := false, false // creator: one of them is enough
 	for _, c := range o.conds {
 		switch c.key {
 		case "with", "in", "from", "creator":
-			if yes, _ := o.scene.holds(c, searchHit{ch: sf.ch, m: slack.Message{User: sf.f.User, TS: sf.ts}}); yes == c.not {
+			yes, _ := o.scene.holds(c, searchHit{ch: sf.ch, m: slack.Message{User: sf.f.User, TS: sf.ts}})
+			if c.key == "creator" && !c.not {
+				asked, by = true, by || yes
+			} else if yes == c.not {
 				return false
 			}
 		}
 	}
-	return true
+	return !asked || by
 }
 
 // fileKind is a file's search type: images, videos, pdfs, quip (canvas),
@@ -286,7 +295,7 @@ func (w *World) searchFiles(f url.Values) (any, bool) {
 			match = match && strings.Contains(text, wd)
 		}
 		match = match || found[bareLink(sf.f.URLPrivate)]
-		if !match {
+		if !match || slices.ContainsFunc(o.not, func(wd string) bool { return strings.Contains(text, wd) }) {
 			continue
 		}
 		items = append(items, w.fileItemLocked(sf))

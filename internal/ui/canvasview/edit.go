@@ -689,6 +689,7 @@ func (v *View) startRename() {
 		return
 	}
 	e.renaming, e.renameOn = true, true
+	composer.Unkept(e, func(e *editState) bool { return e.renaming && e.rename.Text() != e.renameFrom })
 	e.renameFrom = v.shown.Info.Title
 	e.rename.SingleLine, e.rename.Submit = true, true
 	e.rename.SetText(v.shown.Info.Title)

@@ -47,6 +47,7 @@ func (k *ctl) startRich(d *core.ListDoc, rec *lists.Record, c *lists.Column, f *
 		return false
 	}
 	ed := composer.NewEditor()
+	ed.Kept() // opened tells of it
 	ed.SetDoc(doc)
 	n := doc.Len()
 	ed.SetSelection(n, n) // setCursorAtEnd
@@ -54,7 +55,8 @@ func (k *ctl) startRich(d *core.ListDoc, rec *lists.Record, c *lists.Column, f *
 		ed.InsertText(typed)
 	}
 	e := &k.edit
-	e.active, e.rec, e.col, e.focus, e.focused = true, rec.ID, c, true, false
+	e.opened()
+	e.rec, e.col, e.focus, e.focused = rec.ID, c, true, false
 	e.groupCol, e.group, e.done = nil, "", nil
 	e.rich, e.richOrig = ed, append(json.RawMessage(nil), f.RichText...)
 	e.original = ""

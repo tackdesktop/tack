@@ -24,6 +24,7 @@ import (
 	"gioui.org/unit"
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/lists"
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
 )
@@ -456,6 +457,9 @@ func TestListKeysEnterEdits(t *testing.T) {
 			t.Fatalf("Enter: editor %v %q", e.v.edit.active, e.v.edit.ed.Text())
 		}
 		e.v.edit.ed.SetText("Record the demo video again")
+		if !composer.HalfDone() {
+			t.Error("what is written in the cell would be lost, and nothing says so")
+		}
 		e.press(key.NameReturn, 0)
 		e.until("the name", func() bool { return e.stored(rec3, "name").PlainText() == "Record the demo video again" })
 		want := e.row(rec3)
@@ -465,6 +469,9 @@ func TestListKeysEnterEdits(t *testing.T) {
 		e.wantAt("after Enter", want, 0)
 		if !e.v.grid.focused {
 			t.Fatal("the grid didn't take the focus back")
+		}
+		if composer.HalfDone() {
+			t.Error("the cell is saved, and something still would be lost")
 		}
 	})
 }

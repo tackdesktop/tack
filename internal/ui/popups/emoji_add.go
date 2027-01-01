@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,7 @@ import (
 
 const (
 	emojiAddMaxBytes  = 1 << 20  // reject files over 1 MB
+	emojiAddBigBytes  = 30 << 20 // and these where the picture is made smaller, a GIF aside
 	emojiAddMaxPixels = 40 << 20 // refuse decompression bombs
 	emojiAddMaxName   = 100
 	emojiAddThumbPx   = 256 // preview texture size cap
@@ -353,6 +355,9 @@ func (s *emojiAddModal) save() {
 		if err != nil { // the dialog stays, and says why
 			log.Printf("popups: emoji.add: %v", err)
 			s.failed = s.refusal(err, name)
+			if s.modal.Dismissed() { // closed meanwhile
+				h.Toast(s.failed)
+			}
 			h.Invalidate()
 			return
 		}
@@ -471,8 +476,20 @@ func emojiAddCleanPath(p string) string {
 	return p
 }
 
-// emojiAddLoad reads and validates an image file (worker goroutine).
-func emojiAddLoad(path string) (emojiAddFile, error) {
+func emojiTooBig(most int64) error {
+	if most > emojiAddMaxBytes {
+		return errors.New("That image is over 30 MB. Try a smaller one.")
+	}
+	return errors.New("That image is over 1 MB. Try a smaller one.")
+}
+
+// emojiAddLoad reads and validates an image file; shrinks is whether a big one is made
+// smaller on its way (worker goroutine).
+func emojiAddLoad(path string, shrinks bool) (emojiAddFile, error) {
+	most := int64(emojiAddMaxBytes)
+	if shrinks {
+		most = emojiAddBigBytes
+	}
 	path = emojiAddCleanPath(path)
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -481,17 +498,20 @@ func emojiAddLoad(path string) (emojiAddFile, error) {
 	if fi.IsDir() {
 		return emojiAddFile{}, errors.New("That’s a folder, not an image.")
 	}
-	if fi.Size() > emojiAddMaxBytes {
-		return emojiAddFile{}, errors.New("That image is over 1 MB. Try a smaller one.")
+	if fi.Size() > most {
+		return emojiAddFile{}, emojiTooBig(most)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return emojiAddFile{}, errors.New("Couldn’t read that file.")
 	}
-	if len(data) > emojiAddMaxBytes {
-		return emojiAddFile{}, errors.New("That image is over 1 MB. Try a smaller one.")
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if format == "gif" {
+		most = emojiAddMaxBytes // it goes as it is
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if int64(len(data)) > most {
+		return emojiAddFile{}, emojiTooBig(most)
+	}
 	if err != nil {
 		return emojiAddFile{}, errors.New("That file isn’t a PNG, GIF, JPEG or WebP image.")
 	}
@@ -559,6 +579,13 @@ func (s *emojiAddModal) applyFile(f emojiAddFile, err error) {
 	s.h.Invalidate()
 }
 
+// shrinks is whether what goes to the service is made smaller first: Teams' is
+// (teams.NewEmoji), and Slack does it there, to what it takes.
+func (s *emojiAddModal) shrinks() bool { a := s.h.Core(); return a != nil && a.NotSlack }
+
+// emojiChooserTitle is the chooser's title, put in the viewer's language when it opens.
+const emojiChooserTitle = "Select an image"
+
 // pick opens the native chooser and loads the chosen file. The dialog can
 // stay open longer than run()'s 15 s timeout, so it doesn't use ctx.
 func (s *emojiAddModal) pick() {
@@ -566,7 +593,13 @@ func (s *emojiAddModal) pick() {
 		return
 	}
 	s.busy = true
-	c := s.chooser
+	c, shrinks := s.chooser, s.shrinks()
+	title := strings.Map(func(r rune) rune { // it goes inside a script
+		if strings.ContainsRune("\"'`$\\", r) {
+			return -1
+		}
+		return r
+	}, nsEmojiList.T(emojiChooserTitle))
 	run(s.h, func(context.Context) (emojiAddFile, error) {
 		uiguard.OffUI("exec (emoji chooser)")
 		if c.name == "" { // opened before the lookup answered
@@ -576,7 +609,11 @@ func (s *emojiAddModal) pick() {
 			}
 			c = emojiChooser.cmd
 		}
-		cmd := exec.Command(c.name, c.args...)
+		args := slices.Clone(c.args)
+		for i := range args {
+			args[i] = strings.ReplaceAll(args[i], emojiChooserTitle, title)
+		}
+		cmd := exec.Command(c.name, args...)
 		cmd.WaitDelay = 2 * time.Second // never wait on a grandchild's inherited pipes
 		out, err := cmd.Output()
 		if err != nil {
@@ -590,7 +627,7 @@ func (s *emojiAddModal) pick() {
 		if p == "" {
 			return emojiAddFile{}, nil
 		}
-		return emojiAddLoad(p)
+		return emojiAddLoad(p, shrinks)
 	}, s.applyFile)
 }
 
@@ -600,7 +637,8 @@ func (s *emojiAddModal) usePath() {
 		return
 	}
 	s.busy = true
-	run(s.h, func(context.Context) (emojiAddFile, error) { return emojiAddLoad(p) }, s.applyFile)
+	shrinks := s.shrinks()
+	run(s.h, func(context.Context) (emojiAddFile, error) { return emojiAddLoad(p, shrinks) }, s.applyFile)
 }
 
 // ---- layout ----

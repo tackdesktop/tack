@@ -319,6 +319,8 @@ type Editor struct {
 	PageKeysHandled bool
 
 	spell edSpell // spellcheck.go
+
+	kept, noted, dirty bool // half_done.go
 }
 
 // NewEditor returns an empty editor.
@@ -363,7 +365,7 @@ func (e *Editor) SetDoc(d *Doc) {
 	if len(d.Lines) == 0 {
 		d.Lines = []Line{{}}
 	}
-	e.doc = d
+	e.doc, e.dirty = d, false
 	e.anchor, e.caret = d.Len(), d.Len()
 	e.undo, e.redo = nil, nil
 	e.lastKind = edNone
@@ -728,6 +730,7 @@ func (e *Editor) commit() {
 	e.scrollCaret = true
 	e.resetBlink = true
 	e.desiredX = -1
+	e.wrote()
 	e.emit(EvChange)
 }
 

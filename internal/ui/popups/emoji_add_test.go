@@ -111,7 +111,7 @@ func TestEmojiAddSays(t *testing.T) {
 	shot("emoji-add-empty")
 
 	use := func(name string) {
-		f, err := emojiAddLoad(emojiFile(t, name))
+		f, err := emojiAddLoad(emojiFile(t, name), true)
 		s.applyFile(f, err)
 		e.frame()
 	}
@@ -160,5 +160,67 @@ func TestEmojiAddSays(t *testing.T) {
 	}
 	if e.h.a.CustomEmoji()["meu-navio"] == "" {
 		t.Error("it isn't among the emoji")
+	}
+}
+
+// What was refused after the dialog was closed is said all the same.
+func TestEmojiAddClosedMeanwhile(t *testing.T) {
+	e := newEPK(t, nil)
+	e.h.a.NotSlack, e.h.a.TakesEmoji = true, true
+	hold := make(chan struct{})
+	e.fs.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m != "emoji.add" {
+			return nil, false
+		}
+		<-hold
+		return map[string]any{"ok": false, "error": "restricted_action"}, true
+	})
+	e.open(0)
+	s := e.d.s
+	s.applyFile(emojiAddLoad(emojiFile(t, "navio.png"), true))
+	e.frame()
+	e.click(e.m.o.Buttons[1].Rect())
+	e.until("it is being saved", func() bool { return s.saving })
+	e.m.Dismiss()
+	e.frame()
+	close(hold)
+	e.until("the answer", func() bool { return !s.saving })
+	e.h.mu.Lock()
+	defer e.h.mu.Unlock()
+	if s.failed == "" || !slices.Contains(e.h.toasts, s.failed) {
+		t.Errorf("it says %q, and the toasts are %q", s.failed, e.h.toasts)
+	}
+}
+
+// A photo off a phone goes where it is made smaller; a GIF goes as it is, and may not be big.
+func TestEmojiAddBig(t *testing.T) {
+	pic := image.NewRGBA(image.Rect(0, 0, 900, 700))
+	for i := range pic.Pix {
+		pic.Pix[i] = byte(i * i >> 7 * 31) // what PNG can't make small
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, pic); err != nil {
+		t.Fatal(err)
+	}
+	for b.Len() <= emojiAddMaxBytes {
+		b.Write(make([]byte, 1<<18)) // after the picture's end
+	}
+	p := filepath.Join(t.TempDir(), "foto.png")
+	if err := os.WriteFile(p, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := emojiAddLoad(p, true); err != nil || len(f.data) != b.Len() {
+		t.Errorf("where it is made smaller: %d bytes, %v", len(f.data), err)
+	}
+	if _, err := emojiAddLoad(p, false); err == nil {
+		t.Error("where it isn't, it goes")
+	}
+	g := append([]byte("GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"), make([]byte, emojiAddMaxBytes)...)
+	p = filepath.Join(t.TempDir(), "a.gif")
+	if err := os.WriteFile(p, g, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := emojiAddLoad(p, true); err == nil || !strings.Contains(err.Error(), "1 MB") {
+		t.Errorf("a big GIF: %v", err)
 	}
 }

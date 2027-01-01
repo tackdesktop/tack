@@ -4059,6 +4059,7 @@
  "That file isn’t an image that can be read.": "Não consegui ler esse arquivo como imagem.",
  "That file no longer exists.": "Esse arquivo não existe mais.",
  "That image is over 1 MB. Try a smaller one.": "Essa imagem tem mais de 1 MB. Tente uma menor.",
+ "That image is over 30 MB. Try a smaller one.": "Essa imagem tem mais de 30 MB. Tente uma menor.",
  "That image is too big to use as an emoji.": "Essa imagem é grande demais para um emoji.",
  "That isn’t a Slack sign-in link.": "Isso não é um link de login do Slack.",
  "That isn’t a hex colour (like #611F69)": "Isso não é uma cor hexadecimal (como #611F69)",

@@ -170,10 +170,53 @@ func TestFileConds(t *testing.T) {
 		{"before:2026-12-22", []string{"Proposta"}},
 		{"after:2026-12-22", []string{"Metas"}},
 		{"PROPÓSTA", []string{"Proposta"}},
+		{"creator:<@UANA> creator:<@UBIA>", []string{"Metas", "Proposta"}},
+		{"creator:<@UANA>", []string{"Proposta"}},
+		{"-creator:<@UANA>", []string{"Metas"}},
+		{"-metas", []string{"Proposta"}},
 	} {
 		v, _ := w.searchFiles(url.Values{"query": {c.q}})
 		if got := texts(t, v); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.q, got, c.want)
+		}
+	}
+}
+
+// A file that came in a message with no date of its own is from when it was posted.
+func TestFileCondsUndated(t *testing.T) {
+	w, _ := condWorld(t)
+	w.mu.Lock()
+	for _, ms := range w.hist {
+		for i := range ms {
+			for j := range ms[i].Files {
+				ms[i].Files[j].Created = 0
+			}
+		}
+	}
+	w.mu.Unlock()
+	both := []string{"Metas", "Proposta"}
+	for q, want := range map[string][]string{"on:2026-12-20": both, "after:2026-12-19": both, "during:2026-12": both, "before:2020-01-01": {}, "after:2026-12-20": {}} {
+		v, _ := w.searchFiles(url.Values{"query": {q}})
+		if got := texts(t, v); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", q, got, want)
+		}
+	}
+}
+
+// A name with a # is a channel's, and one with an @ somebody's, when both have it.
+func TestSearchInOfOneName(t *testing.T) {
+	w, _ := condWorld(t)
+	w.mu.Lock()
+	for i := range w.convs {
+		if w.convs[i].ID == "C1" {
+			w.convs[i].Name = "ana"
+		}
+	}
+	w.mu.Unlock()
+	channel, two := []string{"sozinho", "com thread", "deployment"}, []string{"da Ana", "meu"}
+	for q, want := range map[string][]string{"in:#ana": channel, "in:ana": channel, "in:@ana": two, "in:<@UANA>": two, "in:<#C1|ana>": channel} {
+		if got := texts(t, w.searchMessages(url.Values{"query": {"deploy " + q}, "tack_rest": {"1"}}, false)); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", q, got, want)
 		}
 	}
 }

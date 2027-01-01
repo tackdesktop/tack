@@ -61,6 +61,7 @@ func (w *ew) richChanged() {
 	} else {
 		v.Rich, v.Text = mergeRichText(c.FieldDoc().RichTextBlocks()), ""
 	}
+	w.wrote()
 	if s, ok := w.o.(*Surface); ok {
 		s.clearErr(w.bid)
 	}

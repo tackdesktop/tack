@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/slackc"
 )
 
 // A downloaded update goes in when the app quits, and who leaves it open for
@@ -110,10 +111,10 @@ func (a *App) halfDone() string {
 		return "nobody is signed in"
 	case a.inHuddle() || a.hud != nil && a.hud.ClipOpen():
 		return "in a huddle, or recording"
-	case a.dialogsOpen():
+	case a.dialogsOpen() || slackc.ModalOpen():
 		return "a dialog is open"
 	case composer.HalfDone():
-		return "a message is being changed or recorded"
+		return "something is being written or recorded"
 	case a.opts.Busy != nil && a.opts.Busy():
 		return "the service is at work"
 	}
@@ -125,8 +126,8 @@ func (a *App) halfDone() string {
 		return "a file is being downloaded"
 	}
 	for _, q := range c.Queued() {
-		if !q.Failed && !q.Back {
-			return "a message is on its way"
+		if !q.Back { // one that failed, and isn't in the field again, is only in the list
+			return "a message is on its way, or didn't go"
 		}
 	}
 	return ""

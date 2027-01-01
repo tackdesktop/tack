@@ -11,6 +11,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/slackc"
 )
 
 // An update goes in by itself only where nothing would be lost, and once.
@@ -94,6 +95,21 @@ func TestUpdateWhileIdle(t *testing.T) {
 		edit = nil // dropped by its view, with neither Save nor Cancel
 		runtime.GC()
 	})
+	field := composer.NewEditor() // the one of a draft in Drafts & sent, say
+	field.SetDoc(field.Doc())
+	if why := a.halfDone(); why != "" {
+		t.Fatalf("nobody wrote in the field: %s", why)
+	}
+	waits("something is written in a field of a page", func() { field.InsertText("duas horas de texto") }, func() { field.SetDoc(nil) })
+	waits("a plugin's dialog is open", func() {
+		if err := slackc.SetDocument([]byte(`[{"t":"dialog","k":2,"p":{"open":""},"modal":true,"c":[{"t":"p","k":3,"c":["hello"]}]}]`), nil); err != nil {
+			t.Fatal(err)
+		}
+		e.until("the dialog", 5*time.Second, slackc.ModalOpen)
+	}, func() {
+		_ = slackc.SetDocument([]byte(`[]`), nil)
+		e.until("no dialog", 5*time.Second, func() bool { return !slackc.ModalOpen() })
+	})
 	hold := make(chan struct{})
 	s.FS.SetHook(func(method string, _ url.Values) (any, bool) {
 		if method == "chat.postMessage" {
@@ -109,6 +125,21 @@ func TestUpdateWhileIdle(t *testing.T) {
 	}, func() {
 		close(hold)
 		e.until("the message went", 5*time.Second, func() bool { return len(a.Core().Queued()) == 0 })
+	})
+
+	s.FS.SetHook(func(method string, _ url.Values) (any, bool) {
+		if method == "chat.postMessage" {
+			return map[string]any{"ok": false, "error": "restricted_action"}, true
+		}
+		return nil, false
+	})
+	waits("a message that didn't go is only in the list", func() {
+		_, _ = a.Core().Send(t.Context(), core.SendOpts{Channel: ids["engenharia-geral"], Text: "n\u00e3o foi", ClientMsgID: "recusada"})
+		e.until("the message", 5*time.Second, func() bool { q := a.Core().Queued(); return len(q) == 1 && q[0].Failed })
+	}, func() {
+		for _, q := range a.Core().Queued() {
+			a.Core().PutBack(q.ClientMsgID, nil, func() {})
+		}
 	})
 
 	// it doesn't go in: once is enough, and who uses the app sees nothing
