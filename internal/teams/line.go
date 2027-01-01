@@ -1081,6 +1081,12 @@ func (l *line) close() {
 	l.b.lines.mu.Lock()
 	delete(l.b.lines.on, l.id)
 	l.b.lines.mu.Unlock()
+	l.mu.Lock()
+	was := l.up
+	l.mu.Unlock()
+	if was {
+		go l.b.tellDevice()
+	}
 }
 
 // attach takes hold of a ringing call: Teams tells us when the caller gives
@@ -1503,6 +1509,7 @@ func (l *line) connected(leg *huddle.Leg, by string) {
 		l.people[by] = huddle.LinePerson{User: l.b.userID(by)}
 	}
 	l.mu.Unlock()
+	go l.b.tellDevice()
 	leg.Connected()
 	l.tell(leg)
 	l.show("sh_room_join", false)

@@ -2,6 +2,7 @@ package teams
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,7 @@ var _ demo.Settings = (*Bridge)(nil)
 
 var (
 	mePath     = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/me/(forceavailability/|publishnote|workLocation/)$`)
+	devicePath = regexp.MustCompile(`^/ups/[a-z0-9-]+/v1/me/(endpoints/|reportmyactivity/|endpoints/[0-9a-f-]{36})$`)
 	threadPath = regexp.MustCompile(`^/api/chatsvc/[a-z0-9-]+/v1/threads/([^/]+)/(members|properties|members/8:[A-Za-z0-9:._-]+)$`)
 )
 
@@ -34,6 +36,10 @@ var (
 func allowedSettings(method string, u *url.URL) bool {
 	if mePath.MatchString(u.EscapedPath()) {
 		return method == "PUT" && u.RawQuery == ""
+	}
+	if m := devicePath.FindStringSubmatch(u.EscapedPath()); m != nil {
+		how := map[string]string{"endpoints/": "PUT", "reportmyactivity/": "POST"}[m[1]]
+		return u.RawQuery == "" && method == cmp.Or(how, "DELETE")
 	}
 	m := threadPath.FindStringSubmatch(u.EscapedPath())
 	if m == nil {

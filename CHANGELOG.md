@@ -2,6 +2,10 @@
 
 ## 0.9.28
 
+**Your availability**
+
+- With only Tack open you were away to everybody in Teams, also while you worked at the computer. You are available now while somebody uses it, away after five minutes of nobody doing it, and in a call during a huddle. What you choose yourself goes before that, as in Teams.
+
 **Notifications**
 
 - A reply in a thread that you follow notifies you: one under a post of yours, or where you answered or were mentioned. Only a reply that mentioned you did. **Thread replies**, in Preferences, **Notifications**, turns it off.

@@ -236,6 +236,14 @@ func (b *Bridge) Close() {
 	b.closeAgent()
 	b.dropClips()
 	b.save() // the process may not live through the wait
+	bye, cancel := context.WithTimeout(context.Background(), lastWords)
+	defer cancel()
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		b.leaveDevice(bye)
+	}()
+	defer func() { <-gone }()
 	if n := b.sess.World.Settle(lastWords); n > 0 {
 		log.Printf("teams: %d mensagens sem resposta ao fechar: ficam como rascunho", n)
 	}

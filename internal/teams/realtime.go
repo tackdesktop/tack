@@ -49,6 +49,9 @@ type live struct {
 	sentAt   map[string]time.Time
 	touched  time.Time // the viewer's last sign of life
 	active   bool
+	fell     time.Time // when the socket went down
+	forgot   bool      // it was down for so long that Teams forgot this device
+	device   device
 	kick     chan struct{}
 	again    chan struct{} // the page is a new one, or the computer woke up
 	woke     bool          // the socket may be dead without saying so
@@ -297,7 +300,16 @@ func (b *Bridge) pushed(payload string) {
 		was := l.up
 		l.up = e.Kind == "connected"
 		now := l.up
+		switch {
+		case was && !now:
+			l.fell = time.Now()
+		case now && !was && !l.fell.IsZero() && time.Since(l.fell) > deviceGone:
+			l.forgot = true
+		}
 		l.mu.Unlock()
+		if now && !was {
+			go b.tellDevice()
+		}
 		if was != now {
 			log.Printf("teams: tempo real %s %s", map[bool]string{true: "ligado", false: "caiu"}[now], e.Detail)
 		}
@@ -588,6 +600,7 @@ func (b *Bridge) present() bool {
 
 // presence tells Teams when the viewer comes and goes.
 func (b *Bridge) presence(ctx context.Context) {
+	go b.tellDevice()
 	on := b.present()
 	l := b.live
 	l.mu.Lock()
