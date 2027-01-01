@@ -48,6 +48,9 @@ func (t *tackRun) keepMessages() {
 	}
 	if err := t.keepDrafts(drafts); err != nil {
 		log.Printf("teams: arquivos de rascunhos: %v", err)
+		if drafts != nil {
+			go t.keepDraftsLater()
+		}
 	}
 	t.bridge.KeepMessages(t.ctx, t.archive)
 	if err := t.bridge.KeepCalls(filepath.Join(t.start.dir, "calls"), key); err != nil {
@@ -70,14 +73,24 @@ func (t *tackRun) keepDraftsLater() {
 		}
 		key, err := archiveKey(t.ctx)
 		if err == nil {
-			err = t.keepDrafts(key)
+			err = t.keepDraftsIfOn(key)
 		}
 		if err == nil {
-			log.Print("teams: arquivos de rascunhos: a chave veio")
+			log.Print("teams: arquivos de rascunhos: agora dá")
 			return
 		}
 		log.Printf("teams: arquivos de rascunhos: %v", err)
 	}
+}
+
+// keepDraftsIfOn is keepDrafts, unless somebody said no meanwhile.
+func (t *tackRun) keepDraftsIfOn(key []byte) error {
+	t.setKeep.Lock()
+	defer t.setKeep.Unlock()
+	if !(keeping{t}).On() {
+		return nil
+	}
+	return t.keepDrafts(key)
 }
 
 // keepDrafts keeps the files of drafts with that key, or none of them without it.

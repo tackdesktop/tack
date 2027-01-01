@@ -80,12 +80,13 @@ func (w *World) KeepFiles(s FileStore) {
 	w.TidyFiles()
 }
 
-// LeaveFiles stops keeping them: those of the drafts there are last until the app closes.
+// LeaveFiles stops keeping them: those there are last until the app closes, the ones of a
+// message that is scheduled, or on its way, too.
 func (w *World) LeaveFiles() {
 	if w.fileStore() == nil { // what is only noted is gone: KeepFiles
 		return
 	}
-	for _, id := range w.draftFiles() {
+	for id := range w.fs.KeptFiles() {
 		w.fs.FileKept(id, "")
 	}
 	w.mu.Lock()
@@ -100,16 +101,18 @@ func (w *World) StoreFiles() error {
 		return nil
 	}
 	left := draftFiles
+	for id := range w.fs.KeptFiles() {
+		if f, ok := w.fs.File(id); ok {
+			left -= f.Size
+		}
+	}
 	var loose []fakeslack.UploadedFile
 	for _, id := range w.draftFiles() {
-		switch f, ok := w.fs.File(id); {
-		case ok && f.At() != "":
-			left -= f.Size
-		case ok && f.Completed:
+		if f, ok := w.fs.File(id); ok && f.At() == "" && f.Completed {
 			loose = append(loose, f)
 		}
 	}
-	slices.Reverse(loose) // the last ones first, when not all of them fit
+	slices.Reverse(loose) // the last ones first, when not all of them fit in what is left
 	over := 0
 	for _, f := range loose {
 		if f.Size > left {

@@ -405,3 +405,63 @@ func TestDraftPicture(t *testing.T) {
 		t.Errorf("the message field has %d bytes of it", len(got))
 	}
 }
+
+// A folder whose mark is lost is still of the key that opens what is in it. One that can't
+// be read now isn't touched.
+func TestDraftMark(t *testing.T) {
+	dir, key := filepath.Join(t.TempDir(), "drafts"), bytes.Repeat([]byte{7}, 32)
+	open := func(key []byte) (*draftStore, error) {
+		t.Helper()
+		a, err := openArchive(dir, key, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := &draftStore{a: a}
+		return s, s.own()
+	}
+	s, err := open(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := s.Put([]byte("the notes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := filepath.Join(dir, draftMark)
+	for what, lose := range map[string]func() error{
+		"gone":    func() error { return os.Remove(mark) },
+		"empty":   func() error { return os.WriteFile(mark, nil, 0o600) },
+		"damaged": func() error { return os.WriteFile(filepath.Join(dir, strings.Repeat("0", 32)), nil, 0o600) },
+	} {
+		if what == "damaged" {
+			_ = os.Remove(mark)
+		}
+		if err := lose(); err != nil {
+			t.Fatal(err)
+		}
+		if s, err = open(key); err != nil || string(s.Get(at)) != "the notes" {
+			t.Errorf("%s: %v, %q", what, err, s.Get(at))
+		}
+		if ok, _ := s.opens(draftMark); !ok {
+			t.Errorf("%s: no mark again", what)
+		}
+	}
+
+	if os.Getuid() != 0 {
+		for _, name := range []string{draftMark, at} {
+			_ = os.Chmod(filepath.Join(dir, name), 0)
+			if name == at {
+				_ = os.Remove(mark)
+				_ = os.Remove(filepath.Join(dir, strings.Repeat("0", 32)))
+			}
+			if _, err = open(key); err == nil || len(inDrafts(dir)) == 0 {
+				t.Errorf("%s can't be read: %v, and there is %v", name, err, inDrafts(dir))
+			}
+			_ = os.Chmod(filepath.Join(dir, name), 0o600)
+		}
+	}
+
+	if _, err = open(bytes.Repeat([]byte{8}, 32)); err != nil || len(inDrafts(dir)) != 0 {
+		t.Errorf("with another key: %v, %v", err, inDrafts(dir))
+	}
+}

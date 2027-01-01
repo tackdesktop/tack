@@ -179,7 +179,7 @@ func (s *Server) KeepFile(k KeptFile, read, cover func() []byte) string {
 }
 
 // DropFiles takes out of the drafts the files that lost says are gone, and the drafts
-// that had nothing else.
+// that had nothing else. What is scheduled stays: it goes out all the same.
 func (s *Server) DropFiles(lost func(f UploadedFile) bool) {
 	s.draftMu.Lock()
 	defer s.draftMu.Unlock()
@@ -191,7 +191,7 @@ func (s *Server) DropFiles(lost func(f UploadedFile) bool) {
 			f := s.files[id]
 			return f == nil || lost(*f)
 		})
-		if len(d.FileIDs) == 0 && !d.Written() {
+		if len(d.FileIDs) == 0 && !d.Written() && d.DateScheduled == 0 {
 			d.IsDeleted = true
 		}
 	}

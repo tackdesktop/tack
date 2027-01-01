@@ -87,3 +87,46 @@ func TestDraftFilesKept(t *testing.T) {
 		t.Errorf("after a while: %v, %d", kept(f), len(on))
 	}
 }
+
+// Who stops keeping them on the disk loses none of those of this run: of a message that is
+// scheduled, or on its way.
+func TestDraftFilesLeft(t *testing.T) {
+	w := newTestWorld(t).w
+	on := memFiles{}
+	w.KeepFiles(on)
+	file := func(d fakeslack.Draft) (draft, file string) {
+		at, err := on.Put([]byte("the bytes"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := w.fs.KeepFile(fakeslack.KeptFile{Name: "a", Size: 9, At: at}, func() []byte { return w.fileStore().Get(at) }, nil)
+		d.FileIDs = []string{id}
+		return w.fs.KeepDraft(d), id
+	}
+	later, a := file(fakeslack.Draft{DateScheduled: time.Now().Add(time.Hour).Unix()})
+	going, b := file(fakeslack.Draft{})
+	_, c := file(fakeslack.Draft{})
+	w.fs.DraftSent(going)
+	w.LeaveFiles()
+	w.KeepFiles(nil)
+	for _, id := range []string{a, b, c} {
+		if f, _ := w.fs.File(id); string(f.Data()) != "the bytes" {
+			t.Errorf("%s has %q", id, f.Data())
+		}
+	}
+	there := func() (out []string) {
+		for _, d := range w.fs.KeptDrafts() {
+			out = append(out, d.ID)
+		}
+		return out
+	}
+	if !slices.Contains(there(), later) || len(there()) != 2 {
+		t.Errorf("the drafts: %v", there())
+	}
+
+	// a file that is gone doesn't take a message that is scheduled with it
+	w.fs.DropFiles(func(fakeslack.UploadedFile) bool { return true })
+	if got := there(); len(got) != 1 || got[0] != later {
+		t.Errorf("without the files: %v", got)
+	}
+}

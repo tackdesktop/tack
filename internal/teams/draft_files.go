@@ -1,6 +1,7 @@
 package teams
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -130,15 +131,50 @@ const draftMark = "mark"
 // own has the folder be of this key. What another sealed nobody reads again: the
 // keychain has one, and it was made because there was none.
 func (s *draftStore) own() error {
-	_, err := s.read(draftMark)
-	if err == nil {
-		return nil
+	ok, err := s.opens(draftMark)
+	if ok || err != nil {
+		return err
 	}
-	if at := new(fs.PathError); errors.As(err, &at) && !errors.Is(err, fs.ErrNotExist) {
-		return err // not now
+	if ok, err = s.anyOpens(); err != nil {
+		return err
 	}
-	s.Only(nil)
+	if !ok {
+		s.Only(nil)
+	}
 	return s.a.seal(draftMark, []byte("Tack"))
+}
+
+// opens reports whether what is called name is there and of this key. The error says that
+// it can't be told now.
+func (s *draftStore) opens(name string) (bool, error) {
+	_, err := s.read(name)
+	if at := new(fs.PathError); errors.As(err, &at) && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	return err == nil, nil
+}
+
+// anyOpens reports whether the files there are of this key, by the smallest of them: it is
+// only the mark that is gone.
+func (s *draftStore) anyOpens() (bool, error) {
+	es, err := os.ReadDir(s.a.dir)
+	if err != nil {
+		return false, err
+	}
+	size := map[string]int64{}
+	var names []string
+	for _, e := range es {
+		if i, err := e.Info(); err == nil && draftName.MatchString(strings.TrimSuffix(e.Name(), coverExt)) {
+			names, size[e.Name()] = append(names, e.Name()), i.Size()
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int { return cmp.Compare(size[a], size[b]) })
+	for _, name := range names[:min(len(names), 3)] { // one may be damaged
+		if ok, err := s.opens(name); ok || err != nil {
+			return ok, err
+		}
+	}
+	return false, nil
 }
 
 // KeepDraftFiles has the files of drafts stay in dir for the next start, with the key of
