@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"bytes"
 	"image"
 	"os"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	vclip "github.com/some-du6e/clack/internal/clip"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/media"
+	_ "github.com/some-du6e/clack/internal/media/avf"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/icons"
 )
@@ -98,12 +100,37 @@ func TestTackVideoClip(t *testing.T) {
 	rec.Stop()
 	e.until("the clip", 10*time.Second, func() bool { e.frame(); _, ok := rec.File(); return ok })
 	e.settle(700 * time.Millisecond)
-	says("after", "Começar de novo", "Baixar", "Concluído")
+	says("after", "Começar de novo", "Selecionar miniatura", "Baixar", "Concluído")
 	shot("videoclip-review")
+
+	// another picture to show it with: its last
+	was, _ := rec.File()
+	first := vclip.Poster(was.Data)
+	for range 2 {
+		e.press(key.NameTab, 0)
+	}
+	e.press(key.NameReturn, 0)
+	e.settle(1500 * time.Millisecond)
+	says("the thumbnail", "Selecionar miniatura", "Cancelar", "Selecionar")
+	e.press(key.NameTab, 0)
+	e.press(key.NameEnd, 0)
+	e.settle(time.Second)
+	shot("videoclip-thumbnail")
+	for range 2 {
+		e.press(key.NameTab, 0)
+	}
+	e.press(key.NameReturn, 0)
+	e.until("another picture", 10*time.Second, func() bool {
+		e.frame()
+		now := vclip.Poster(was.Data)
+		return len(now) > 0 && !bytes.Equal(now, first) && !strings.Contains(strings.Join(e.drawnFrame(), "|"), "Cancelar")
+	})
+	e.settle(300 * time.Millisecond)
+	shot("videoclip-review-thumbnail")
 
 	// "Done" is the last stop of Tab
 	before := e.loadedMessages(ch)
-	for range 3 {
+	for range 2 {
 		e.press(key.NameTab, 0)
 	}
 	e.press(key.NameReturn, 0)

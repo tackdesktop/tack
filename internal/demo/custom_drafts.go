@@ -13,6 +13,8 @@ import (
 type FileStore interface {
 	Put(data []byte) (at string, err error)
 	Get(at string) []byte
+	// Cover is the picture a video is shown with, nil when there is none.
+	Cover(at string) []byte
 	Has(at string) bool
 	// Only deletes all but these.
 	Only(at []string)
@@ -41,12 +43,15 @@ func (w *World) noteDraft(d fakeslack.Draft) keptDraft {
 func (w *World) keepDraft(k keptDraft) {
 	k.FileIDs = nil
 	for _, f := range k.Files {
-		k.FileIDs = append(k.FileIDs, w.fs.KeepFile(f, func() []byte {
-			if s := w.fileStore(); s != nil {
-				return s.Get(f.At)
+		from := func(get func(FileStore, string) []byte) func() []byte {
+			return func() []byte {
+				if s := w.fileStore(); s != nil {
+					return get(s, f.At)
+				}
+				return nil
 			}
-			return nil
-		}))
+		}
+		k.FileIDs = append(k.FileIDs, w.fs.KeepFile(f, from(FileStore.Get), from(FileStore.Cover)))
 	}
 	w.fs.KeepDraft(k.Draft)
 }

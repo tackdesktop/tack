@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+
+	vclip "github.com/some-du6e/clack/internal/clip"
 )
 
 // draftStore keeps the files of drafts, sealed as the messages are (archive.go): what was
@@ -22,19 +25,46 @@ func (s draftStore) Put(data []byte) (string, error) {
 		return "", err
 	}
 	at := hex.EncodeToString(b[:])
+	if jpeg := vclip.Poster(data); jpeg != nil { // a clip's: where it is sent asks for it
+		if err := s.a.seal(at+coverExt, jpeg); err != nil {
+			return "", err
+		}
+	}
 	return at, s.a.seal(at, data)
+}
+
+// coverExt ends the name of a clip's picture, beside the clip.
+const coverExt = ".cover"
+
+func (s draftStore) read(name string) ([]byte, error) {
+	b, err := os.ReadFile(filepath.Join(s.a.dir, name))
+	if err != nil {
+		return nil, err
+	}
+	return s.a.unseal(b, name)
 }
 
 func (s draftStore) Get(at string) []byte {
 	if !draftName.MatchString(at) {
 		return nil
 	}
-	b, err := os.ReadFile(filepath.Join(s.a.dir, at))
-	if err == nil {
-		b, err = s.a.unseal(b, at)
-	}
+	b, err := s.read(at)
 	if err != nil {
 		log.Printf("teams: arquivo de rascunho: %v", err)
+		return nil
+	}
+	if jpeg := s.Cover(at); jpeg != nil {
+		vclip.KeepPosterJPEG(b, jpeg)
+	}
+	return b
+}
+
+func (s draftStore) Cover(at string) []byte {
+	if !draftName.MatchString(at) {
+		return nil
+	}
+	b, err := s.read(at + coverExt)
+	if err != nil {
 		return nil
 	}
 	return b
@@ -54,7 +84,7 @@ func (s draftStore) Only(at []string) {
 		return
 	}
 	for _, e := range es {
-		if !slices.Contains(at, e.Name()) {
+		if !slices.Contains(at, strings.TrimSuffix(e.Name(), coverExt)) {
 			_ = os.Remove(filepath.Join(s.a.dir, e.Name()))
 		}
 	}

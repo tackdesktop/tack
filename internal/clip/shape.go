@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"image"
 	"image/jpeg"
+	"slices"
 	"sync"
 	"time"
 )
@@ -57,7 +58,7 @@ func ticks(n uint64, scale uint32) time.Duration {
 	return time.Duration(float64(n) / float64(scale) * float64(time.Second))
 }
 
-// The first picture of the clips made last, by what they are made of: a file has no place
+// The picture of the clips made last, by what they are made of: a file has no place
 // for it, and where it is sent there may be one.
 var posters struct {
 	sync.Mutex
@@ -77,15 +78,21 @@ func KeepPoster(data []byte, img image.Image) {
 	if img == nil || jpeg.Encode(&b, img, &jpeg.Options{Quality: 85}) != nil {
 		return
 	}
-	p := poster{of: sha256.Sum256(data), jpeg: b.Bytes()}
+	KeepPosterJPEG(data, b.Bytes())
+}
+
+// KeepPosterJPEG is KeepPoster with the picture as Poster gives it.
+func KeepPosterJPEG(data, jpeg []byte) {
+	p := poster{of: sha256.Sum256(data), jpeg: jpeg}
 	posters.Lock()
 	defer posters.Unlock()
+	posters.kept = slices.DeleteFunc(slices.Clone(posters.kept), func(o poster) bool { return o.of == p.of })
 	if posters.kept = append(posters.kept, p); len(posters.kept) > postersKept {
 		posters.kept = append([]poster(nil), posters.kept[1:]...)
 	}
 }
 
-// Poster is the clip data's first picture, a JPEG, or nil.
+// Poster is the picture the clip data is shown with, a JPEG, or nil.
 func Poster(data []byte) []byte {
 	of := sha256.Sum256(data)
 	posters.Lock()

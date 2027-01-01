@@ -82,6 +82,8 @@ type ClipOptions struct {
 	Attach func(vclip.VideoFile)
 	// Save keeps a copy of it on the computer: "Download". nil: no button.
 	Save func(vclip.VideoFile)
+	// Thumbs offers another picture to show the clip with (clip_thumb.go).
+	Thumbs bool
 	// Closed runs when the window goes, however it does.
 	Closed func()
 }
@@ -116,13 +118,13 @@ type clipWindow struct {
 
 	onPanel clipPanelClicks
 
-	cam, mic, fx, set, upload, record, share, pause, stop, again, save, done, alert, link widget.Clickable
-	tips                                                                                  [8]popups.TipState
-	camAt, micAt, fxAt, setAt, shareAt                                                    image.Rectangle
-	noAlert                                                                               bool
-	list                                                                                  layout.List
-	vids                                                                                  videoOps
-	pausedAt                                                                              time.Time
+	cam, mic, fx, set, upload, record, share, pause, stop, again, thumb, save, done, alert, link widget.Clickable
+	tips                                                                                         [8]popups.TipState
+	camAt, micAt, fxAt, setAt, shareAt                                                           image.Rectangle
+	noAlert                                                                                      bool
+	list                                                                                         layout.List
+	vids                                                                                         videoOps
+	pausedAt                                                                                     time.Time
 }
 
 // RecordClip opens the recorder on ph.
@@ -473,6 +475,9 @@ func (w *clipWindow) prepare(gtx C) {
 			}
 		}()
 	}
+	if w.thumb.Clicked(gtx) && w.canPickThumb() {
+		w.pickThumb()
+	}
 	if w.save.Clicked(gtx) && w.took != nil && w.o.Save != nil {
 		w.o.Save(*w.took)
 	}
@@ -512,6 +517,9 @@ func (w *clipWindow) stops() []event.Tag {
 	switch st := w.rec.State(); {
 	case w.took != nil:
 		out := []event.Tag{&w.again}
+		if w.canPickThumb() {
+			out = append(out, &w.thumb)
+		}
 		if w.o.Save != nil {
 			out = append(out, &w.save)
 		}
@@ -1076,6 +1084,10 @@ func (w *clipWindow) footer(gtx C, th *theme.Theme, cl *popups.Colors, sz image.
 		if w.o.Save != nil {
 			right -= dp(8)
 			quiet(&w.save, "cloud-download", nsClips.T("Download"), -1)
+		}
+		if w.canPickThumb() {
+			right -= dp(8)
+			quiet(&w.thumb, "image", nsClips.T("Select Thumbnail"), -1)
 		}
 	case st == vclip.Framing:
 		ready := w.rec.Ready()

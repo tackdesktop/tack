@@ -141,13 +141,14 @@ func (f UploadedFile) Note() KeptFile {
 		Subtype: firstSet(f.CompleteSubtype, f.Subtype), Size: f.Size, Width: f.W, Height: f.H, Millis: f.duration(), At: f.at}
 }
 
-// KeepFile has a file of another run again, under a new id. read gets its bytes.
-func (s *Server) KeepFile(k KeptFile, read func() []byte) string {
+// KeepFile has a file of another run again, under a new id. read gets its bytes, and cover
+// the picture of a video.
+func (s *Server) KeepFile(k KeptFile, read, cover func() []byte) string {
 	s.draftMu.Lock()
 	defer s.draftMu.Unlock()
 	f := &UploadedFile{ID: s.newID("F"), Name: k.Name, Title: k.Title, Size: k.Size, Subtype: k.Subtype, CompleteSubtype: k.Subtype,
 		PartType: k.Type, PartName: k.Name, W: k.Width, H: k.Height, Bytes: int(k.Size), Completed: true, Processed: true,
-		URLArgs: url.Values{}, at: k.At, read: read, millis: k.Millis}
+		URLArgs: url.Values{}, at: k.At, read: read, cover: cover, millis: k.Millis}
 	if k.Snippet != "" {
 		f.URLArgs.Set("snippet_type", k.Snippet)
 	}
@@ -177,10 +178,19 @@ func (s *Server) DropFiles(lost func(f UploadedFile) bool) {
 // Written reports whether the draft says something, besides its files.
 func (d Draft) Written() bool { return bytes.Contains(d.Blocks, []byte(`"text"`)) }
 
+// coverPath is where the pictures of drafts' videos are, under img/.
+const coverPath = "cover/"
+
 // uploadedPicture is what raw shows of a file that was uploaded as a picture, which needs
 // no request.
 func (s *Server) uploadedPicture(raw string) []byte {
 	rest, ok := strings.CutPrefix(raw, s.URL+"img/")
+	if id, is := strings.CutPrefix(rest, coverPath); ok && is {
+		if f, ok := s.File(strings.TrimSuffix(id, ".jpg")); ok && f.cover != nil {
+			return f.cover()
+		}
+		return nil
+	}
 	_, name, _ := strings.Cut(rest, "/")
 	id, png := strings.CutSuffix(name, ".png")
 	if !ok || !png {

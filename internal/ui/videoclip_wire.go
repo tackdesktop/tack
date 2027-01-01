@@ -25,6 +25,7 @@ func (a *App) RecordVideoClip(attach func(vclip.VideoFile), closed func()) {
 	agc, _ := a.HuddleAudioPrefs()
 	a.huddles().RecordClip(a, huddleui.ClipOptions{
 		AGC: agc, PlayCount: composer.ClipStartSound, OpenMic: composer.ClipDevice, Attach: attach, Closed: closed,
+		Thumbs: a.Core().NotSlack,
 		Save: func(f vclip.VideoFile) {
 			popups.SaveBytes(a, &richtext.File{ID: "clip-" + f.Made.Format("20060102150405.000"), Name: f.Name, Title: f.Name, Mime: f.Mime, Type: "mp4", Size: int64(len(f.Data)), IsVideo: true}, f.Data)
 		},

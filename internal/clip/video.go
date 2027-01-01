@@ -55,7 +55,7 @@ type VideoFile struct {
 	Data          []byte
 	Duration      time.Duration
 	W, H          int
-	First         *image.RGBA // its first picture
+	First         *image.RGBA // the picture it is shown with: its first, until another is chosen
 	Screen        bool        // it shows a screen (Slack names it so)
 	Made          time.Time
 }

@@ -88,6 +88,7 @@ type UploadedFile struct {
 	// a file of an earlier run (drafts_keep.go)
 	at     string
 	read   func() []byte
+	cover  func() []byte // a video's picture
 	millis int64
 }
 
@@ -122,6 +123,12 @@ func (f *UploadedFile) object(base string) map[string]any {
 		o["mimetype"], o["filetype"], o["pretty_type"] = "audio/mp4", "m4a", "MPEG 4 Audio"
 		if ms := f.duration(); ms > 0 {
 			o["duration_ms"] = ms
+		}
+	}
+	if f.cover != nil && strings.HasPrefix(mt, "video/") {
+		o["thumb_video"] = base + "img/" + coverPath + f.ID + ".jpg"
+		if f.W > 0 && f.H > 0 {
+			o["thumb_video_w"], o["thumb_video_h"] = f.W, f.H
 		}
 	}
 	if mt == "image/png" || mt == "image/jpeg" || mt == "image/gif" { // the thumbs this server draws
@@ -624,7 +631,7 @@ func (s *Server) Forget(id string) {
 	s.draftMu.Lock()
 	defer s.draftMu.Unlock()
 	if up := s.files[id]; up != nil {
-		up.data, up.read = nil, nil
+		up.data, up.read, up.cover = nil, nil, nil
 		s.imgMu.Lock()
 		delete(s.imgs, up.imgPath())
 		s.imgMu.Unlock()

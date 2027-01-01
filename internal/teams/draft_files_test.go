@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	vclip "github.com/some-du6e/clack/internal/clip"
 )
 
 // toDraft uploads data as the composer does, and has ch's draft carry it.
@@ -65,13 +67,21 @@ func TestDraftFiles(t *testing.T) {
 		return b
 	}
 	clip := bytes.Repeat([]byte("the clip "), 4000)
+	var cover bytes.Buffer
+	if err := png.Encode(&cover, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	vclip.KeepPosterJPEG(clip, cover.Bytes())
 	b := run(key)
 	ch, _ := b.idOf(chatID)
 	toDraft(t, b, call, ch, "clip.mp4", "video/mp4", "slack_video", "", clip)
 	toDraft(t, b, call, ch, "notes.txt", "text/plain", "", "see this", []byte("the notes"))
 	b.save()
-	if n := on(); len(n) != 2 {
+	if n := on(); len(n) != 3 { // and the clip's picture
 		t.Fatalf("on the disk: %v", n)
+	}
+	for i := range 20 { // other clips since: that one's isn't at hand anymore
+		vclip.KeepPosterJPEG([]byte{byte(i)}, []byte("x"))
 	}
 	for _, n := range on() {
 		if raw, _ := os.ReadFile(filepath.Join(files, n)); bytes.Contains(raw, []byte("the clip")) || bytes.Contains(raw, []byte("the notes")) {
@@ -94,6 +104,12 @@ func TestDraftFiles(t *testing.T) {
 	if f.Title != "clip.mp4" || f.Subtype != "slack_video" || f.Size != int64(len(clip)) || !bytes.Equal(f.Data(), clip) {
 		t.Errorf("the clip is %q, %q, %d bytes", f.Title, f.Subtype, f.Size)
 	}
+	if got := vclip.Poster(clip); !bytes.Equal(got, cover.Bytes()) {
+		t.Errorf("it is sent with a picture of %d bytes", len(got))
+	}
+	if got, err := b.Session().Fetch(t.Context(), fs.URL+"img/cover/"+f.ID+".jpg"); err != nil || !bytes.Equal(got, cover.Bytes()) {
+		t.Errorf("its tile has %d bytes, %v", len(got), err)
+	}
 	at := fs.URL + "files-pri/" + f.ID + "/clip.mp4"
 	c, err := b.Session().NewClient()
 	if err != nil {
@@ -115,7 +131,7 @@ func TestDraftFiles(t *testing.T) {
 	// one draft goes, and its file with it
 	call("drafts.delete", "draft_id", ds[1].ID, "skip_file_deletion", "true")
 	b.save()
-	if n := on(); len(n) != 1 {
+	if n := on(); len(n) != 2 {
 		t.Errorf("after one was deleted: %v", n)
 	}
 
@@ -131,7 +147,7 @@ func TestDraftFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.save()
-	if n := on(); len(n) != 1 {
+	if n := on(); len(n) != 2 {
 		t.Errorf("turned on again: %v", n)
 	}
 
