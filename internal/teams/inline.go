@@ -125,7 +125,7 @@ func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 		key := slackID("", "stored:"+ch+ts+f.ID+f.URLPrivate)
 		in := inlineFile{link: f.URLPrivate, ch: ch, ts: ts, id: f.ID, copied: copied, kind: f.Filetype, at: b.base + "img/teams/media/" + key, w: w, h: h, seen: time.Now()}
 		b.keepInline(key, in)
-		if known, gone := b.storedKnown(f.URLPrivate); !gone {
+		if known, gone := b.storedKnown(f.URLPrivate); !gone || copied != "" && videoKinds[in.kind] == "" && in.kind != "gif" { // Teams' copy is seen still
 			in.show(f, known)
 		}
 	}

@@ -89,9 +89,7 @@ func upsHeaders() obj {
 // Status writes the status message. Teams' has no emoji of its own: it goes
 // in front of the text, and noteStatus takes it from there.
 func (b *Bridge) Status(text, icon string, until time.Time) error {
-	if name := strings.Trim(icon, ":"); name != "" {
-		text = strings.TrimSpace(emojiText(name) + " " + text)
-	}
+	text = noteWith(text, icon)
 	body := obj{"message": ""}
 	if text != "" {
 		end := "9999-12-31T23:59:59.999Z"
@@ -109,9 +107,16 @@ func (b *Bridge) Status(text, icon string, until time.Time) error {
 	return nil
 }
 
-// StatusSince reports whether the viewer set a status after t, in any of Teams'
-// apps.
-func (b *Bridge) StatusSince(t time.Time) (bool, error) {
+func noteWith(text, icon string) string {
+	if name := strings.Trim(icon, ":"); name != "" {
+		return strings.TrimSpace(emojiText(name) + " " + text)
+	}
+	return text
+}
+
+// StatusSince reports whether the viewer set a status other than this after t, in
+// any of Teams' apps.
+func (b *Bridge) StatusSince(t time.Time, text, icon string) (bool, error) {
 	ctx, cancel := b.writing()
 	defer cancel()
 	me := b.tenant.Self
@@ -119,7 +124,8 @@ func (b *Bridge) StatusSince(t time.Time) (bool, error) {
 	if err != nil {
 		return false, logged(err)
 	}
-	return all[me].Note != "" && all[me].Noted.After(t), nil
+	note := all[me].Note
+	return note != "" && all[me].Noted.After(t) && note != strings.Join(strings.Fields(noteWith(text, icon)), " "), nil
 }
 
 // planned wakes Follow, which may sleep past a status planned now, and keeps it.

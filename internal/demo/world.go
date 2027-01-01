@@ -32,6 +32,10 @@ type World struct {
 	planned   []plannedStatus
 	planTries int       // refusals in a row
 	planRest  time.Time // none is tried before this
+	planTold  bool      // that it is refused
+	// noting is held while the service is given a status: the last to be chosen is
+	// the last it gets. Before mu.
+	noting sync.Mutex
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64
 

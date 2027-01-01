@@ -91,7 +91,7 @@ func (w *World) NextStatus() time.Time {
 // of it.
 func (w *World) toldPlanned() {
 	w.mu.Lock()
-	w.planTries, w.planRest = 0, time.Time{}
+	w.planTries, w.planRest, w.planTold = 0, time.Time{}, false
 	w.mu.Unlock()
 	if w.custom != nil && w.custom.Planned != nil {
 		w.custom.Planned()
@@ -101,7 +101,8 @@ func (w *World) toldPlanned() {
 // StatusElsewhere is a Settings that knows of a status set in another of the
 // service's apps.
 type StatusElsewhere interface {
-	StatusSince(t time.Time) (bool, error)
+	// StatusSince reports whether the viewer set one after t, other than this.
+	StatusSince(t time.Time, text, emoji string) (bool, error)
 }
 
 // StartStatus sets the planned status whose time came, and reports whether the
@@ -128,15 +129,15 @@ func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 	forget := func() {
 		w.mu.Lock()
 		w.planned = slices.DeleteFunc(w.planned, func(o plannedStatus) bool { return slices.Contains(due, o) })
-		w.planTries, w.planRest = 0, time.Time{}
+		w.planTries, w.planRest, w.planTold = 0, time.Time{}, false
 		w.mu.Unlock()
 	}
-	wait := func() (again bool) {
+	wait := func() (tries int) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.planTries++
 		w.planRest = now.Add(min(15*time.Second<<min(w.planTries-1, 6), 15*time.Minute))
-		return w.planTries == 3
+		return w.planTries
 	}
 	at := -1
 	for i, p := range due {
@@ -155,31 +156,27 @@ func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 	}
 	if !p.Set {
 		if e, ok := s.(StatusElsewhere); ok && now.Unix()-p.Start > 120 {
-			later, err := e.StatusSince(time.Unix(p.Start, 0))
-			if err != nil {
-				wait()
+			later, err := e.StatusSince(time.Unix(p.Start, 0), p.Text, p.Emoji)
+			if err != nil && wait() <= 3 { // after that it is set without knowing
 				return false, ""
 			}
-			if later { // what they chose after it stays
+			if err == nil && later { // what they chose after it stays
 				forget()
 				return true, ""
 			}
 		}
-		if s.Status(p.Text, p.Emoji, until) != nil {
-			if wait() {
-				return false, p.Text
+		if set, err := w.startPlanned(s, p, until); err != nil {
+			tries := wait()
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			if tries < 3 || w.planTold {
+				return false, ""
 			}
+			w.planTold = true
+			return false, p.Text
+		} else if !set {
 			return false, ""
 		}
-		w.mu.Lock()
-		gone := !slices.Contains(w.planned, p)
-		w.mu.Unlock()
-		if gone { // deleted, or changed, while the service answered
-			_ = s.Status("", "", time.Time{})
-			return false, ""
-		}
-		raw, _ := json.Marshal(map[string]any{"status_text": p.Text, "status_emoji": p.Emoji, "status_expiration": p.End})
-		w.setSelfProfile(url.Values{"profile": {string(raw)}})
 		log.Print("teams: status agendado definido")
 	}
 	if until.IsZero() {
@@ -201,17 +198,68 @@ func (w *World) StartStatus(now time.Time) (changed bool, refused string) {
 	return true, ""
 }
 
-// outOfPlans forgets the planned statuses whose time came: the viewer set one
-// themselves since.
-func (w *World) outOfPlans() {
+// startPlanned sets p, unless it was deleted or changed meanwhile: then what the
+// viewer had is put back.
+func (w *World) startPlanned(s Settings, p plannedStatus, until time.Time) (set bool, err error) {
+	w.noting.Lock()
+	defer w.noting.Unlock()
+	listed := func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return slices.Contains(w.planned, p)
+	}
+	if !listed() {
+		return false, nil
+	}
+	if err := s.Status(p.Text, p.Emoji, until); err != nil {
+		return false, err
+	}
+	if !listed() {
+		text, emoji, until := w.ownStatus()
+		_ = s.Status(text, emoji, until)
+		return false, nil
+	}
+	raw, _ := json.Marshal(map[string]any{"status_text": p.Text, "status_emoji": p.Emoji, "status_expiration": p.End})
+	w.setSelfProfile(url.Values{"profile": {string(raw)}})
+	return true, nil
+}
+
+// ownStatus is the viewer's, as it is shown; nothing when it is over.
+func (w *World) ownStatus() (text, emoji string, until time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	u := w.users[SelfID]
+	if u == nil {
+		return "", "", time.Time{}
+	}
+	p := u.Profile
+	if p.StatusExpiration != 0 {
+		if until = time.Unix(p.StatusExpiration, 0); time.Until(until) <= 0 {
+			return "", "", time.Time{}
+		}
+	}
+	return p.StatusText, p.StatusEmoji, until
+}
+
+// statusByHand sets the one the viewer chose, which the planned ones whose time
+// had come when they did give way to.
+func (w *World) statusByHand(s Settings, f url.Values, text, emoji string, until time.Time) (any, error) {
+	chosen := time.Now().Unix()
+	w.noting.Lock()
+	defer w.noting.Unlock()
+	if err := s.Status(text, emoji, until); err != nil {
+		return nil, err
+	}
+	out := w.setSelfProfile(f)
 	w.mu.Lock()
 	n := len(w.planned)
-	w.planned = slices.DeleteFunc(w.planned, func(p plannedStatus) bool { return p.Start <= time.Now().Unix() })
+	w.planned = slices.DeleteFunc(w.planned, func(p plannedStatus) bool { return p.Start <= chosen })
 	gone := len(w.planned) != n
 	w.mu.Unlock()
 	if gone {
 		w.toldPlanned()
 	}
+	return out, nil
 }
 
 // paused keeps until when notifications are paused, and tells the client.

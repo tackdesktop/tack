@@ -1109,7 +1109,7 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presen
 				Note         struct {
 					Message string `json:"message"`
 					Expiry  string `json:"expiry"`
-					At      string `json:"publishTime"`
+					At      any    `json:"publishTime"` // none of it is worth losing everybody's presence
 				} `json:"note"`
 				Forced struct {
 					Availability string `json:"availability"`
@@ -1133,7 +1133,7 @@ func (r *Remote) presence(ctx context.Context, mris []string) (map[string]presen
 		}
 		for _, p := range res {
 			q := p.Presence
-			one := presence{State: mergePresence(q.Availability, q.Activity), Note: noteText(q.Note.Message), Until: expiry(q.Note.Expiry), Noted: expiry(q.Note.At), Out: q.Calendar.Out, Back: expiry(q.Calendar.Note.Expiry)}
+			one := presence{State: mergePresence(q.Availability, q.Activity), Note: noteText(q.Note.Message), Until: expiry(q.Note.Expiry), Noted: expiry(fmt.Sprint(q.Note.At)), Out: q.Calendar.Out, Back: expiry(q.Calendar.Note.Expiry)}
 			one.Own.Place = map[string]string{"Office": "office", "Remote": "remote"}[q.Place.Location]
 			if end := expiry(q.Forced.Expiry); slices.Contains(standings, q.Forced.Availability) && (end.IsZero() || time.Until(end) > 0) {
 				one.Own.State, one.Own.Until = q.Forced.Availability, end

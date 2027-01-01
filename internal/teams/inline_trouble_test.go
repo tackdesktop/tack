@@ -383,3 +383,35 @@ func TestStoredAddress(t *testing.T) {
 		t.Error("a read that brings nothing goes on")
 	}
 }
+
+// A picture seen by Teams' own copy stays one when its download is refused.
+func TestInlinePictureStays(t *testing.T) {
+	inSharePoint(t, nil)
+	const ours = "https://eu-api.asm.skype.com/v1/objects/0-eu-d1/views/imgo"
+	for kind, stays := range map[string]bool{"png": true, "gif": false} { // a GIF moves only in its own file
+		b, p, dm, ts := withFiles(t, `[{"id":"1","fileName":"tela.`+kind+`","fileType":"`+kind+`","fileInfo":{"fileUrl":"https://parceiro.sharepoint.com/x/tela.`+kind+`"},"filePreview":{"previewUrl":"`+ours+`","previewWidth":1600,"previewHeight":900}}]`)
+		p.mu.Lock()
+		p.files = map[string][]byte{"0-eu-d1": aPNG}
+		p.mu.Unlock()
+		p.storageSays(answers(`{"noToken":true,"refreshError":"invalid_resource: AADSTS500011"}`))
+		f := b.filesAt(t, dm, ts)[0]
+		if _, _, err := b.DocumentFrom(context.Background(), f.URLPrivate, 0); err == nil {
+			t.Fatal("it was let in")
+		}
+		conv, _ := b.convOf(dm)
+		pg, err := b.remote.messages(b.ctx, b.remote.messagesURL(conv, "", 20))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.sync(dm, pg.messages); err != nil {
+			t.Fatal(err)
+		}
+		f = b.filesAt(t, dm, ts)[0]
+		if slack.FileIsImage(&f) != stays {
+			t.Errorf("%s: a picture still: %v", kind, !stays)
+		}
+		if _, _, ok := b.media(keyOf(b, f.Thumb360)); stays && !ok {
+			t.Error("its picture is gone")
+		}
+	}
+}

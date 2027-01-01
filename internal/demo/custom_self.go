@@ -163,11 +163,11 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if v, _ := p["status_expiration"].(float64); v > 0 {
 			until = time.Unix(int64(v), 0)
 		}
-		if s.Status(text, emoji, until) != nil {
+		out, err := w.statusByHand(s, f, text, emoji, until)
+		if err != nil {
 			return refused()
 		}
-		w.outOfPlans()
-		return w.setSelfProfile(f), true
+		return out, true
 	case "conversations.leave":
 		if s.Leave(ch) != nil {
 			return refused()

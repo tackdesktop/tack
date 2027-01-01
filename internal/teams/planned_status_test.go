@@ -1,8 +1,11 @@
 package teams
 
 import (
+	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -225,5 +228,129 @@ func TestPlannedStatusTrouble(t *testing.T) {
 	p.mu.Unlock()
 	if s, _ := prof["status_text"].(string); s != "" || !strings.Contains(last, `"message":""`) {
 		t.Errorf("deleted meanwhile, it stayed: %q, %s", s, last)
+	}
+}
+
+// Two statuses at once: the last chosen is the last Teams gets, and the one there
+// was comes back when the planned one is deleted while Teams answers.
+func TestPlannedStatusAtOnce(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	w := b.Session().World
+	p.set("/v1/presence/getpresence/", `[]`)
+	p.set("PUT /v1/me/forceavailability/", "null")
+	now := time.Now()
+	plan := func(text string, from time.Time, dnd string) string {
+		r := call("users.customStatus.schedule", "emoji", "", "text", text, "date_scheduled", strconv.FormatInt(from.Unix(), 10), "date_expire", strconv.FormatInt(now.Add(48*time.Hour).Unix(), 10), "is_dnd", dnd)
+		s, _ := r["scheduled_status"].(map[string]any)
+		id, _ := s["id"].(string)
+		return id
+	}
+	self := func() string {
+		prof, _ := call("users.profile.get")["profile"].(map[string]any)
+		s, _ := prof["status_text"].(string)
+		return s
+	}
+	hand := func(text string) {
+		call("users.profile.set", "profile", `{"status_text":"`+text+`","status_emoji":"","status_expiration":0}`)
+	}
+	var mu sync.Mutex
+	var sent []string
+	var during func(text string)
+	status := 200
+	p.mu.Lock()
+	p.hook = func(_, u, body string, _ bool) (int, string) {
+		if !strings.Contains(u, "publishnote") {
+			return 0, ""
+		}
+		var n struct{ Message string }
+		_ = json.Unmarshal([]byte(body), &n)
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, n.Message)
+		if during != nil {
+			during(n.Message)
+		}
+		return status, "null"
+	}
+	p.mu.Unlock()
+	last := func() string { mu.Lock(); defer mu.Unlock(); return sent[len(sent)-1] }
+
+	plan("férias", now.Add(-5*time.Second), "false")
+	var hands sync.WaitGroup
+	during = func(text string) {
+		if text == "férias" {
+			hands.Add(1)
+			go func() { defer hands.Done(); hand("plantão") }()
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	w.StartStatus(now)
+	hands.Wait()
+	if last() != "plantão" || self() != "plantão" {
+		t.Errorf("one set by hand meanwhile: Teams has %q, and here it is %q", last(), self())
+	}
+
+	id := plan("férias", now.Add(-5*time.Second), "false")
+	during = func(text string) {
+		if text == "férias" {
+			call("users.customStatus.deleteScheduled", "custom_status_id", id)
+		}
+	}
+	w.StartStatus(now)
+	if last() != "plantão" || self() != "plantão" {
+		t.Errorf("deleted meanwhile: Teams has %q, and here it is %q", last(), self())
+	}
+	during = nil
+
+	// chosen before the planned one's time, and answered after it
+	start := time.Now().Truncate(time.Second).Add(time.Second)
+	plan("férias", start, "false")
+	during = func(text string) {
+		if text == "almoço" {
+			time.Sleep(time.Until(start) + 50*time.Millisecond)
+		}
+	}
+	if time.Until(start) > 20*time.Millisecond {
+		hand("almoço")
+		if w.StartStatus(time.Now()); self() != "férias" {
+			t.Errorf("the planned one was dropped for %q", self())
+		}
+	}
+	during = nil
+
+	// Teams took it and the answer was lost
+	call("users.customStatus.deleteScheduled", "custom_status_id", "x")
+	hand("")
+	plan("férias", now.Add(-5*time.Second), "true")
+	status = 400
+	w.StartStatus(now)
+	status = 200
+	p.set("/v1/presence/getpresence/", `[{"mri":"`+b.tenant.Self+`","presence":{"availability":"Available","note":{"message":"f&#233;rias","publishTime":"`+now.Add(time.Second).UTC().Format(time.RFC3339Nano)+`","expiry":"9999-12-31T00:00:00Z"}}}]`)
+	w.StartStatus(now.Add(5 * time.Minute))
+	if self() != "férias" || call("dnd.info")["snooze_enabled"] != true {
+		t.Errorf("its answer lost: %q, paused %v", self(), call("dnd.info")["snooze_enabled"])
+	}
+}
+
+// What Teams says of the status there is, when it says anything odd or nothing at
+// all, doesn't keep a late one from being set.
+func TestPlannedStatusUnknown(t *testing.T) {
+	for name, note := range map[string]string{"refused": "", "a number": `{"message":"x","publishTime":1700000000000,"expiry":"9999-12-31T00:00:00Z"}`, "none": `{"message":"x"}`, "odd": `{"message":"x","publishTime":"31/12/2026 10:00"}`, "null": `{"message":"x","publishTime":null}`} {
+		b, p, call := serveRemoteAs(t, true)
+		p.set("PUT /v1/me/publishnote", "null")
+		if note != "" {
+			p.set("/v1/presence/getpresence/", `[{"mri":"`+b.tenant.Self+`","presence":{"availability":"Available","note":`+note+`}}]`)
+			if all, err := b.remote.presence(context.Background(), []string{b.tenant.Self}); err != nil || all[b.tenant.Self].Note != "x" {
+				t.Errorf("%s: %+v, %v", name, all, err)
+			}
+		}
+		now := time.Now()
+		call("users.customStatus.schedule", "text", "férias", "date_scheduled", strconv.FormatInt(now.Add(-time.Hour).Unix(), 10), "date_expire", strconv.FormatInt(now.Add(48*time.Hour).Unix(), 10), "is_dnd", "false")
+		for i := range 4 {
+			b.Session().World.StartStatus(now.Add(time.Duration(i) * 10 * time.Minute))
+		}
+		if prof, _ := call("users.profile.get")["profile"].(map[string]any); prof["status_text"] != "férias" {
+			t.Errorf("%s: it is %v", name, prof["status_text"])
+		}
 	}
 }
