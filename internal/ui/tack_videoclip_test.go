@@ -53,7 +53,17 @@ func TestTackVideoClip(t *testing.T) {
 	if !icon || !composer.RecordsVideo(e.a.Core(), ch) {
 		t.Fatal("the composer has no camera button")
 	}
-	r := e.channelComposer(ch).VideoRect()
+	// the + menu has it as well
+	r := e.channelComposer(ch).PlusRect()
+	e.click(r.Min.Add(r.Size().Div(2)))
+	e.settle(300 * time.Millisecond)
+	if got := strings.Join(e.drawnFrame(), "|"); !strings.Contains(got, "Gravar clipe de vídeo|") || !strings.Contains(got, "Gravar clipe de áudio|") {
+		t.Errorf("the + menu is %s", got)
+	}
+	shot("videoclip-plus")
+	e.press(key.NameEscape, 0)
+	e.settle(300 * time.Millisecond)
+	r = e.channelComposer(ch).VideoRect()
 	e.click(r.Min.Add(r.Size().Div(2)))
 	e.frame()
 	rec := hud.ClipRecorder()

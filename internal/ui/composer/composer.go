@@ -1231,6 +1231,17 @@ func (c *Composer) plusMenu() plusMenu {
 	if _, ok := c.h.(gifHost); ok && gifPickerOn(c.api.a) && c.edit == nil {
 		pm.gif = c.openGifPicker
 	}
+	if c.videoClipOn() {
+		pm.video = c.openVideoRecorder
+	}
+	if c.audioClipOn() {
+		pm.audio = func(at image.Rectangle) {
+			if r := c.winRect(crAudio); !r.Empty() { // at its own button, which a narrow composer hides
+				at = r
+			}
+			c.openAudioRecorder(at)
+		}
+	}
 	return pm
 }
 
@@ -2608,6 +2619,7 @@ func (c *Composer) Edits() uint64 { return c.userEdits }
 // click them like a user).
 func (c *Composer) SendRect() image.Rectangle     { return c.winRect(crSend) }
 func (c *Composer) VideoRect() image.Rectangle    { return c.winRect(crVideo) }
+func (c *Composer) PlusRect() image.Rectangle     { return c.winRect(crAttach) }
 func (c *Composer) ScheduleRect() image.Rectangle { return c.winRect(crSchedule) }
 
 // QuoteRect is the formatting bar's Blockquote button in window

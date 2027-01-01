@@ -742,12 +742,12 @@ func attOneDecimal(f float64) string {
 //
 // Clack draws the rows it can run Slack's way: GIF (with the GIF
 // picker: its GIFs tab, the picked GIF added to the draft, gifs.go),
-// Text snippet, Workflow and Upload from your computer, then the app
-// shortcuts. Not drawn, because the surface they open isn't in Clack: the
+// Text snippet, the clip rows (where there is a recorder), Workflow and Upload
+// from your computer, then the app shortcuts. Not drawn, because the surface they open isn't in Clack: the
 // file rows (UnifiedFilePicker, the canvas picker, the composer's list
 // insert, the recent-files menu), Enable GIFs for your team (admins and
-// owners only), the clip rows (no recorder) and the Calendar,
-// Salesforce, Email and Poll rows (their gates are off for the account).
+// owners only) and the Calendar, Salesforce, Email and Poll rows (their
+// gates are off for the account).
 // Slack has no "Paste image from clipboard" row (pasting does that).
 
 // ShortcutItems, when set (internal/ui/blockkit), adds the app
@@ -765,6 +765,8 @@ type plusMenu struct {
 	ch      string
 	snippet func()                // Text snippet: the snippet dialog
 	gif     func(image.Rectangle) // GIF: the GIF picker at the menu's target (nil: no GIF picker)
+	video   func()                // Record video clip (nil: the composer has no button for it either)
+	audio   func(image.Rectangle) // Record audio clip, the same
 	anchor  image.Rectangle       // the + button, window coordinates (Menu sets it)
 	// blocked is slackConnectFileSharingBlocked (rscm O, the + button's
 	// N): Upload from your computer is disabled, and the menu's scrim
@@ -786,7 +788,7 @@ const plusScrimDelay = 250 * time.Millisecond
 const gifNewBadge = 3
 
 // plusMenuItems is useComposerIAFormatter's rows that Clack draws, in
-// Slack's order: GIF, Text snippet, Workflow, Upload from your computer.
+// Slack's order: GIF, Text snippet, the clips, Workflow, Upload from your computer.
 func (a *attachments) plusMenuItems(pm plusMenu) []popups.MenuItem {
 	// Slack's own labels: "Ctrl+Shift+Enter" / "⌘⇧Enter" (a literal,
 	// ⌘ before ⇧, unlike AppKit's order that shortcut.Format follows) and
@@ -804,6 +806,12 @@ func (a *attachments) plusMenuItems(pm plusMenu) []popups.MenuItem {
 	}
 	if pm.snippet != nil {
 		items = append(items, popups.MenuItem{Label: i18n.T("menu_file", "Text snippet"), Icon: "text-snippet", Hint: snippetKey, Do: pm.snippet})
+	}
+	if pm.video != nil {
+		items = append(items, popups.MenuItem{Label: i18n.T("menu_file", "Record video clip"), Icon: "video", Do: pm.video})
+	}
+	if pm.audio != nil {
+		items = append(items, popups.MenuItem{Label: i18n.T("menu_file", "Record audio clip"), Icon: "mic", Do: func() { pm.audio(pm.anchor) }})
 	}
 	if WorkflowItem != nil && a.insertLink != nil {
 		if it := WorkflowItem(a.h, pm.ch, a.insertLink); it != nil {
