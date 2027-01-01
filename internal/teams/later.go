@@ -138,10 +138,18 @@ func (r *Remote) scheduled(ctx context.Context) ([]rawDraft, error) {
 		return nil, nil
 	}
 	out := res.Drafts[:0]
+	roamed := int32(0)
 	for _, d := range res.Drafts {
 		if d.live() {
 			out = append(out, d)
+		} else if d.Type == "RoamedDraft" {
+			roamed++
 		}
+	}
+	// Teams keeps drafts for every device where the organization has that on, and
+	// Tack doesn't read them yet: this says whether it does.
+	if err == nil && r.roamed.Swap(roamed) != roamed {
+		log.Printf("teams: %d rascunhos guardados no Teams por outros aparelhos", roamed)
 	}
 	return out, err
 }

@@ -49,6 +49,8 @@ type Remote struct {
 
 	renewMu sync.Mutex
 	renewed map[string]*renewal // audience -> its last new token
+
+	roamed atomic.Int32 // how many drafts Teams last said it keeps
 }
 
 type renewal struct {

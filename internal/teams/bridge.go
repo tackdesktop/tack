@@ -86,7 +86,7 @@ type Bridge struct {
 	sentClips map[string]*sentClip   // the clips just sent, until they can be had (videoclip.go)
 	looking   sync.Mutex             // reconsider
 	photos    map[string]*photoSlot
-	redrawn   sync.Map // user id -> *atomic.Int32: how many times their picture changed
+	redrawn   sync.Map          // user id -> *atomic.Int32: how many times their picture changed
 	org       map[string]string // the organisation's emoji: name -> Teams' key
 
 	bookMu      sync.Mutex // one syncScheduled at a time
