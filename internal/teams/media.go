@@ -11,9 +11,11 @@ import (
 	"image/png"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/image/draw"
@@ -92,11 +94,14 @@ var (
 	mediaPath = regexp.MustCompile(`^/v1/objects/[A-Za-z0-9._-]+/views/[A-Za-z0-9_]+$`)
 )
 
-// photoSlot is a person's photo, read once.
+// photoSlot is a person's photo. It is read when it is first shown, and looked at
+// again now and then (newFaces).
 type photoSlot struct {
 	mu   sync.Mutex
 	done bool
 	data []byte // nil: none
+
+	at time.Time // when Teams was last asked; zero: not yet (media1)
 }
 
 // photoGate keeps a sidebar full of faces from asking for all at once.
@@ -104,9 +109,7 @@ var photoGate = make(chan struct{}, 4)
 
 func (b *Bridge) photo(id string) []byte {
 	u, ok := b.person(id)
-	oid, work := strings.CutPrefix(u.MRI, "8:orgid:")
-	bot := strings.HasPrefix(u.MRI, "28:")
-	if b.remote == nil || !ok || !work && !bot {
+	if b.remote == nil || !ok || !strings.HasPrefix(u.MRI, "8:orgid:") && !strings.HasPrefix(u.MRI, "28:") {
 		return nil
 	}
 	b.media1.Lock()
@@ -118,24 +121,85 @@ func (b *Bridge) photo(id string) []byte {
 	b.media1.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.done {
-		return s.data
-	}
-	photoGate <- struct{}{}
-	defer func() { <-photoGate }()
-	ctx, cancel := context.WithTimeout(b.ctx, 15*time.Second)
-	defer cancel()
-	var data []byte
-	var err error
-	if bot {
-		data, err = b.remote.botPicture(ctx, u.MRI)
-	} else {
-		data, _, err = b.remote.photo(ctx, oid)
-	}
-	if err == nil || isStatus(err, 404) || isStatus(err, 403) {
-		s.data, s.done = data, true
+	if !s.done {
+		b.askPhoto(b.ctx, id, s)
 	}
 	return s.data
+}
+
+// askPhoto reads id's photo into s, whose lock is held, and reports whether Teams answered.
+// The initials stand for one that couldn't be read, or a picture that is no more: the
+// client keeps what an address showed, so what comes after them has another.
+func (b *Bridge) askPhoto(ctx context.Context, id string, s *photoSlot) bool {
+	photoGate <- struct{}{}
+	defer func() { <-photoGate }()
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	u, _ := b.person(id)
+	var data []byte
+	var err error
+	if oid, work := strings.CutPrefix(u.MRI, "8:orgid:"); work {
+		data, _, err = b.remote.photo(ctx, oid)
+	} else {
+		data, err = b.remote.botPicture(ctx, u.MRI)
+	}
+	b.media1.Lock()
+	first := s.at.IsZero()
+	s.at = time.Now()
+	b.media1.Unlock()
+	if err != nil && !isStatus(err, 404) && !isStatus(err, 403) {
+		return false
+	}
+	fresh := !first && !bytes.Equal(s.data, data)
+	s.data, s.done = data, true
+	if fresh {
+		n, _ := b.redrawn.LoadOrStore(id, new(atomic.Int32))
+		n.(*atomic.Int32).Add(1)
+		go b.sess.World.Redraw(id, b.setAvatar) // it may be the picture's own request that is here
+	}
+	return true
+}
+
+const (
+	faceLasts   = 6 * time.Hour // a photo changes once in a while, and Teams doesn't tell
+	faceRetries = time.Minute   // one that couldn't be read
+	facesATurn  = 4
+)
+
+// newFaces looks again at the photos that were read long ago, or couldn't be, a few at a time.
+func (b *Bridge) newFaces(ctx context.Context, now time.Time) {
+	type face struct {
+		id string
+		s  *photoSlot
+		at time.Time
+	}
+	var old []face
+	b.media1.Lock()
+	for id, s := range b.photos {
+		if !s.at.IsZero() && now.Sub(s.at) > faceRetries {
+			old = append(old, face{id, s, s.at})
+		}
+	}
+	b.media1.Unlock()
+	slices.SortFunc(old, func(x, y face) int { return x.at.Compare(y.at) })
+	asked := 0
+	for _, f := range old {
+		if asked == facesATurn || ctx.Err() != nil {
+			return
+		}
+		if !f.s.mu.TryLock() {
+			continue // it is being read
+		}
+		ok := true
+		if !f.s.done || now.Sub(f.at) > faceLasts {
+			asked++
+			ok = b.askPhoto(ctx, f.id, f.s)
+		}
+		f.s.mu.Unlock()
+		if !ok {
+			return // the others wait for a better moment
+		}
+	}
 }
 
 // scaled is a picture as a px by px PNG.

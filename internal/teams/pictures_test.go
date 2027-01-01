@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPictureAt(t *testing.T) {
@@ -149,5 +150,82 @@ func TestPictureOpensWhole(t *testing.T) {
 	p2.files = map[string][]byte{at + "imgo": wide(4)}
 	if s := get(b2.pictures("1", `<img src="`+at+`imgo">`)[0].URLPrivate); s != 4 {
 		t.Errorf("with no whole one: %d", s)
+	}
+}
+
+// A photo that somebody changes, or that couldn't be read at first, shows while
+// the app is open, and isn't asked for all the time.
+func TestPhotoChanges(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	u := User{MRI: "8:orgid:00000000-0000-4000-8000-00000000000a", Name: "Bia Lima"}
+	id := b.userID(u.MRI)
+	b.sess.World.PutUser(b.user(u))
+	b.umu.Lock()
+	b.users[id] = u
+	b.umu.Unlock()
+	status, photo := 503, "um"
+	asked := 0
+	p.mu.Lock()
+	p.hook = func(_, at, _ string, _ bool) (int, string) {
+		if !strings.Contains(at, "/photos/240x240/") {
+			return 0, ""
+		}
+		asked++
+		return status, `{"base64":"` + base64.StdEncoding.EncodeToString([]byte(photo)) + `","contentType":"image/png"}`
+	}
+	p.mu.Unlock()
+	set := func(s int, what string) { p.mu.Lock(); status, photo = s, what; p.mu.Unlock() }
+	look := func(after time.Duration, want int, when string) {
+		t.Helper()
+		p.mu.Lock()
+		was := asked
+		p.mu.Unlock()
+		b.newFaces(t.Context(), time.Now().Add(after))
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if asked-was != want {
+			t.Errorf("%s: asked %d times, want %d", when, asked-was, want)
+		}
+	}
+	shown := func() string {
+		u, _ := call("users.info", "user", id)["user"].(map[string]any)
+		profile, _ := u["profile"].(map[string]any)
+		at, _ := profile["image_72"].(string)
+		return at
+	}
+	first := shown()
+	if first == "" {
+		t.Fatal("no picture's address")
+	}
+	if b.photo(id) != nil {
+		t.Fatal("a photo that couldn't be read")
+	}
+	look(time.Second, 0, "just now")
+	set(200, "um")
+	look(2*time.Minute, 1, "a while after it couldn't be read")
+	eventually(t, "the initials stay where a photo is", func() bool { return shown() != first })
+	second := shown()
+	if string(b.photo(id)) != "um" {
+		t.Error("the photo isn't kept")
+	}
+	look(2*time.Minute, 0, "read already")
+	look(7*time.Hour, 1, "hours later, the same")
+	set(200, "dois")
+	look(7*time.Hour, 1, "another")
+	eventually(t, "the old photo stays", func() bool { return shown() != second && shown() != first })
+	third := shown()
+	set(503, "")
+	look(7*time.Hour, 1, "Teams doesn't answer")
+	if string(b.photo(id)) != "dois" {
+		t.Error("a photo is lost when Teams doesn't answer")
+	}
+	set(404, "")
+	look(7*time.Hour, 1, "no more photo")
+	eventually(t, "the photo that was taken out stays", func() bool { return shown() != third })
+	if b.photo(id) != nil {
+		t.Error("it is still kept")
+	}
+	if b.photo("UNOBODY") != nil {
+		t.Error("somebody unknown has a photo")
 	}
 }

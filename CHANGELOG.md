@@ -20,6 +20,10 @@
 
 - A message that you schedule, move, rewrite or cancel in Teams, or on the phone, is so in **Drafts & sent** at once. A new time or text wasn't taken at all.
 
+**People**
+
+- A profile photo that somebody changes shows within some hours, with Tack open. It took a restart. One that couldn't be read at first takes the initials' place a minute later; they stayed.
+
 ## 0.9.28
 
 **Your availability**

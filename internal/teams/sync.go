@@ -538,6 +538,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 		if reached == nil && focused && now.Sub(cardsAt) > time.Minute {
 			cardsAt = now
 			b.reconsider(ctx)
+			b.newFaces(ctx, now)
 		}
 		seen := now.Sub(seenAt)
 		if reached == nil && (focused && (seen > time.Minute && !up || seen > 15*time.Minute) || seen > owedAgain && b.owesFree()) {

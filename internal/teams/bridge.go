@@ -86,6 +86,7 @@ type Bridge struct {
 	sentClips map[string]*sentClip   // the clips just sent, until they can be had (videoclip.go)
 	looking   sync.Mutex             // reconsider
 	photos    map[string]*photoSlot
+	redrawn   sync.Map // user id -> *atomic.Int32: how many times their picture changed
 	org       map[string]string // the organisation's emoji: name -> Teams' key
 
 	bookMu      sync.Mutex // one syncScheduled at a time
@@ -505,7 +506,11 @@ func presenceOf(p string) (presence, status, statusEmoji string) {
 
 func (b *Bridge) setAvatar(u *slack.User) {
 	// 2: apps have pictures now, and the client keeps what an address showed
-	version := slackID("", "2"+u.RealName)
+	again := ""
+	if n, ok := b.redrawn.Load(u.ID); ok {
+		again = fmt.Sprint(" ", n.(*atomic.Int32).Load())
+	}
+	version := slackID("", "2"+u.RealName+again)
 	img := func(px int) string {
 		return fmt.Sprintf("%simg/teams/avatar/%s/%s-%d.png", b.base, u.ID, version, px)
 	}

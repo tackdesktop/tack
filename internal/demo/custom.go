@@ -1111,6 +1111,21 @@ func (w *World) SetPresence(id, presence string, l StatusLine) {
 	}
 }
 
+// Redraw gives a user another picture: set sets its addresses.
+func (w *World) Redraw(id string, set func(*slack.User)) {
+	w.mu.Lock()
+	u, ok := w.users[id]
+	if !ok {
+		w.mu.Unlock()
+		return
+	}
+	cp := *u
+	set(&cp)
+	u.Profile = cp.Profile
+	w.mu.Unlock()
+	w.fs.Push(map[string]any{"type": "user_change", "user": cp})
+}
+
 // SetStatusEnd sets when a user's status line ends, if they have one.
 func (w *World) SetStatusEnd(id string, until time.Time) {
 	w.mu.Lock()
