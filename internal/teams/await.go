@@ -3,6 +3,7 @@ package teams
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -60,20 +61,28 @@ func (b *Bridge) cameBack(mri, state string) {
 	}
 }
 
-// whoIsFree tells of those who were available when it couldn't be told.
-func (b *Bridge) whoIsFree() {
-	for _, user := range b.sess.World.Awaiting() {
-		if p, ok := b.person(user); ok && free(b.states.get(p.MRI)) {
-			b.tellFree(user)
-		}
-	}
+// owedAgain is how long after they were last asked for the presences are asked for again
+// because somebody is owed (owesFree); tests change it.
+var owedAgain = time.Minute
+
+// owesFree is whether somebody came when it couldn't be told, and now it can: how they are
+// is to be asked again (presences), which tells if they are still there. It may have been
+// last night, and this computer asleep since.
+func (b *Bridge) owesFree() bool {
+	return b.canTell() && slices.ContainsFunc(b.sess.World.Awaiting(), func(user string) bool {
+		p, ok := b.person(user)
+		return ok && free(b.states.get(p.MRI))
+	})
 }
 
-// tellFree tells the viewer, if they asked, that somebody is available. While their own
-// notifications are paused it waits (whoIsFree): it would be told to nobody.
+// canTell is whether a notification would be seen: the viewer's own aren't paused, and the
+// client is there to show it.
+func (b *Bridge) canTell() bool { return !b.sess.World.Paused() && b.sess.FS.Sockets() > 0 }
+
+// tellFree tells the viewer, if they asked, that somebody is available.
 func (b *Bridge) tellFree(user string) {
 	w := b.sess.World
-	if !w.Awaited(user) || w.Paused() {
+	if !w.Awaited(user) || !b.canTell() {
 		return
 	}
 	ch, ok := b.directWith(user)

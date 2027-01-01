@@ -331,7 +331,7 @@ func (c *Composer) slugged(atoms map[string]*Atom, urls []string) {
 			k.lastVer = k.ed.Version() // what the conversation keeps
 		}
 		for _, o := range k.others() {
-			if pre := apply(o); pre == o.lastVer {
+			if pre := apply(o); pre == o.lastVer && o.ed.Version() != pre {
 				o.lastVer = o.ed.Version()
 				o.dsync.synced = o.lastVer // k saves it
 			}

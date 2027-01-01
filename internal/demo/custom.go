@@ -582,7 +582,8 @@ func (w *World) PutUser(u slack.User) {
 		p.StatusText, p.StatusEmoji, p.StatusExpiration = old.StatusText, old.StatusEmoji, old.StatusExpiration
 		p.StatusTextCanonical, p.OOOMessage = old.StatusTextCanonical, old.OOOMessage
 	}
-	w.users[u.ID] = &u
+	kept := u // SetPresence writes in it
+	w.users[u.ID] = &kept
 	w.mu.Unlock()
 	w.fs.Push(map[string]any{"type": "user_change", "user": u})
 }

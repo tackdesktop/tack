@@ -1,6 +1,10 @@
 package teams
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -101,30 +105,86 @@ func TestAwaitTellsOnce(t *testing.T) {
 	}
 }
 
-// Somebody came while the viewer's notifications were paused, and is there still when they
-// aren't anymore; who left again isn't told of.
+// Somebody came while the viewer's notifications were paused. Once they aren't, how they are
+// is asked again, and it is told only if Teams says they are still there.
 func TestAwaitAfterPause(t *testing.T) {
+	old := owedAgain
+	owedAgain = 0
+	t.Cleanup(func() { owedAgain = old })
+	for _, c := range []struct {
+		name, now string // what Teams answers then
+		want      int
+	}{{"there still", "Available", 1}, {"gone since", "Away", 0}, {"Teams doesn't answer", "", 0}} {
+		b, p, _ := serveRemote(t)
+		b.introduce([]string{ana, bia})
+		w, who := b.Session().World, b.userID(ana)
+		answers := func(state string) {
+			p.set("POST /presence/getpresence/", `[{"mri":"`+ana+`","presence":{"availability":"`+state+`","activity":"`+state+`"}}]`)
+		}
+		answers("Available")
+		b.setPresence(ana, "Busy", false)
+		b.Await(who, true)
+		w.Stand(false, time.Now().Add(time.Hour))
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		n := timesPushed(t, b, "desktop_notification", func() {
+			turn := func() {
+				select {
+				case b.wake <- struct{}{}:
+				default:
+				}
+			}
+			turn()
+			go func() { b.Follow(ctx); close(done) }()
+			eventually(t, c.name+": she isn't known to be there", func() bool { return b.states.get(ana) == "Available" })
+			time.Sleep(100 * time.Millisecond) // that answer is done with
+			if !w.Awaited(who) {
+				t.Errorf("%s: told in the pause", c.name)
+			}
+			if c.now == "" {
+				p.mu.Lock()
+				p.hook = func(string, string, string, bool) (int, string) { return 503, "{}" }
+				p.mu.Unlock()
+			} else {
+				answers(c.now)
+			}
+			w.Stand(false, time.Time{})
+			for range 20 {
+				turn()
+				time.Sleep(20 * time.Millisecond)
+			}
+		})
+		cancel()
+		<-done
+		if n != c.want || w.Awaited(who) != (c.want == 0) {
+			t.Errorf("%s: told %d times, and asked about still: %v", c.name, n, w.Awaited(who))
+		}
+	}
+}
+
+// With no client to show it nothing is told, and who is awaited is awaited still; whom it
+// is about is kept at once.
+func TestAwaitKeptAtOnce(t *testing.T) {
 	b, _, _ := serveRemote(t)
-	b.introduce([]string{ana, bia})
-	w := b.Session().World
-	for _, mri := range []string{ana, bia} {
-		b.setPresence(mri, "Busy", false)
-		b.Await(b.userID(mri), true)
+	b.introduce([]string{ana})
+	path := filepath.Join(t.TempDir(), "state.json")
+	b.Keep(path)
+	who := b.userID(ana)
+	kept := func() bool {
+		raw, _ := os.ReadFile(path)
+		return strings.Contains(string(raw), `"awaited":["`+who+`"]`)
 	}
-	w.Stand(false, time.Now().Add(time.Hour))
+	b.setPresence(ana, "Busy", false)
+	b.Await(who, true)
+	eventually(t, "it isn't kept", kept)
 	b.setPresence(ana, "Available", false)
-	b.setPresence(bia, "Available", false)
-	b.setPresence(bia, "Away", false)
-	if pushed(t, b, "desktop_notification", b.whoIsFree) {
-		t.Error("told in the pause")
+	if !b.Session().World.Awaited(who) {
+		t.Error("told to nobody")
 	}
-	w.Stand(false, time.Time{})
-	if n := timesPushed(t, b, "desktop_notification", func() { b.whoIsFree(); b.whoIsFree() }); n != 1 {
-		t.Errorf("told %d times after it", n)
+	if !pushed(t, b, "desktop_notification", func() { b.setPresence(ana, "Available", false) }) {
+		t.Error("not told once there is a client")
 	}
-	if w.Awaited(b.userID(ana)) || !w.Awaited(b.userID(bia)) {
-		t.Error("who is awaited still isn't who didn't come")
-	}
+	eventually(t, "it is kept after it was told", func() bool { return !kept() })
 }
 
 // Asking whether the viewer's notifications are paused leaves to be told what the client

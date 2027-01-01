@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -353,6 +354,15 @@ func zoneNamed(name string, off int) string {
 			return l.String()
 		}
 	}
+	if off%3600 != 0 { // India, and a few others
+		for _, z := range slices.Sorted(maps.Values(windowsZones)) {
+			if l, err := time.LoadLocation(z); err == nil {
+				if _, there := time.Now().In(l).Zone(); there == off {
+					return z
+				}
+			}
+		}
+	}
 	if h := off / 3600; h != 0 {
 		return fmt.Sprintf("Etc/GMT%+d", -h) // these count the other way
 	}
@@ -524,14 +534,14 @@ func (b *Bridge) Follow(ctx context.Context) {
 			cardsAt = now
 			b.reconsider(ctx)
 		}
-		if err == nil && focused && (now.Sub(seenAt) > time.Minute && !up || now.Sub(seenAt) > 15*time.Minute) {
+		seen := now.Sub(seenAt)
+		if err == nil && (focused && (seen > time.Minute && !up || seen > 15*time.Minute) || seen > owedAgain && b.owesFree()) {
 			seenAt = now
 			if e := b.presences(ctx); e != nil {
 				log.Printf("teams: %v", e)
 				seenAt = now.Add(10 * time.Minute) // not essential: try again much later
 			}
 		}
-		b.whoIsFree()
 		if err == nil && focused && (now.Sub(listedAt) > 30*time.Minute || now.Sub(listedAt) > time.Minute && b.backByNow()) { // names, and what was shown or hidden elsewhere
 			listedAt = now
 			b.refreshChannels(ctx)

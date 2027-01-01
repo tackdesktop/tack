@@ -42,6 +42,13 @@ func TestTwoFieldsOneDraft(t *testing.T) {
 		t.Errorf("one change was saved %d times, and the other has %q", got, wrote(a))
 	}
 	b.ed.SetSelection(1, 1) // the caret of who is writing stays where it is
+	p.c = a
+	a.ed.InsertText("?")
+	p.turns(3)
+	if s, e := b.ed.Selection(); s != 1 || e != 1 || wrote(b) != "one two!?" {
+		t.Errorf("a letter in the other moved the caret to %d, %d: %q", s, e, wrote(b))
+	}
+	p.turns(200)
 	n = saves()
 	p.c = a
 	a.Close()
@@ -261,6 +268,47 @@ func TestTwoFieldsPastedLink(t *testing.T) {
 		}
 		if b.ed.Undo(); !strings.Contains(wrote(b), lsShort) {
 			t.Errorf("closed %v: undone, it has %q", closed, wrote(b))
+		}
+	}
+}
+
+// The link that was pasted is of nothing: what was written in the other field meanwhile is
+// saved all the same.
+func TestTwoFieldsPastedNothing(t *testing.T) {
+	old := draftSyncDelay
+	draftSyncDelay = 300 * time.Millisecond
+	t.Cleanup(func() { draftSyncDelay = old })
+	for name, reply := range map[string]map[string]any{
+		"a link of something": lsSlugReply([2]string{lsShort, lsShortLabel}),
+		"a link of nothing":   {"ok": true, "slugs": map[string]any{}},
+		"a failure":           {"ok": false, "error": "internal_error"},
+	} {
+		app, fs := syntheticApp(t, func(*store.Store) {})
+		stubTyping(t)
+		fs.mu.Lock()
+		fs.reply = map[string]any{"chat.slugifyUrl": reply}
+		fs.mu.Unlock()
+		h := &ovHost{slickHost: &slickHost{app: app, th: theme.New(false)}}
+		a := freshComposer(t, h)
+		b := New(h, a.ch, a.ts)
+		t.Cleanup(func() { b.Close(); clearDraft(a.ch, a.ts) })
+		a.PasteText(lsShort + " ")
+		a.changed()
+		b.ed.InsertText("typed in the other")
+		b.changed()
+		saved := func() bool {
+			for _, f := range append(fs.called("drafts.create"), fs.called("drafts.update")...) {
+				if strings.Contains(f.Get("blocks"), "typed in the other") {
+					return true
+				}
+			}
+			return false
+		}
+		for end := time.Now().Add(5 * time.Second); !saved() && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			runRestores()
+		}
+		if !saved() {
+			t.Errorf("%s: it isn't saved", name)
 		}
 	}
 }

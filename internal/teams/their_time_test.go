@@ -131,7 +131,7 @@ func TestZoneNamed(t *testing.T) {
 		name string
 		off  int
 		want string
-	}{{"Europe/Lisbon", 0, "Europe/Lisbon"}, {"", -3 * 3600, "America/Sao_Paulo"}, {"", 2 * 3600, "Etc/GMT-2"}, {"", -5 * 3600, "Etc/GMT+5"}, {"what", 0, "Etc/UTC"}} {
+	}{{"Europe/Lisbon", 0, "Europe/Lisbon"}, {"", -3 * 3600, "America/Sao_Paulo"}, {"", 2 * 3600, "Etc/GMT-2"}, {"", -5 * 3600, "Etc/GMT+5"}, {"what", 0, "Etc/UTC"}, {"", 5*3600 + 1800, "Asia/Calcutta"}} {
 		got := zoneNamed(c.name, c.off)
 		if got != c.want {
 			t.Errorf("%q %d: %q, want %q", c.name, c.off, got, c.want)
