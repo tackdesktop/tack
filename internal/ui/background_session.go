@@ -60,6 +60,7 @@ type BackgroundEvent struct {
 // bgSessions is the App's background registry and its opt-in callbacks.
 type bgSessions struct {
 	cores   map[string]*core.App
+	dialogs map[*core.App]*dialogs // what those behind left open (aside.go)
 	detach  func(key string, c *core.App) error
 	handoff SwitchHandoff
 	rtAllow func(*core.App) bool
@@ -505,6 +506,7 @@ func (a *App) DetachForeground(key string) (*core.App, error) {
 // caller checked that a session is open.
 func (a *App) releaseForeground(key string) *core.App {
 	b := a.data
+	a.leaveDialogs(b.core)
 	b.detachUI(a)
 	a.closeInspectSession() // the session's views, as endSession closes them
 	a.closeVideos()

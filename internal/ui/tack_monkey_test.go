@@ -26,6 +26,7 @@ import (
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -455,6 +456,14 @@ func (m *monkey) frames(d time.Duration) {
 
 var unfilled = regexp.MustCompile(`\{[a-zA-Z_]+\}|%!|<nil>|\bNaN\b|\bundefined\b|\[object`)
 
+// switching is whether the list of the workspaces, which has the unread of each, may be open.
+func (m *monkey) switching() bool {
+	return m.e.a.workspaceSwitcherOpen() || slices.ContainsFunc(m.e.a.overlays, func(o Overlay) bool {
+		_, ok := o.(*popups.Menu)
+		return ok && !o.Dismissed()
+	})
+}
+
 // looks reads what was drawn.
 func (m *monkey) looks() {
 	if m.turned() {
@@ -462,7 +471,7 @@ func (m *monkey) looks() {
 		return
 	}
 	if m.two != nil {
-		if m.e.a.inCall() == nil { // which is of any of them
+		if m.e.a.inCall() == nil && !m.switching() { // which are of any of them
 			for _, s := range m.two.strangers(slices.Collect(maps.Keys(m.drawn))) {
 				m.find("of the other workspace: "+s, "", 0)
 			}

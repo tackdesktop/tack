@@ -413,6 +413,7 @@ func (a *App) switchAccount(c slack.Creds) {
 		if handled {
 			return // the caller took the open core and showed the target
 		}
+		a.closeOverlays() // they are of the account that ends
 	}
 	a.endSession(keepRoute)
 	a.opts.SwitchAccount(c)
@@ -497,6 +498,7 @@ func (a *App) sessionEnded() {
 	if a.login != nil {
 		return
 	}
+	a.Post(a.closeOverlays) // they are of the account that ended
 	a.showLogin()
 	a.login.err = "Your Slack session ended. Sign in again."
 }
@@ -560,6 +562,7 @@ func (a *App) resetSessionViews(keepRoute bool) {
 		*st = canvasJumpState{gen: st.gen + 1, waiting: map[string]fileWait{}, focus: map[string]string{}}
 	}
 	if !keepRoute {
+		a.teamIconShown = ""
 		a.chTab, a.chTabPicked = nil, nil
 		a.router.stack, a.router.pos = nil, 0 // Current() is "": the next session opens its default
 		// the recents name the old account's places, and the Clear history

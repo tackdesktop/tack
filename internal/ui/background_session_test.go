@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1240,8 +1243,8 @@ func TestParkedForegroundToastClickRoutesBackToOwningWorkspace(t *testing.T) {
 	parked := map[string]bool{}
 	a.SetCurrentWorkspaceID(func() string { return curKey })
 	a.SetBackgroundCores(func(k string) *core.App {
-		if parked[k] {
-			return &core.App{}
+		if parked[k] && k == keyA {
+			return coreA
 		}
 		return nil
 	})
@@ -1286,12 +1289,26 @@ func TestParkedForegroundToastClickRoutesBackToOwningWorkspace(t *testing.T) {
 	a.Attach(coreB, cacheB)
 	a.data.booted = time.Now()
 
-	// Replies and action buttons on parked A's older toast must stay dropped.
-	a.toastActivated(noteA, toastActivation{Type: "reply", Channel: chA, MessageID: tsA, NotificationID: noteA.ID, Reply: "nope"})
+	var toA, toB atomic.Int32
+	for fs, n := range map[*fakeslack.Server]*atomic.Int32{fsA: &toA, fsB: &toB} {
+		fs.SetHook(func(method string, form url.Values) (any, bool) {
+			if method == "chat.postMessage" && strings.Contains(form.Encode(), "from+behind") {
+				n.Add(1)
+			}
+			return nil, false
+		})
+	}
+	// A reply to parked A's older toast goes to A, and its buttons, which are of a
+	// session that isn't in front, do nothing.
+	a.toastActivated(noteA, toastActivation{Type: "reply", Channel: chA, MessageID: tsA, NotificationID: noteA.ID, Reply: "from behind"})
 	a.toastActivated(noteA, toastActivation{Type: "action", Index: 0})
 	a.drain()
 	if btnRan != 0 || a.Core() != coreB {
 		t.Fatalf("reply/action on parked toast ran unexpectedly: btnRan=%d openCore=%v", btnRan, a.Core() == coreB)
+	}
+	wsWait(t, a, "the reply to reach A", func() bool { return toA.Load() == 1 })
+	if n := toB.Load(); n != 0 {
+		t.Fatalf("%d replies went to B", n)
 	}
 
 	// Clicking the body of parked A's older toast routes back to A and opens the message.

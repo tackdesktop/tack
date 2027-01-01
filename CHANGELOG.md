@@ -16,6 +16,11 @@
 - What you type right before you change workspaces, or close Tack, is kept. The last second and a half of it was lost.
 - A channel that two of your workspaces share has a draft in each. One could take the other's place.
 
+**Workspaces**
+
+- A dialog left open stays with its workspace when another one comes in front, as on a click on a notification, and is there again with it. It went along, and what you did in it was done in the other.
+- The icon at the top left is the one of the workspace you're in. With a slow connection it was still the other's.
+
 **Search**
 
 - Recent searches, places and shortcuts are each workspace's own. What you had looked for in one was offered in the other.

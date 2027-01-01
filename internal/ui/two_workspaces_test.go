@@ -216,6 +216,11 @@ func (w *tradingPlaces) strangers(drawn []string) (out []string) {
 // their own conversations, what was being written in them, and nothing of the
 // other's. And nothing is left behind by a trade.
 func TestBackAndForth(t *testing.T) {
+	hubs := func() int {
+		stacks := make([]byte, 16<<20)
+		return strings.Count(string(stacks[:runtime.Stack(stacks, true)]), "messages.(*hub).run(")
+	}
+	others := hubs() // of the tests before
 	w := newTradingPlaces(t, image.Pt(1200, 800))
 	open := [2]string{}
 	for i, s := range w.sides {
@@ -259,8 +264,7 @@ func TestBackAndForth(t *testing.T) {
 		}
 	}
 	w.settle(2 * time.Second)
-	stacks := make([]byte, 4<<20)
-	if n := strings.Count(string(stacks[:runtime.Stack(stacks, true)]), "messages.(*hub).run("); n > 2 {
+	if n := hubs() - others; n > 2 {
 		t.Errorf("%d message hubs going, of two workspaces", n)
 	}
 	if n := runtime.NumGoroutine(); n > before+40 {
@@ -385,4 +389,52 @@ func TestNotificationOfWhichWorkspace(t *testing.T) {
 	w.a.ws.list = func() []Workspace { return make([]Workspace, 1) }
 	w.swap()
 	tell("the only one", nsGrowl.T("New message from {name}", "name", who.Name), "")
+}
+
+// A dialog stays with its workspace when another comes in front with it open, as on a click
+// on a notification, and is there again with it. A menu closes.
+func TestDialogStaysWithItsWorkspace(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	up := func() (n int) {
+		for _, o := range a.overlays {
+			if !o.Dismissed() && !invisible(o) {
+				n++
+			}
+		}
+		return n
+	}
+	a.openStatusFromShortcut()
+	w.settle(200 * time.Millisecond)
+	a.ShowOverlay(popups.NewUserMenu(a, image.Pt(10, 10)))
+	w.settle(200 * time.Millisecond)
+	if up() != 2 || !a.singleUp(singleStatus) {
+		t.Fatalf("%d open", up())
+	}
+	a.Toast("of this one")
+	w.swap()
+	if up() != 0 || a.singleUp(singleStatus) {
+		t.Errorf("%d of the other workspace's are open", up())
+	}
+	if a.toast.text != "" {
+		t.Errorf("there is a toast of the other workspace's: %q", a.toast.text)
+	}
+	if a.teamIconShown != "" && a.teamIconShown != a.teamIconURL() {
+		t.Error("the icon is the other workspace's")
+	}
+	if why := a.halfDone(); why == "" {
+		t.Error("an update could restart the app with a dialog open")
+	}
+	w.swap()
+	w.settle(200 * time.Millisecond)
+	if up() != 1 || !a.singleUp(singleStatus) {
+		t.Errorf("back, %d are open", up())
+	}
+	a.dismissTop()
+	w.settle(200 * time.Millisecond)
+	w.swap()
+	w.swap()
+	if up() != 0 || a.singleUp(singleStatus) || len(a.bgs.dialogs) != 0 {
+		t.Errorf("closed, %d are open", up())
+	}
 }
