@@ -1532,7 +1532,7 @@ func pfIconLine(gtx layout.Context, th *theme.Theme, cl *Colors, name, s string,
 // pfSkeleton is the loading state of the text column.
 func pfSkeleton(gtx layout.Context, th *theme.Theme, cl *Colors, missing bool, id string, w int) layout.Dimensions {
 	if missing {
-		para(gtx, th, 15, 22, theme.Black, cl.Fg, "Unknown user", 1)
+		para(gtx, th, 15, 22, theme.Black, cl.Fg, i18n.L("Unknown user"), 1)
 		at(gtx, image.Pt(0, dp(gtx, 22)), func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(w, dp(gtx, 22))}
 			return para(gtx, th, 15, 22, theme.Regular, cl.Fg2, id, 1)

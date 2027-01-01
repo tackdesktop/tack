@@ -1030,6 +1030,9 @@ func (d *DMs) dmName(dm *core.DM) string {
 	case dm.Conv.User != "":
 		return d.userName(dm.Conv.User)
 	case len(dm.Conv.Members) > 0:
+		if n, ok := d.h.Core().MpdmCustomName(dm.Channel); ok {
+			return n
+		}
 		return d.groupNames(dm.Conv.Members)
 	}
 	return d.convTitle(dm.Channel, nil)

@@ -59,7 +59,7 @@ import (
 var AppName = "Clack"
 
 // named is a text about Clack under the product's name.
-func named(s string) string { return strings.ReplaceAll(s, "Clack", AppName) }
+func named(s string) string { return strings.ReplaceAll(i18n.L(s), "Clack", AppName) }
 
 // SetAppName renames the product before the window opens (the Teams app).
 func SetAppName(n string) {

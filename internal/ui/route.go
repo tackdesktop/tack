@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"net/url"
 	"strings"
 	"time"
 )
@@ -58,6 +59,17 @@ func (r Route) Query() string {
 		return s[i+3:]
 	}
 	return ""
+}
+
+// searchOf is the search of a route, which carries it URL-escaped and may say which
+// results to show ("search?q=…&module=files"), as popups.NewSearchView reads it.
+func searchOf(r Route) string {
+	q := r.Query()
+	if s, err := url.QueryUnescape(q); err == nil {
+		q = s
+	}
+	q, _, _ = strings.Cut(q, "&module=")
+	return strings.TrimSpace(q)
 }
 
 // router keeps a browser-style back/forward history, and Slack's recents

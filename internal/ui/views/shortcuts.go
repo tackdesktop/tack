@@ -469,7 +469,7 @@ func (v *KeyboardShortcuts) emptyRow(gtx C) D {
 						}
 						return D{}
 					}),
-					layout.Rigid(func(gtx C) D { return v.label(gtx, 18, wBlack, v.p.Text, e.title) }),
+					layout.Rigid(func(gtx C) D { return v.label(gtx, 18, wBlack, v.p.Text, i18n.L(e.title)) }),
 				)
 			}),
 			layout.Rigid(func(gtx C) D {

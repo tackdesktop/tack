@@ -1517,7 +1517,7 @@ func (d *Directories) peopleGrid(gtx C, p slackc.Props) D {
 				})
 			}
 			return dirListState(gtx, func(gtx C) D {
-				return d.emptyState(gtx, "search", "No results", "No one matches “"+d.peopleQ+"”. Check the spelling or try another name.", nil, "")
+				return d.emptyState(gtx, "search", "No results", i18n.F("No one matches “{search}”. Check the spelling or try another name.", "search", d.peopleQ), nil, "")
 			})
 		}
 		return layout.Inset{Left: dirPad, Right: dirPad}.Layout(gtx, func(gtx C) D {

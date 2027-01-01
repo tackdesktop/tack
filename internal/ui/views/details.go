@@ -2281,7 +2281,7 @@ func (d *ChannelDetails) membersFooter(gtx C, q string, filtering, loaded bool, 
 	case filtering && shown == 0 && d.agentsImproved():
 		return d.membersEmptyImproved(gtx, q, d.ag().kind)
 	case filtering && shown == 0 && q != "":
-		return msg("No one matches “" + q + "”.")
+		return msg(i18n.F("No one matches “{search}”.", "search", q))
 	case filtering && shown == 0:
 		return msg("No one matches this filter.")
 	}

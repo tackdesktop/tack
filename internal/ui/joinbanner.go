@@ -594,6 +594,7 @@ func (a *App) jbNotify(ch string) (level, label, icon string, muted bool) {
 // p-about_modal__action_icon_suffix (margin-left 4).
 func (a *App) jbNotifyButton(gtx layout.Context, ch string, b *joinBanner) layout.Dimensions {
 	_, label, icon, _ := a.jbNotify(ch)
+	label = i18n.L(label)
 	txt := a.jbText(gtx, label, 1<<16)
 	txt.gap = gtx.Dp(4)
 	caret := a.jbIcon(gtx, "chevron-down")

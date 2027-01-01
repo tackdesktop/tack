@@ -16,6 +16,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -290,7 +291,7 @@ func (d *pfInviteDialog) layout(gtx layout.Context) layout.Dimensions {
 		if len(d.matches) == 0 {
 			at(gtx, image.Pt(padX, y), func(gtx layout.Context) layout.Dimensions {
 				return vcenter(gtx, rowH, func(gtx layout.Context) layout.Dimensions {
-					return text(gtx, th, 15, theme.Regular, cl.Fg2, "No matches")
+					return text(gtx, th, 15, theme.Regular, cl.Fg2, i18n.L("No matches"))
 				})
 			})
 			y += rowH

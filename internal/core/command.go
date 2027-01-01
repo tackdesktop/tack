@@ -46,6 +46,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/acrank"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -97,18 +98,18 @@ func CommandFailureText(err error, command string) string {
 	case ce.Kind == CmdCustom: // CUSTOM_ERROR: the client's own text
 		return ce.Feedback
 	case ce.Kind == CmdRestricted:
-		return "*" + cmd + "* failed because you are not allowed to perform that action. Talk to your Workspace Owner."
+		return i18n.F("*{command}* failed because you are not allowed to perform that action. Talk to your Workspace Owner.", "command", cmd)
 	case ce.Kind == CmdUnknown:
-		return "*" + cmd + "* is not a valid command. In Slack, all messages that start with the \"/\" character are interpreted as commands.\n\n" +
-			"If you are trying to send a message and not run a command, try preceding the \"/\" with an empty space."
+		return i18n.F("*{command}* is not a valid command. In Slack, all messages that start with the \"/\" character are interpreted as commands.", "command", cmd) + "\n\n" +
+			i18n.L("If you are trying to send a message and not run a command, try preceding the \"/\" with an empty space.")
 	case ce.Kind == CmdUnsupportedInThread:
-		return "*" + cmd + "* is not supported in threads. Sorry!"
+		return i18n.F("*{command}* is not supported in threads. Sorry!", "command", cmd)
 	case ce.Kind == CmdDLPWarning:
-		return "This message may include sensitive info that your admins don’t want shared. Make sure everything looks okay before sending."
+		return i18n.L("This message may include sensitive info that your admins don’t want shared. Make sure everything looks okay before sending.")
 	case ce.Kind == CmdUnknownAPIError && ce.Feedback == "dispatch_failed":
-		return "*" + cmd + "* failed because the app did not respond. Please try again or contact the app developer."
+		return i18n.F("*{command}* failed because the app did not respond. Please try again or contact the app developer.", "command", cmd)
 	case ce.Kind == CmdUnknownAPIError && ce.Feedback != "":
-		return "*" + cmd + "* failed with the error \"" + ce.Feedback + "\""
+		return i18n.F("*{command}* failed with the error \"{error}\"", "command", cmd, "error", ce.Feedback)
 	}
 	return "*" + cmd + "* failed with an unknown error."
 }

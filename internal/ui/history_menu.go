@@ -220,10 +220,10 @@ func (a *App) historyEntryFor(r Route) (historyEntry, bool) {
 		}
 		return e, e.label != ""
 	case "threads": // viewType Threads: "All Threads"
-		e.page, e.icon, e.label = true, "threads", "All Threads"
+		e.page, e.icon, e.label = true, "threads", i18n.L("All Threads")
 		return e, true
 	case "search": // the query's display string, icon search
-		q := r.Query()
+		q := popups.SearchDisplayText(a, searchOf(r))
 		e.page, e.icon, e.label = true, "search", q
 		return e, q != ""
 	}

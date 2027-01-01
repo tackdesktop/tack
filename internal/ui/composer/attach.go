@@ -1976,9 +1976,9 @@ clicks:
 	strokeRRect(gtx, box, rad, max(1, gtx.Dp(1)), th.C.BorderStrong)
 
 	// hint
-	hint := "Click a file to select it, double-click or Enter to attach. Space selects, Backspace goes up."
+	hint := i18n.L("Click a file to select it, double-click or Enter to attach. Space selects, Backspace goes up.")
 	if n := len(b.order); n > 0 {
-		hint = fmt.Sprintf("%d selected. %s attaches them.", n, shortcut.Format("Mod+Enter"))
+		hint = i18n.F("{count} selected. {keys} attaches them.", "count", n, "keys", shortcut.Format("Mod+Enter"))
 	}
 	offset(gtx, 0, hintY, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Max: image.Pt(w, gtx.Dp(18))}

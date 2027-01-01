@@ -405,7 +405,7 @@ func (rc *acRowCtx) rightText(s textStyle, txt string) {
 func (rc *acRowCtx) member(it acItem) {
 	gtx := rc.gtx
 	if it.NotIn {
-		rc.rightText(textStyle{Size: acSmallSize, LineHeight: unit.Sp(18), Color: rc.color(acContext), MaxLines: 1}, "Not in channel")
+		rc.rightText(textStyle{Size: acSmallSize, LineHeight: unit.Sp(18), Color: rc.color(acContext), MaxLines: 1}, i18n.L("Not in channel"))
 		rc.right -= gtx.Dp(12)
 	}
 	av := rc.square(acAvatar, 8)

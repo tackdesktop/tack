@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image"
-	"net/url"
 	"strings"
 	"time"
 
@@ -119,10 +118,7 @@ func (a *App) Navigate(route string) {
 		return
 	}
 	if r.Page() == "search" {
-		a.searchQuery = r.Query() // routes carry it URL-escaped (popups' search)
-		if q, err := url.QueryUnescape(a.searchQuery); err == nil {
-			a.searchQuery = q
-		}
+		a.searchQuery = searchOf(r)
 	}
 	prev := a.router.Current()
 	a.router.Push(r)
@@ -494,7 +490,7 @@ func (a *App) windowTitle() string {
 		b.WriteString(i18n.F(kind, "name", c.displayName()))
 		b.WriteString(" - ")
 	} else if p := pageTitle(r); p != "" {
-		b.WriteString(i18n.L(p))
+		b.WriteString(p)
 		b.WriteString(" - ")
 	}
 	b.WriteString(a.teamName())
@@ -558,7 +554,9 @@ func pageIcon(page string) string {
 	return page
 }
 
-func pageTitle(r Route) string {
+func pageTitle(r Route) string { return i18n.L(pageName(r)) }
+
+func pageName(r Route) string {
 	switch r.Page() {
 	case "activity":
 		return "Activity"

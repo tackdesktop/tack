@@ -145,6 +145,10 @@ func (m *monkey) round() {
 	for m.step = 1; m.step <= monkeySteps; m.step++ {
 		m.does()
 		m.looks()
+		if e.a.Core() == nil { // it signed out
+			m.did("signed out")
+			break
+		}
 		if m.step%50 == 0 {
 			m.closesAll()
 			_ = m.steps.Flush()

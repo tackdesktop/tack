@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -1852,6 +1853,7 @@ func (s *listState) hasOwnReaction(key, name string) bool {
 // mutateReaction adds or removes the viewer's reaction locally (any goroutine).
 func (s *listState) mutateReaction(h Host, ts, name string, add bool, self string) {
 	s.m.mutate(ts, func(m *core.Message) {
+		m.Reactions = slices.Clone(m.Reactions) // the frame being drawn has the others
 		for i := range m.Reactions {
 			re := &m.Reactions[i]
 			if re.Name != name {
@@ -1859,7 +1861,7 @@ func (s *listState) mutateReaction(h Host, ts, name string, add bool, self strin
 			}
 			if add && !re.Self {
 				re.Self, re.Count = true, re.Count+1
-				re.Users = append(re.Users, self)
+				re.Users = append(slices.Clip(re.Users), self)
 			} else if !add && re.Self {
 				re.Self, re.Count = false, re.Count-1
 				if re.Count <= 0 {
@@ -2193,7 +2195,7 @@ func (s *listState) intro(gtx layout.Context, h Host, c *colors, w int) layout.D
 		if more := len(others) - 8; more > 1 { // a crowd: the header counts them
 			sub = i18n.T("messages", "This conversation is between you, {names} and {count} others.", "names", strings.Join(others[:8], ", "), "count", more)
 		} else {
-			sub = i18n.T("messages", "This conversation is just between you and {names}.", "names", strings.Join(others, ", "))
+			sub = i18n.T("messages", "This conversation is just between you and {names}.", "names", i18n.Listify(others, false))
 		}
 	}
 	px := dp(gtx, mt.padX)

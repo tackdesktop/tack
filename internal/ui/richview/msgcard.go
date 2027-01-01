@@ -226,7 +226,7 @@ func cardTime(ts string) string {
 	day := func(x time.Time) time.Time { y, m, d := x.Date(); return time.Date(y, m, d, 0, 0, 0, 0, time.Local) }
 	switch day(t).Sub(day(now)) {
 	case 0:
-		return t.Format(uipref.Layout("3:04 PM"))
+		return uipref.Clock(t)
 	case -24 * time.Hour:
 		return i18n.L("Yesterday")
 	case 24 * time.Hour:

@@ -43,6 +43,15 @@ import (
 // draftsTabLabels are OutboxPage's tabs (the sent-page namespace).
 var draftsTabLabels = []string{"Drafts", "Scheduled", "Sent"}
 
+// sentTab is the last one's label: what was sent is messages here, and the word has
+// a gender in some languages.
+func sentTab(i int, src string) string {
+	if src == "Sent" {
+		return i18n.Own(src, "Enviadas")
+	}
+	return trIn("sent-page")(i, src)
+}
+
 const (
 	draftsTabDrafts = iota
 	draftsTabScheduled
@@ -190,7 +199,7 @@ type Drafts struct {
 func NewDrafts(h Host) *Drafts {
 	d := &Drafts{
 		base:      newBase(h),
-		tabs:      &tabs{Labels: draftsTabLabels, clicks: make([]widget.Clickable, len(draftsTabLabels)), Tr: trIn("sent-page")},
+		tabs:      &tabs{Labels: draftsTabLabels, clicks: make([]widget.Clickable, len(draftsTabLabels)), Tr: sentTab},
 		rows:      map[string]*draftsRow{},
 		sentConvs: map[string]core.ConvRef{},
 		gone:      map[string]time.Time{},

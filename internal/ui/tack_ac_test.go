@@ -65,7 +65,7 @@ func TestTackCommands(t *testing.T) {
 		return r.Response
 	}
 	for _, k := range []struct{ cmd, text, want string }{
-		{"/away", "", "ausente"}, {"/away", "", "disponível"}, {"/away", "", "ausente"}, {"/active", "", "disponível"},
+		{"/away", "", "ausente"}, {"/away", "", "ativo"}, {"/away", "", "ausente"}, {"/active", "", "ativo"},
 		{"/dnd", "2 horas", "pausadas até"}, {"/dnd", "", "voltaram"}, {"/dnd", "amanhã", "amanhã às 9h"}, {"/dnd", "fim", "voltaram"}, {"/dnd", "sei lá", "erro: Não entendi"},
 		{"/status", ":palm_tree: De férias", "De férias"}, {"/status", "limpar", "limpo"},
 		{"/mute", "#canal-que-nao-existe", "erro: Não"},

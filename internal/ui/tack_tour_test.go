@@ -116,7 +116,7 @@ func stillEnglish(t *testing.T, lang string, drawn map[string]bool) []string {
 		}
 		if to, ok := texts[s]; ok && to != s {
 			out = append(out, s+" => "+to)
-		} else if englishWords.MatchString(s) {
+		} else if englishWords.MatchString(strings.ReplaceAll(s, "do time", "")) { // the team's, in Portuguese
 			out = append(out, s)
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -438,12 +439,12 @@ func (p *ProfileCard) appSummary(c core.AppCard, self core.User) []pfRun {
 		return nil
 	}
 	if c.InstallerID != "" && c.InstallerID == self.ID {
-		return []pfRun{{s: "You added " + name + " to this workspace."}}
+		return []pfRun{{s: i18n.F("You added {app} to this workspace.", "app", name)}}
 	}
 	if p.app.team != "" {
-		return []pfRun{{s: name + " is installed on " + p.app.team + "."}}
+		return []pfRun{{s: i18n.F("{app} is installed on {team}.", "app", name, "team", p.app.team)}}
 	}
-	who := pfRun{s: "Unknown user"}
+	who := pfRun{s: i18n.L("Unknown user")}
 	if u, ok := lookupUser(p.h, c.InstallerID); ok {
 		who = pfRun{s: "@" + pfName(u), mention: true}
 	}

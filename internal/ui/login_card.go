@@ -307,7 +307,7 @@ func (a *App) loginLinkView(gtx layout.Context, f *introFrame, enter time.Time, 
 		// adding a workspace: back to the one the card came from, top left
 		bs := f.d(36)
 		br := image.Rect(x0-f.d(8), f.d(14), x0-f.d(8)+bs, f.d(14)+bs)
-		semantic.LabelOp("Back to " + l.backName).Add(gtx.Ops)
+		semantic.LabelOp(i18n.F("Back to {name}", "name", l.backName)).Add(gtx.Ops)
 		a.loginCircleButton(ctl, f, &l.back, br, "chevron-left")
 	}
 	// the badge
@@ -373,13 +373,14 @@ func (a *App) loginLinkView(gtx layout.Context, f *introFrame, enter time.Time, 
 	// "or"
 	dvC, _ := recordOps(gtx, func() int {
 		ly := y + f.d(8)
-		ow := f.measure(12.5, theme.Bold, "or")
+		or := i18n.L("or")
+		ow := f.measure(12.5, theme.Bold, or)
 		gap := f.d(14)
 		lc := loginOn(alphaMul(introWhite, 0.12*dim))
 		th := max(1, f.d(1))
 		theme.Fill(gtx, image.Rect(x0, ly, cx-ow/2-gap, ly+th), lc)
 		theme.Fill(gtx, image.Rect(cx+(ow+1)/2+gap, ly, x1, ly+th), lc)
-		l.text(f, image.Pt(cx-ow/2, ly-f.d(12.5*1.25)/2), 12.5, theme.Bold, alphaMul(introWhite, 0.38*dim), "or")
+		l.text(f, image.Pt(cx-ow/2, ly-f.d(12.5*1.25)/2), 12.5, theme.Bold, alphaMul(introWhite, 0.38*dim), or)
 		return f.d(16)
 	})
 	l.put(f, "signin-or", piece(530, 10), f32.Point{}, image.Point{}, dvC)
@@ -389,7 +390,7 @@ func (a *App) loginLinkView(gtx layout.Context, f *introFrame, enter time.Time, 
 	fr := image.Rect(x0, y, x1, y+f.d(loginCtlH))
 	fdC, _ := recordOps(gtx, func() int {
 		o := paint.PushOpacity(gtx.Ops, dim)
-		a.loginField(ctl, f, fr, &l.link, "link", "Paste the slack:// link", &l.linkSubmit, float32(send), fr.Dy()/2, 15)
+		a.loginField(ctl, f, fr, &l.link, "link", i18n.L("Paste the slack:// link"), &l.linkSubmit, float32(send), fr.Dy()/2, 15)
 		o.Pop()
 		return fr.Dy()
 	})
@@ -418,7 +419,7 @@ func (a *App) loginLinkView(gtx layout.Context, f *introFrame, enter time.Time, 
 				g = gtx.Disabled()
 			}
 			cC, _ := recordOps(gtx, func() int {
-				a.loginGlassButton(g, f, l.choiceBtns[i], r, "Continue to "+w.Name, 14)
+				a.loginGlassButton(g, f, l.choiceBtns[i], r, i18n.F("Continue to {name}", "name", w.Name), 14)
 				return r.Dy()
 			})
 			l.put(f, "signin-choice", piece(590, 8), f32.Point{}, image.Point{}, cC)
@@ -483,7 +484,7 @@ func (l *loginScreen) titleText() string {
 	case l.busy:
 		return "Signing in…"
 	case l.switching && l.switchName != "":
-		return "Opening " + l.switchName + "…"
+		return i18n.F("Opening {name}…", "name", l.switchName)
 	case l.switching:
 		return "Opening your workspace…"
 	case l.waiting:
@@ -840,7 +841,7 @@ func (a *App) loginTokenForm(gtx layout.Context, f *introFrame, x0, y, cw int) i
 	l := a.login
 	y0 := y
 	pasteKey := shortcut.Format("Mod+V") // Ctrl+V, or ⌘V on a Mac
-	y += l.block(f, image.Pt(x0, y), cw, 14, 20, theme.Regular, alphaMul(introWhite, 0.80), text.Start, "Run this in the Console of your Slack tab (F12), then press "+pasteKey+" here.") + f.d(10)
+	y += l.block(f, image.Pt(x0, y), cw, 14, 20, theme.Regular, alphaMul(introWhite, 0.80), text.Start, i18n.F("Run this in the Console of your Slack tab (F12), then press {keys} here.", "keys", pasteKey)) + f.d(10)
 	y += a.loginSnippet(gtx, f, x0, y, cw) + f.d(20)
 	// the fields, side by side
 	gap := f.d(12)
@@ -851,9 +852,9 @@ func (a *App) loginTokenForm(gtx layout.Context, f *introFrame, x0, y, cw int) i
 		ed    *widget.Editor
 		hint  string
 	}{
-		{"Workspace", &l.workspace, "hackclub"},
-		{"Token", &l.token, "xoxc-… or JSON"},
-		{"Org token", &l.orgToken, "optional"},
+		{i18n.L("Workspace"), &l.workspace, "hackclub"},
+		{i18n.L("Token"), &l.token, i18n.L("xoxc-… or JSON")},
+		{i18n.L("Org token"), &l.orgToken, i18n.L("optional")},
 	} {
 		colX := x0 + i*(colW+gap)
 		l.text(f, image.Pt(colX+f.d(2), y), 12.5, theme.Bold, alphaMul(introWhite, 0.62), fd.label)
