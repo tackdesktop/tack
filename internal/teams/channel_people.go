@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -291,7 +290,7 @@ func (b *Bridge) addToChannel(ch string, users []string) error {
 			raw, err = nil, nil
 		} else if err != nil {
 			if len(part) > 1 && (code == alreadyThere || teamsCodes[code] == RefusedNotInTeam || teamsCodes[code] == RefusedGuest) {
-				parts = append(parts, slices.Collect(slices.Chunk(part, 1))...) // it is one of them, and it doesn't say who
+				parts = append(parts, slices.Collect(slices.Chunk(part, (len(part)+1)/2))...) // it is of some, and it doesn't say who
 				continue
 			}
 			for _, m := range part {
@@ -344,8 +343,11 @@ func (b *Bridge) takeOut(ch, mri, what string) error {
 			err = teamsNo{what, code}
 		}
 	}
-	if teamsCodes[refusalCode(err)] == RefusedNotInTeam && !b.stillIn(ctx, c.ID, mri) {
-		err = nil // an earlier try did it, and its answer was lost
+	if teamsCodes[refusalCode(err)] == RefusedNotInTeam {
+		if !b.stillIn(ctx, c.ID, mri) { // an earlier try did it, and its answer was lost
+			return nil
+		}
+		err = errStillIn // that they aren't in it is no reason to tell
 	}
 	if err == nil {
 		return nil
@@ -353,10 +355,16 @@ func (b *Bridge) takeOut(ch, mri, what string) error {
 	return b.refused(ch, err)
 }
 
-// stillIn reports whether Teams lists mri in conv. It doesn't to who is out of it.
+var errStillIn = errors.New("teams: disse que a pessoa não está no canal, e a lista")
+
+// stillIn reports whether mri may be in conv still. Teams doesn't list its people
+// to who is out of it.
 func (b *Bridge) stillIn(ctx context.Context, conv, mri string) bool {
 	in, err := b.remote.members(ctx, conv)
-	return slices.Contains(in, mri) || err != nil && !isStatus(err, http.StatusForbidden) && !isStatus(err, http.StatusNotFound)
+	if err != nil {
+		return mri != b.tenant.Self || !isStatus(err, http.StatusForbidden) && !isStatus(err, http.StatusNotFound)
+	}
+	return slices.Contains(in, mri)
 }
 
 // Quit takes the viewer out of a private channel, for good: an owner has to
@@ -394,14 +402,17 @@ func (b *Bridge) forget(ch string) {
 // goneFor is how long Teams' list may still have what forget dropped.
 const goneFor = 5 * time.Minute
 
-// backByNow reports, once for each, whether what forget dropped may be listed
-// because somebody brought the viewer back.
+// backByNow reports whether what forget dropped may be listed because somebody
+// brought the viewer back. It is, until the list comes (applyTeams).
 func (b *Bridge) backByNow() bool {
-	b.umu.Lock()
-	defer b.umu.Unlock()
-	n := len(b.dropped)
-	maps.DeleteFunc(b.dropped, func(_ string, at time.Time) bool { return time.Since(at) >= goneFor })
-	return len(b.dropped) < n
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	for _, at := range b.dropped {
+		if time.Since(at) >= goneFor {
+			return true
+		}
+	}
+	return false
 }
 
 // SetManager makes somebody of a private channel one of its owners, or one of

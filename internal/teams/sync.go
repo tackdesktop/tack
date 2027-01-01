@@ -406,7 +406,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 				seenAt = now.Add(10 * time.Minute) // not essential: try again much later
 			}
 		}
-		if err == nil && focused && (now.Sub(listedAt) > 30*time.Minute || b.backByNow()) { // names, and what was shown or hidden elsewhere
+		if err == nil && focused && (now.Sub(listedAt) > 30*time.Minute || now.Sub(listedAt) > time.Minute && b.backByNow()) { // names, and what was shown or hidden elsewhere
 			listedAt = now
 			b.refreshChannels(ctx)
 			b.Tags(ctx)

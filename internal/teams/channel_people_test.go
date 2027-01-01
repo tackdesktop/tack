@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -331,6 +332,37 @@ func TestPrivateChannelSeveral(t *testing.T) {
 	}
 }
 
+// Of many, one that Teams refuses them all for is found in a few requests.
+func TestPrivateChannelMany(t *testing.T) {
+	b, p, call, chans := privately(t, `,"memberRole":2`)
+	var users []string
+	b.umu.Lock()
+	for i := range addMost {
+		id := fmt.Sprintf("UP%d", i)
+		users = append(users, id)
+		b.users[id] = User{MRI: fmt.Sprintf("8:orgid:00000000-0000-0000-0000-%012d", i), Name: id}
+	}
+	b.umu.Unlock()
+	asked := 0
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		if !strings.Contains(u, "/channels/") || method == "GET" {
+			return 0, ""
+		}
+		asked++
+		if strings.Contains(body, "-000000000007") {
+			return 404, `{"errorCode":"UserNotFoundInSkypeTeam"}`
+		}
+		return 200, "null"
+	}
+	p.mu.Unlock()
+	r := call("conversations.invite", "channel", chans["older"], "users", strings.Join(users, ","))
+	each, _ := r["errors"].([]any)
+	if r["error"] != RefusedNotInTeam || len(each) != 1 || each[0].(map[string]any)["user"] != "UP7" || asked > 12 {
+		t.Errorf("%v, in %d requests", r, asked)
+	}
+}
+
 // Somebody is out of a channel when Teams says so, or no longer lists them: not
 // because it answered, nor still in because an earlier answer was lost.
 func TestTakeOutOfPrivateChannel(t *testing.T) {
@@ -361,9 +393,14 @@ func TestTakeOutOfPrivateChannel(t *testing.T) {
 		}
 		const gone = `{"errorCode":"UserNotFoundInTeamRoster"}`
 		status, answer = 404, gone
-		if r := call("conversations.leave", "channel", ch); r["ok"] == true || !has() {
+		if r := call("conversations.leave", "channel", ch); r["error"] != refusedOther || !has() {
 			t.Errorf("%s: Teams still lists the viewer: %v", kind, r)
 		}
+		roster = 403 // it says the viewer is out, and nothing of anybody else
+		if r := call("conversations.kick", "channel", ch, "user", "UANA"); r["error"] != refusedOther {
+			t.Errorf("%s: with no list to tell: %v", kind, r)
+		}
+		roster = 200
 		if r := call("conversations.kick", "channel", ch, "user", "UANA"); r["ok"] != true {
 			t.Errorf("%s: somebody gone already: %v", kind, r)
 		}
@@ -514,7 +551,7 @@ func TestWithReason(t *testing.T) {
 
 // Who was brought back to a channel doesn't wait for the next reading of the list.
 func TestBackInPrivateChannel(t *testing.T) {
-	b, _, _, chans := privately(t, `,"memberRole":1`)
+	b, p, _, chans := privately(t, `,"memberRole":1`)
 	ch := chans["older"]
 	c, _, _ := b.channel(ch)
 	b.forget(ch)
@@ -524,10 +561,25 @@ func TestBackInPrivateChannel(t *testing.T) {
 	b.umu.Lock()
 	b.dropped[c.ID] = time.Now().Add(-goneFor)
 	b.umu.Unlock()
-	if !b.backByNow() || b.backByNow() {
-		t.Error("the list isn't read again once, after a while")
+	p.mu.Lock()
+	p.hook = func(_, u, _ string, _ bool) (int, string) {
+		if strings.Contains(u, "/teams/users/me") {
+			return 502, "null"
+		}
+		return 0, ""
 	}
+	p.mu.Unlock()
 	b.refreshChannels(context.Background())
+	if !b.backByNow() {
+		t.Error("a list that didn't come isn't asked for again")
+	}
+	p.mu.Lock()
+	p.hook = nil
+	p.mu.Unlock()
+	b.refreshChannels(context.Background())
+	if b.backByNow() {
+		t.Error("the list came and is asked for again")
+	}
 	if _, _, ok := b.channel(ch); !ok {
 		t.Error("not back")
 	}

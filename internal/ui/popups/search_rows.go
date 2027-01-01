@@ -1015,13 +1015,16 @@ func (v *SearchView) leaveChannel(id string) {
 	v.chanUIOf(id).busy = true
 	runFor(v.h, writeTimeout(c), func(ctx context.Context) (struct{}, error) { return struct{}{}, c.Leave(ctx, id) },
 		func(_ struct{}, err error) {
+			why := err != nil && v.h.Core() == c && c.PeopleRefusal(err, id, c.Self().ID) != ""
+			if why { // wherever the person is by now
+				LeaveFailed(v.h, id, ch.Name, err, func(ctx context.Context) error { return c.Leave(ctx, id) })
+			}
 			i := v.chanIndex(id)
 			if seq != v.seq || i < 0 {
 				return
 			}
 			v.chanUIOf(id).busy = false
-			if err != nil && c.PeopleRefusal(err, id, c.Self().ID) != "" {
-				LeaveFailed(v.h, id, ch.Name, err, func(ctx context.Context) error { return c.Leave(ctx, id) })
+			if why {
 				return
 			}
 			if err != nil {

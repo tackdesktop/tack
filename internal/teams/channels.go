@@ -13,6 +13,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
+	"maps"
 )
 
 // Teams' channels as Slack's: a team is a section of the sidebar, a channel
@@ -541,6 +542,7 @@ func (b *Bridge) applyTeams(teams []Team) {
 	for i := range merged {
 		merged[i].Channels = slices.DeleteFunc(merged[i].Channels, func(c Channel) bool { return time.Since(b.dropped[c.ID]) < goneFor })
 	}
+	maps.DeleteFunc(b.dropped, func(_ string, at time.Time) bool { return time.Since(at) >= goneFor })
 	old := b.chans
 	b.tenant.Teams, b.chans = merged, map[string]channelInfo{}
 	names := channelNames(merged)

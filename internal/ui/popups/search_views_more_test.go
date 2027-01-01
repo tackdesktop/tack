@@ -271,6 +271,26 @@ func testSearchRowsLeavePrivate(t *testing.T) {
 	d.until(t, "conversations.leave", func() bool { return e.fs.CallCount("conversations.leave") == 1 && !v.chans[i].IsMember })
 }
 
+// Why it couldn't be left is told wherever the person is when the answer comes.
+func testSearchRowsLeaveRefused(t *testing.T) {
+	e := srNewEnv(t, false)
+	e.h.a.NotSlack = true
+	ch := e.fs.ChannelIDs()[1]
+	v, d := srView(t, e, strings.Split(e.h.a.ConvRef(ch).Name, "-")[0], false)
+	v.setTab(srTabChannels)
+	d.until(t, "channels", func() bool { return !v.loading && len(v.chans) > 0 })
+	e.fs.SetHook(func(method string, _ url.Values) (any, bool) {
+		return map[string]any{"ok": false, "error": "last_manager"}, method == "conversations.leave"
+	})
+	v.leaveChannel(v.chans[srChanAt(t, e, v)].ID)
+	v.setTab(srTabPeople)
+	d.until(t, "why not", func() bool {
+		e.h.mu.Lock()
+		defer e.h.mu.Unlock()
+		return len(e.h.shown) > 0
+	})
+}
+
 // #general: "Required" and its tooltip instead of the buttons.
 func testSearchRowsChannelRequired(t *testing.T) {
 	e := srNewEnv(t, false)
