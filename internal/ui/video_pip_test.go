@@ -328,7 +328,7 @@ func TestVideoViewerDock(t *testing.T) {
 	e.clickAt(vvMid(ex), 2*time.Second)
 	e.until("the viewer playing the video", 10*time.Second, func() bool { st, ok := viewerState(e); return ok && st.video && st.playing })
 	vvHover(e, image.Pt(e.size.X/2, e.size.Y/2), 2500*time.Millisecond)
-	e.frame()
+	e.settle(300 * time.Millisecond) // the footer slides in, and DockRect is where it ends up
 	d := viewerDock(e)
 	if d.Empty() {
 		t.Fatal("no Dock to corner in the viewer's footer")
