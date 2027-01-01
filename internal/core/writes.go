@@ -216,6 +216,10 @@ func (a *App) RemoveFileFromMessage(ctx context.Context, ch, ts, fileID string) 
 // Mark moves the read cursor of ch to ts and returns the new unread state.
 // Marking an earlier ts keeps the conversation unread (see MarkUnread).
 func (a *App) Mark(ctx context.Context, ch, ts string) (Count, error) {
+	return a.mark(ctx, ch, ts, a.C.Mark)
+}
+
+func (a *App) mark(ctx context.Context, ch, ts string, tell func(ctx context.Context, ch, ts string) error) (Count, error) {
 	if a.isLocalTS(ts) { // a pending local send: mark the newest confirmed message instead
 		if tl := a.S.Timeline(ch); tl != nil {
 			for i := len(tl.Msgs) - 1; i >= 0; i-- {
@@ -229,7 +233,7 @@ func (a *App) Mark(ctx context.Context, ch, ts string) (Count, error) {
 			return a.Count(ch), nil
 		}
 	}
-	if err := a.C.Mark(ctx, ch, ts); err != nil {
+	if err := tell(ctx, ch, ts); err != nil {
 		return a.Count(ch), err
 	}
 	e := a.S.MarkRead(ch, ts)
@@ -244,7 +248,11 @@ func (a *App) Mark(ctx context.Context, ch, ts string) (Count, error) {
 // MarkUnread marks ts and everything after it unread ("Mark unread" in the
 // message menu): the read cursor moves to just before ts.
 func (a *App) MarkUnread(ctx context.Context, ch, ts string) (Count, error) {
-	return a.Mark(ctx, ch, tsBefore(a.S.Timeline(ch), ts))
+	tell := a.C.Mark
+	if a.NotSlack {
+		tell = a.C.Leave
+	}
+	return a.mark(ctx, ch, tsBefore(a.S.Timeline(ch), ts), tell)
 }
 
 // tsBefore returns the ts of the message preceding ts in t, or ts minus one

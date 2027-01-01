@@ -78,7 +78,7 @@ func (w *World) mentionItemsLocked() (channels, threads int) {
 		}
 		if e.thread != "" {
 			threads++
-		} else {
+		} else if c, ok := w.convLocked(e.ch); !ok || !c.IsIM && !c.IsMPIM { // those count as what they are: messages to the viewer
 			channels++
 		}
 	}

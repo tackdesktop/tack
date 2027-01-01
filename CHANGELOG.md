@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.27
+
+**What is unread**
+
+- The numbers are those of Teams. What you read, or marked as unread, here and in Teams in any order is the same on both sides: a mark made on one side could be lost on the other, and a conversation stayed bold with nothing new in it, or the other way around.
+- **Threads** of channels follow Teams too: read there is read here, and back; the same for a thread left unread, and for the ones you follow or stopped following.
+- A mention in a channel that came while Tack was closed counts on the channel and on **Activity**. It was there, and the number wasn't.
+- A mention in a group counted twice on **Activity**: as a mention and as a message.
+- An answer to a post of yours that came together with the post was lost until the thread was opened.
+
 ## 0.9.26
 
 **The app**

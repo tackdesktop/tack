@@ -83,6 +83,11 @@ func (b *Bridge) Woke() {
 	b.live.woke = true
 	b.live.mu.Unlock()
 	b.live.retry()
+	b.hurry()
+}
+
+// hurry has Follow look at Teams now.
+func (b *Bridge) hurry() {
 	select {
 	case b.wake <- struct{}{}:
 	default:

@@ -243,6 +243,12 @@ func (c *Client) Mark(ctx context.Context, ch, ts string) error {
 	return c.Call(ctx, "conversations.mark", url.Values{"channel": {ch}, "ts": {ts}}, nil)
 }
 
+// Leave is Mark for another service behind Slack's API (Tack): what comes after ts is left
+// unread on purpose, also when none of it is known to have been read.
+func (c *Client) Leave(ctx context.Context, ch, ts string) error {
+	return c.Call(ctx, "conversations.mark", url.Values{"channel": {ch}, "ts": {ts}, "tack_unread": {"1"}}, nil)
+}
+
 // UsersInfo resolves users through the edge cache (one round trip for many ids).
 func (c *Client) UsersInfo(ctx context.Context, ids []string) ([]User, error) {
 	if len(ids) == 0 {

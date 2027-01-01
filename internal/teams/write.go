@@ -460,7 +460,7 @@ func (b *Bridge) Read(ch, ts string) {
 	mark := b.own.marks[ch]
 	_, back := marked(mark)
 	back = back && ahead
-	clear := "0;" + strconv.FormatInt(time.Now().UnixMilli(), 10) + ";0"
+	clear := cleared()
 	if back {
 		b.own.marks[ch] = clear
 	}
@@ -468,7 +468,12 @@ func (b *Bridge) Read(ch, ts string) {
 	if !ahead {
 		return
 	}
+	over := b.telling(ch)
+	b.mu.Lock()
+	b.reads[ch].at = time.Now().UnixMilli()
+	b.mu.Unlock()
 	go func() {
+		defer over()
 		var err error
 		told := false
 		for try := range readTries {

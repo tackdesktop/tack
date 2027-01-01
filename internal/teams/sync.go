@@ -462,10 +462,7 @@ func (b *Bridge) Focus(on bool) {
 		b.touch()
 	}
 	if on && !was {
-		select {
-		case b.wake <- struct{}{}:
-		default:
-		}
+		b.hurry()
 	}
 }
 
@@ -530,6 +527,9 @@ func (b *Bridge) Follow(ctx context.Context) {
 			if refused != "" {
 				b.notice(say("Teams didn't take the status you scheduled: ", "O Teams não aceitou o status que você agendou: ") + refused)
 			}
+		}
+		if reached == nil && focused {
+			b.lookAtThreads(ctx, now)
 		}
 		if reached == nil && focused && now.Sub(cardsAt) > time.Minute {
 			cardsAt = now
@@ -841,7 +841,12 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 		}
 		b.mu.Unlock()
 	}()
-	recent, err := b.remote.recent(ctx, all)
+	b.mu.Lock()
+	again := b.unsure // what was left for this one: the whole list, changed or not
+	b.unsure = false
+	b.mu.Unlock()
+	begun := time.Now()
+	recent, err := b.remote.recent(ctx, all || again)
 	if err != nil {
 		return err
 	}
@@ -893,16 +898,7 @@ func (b *Bridge) poll(ctx context.Context, refreshOpen bool) (err error) {
 			refreshed = refreshed || ch == open
 		}
 		b.settled(ch, c)
-		if _, back := marked(c.Properties.Bookmark); back {
-			continue
-		}
-		// read on the phone or in Teams: read here too
-		h, _, _ := strings.Cut(c.Properties.Horizon, ";")
-		if ms, err := strconv.ParseInt(h, 10, 64); err == nil && ms > 0 && c.Last.ID != "" && h >= c.Last.ID {
-			if ts, err := slackTS(h); err == nil {
-				b.sess.World.MarkRead(ch, ts)
-			}
-		}
+		b.readAsThere(ch, c, begun)
 	}
 	if conv := b.teamsConv(open); refreshOpen && !refreshed && conv != "" { // edits and reactions
 		if err := b.bring(ctx, open, conv, nil); err != nil {
@@ -937,6 +933,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 	b.presents(raws)
 	seen, pinned, over, moved := map[string]bool{}, (*rawMessage)(nil), began(raws), false
 	var ms []slack.Message
+	lost := map[string]bool{} // threads answered here whose first message isn't here
 	for _, raw := range raws {
 		if seen[raw.ID] {
 			continue
@@ -955,12 +952,7 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			b.sess.World.Remove(ch, m.TS)
 		case ok:
 			if root != "" && !b.sess.World.Has(ch, root) {
-				if err := b.readThread(ch, b.teamsConv(ch), teamsID(root), later); err != nil {
-					if !isStatus(err, 400) && !isStatus(err, 403) && !isStatus(err, 404) {
-						failed = err // it may come next time
-					}
-					continue
-				}
+				lost[root] = true
 			}
 			m.ThreadTS = root
 			ms = append(ms, m)
@@ -968,6 +960,21 @@ func (b *Bridge) sync(ch string, raws []rawMessage) (failed error) {
 			slices.Reverse(with) // oldest first is from the end
 			ms = append(ms, with...)
 		}
+	}
+	for _, m := range ms {
+		if m.ThreadTS == "" {
+			delete(lost, m.TS) // it comes with its answers
+		}
+	}
+	for root := range lost {
+		err := b.readThread(ch, b.teamsConv(ch), teamsID(root), later)
+		if err == nil {
+			continue
+		}
+		if !isStatus(err, 400) && !isStatus(err, 403) && !isStatus(err, 404) {
+			failed = err // it may come next time
+		}
+		ms = slices.DeleteFunc(ms, func(m slack.Message) bool { return m.ThreadTS == root })
 	}
 	for i := len(ms) - 1; i >= 0; i-- { // oldest first
 		b.sess.World.Sync(ch, ms[i])

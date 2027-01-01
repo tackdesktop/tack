@@ -69,6 +69,7 @@
 | New messages in under a second | ✅ |
 | Read here, read everywhere | ✅ |
 | Mark as unread, on every device | ✅ |
+| Threads of channels read, left unread and followed, on every device | 🧪 |
 | Mute a chat, on every device | 🧪 |
 | Mute for an hour, or until tomorrow | 🧪 only in Tack |
 | What of a channel notifies (all, mentions, nothing), the same in Teams | 🧪 reading it is checked |

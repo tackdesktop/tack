@@ -625,10 +625,11 @@ func (w *World) mark(ch, ts string) any {
 	case c.IsPrivate:
 		typ = "group_marked"
 	}
+	back := tsBefore(ts, w.lastRead[ch])
 	w.lastRead[ch] = ts
 	var refs []string
 	if w.custom != nil {
-		refs = w.readUpToLocked(ch, "", ts)
+		refs = w.markThreadLocked(ch, "", ts, back)
 	}
 	unread, ment := w.unreadLocked(c)
 	w.mu.Unlock()
@@ -649,7 +650,8 @@ var quietly = []string{"huddle_thread", "channel_join", "channel_leave"}
 // messages from others after the read cursor. In a DM or group DM each
 // one counts as a mention (Slack's badge); in a channel the live ones
 // that mention the viewer do, plus the seed's mentions while the cursor
-// hasn't moved.
+// hasn't moved. In a custom workspace every message it has does: what came
+// while it was closed is no less unread.
 func (w *World) unreadLocked(c *slack.Conversation) (unread, mentions int) {
 	lr := w.lastRead[c.ID]
 	for _, m := range w.hist[c.ID] {
@@ -660,14 +662,14 @@ func (w *World) unreadLocked(c *slack.Conversation) (unread, mentions int) {
 			continue
 		}
 		unread++
-		if !c.IsIM && !c.IsMPIM && tsBefore(w.startTS, m.TS) && textMentionsSelf(m.Text) {
+		if !c.IsIM && !c.IsMPIM && (w.custom != nil || tsBefore(w.startTS, m.TS)) && textMentionsSelf(m.Text) {
 			mentions++
 		}
 	}
 	switch {
 	case c.IsIM || c.IsMPIM:
 		mentions = unread
-	case lr == w.seedRead[c.ID]:
+	case w.custom == nil && lr == w.seedRead[c.ID]:
 		mentions += w.seedMent[c.ID]
 	}
 	return unread, mentions

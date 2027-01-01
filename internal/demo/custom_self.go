@@ -115,7 +115,7 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		if s == nil {
 			return nil, false
 		}
-		if first := w.unreadAgain(ch, f.Get("ts")); first != "" {
+		if first := w.unreadAgain(ch, f.Get("ts"), f.Get("tack_unread") == "1"); first != "" {
 			if s.Unread(ch, first) != nil {
 				return refused()
 			}
@@ -281,11 +281,12 @@ func (w *World) tellQuiet() {
 }
 
 // unreadAgain is the first message after ts when a mark at ts would move
-// the read cursor back; "" when it moves forward.
-func (w *World) unreadAgain(ch, ts string) string {
+// the read cursor back, or leaves them unread on purpose: they may have been
+// read elsewhere. "" when it only reads.
+func (w *World) unreadAgain(ch, ts string, left bool) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !tsBefore(ts, w.lastRead[ch]) {
+	if !left && !tsBefore(ts, w.lastRead[ch]) {
 		return ""
 	}
 	first := ""
@@ -297,13 +298,13 @@ func (w *World) unreadAgain(ch, ts string) string {
 	return first
 }
 
-// MarkUnread moves ch's read cursor back to just before ts: the viewer left
-// it unread on another device.
-func (w *World) MarkUnread(ch, ts string) {
+// MarkTo moves ch's read cursor to ts, further on or back: where the viewer left it on
+// another device.
+func (w *World) MarkTo(ch, ts string) {
 	w.mu.Lock()
-	back := tsBefore(ts, w.lastRead[ch])
+	same := ts == w.lastRead[ch]
 	w.mu.Unlock()
-	if back {
+	if !same {
 		w.mark(ch, ts)
 	}
 }

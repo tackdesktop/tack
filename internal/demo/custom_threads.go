@@ -9,15 +9,16 @@ import (
 	"github.com/some-du6e/clack/internal/slack"
 )
 
-// The viewer's threads in a custom workspace. The service behind it doesn't
-// say which threads they follow nor how far they read each, so it is kept
-// here, by Slack's rules: a thread is followed once they start it, answer in
-// it or are mentioned in it, until they say otherwise.
+// The viewer's threads in a custom workspace, kept here by Slack's rules: a
+// thread is followed once they start it, answer in it or are mentioned in it,
+// until they say otherwise. What a service keeps of them comes and goes by
+// custom_thread_marks.go.
 
 type threadSub struct {
 	Read   string `json:"read,omitempty"`   // the last reply read
 	At     int64  `json:"at,omitempty"`     // when it was marked, in microseconds
 	Follow *bool  `json:"follow,omitempty"` // what the viewer asked for; nil: the rules
+	Left   string `json:"left,omitempty"`   // ThreadState.LeftAt, of the last one seen
 }
 
 const threadsKept = 1000 // of the marks, the latest
@@ -80,17 +81,12 @@ func (w *World) threadMarkCustom(f url.Values) any {
 	s := w.subs[key]
 	s.Read, s.At = ts, time.Now().UnixMicro()
 	w.subs[key] = s
-	refs := w.readUpToLocked(ch, root, ts)
-	if f.Get("read") == "0" { // the mentions in it are news again
-		for _, e := range w.activity {
-			if e.ch == ch && e.thread == root && e.Type != "message_reaction" && tsBefore(ts, e.ts) {
-				e.Unread = true
-				delete(w.actDone, e.id)
-			}
-		}
-	}
+	refs := w.markThreadLocked(ch, root, ts, f.Get("read") == "0")
 	state := w.threadStateLocked()
 	w.mu.Unlock()
+	if m := w.threadMarks(); m != nil {
+		m.ThreadRead(ch, root, ts, f.Get("read") == "0")
+	}
 	w.pushAll([]any{threadEvent("thread_marked", ch, root, ts), state})
 	w.TellBadges()
 	w.tellRead(refs)
@@ -120,6 +116,9 @@ func (w *World) threadFollow(f url.Values, on bool) any {
 	w.subs[key] = s
 	read, state := w.threadReadLocked(ch, root), w.threadStateLocked()
 	w.mu.Unlock()
+	if m := w.threadMarks(); m != nil {
+		m.ThreadFollow(ch, root, on)
+	}
 	kind := "thread_unsubscribed"
 	if on {
 		kind = "thread_subscribed"

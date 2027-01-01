@@ -125,6 +125,9 @@ type Bridge struct {
 	wake            chan struct{}
 	rosters         map[string]time.Time // channel -> when its people were read
 	readTo          map[string]string    // how far Teams was told the viewer read
+	reads           map[string]*reading  // what is being told (readmarks.go)
+	unsure          bool                 // a list of conversations came in the middle of that
+	threads         threadLook           // has its own lock
 	skip            map[string]bool      // conversations looked at and left out
 	live            *live
 	WithAgent       bool   // start with the Claude app: set before Serve, then call Agent
@@ -148,7 +151,7 @@ func New(t Tenant, outgoing func(method, path string, body any)) *Bridge {
 	if outgoing == nil {
 		outgoing = func(string, string, any) {}
 	}
-	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), signInUp: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, ctx: context.Background(), members: map[string][]string{},
+	b := &Bridge{live: newLive(), acts: map[string]cardAct{}, botApps: map[string]string{}, pressed: map[string]bool{}, forms: map[string]openedForm{}, booked: map[string]booked{}, profiles: map[string]profileSlot{}, org: map[string]string{}, lines: lines{on: map[string]*line{}}, asked: map[string]bool{}, unborn: map[string][]string{}, tenant: t, users: map[string]User{}, convs: map[string]string{}, chans: map[string]channelInfo{}, byConv: map[string]string{}, loads: map[string]*loaded{}, wake: make(chan struct{}, 1), signInUp: make(chan struct{}, 1), rosters: map[string]time.Time{}, skip: map[string]bool{}, readTo: map[string]string{}, reads: map[string]*reading{}, ctx: context.Background(), members: map[string][]string{},
 		emojiByHex: map[string]string{}, hexByEmoji: map[string]string{}, emotions: loadEmotions(), joins: map[string]string{}, coded: map[meetingCode]meetingAt{}, pics: map[string]string{}, photos: map[string]*photoSlot{}, outgoing: outgoing, last: map[string]time.Time{}}
 	for _, u := range t.Users {
 		b.users[b.userID(u.MRI)] = u

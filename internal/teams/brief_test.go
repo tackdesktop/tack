@@ -53,7 +53,7 @@ func TestBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := b.sess.World.Latest(dm, 1)[0]
-	b.sess.World.MarkUnread(dm, last.TS)
+	b.sess.World.MarkTo(dm, "1600000000.000000") // it is unread
 	now := slackTime(last.TS).Add(time.Minute)
 	start := now.UTC().Format("2006-01-02T15:04:05.0000000")
 	var e calEvent

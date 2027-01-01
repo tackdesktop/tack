@@ -134,10 +134,7 @@ func (b *Bridge) StatusSince(t time.Time, text, icon string) (bool, error) {
 
 // planned wakes Follow, which may sleep past a status planned now, and keeps it.
 func (b *Bridge) planned() {
-	select {
-	case b.wake <- struct{}{}:
-	default:
-	}
+	b.hurry()
 	go b.save()
 }
 
@@ -289,6 +286,7 @@ func (b *Bridge) Unread(ch, ts string) error {
 		return logged(errNotHere)
 	}
 	mark := strconv.FormatInt(id-1, 10) + ";" + strconv.FormatInt(time.Now().UnixMilli(), 10) + ";" + strconv.FormatInt(id, 10)
+	defer b.telling(ch)()
 	ctx, cancel := b.writing()
 	defer cancel()
 	if err := logged(b.remote.property(ctx, "não lida", conv, bookmark, mark)); err != nil {
@@ -299,15 +297,6 @@ func (b *Bridge) Unread(ch, ts string) error {
 	b.readTo[ch] = strconv.FormatInt(id-1, 10)
 	b.mu.Unlock()
 	return nil
-}
-
-// marked reads an unread mark: the time everything after which is unread.
-func marked(mark string) (until string, ok bool) {
-	p := strings.Split(mark, ";")
-	if len(p) != 3 || p[2] == "" || p[2] == "0" || p[0] == "" || p[0] == "0" {
-		return "", false
-	}
-	return p[0], true
 }
 
 // group is a group chat's Teams id: what can be left, renamed and joined.
@@ -627,22 +616,12 @@ func (b *Bridge) copyPicture(ctx context.Context, conv, key, name string) (strin
 // settled brings what the viewer muted or left unread on another device.
 func (b *Bridge) settled(ch string, c rawConversation) {
 	b.mu.Lock()
-	mark := c.Properties.Bookmark
-	moved := mark != "" && mark != b.own.marks[ch]
-	if moved {
-		b.own.marks[ch] = mark
-	}
 	was, on := b.muted[ch], c.Properties.Alerts == "false"
 	turned := c.Properties.Alerts != "" && was != on
 	if turned {
 		b.muted[ch] = on
 	}
 	b.mu.Unlock()
-	if until, ok := marked(mark); ok && moved {
-		if ts, err := slackTS(until); err == nil {
-			b.sess.World.MarkUnread(ch, ts)
-		}
-	}
 	if turned && !strings.HasPrefix(ch, "C") {
 		b.sess.World.SetMuted(ch, on)
 	}
