@@ -1,0 +1,379 @@
+package ui
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"image"
+	"maps"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"runtime/debug"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/f32"
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+
+	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/theme"
+)
+
+// Somebody who clicks, types and scrolls anywhere, for as long as it is told to, looking for
+// what nobody wrote a test for: an error that closes the app, a frame that takes long, a text
+// that isn't translated, a dialog Escape doesn't close. It opens links and files and turns
+// microphones on, so it is for a machine nobody is at:
+//
+//	TACK_MONKEY=20m TACK_MONKEY_SEED=7 TACK_MONKEY_DIR=/tmp/monkey go test ./internal/ui -run '^TestTackMonkey$' -timeout 0
+//
+// A round has its own window and seed: TACK_MONKEY_SEED=<the round's> TACK_MONKEY=1s does it
+// again. What was found is in found.json, with pictures, and what was done in steps.txt.
+func TestTackMonkey(t *testing.T) {
+	all, err := time.ParseDuration(os.Getenv("TACK_MONKEY"))
+	if err != nil {
+		t.Skip("TACK_MONKEY not set")
+	}
+	dir := os.Getenv("TACK_MONKEY_DIR")
+	if dir == "" {
+		dir = t.TempDir()
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed, _ := strconv.ParseUint(os.Getenv("TACK_MONKEY_SEED"), 10, 64)
+	f, err := os.Create(filepath.Join(dir, "steps.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	found := &finds{dir: dir, of: map[string]*find{}}
+	for end := time.Now().Add(all); time.Now().Before(end); seed++ {
+		t.Run(fmt.Sprint("seed", seed), func(t *testing.T) {
+			m := &monkey{t: t, rnd: rand.New(rand.NewPCG(seed, 1)), seed: seed, steps: bufio.NewWriter(f), found: found}
+			m.round()
+		})
+	}
+	found.write(t)
+}
+
+// find is one thing that was found, how many times, and how to see it again.
+type find struct {
+	Times int
+	Seed  uint64
+	Step  int
+	After []string // what was done just before the first time
+	More  string   `json:",omitempty"`
+	Worst int64    `json:",omitempty"` // milliseconds
+}
+
+type finds struct {
+	dir string
+	of  map[string]*find
+}
+
+func (f *finds) write(t *testing.T) {
+	raw, _ := json.MarshalIndent(f.of, "", " ")
+	if err := os.WriteFile(filepath.Join(f.dir, "found.json"), raw, 0o644); err != nil {
+		t.Error(err)
+	}
+	for _, what := range slices.Sorted(maps.Keys(f.of)) {
+		at := f.of[what]
+		t.Logf("%s: %d times, first with seed %d at step %d, after %s", what, at.Times, at.Seed, at.Step, strings.Join(at.After, "; "))
+		if strings.HasPrefix(what, "panic") {
+			t.Error(at.More)
+		}
+	}
+}
+
+const (
+	monkeySteps = 400
+	monkeySlow  = 400 * time.Millisecond
+	monkeyLast  = 8 // steps told with a find
+)
+
+type monkey struct {
+	t     *testing.T
+	e     *perfEnv
+	s     *demo.Session
+	rnd   *rand.Rand
+	seed  uint64
+	step  int
+	last  []string
+	steps *bufio.Writer
+	found *finds
+	drawn map[string]bool
+	told  map[string]bool // texts already looked at
+	chans []string
+}
+
+func (m *monkey) round() {
+	t := m.t
+	lang := "pt-BR"
+	sizes := []image.Point{{1440, 900}, {1200, 800}, {1000, 680}, {820, 600}}
+	size := sizes[m.rnd.IntN(len(sizes))]
+	e, s, ids := tackWindow(t, lang, size, 1)
+	m.e, m.s, m.drawn, m.told = e, s, map[string]bool{}, map[string]bool{}
+	m.chans = slices.Sorted(maps.Values(ids))
+	e.setDark(m.rnd.IntN(2) == 0)
+	name := AppName
+	SetAppName("Tack")
+	i18n.SetBrand("Tack")
+	theme.DrawHook = func(s string) { m.drawn[strings.TrimSpace(s)] = true }
+	defer func() {
+		SetAppName(name)
+		theme.DrawHook = nil
+		_ = m.steps.Flush()
+		if r := recover(); r != nil {
+			stack := string(debug.Stack())
+			m.find("panic: "+fmt.Sprint(r)+" at "+firstOfOurs(stack), stack, 0)
+			m.found.write(t)
+		}
+	}()
+	e.openChannel(m.chans[m.rnd.IntN(len(m.chans))])
+	e.settle(time.Second)
+	before := runtime.NumGoroutine()
+	for m.step = 1; m.step <= monkeySteps; m.step++ {
+		m.does()
+		m.looks()
+		if m.step%50 == 0 {
+			m.closesAll()
+			_ = m.steps.Flush()
+		}
+	}
+	e.settle(2 * time.Second)
+	if n := runtime.NumGoroutine(); n > before+150 {
+		m.find("goroutines left behind", fmt.Sprintf("%d, from %d", n, before), 0)
+	}
+}
+
+// firstOfOurs is the first function of ours in a stack.
+func firstOfOurs(stack string) string {
+	_, after, _ := strings.Cut(stack, "panic(")
+	for _, l := range strings.Split(after, "\n") {
+		if strings.Contains(l, "/internal/") && strings.Contains(l, ".go:") {
+			return filepath.Base(strings.Fields(strings.TrimSpace(l))[0])
+		}
+	}
+	return "?"
+}
+
+func (m *monkey) find(what, more string, ms int64) {
+	f := m.found.of[what]
+	if f == nil {
+		f = &find{Seed: m.seed, Step: m.step, After: slices.Clone(m.last), More: more}
+		m.found.of[what] = f
+		if len(m.found.of) <= 150 && !strings.HasPrefix(what, "panic") {
+			m.e.shotTo(m.t, m.found.dir, fmt.Sprintf("%03d", len(m.found.of)))
+			f.More = strings.TrimSpace(fmt.Sprintf("picture %03d %s", len(m.found.of), more))
+		}
+	}
+	f.Times++
+	f.Worst = max(f.Worst, ms)
+}
+
+// did notes a step before it is taken.
+func (m *monkey) did(format string, args ...any) {
+	s := fmt.Sprintf(format, args...)
+	if m.last = append(m.last, s); len(m.last) > monkeyLast {
+		m.last = m.last[1:]
+	}
+	fmt.Fprintf(m.steps, "%d.%d %s\n", m.seed, m.step, s)
+}
+
+// places are where the window says something can be clicked.
+func (m *monkey) places() (out []input.SemanticNode) {
+	var walk func([]input.SemanticNode)
+	walk = func(ns []input.SemanticNode) {
+		for _, n := range ns {
+			if n.Desc.Gestures&input.ClickGesture != 0 && !n.Desc.Disabled && n.Desc.Bounds.Dx()*n.Desc.Bounds.Dy() < m.e.size.X*m.e.size.Y/3 {
+				out = append(out, n)
+			}
+			walk(n.Children)
+		}
+	}
+	walk(m.e.r.AppendSemantics(nil)[:1])
+	return out
+}
+
+func (m *monkey) point() (image.Point, string) {
+	if ps := m.places(); len(ps) > 0 && m.rnd.IntN(4) > 0 {
+		n := ps[m.rnd.IntN(len(ps))]
+		r := n.Desc.Bounds.Intersect(image.Rectangle{Max: m.e.size})
+		if !r.Empty() {
+			return r.Min.Add(image.Pt(m.rnd.IntN(r.Dx()), m.rnd.IntN(r.Dy()))), strings.TrimSpace(n.Desc.Label + " " + n.Desc.Description)
+		}
+	}
+	return image.Pt(m.rnd.IntN(m.e.size.X), m.rnd.IntN(m.e.size.Y)), ""
+}
+
+var (
+	monkeyWords = []string{"olá, tudo bem?", "ação é já", ":tada:", "@", "@an", "#", "#eng", "/", "/st", "`código`", "*forte*", "- item", "> citação", "https://example.com/a", "```", "1. um", "👍", "x", " ", "\n", "uma frase bem mais comprida, que passa da largura do campo e precisa de outra linha para caber inteira na tela de quem escreve", ":", ":fes"}
+	monkeyKeys  = []key.Name{key.NameReturn, key.NameReturn, key.NameEscape, key.NameEscape, key.NameTab, key.NameTab, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameDeleteBackward, key.NameDeleteForward, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown, key.NameSpace}
+	monkeyMods  = "KGFBIUNTASJLEDZXCV1234567890,./[]"
+	monkeyPages = []Route{"activity", "later", "files", "directories", "drafts", "threads", "dms", "huddles", "calendar", "search"}
+)
+
+func (m *monkey) does() {
+	e := m.e
+	switch n := m.rnd.IntN(100); {
+	case n < 42:
+		p, what := m.point()
+		m.did("click %v %q", p, what)
+		e.click(p)
+	case n < 52:
+		p, what := m.point()
+		m.did("right click %v %q", p, what)
+		pt := f32.Pt(float32(p.X), float32(p.Y))
+		e.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: pt},
+			pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonSecondary, Position: pt},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: pt})
+	case n < 60:
+		p, what := m.point()
+		m.did("over %v %q", p, what)
+		e.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(float32(p.X), float32(p.Y))})
+		m.frames(300 * time.Millisecond)
+	case n < 68:
+		p, _ := m.point()
+		dy := float32(m.rnd.IntN(3000) - 1500)
+		m.did("scroll %v %v", p, dy)
+		e.scroll(p, dy)
+	case n < 80:
+		w := monkeyWords[m.rnd.IntN(len(monkeyWords))]
+		m.did("type %q", w)
+		e.typeText(w)
+	case n < 90:
+		k := monkeyKeys[m.rnd.IntN(len(monkeyKeys))]
+		mods := []key.Modifiers{0, 0, 0, key.ModShift, key.ModShortcut}[m.rnd.IntN(5)]
+		m.did("key %v%s", mods, k)
+		e.key(k, mods)
+	case n < 94:
+		k := key.Name(monkeyMods[m.rnd.IntN(len(monkeyMods)):][:1])
+		mods := key.ModShortcut
+		if m.rnd.IntN(3) == 0 {
+			mods |= key.ModShift
+		}
+		m.did("key %v%s", mods, k)
+		e.key(k, mods)
+	case n < 96:
+		p := monkeyPages[m.rnd.IntN(len(monkeyPages))]
+		m.did("page %s", p)
+		e.a.Navigate(string(p))
+	case n < 98:
+		m.arrives()
+	default:
+		a, _ := m.point()
+		b, _ := m.point()
+		m.did("drag %v to %v", a, b)
+		at := func(k pointer.Kind, p image.Point, b pointer.Buttons) {
+			e.r.Queue(pointer.Event{Kind: k, Source: pointer.Mouse, Buttons: b, Position: f32.Pt(float32(p.X), float32(p.Y))})
+			m.frame()
+		}
+		at(pointer.Move, a, 0)
+		at(pointer.Press, a, pointer.ButtonPrimary)
+		at(pointer.Move, a.Add(b).Div(2), pointer.ButtonPrimary)
+		at(pointer.Move, b, pointer.ButtonPrimary)
+		at(pointer.Release, b, 0)
+	}
+	for range 3 {
+		m.frame()
+	}
+	if m.rnd.IntN(3) == 0 {
+		m.frames(time.Duration(m.rnd.IntN(400)) * time.Millisecond)
+	}
+}
+
+// arrives is what others do meanwhile.
+func (m *monkey) arrives() {
+	ch := m.chans[m.rnd.IntN(len(m.chans))]
+	us := m.e.a.Core().S.UserIDs()
+	if len(us) == 0 {
+		return
+	}
+	u := us[m.rnd.IntN(len(us))]
+	w := monkeyWords[m.rnd.IntN(len(monkeyWords))]
+	m.did("a message of %s in %s: %q", u, ch, w)
+	msg := slack.Message{User: u, Text: w}
+	if tl := m.e.a.Core().S.Timeline(ch); tl != nil && len(tl.Msgs) > 0 && strings.HasPrefix(ch, "C") && m.rnd.IntN(2) == 0 {
+		msg.ThreadTS = tl.Msgs[m.rnd.IntN(len(tl.Msgs))].TS
+	}
+	ts := m.s.World.Receive(ch, msg)
+	switch m.rnd.IntN(4) {
+	case 0:
+		m.s.World.ReceiveReaction(u, ch, ts, "tada", true)
+	case 1:
+		m.s.World.Change(ch, ts, func(x *slack.Message) { x.Text += " (editada)" })
+	case 2:
+		m.s.World.ReceiveTyping(u, ch, "")
+	}
+}
+
+func (m *monkey) frame() {
+	began := time.Now()
+	m.e.frame()
+	if took := time.Since(began) - m.e.raster; took > monkeySlow {
+		m.find("slow frame on "+string(m.e.a.router.Current().Page()), "", took.Milliseconds())
+	}
+}
+
+func (m *monkey) frames(d time.Duration) {
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		m.frame()
+	}
+}
+
+var unfilled = regexp.MustCompile(`\{[a-zA-Z_]+\}|%!|<nil>|\bNaN\b|\bundefined\b|\[object`)
+
+// looks reads what was drawn.
+func (m *monkey) looks() {
+	for s := range m.drawn {
+		if m.told[s] {
+			delete(m.drawn, s)
+		}
+		m.told[s] = true
+	}
+	for _, s := range stillEnglish(m.t, "pt-BR", m.drawn) {
+		m.find("English: "+s, "", 0)
+	}
+	for s := range m.drawn {
+		if unfilled.MatchString(s) {
+			m.find("unfilled: "+s, "", 0)
+		}
+	}
+	clear(m.drawn)
+}
+
+// closesAll has every dialog and menu closed by Escape.
+func (m *monkey) closesAll() {
+	m.did("Escape, until nothing is open")
+	for range 12 {
+		m.e.key(key.NameEscape, 0)
+		m.frames(60 * time.Millisecond)
+		if !m.e.a.overlayOpen() {
+			break
+		}
+	}
+	if !m.e.a.overlayOpen() {
+		return
+	}
+	var open []string
+	for _, o := range m.e.a.overlays {
+		open = append(open, fmt.Sprintf("%T", o))
+	}
+	m.find("Escape doesn't close "+strings.Join(open, ", "), "", 0)
+	for _, o := range slices.Clone(m.e.a.overlays) {
+		if d, ok := o.(interface{ Dismiss() }); ok {
+			d.Dismiss()
+		}
+	}
+	m.frames(60 * time.Millisecond)
+}
