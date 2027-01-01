@@ -73,6 +73,7 @@ func (b *Bridge) Stand(state string, until time.Time) error {
 	b.mu.Lock()
 	b.own.State, b.own.Until = state, until
 	b.own.chosen++
+	b.own.last = time.Now()
 	b.mu.Unlock()
 	b.stands()
 	return nil
@@ -196,6 +197,20 @@ func (b *Bridge) readOwn(ctx context.Context) {
 	}
 }
 
+// ReadOwn is readOwn for what is about to be changed. What was just chosen here is known, and
+// Teams may not tell it yet.
+func (b *Bridge) ReadOwn() {
+	b.mu.Lock()
+	known := time.Since(b.own.last) < time.Minute
+	b.mu.Unlock()
+	if known {
+		return
+	}
+	ctx, cancel := b.checking()
+	defer cancel()
+	b.readOwn(ctx)
+}
+
 // inFocusTime has focus mode come and go with the calendar's focus time, when the viewer asked
 // for that. Teams is who says that it began: it is "Focusing" then, and disturbs nobody.
 func (b *Bridge) inFocusTime(ctx context.Context, on bool) {
@@ -235,6 +250,8 @@ func (b *Bridge) keepFocus() {
 		return
 	}
 	until := time.Now().Add(7 * 24 * time.Hour)
-	b.sess.World.FocusAsks(until)
-	_ = b.Stand("DoNotDisturb", until)
+	undo := b.sess.World.FocusAsks(until)
+	if b.Stand("DoNotDisturb", until) != nil {
+		undo()
+	}
 }

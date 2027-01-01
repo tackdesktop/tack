@@ -64,6 +64,7 @@ type own struct {
 	under  Standing          // what a pause covers, for when it ends
 	focus  bool              // in the calendar's focus time
 	chosen int               // how many times it was chosen here
+	last   time.Time         // and when
 	marks  map[string]string // conversation -> the unread mark last seen or written
 }
 

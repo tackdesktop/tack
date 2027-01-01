@@ -153,6 +153,45 @@ func TestFocusMode(t *testing.T) {
 		t.Error("turned on over a pause, it isn't asked for")
 	}
 	call("dnd.endSnooze")
+	call("dnd.setSnooze", "num_minutes", "1440")
+	b.mu.Lock()
+	b.own.last = b.own.last.Add(-time.Hour)
+	b.mu.Unlock()
+	p.set("/v1/presence/getpresence/", `[{"mri":"`+b.tenant.Self+`","presence":{"availability":"Available","activity":"Available"}}]`)
+	if turn(half.Unix()); !on() || ends() != 30*time.Minute {
+		t.Errorf("a pause ended on the phone came back with focus mode (%v): %v", on(), ends())
+	}
+	turn(0)
+
+	// Teams may write the end otherwise: it is still focus mode's
+	turn(9999999999)
+	there("DoNotDisturb", b.Standing().Until.Truncate(time.Minute))
+	if turn(0); b.Standing().State == "DoNotDisturb" {
+		t.Errorf("turned off, its pause goes on for %v", ends())
+	}
+
+	// more of it was refused, and it is still focus mode's
+	turn(9999999999)
+	two := time.Now().Add(48 * time.Hour)
+	b.sess.World.FocusAsks(two)
+	there("DoNotDisturb", two)
+	refuse := true
+	p.mu.Lock()
+	p.hook = func(_, u, _ string, _ bool) (int, string) {
+		if refuse && strings.Contains(u, "forceavailability") {
+			return 503, "null"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	b.keepFocus()
+	p.mu.Lock()
+	refuse = false
+	p.mu.Unlock()
+	there("DoNotDisturb", two.Add(time.Second))
+	if turn(0); b.Standing().State == "DoNotDisturb" {
+		t.Errorf("turned off after a refusal, its pause goes on for %v", ends())
+	}
 
 	p.set("PUT /v1/me/forceavailability/", "")
 	p.mu.Lock()
@@ -242,5 +281,25 @@ func TestFocusTime(t *testing.T) {
 	r := call("dnd.info")
 	if left, _ := r["snooze_remaining"].(float64); r["snooze_enabled"] != true || left < 3000 || left > 3600 || p.count("forceavailability") != n {
 		t.Errorf("the pause of an hour is %v, and Teams was asked %d times", r, p.count("forceavailability")-n)
+	}
+
+	// that pause ends before the focus time, which goes on
+	there("DoNotDisturb", "Focusing"+forced)
+	there("DoNotDisturb", "Focusing")
+	if r := call("dnd.info"); ends() != 9999999999 || r["snooze_enabled"] != true {
+		t.Errorf("in the focus time (until %d), after the pause: %v", ends(), r)
+	}
+	if there("Available", "Available"); ends() > 0 || call("dnd.info")["snooze_enabled"] != false {
+		t.Error("the focus time is over, and not here")
+	}
+
+	// the app started again meanwhile: only what it keeps says that focus mode is on
+	b.Session().FS.SetPrefs(map[string]any{"focus_mode_expiration_ts": 9999999999, "tack_focus_along": true})
+	there("DoNotDisturb", "Focusing")
+	if r := call("dnd.info"); ends() != 9999999999 || r["snooze_enabled"] != true {
+		t.Errorf("started again in the focus time (until %d): %v", ends(), r)
+	}
+	if there("Available", "Available"); ends() > 0 || call("dnd.info")["snooze_enabled"] != false {
+		t.Error("the focus time is over, and not here")
 	}
 }

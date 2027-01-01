@@ -5,6 +5,7 @@
 **Your availability**
 
 - With only Tack open you were away to everybody in Teams, also while you worked at the computer. You are available now while somebody uses it, away after five minutes of nobody doing it, and in a call during a huddle. What you choose yourself goes before that, as in Teams.
+- **Focus mode** doesn't bring back a pause that you ended on the phone, and the one that comes with your calendar holds until the focus time is over, also when a pause of yours ends in the middle of it, or Tack starts again.
 
 **Notifications**
 

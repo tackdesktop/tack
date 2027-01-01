@@ -386,6 +386,16 @@ func (w *World) Muted(ch string) bool {
 // Stand is the viewer being away, or not to be disturbed until quiet, as the
 // service has it: chosen here or on another device.
 func (w *World) Stand(away bool, quiet time.Time) {
+	ours := time.Until(quiet) <= 0 && w.FocusIsAlong()
+	if ours { // their own pause is over, and the calendar's goes on
+		w.goesUnder(time.Time{})
+		quiet = focusPause(w.focusEnds())
+		w.mu.Lock()
+		if time.Until(w.snooze) > 0 && w.snooze.Sub(quiet).Abs() < time.Minute {
+			quiet = w.snooze // no news
+		}
+		w.mu.Unlock()
+	}
 	w.mu.Lock()
 	moved, paused := w.away != away, !w.snooze.Equal(quiet)
 	w.away, w.snooze = away, quiet
@@ -398,7 +408,7 @@ func (w *World) Stand(away bool, quiet time.Time) {
 	case !paused:
 	case time.Until(quiet) <= 0:
 		w.FocusOver(time.Time{})
-	default:
+	case !ours:
 		w.toldOfPause(quiet)
 	}
 	if paused {
