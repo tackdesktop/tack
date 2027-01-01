@@ -390,7 +390,7 @@ func (p *ProfileCard) appMenu(c core.AppCard, self core.User) []appItem {
 			}})
 		}
 	}
-	if c.AppUserID != "" && c.Active && !self.Guest && !c.Workflow {
+	if c.AppUserID != "" && c.Active && !self.Guest && !c.Workflow && !elsewhere(h) {
 		// channel_invite: openInviteMemberToChannelDialog (profile_app_channel.go)
 		app := c.AppUserID
 		out = append(out, appItem{"Add this app to a channel…", func() {

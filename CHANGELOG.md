@@ -30,6 +30,7 @@
 **People**
 
 - A profile photo that somebody changes shows within some hours, with Tack open. It took a restart. One that couldn't be read at first takes the initials' place a minute later; they stayed.
+- A bot's profile and card have no **Add to channel**: Teams doesn't take it from here, and it failed.
 
 ## 0.9.28
 

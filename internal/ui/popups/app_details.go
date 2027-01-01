@@ -327,7 +327,7 @@ func (v *AppDetailsView) facts(c core.AppCard) adFacts {
 	if c.AppType == "xoxa" {
 		blocked = selfRestricted
 	}
-	f.canAdd = c.Active && !blocked && !c.External && app != "" && (!f.parity || ca.HasAppInvitableChannel(app))
+	f.canAdd = !v.elsewhere() && c.Active && !blocked && !c.External && app != "" && (!f.parity || ca.HasAppInvitableChannel(app))
 	if f.current != "" && app != "" {
 		f.canInviteCurrent = ca.CanInviteAppTo(f.current, app)
 		f.membership = v.membership(ca, f.current, app)
@@ -680,7 +680,7 @@ func (v *AppDetailsView) header(gtx layout.Context, th *theme.Theme, cl *Colors,
 		label, ic = "Add to Channel", "plus"
 	}
 	label = i18n.L(label)
-	if !v.talks(c.AppUserID) {
+	if !v.talks(c.AppUserID) || v.elsewhere() && main == adMainOpenApp { // in its conversation already, there is nothing else to open
 		if len(items) == 0 {
 			return y - dp(gtx, 20)
 		}

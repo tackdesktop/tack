@@ -187,6 +187,11 @@ func testAppDetailsAddToChannelLikeSlack(t *testing.T) {
 	if f := v3.facts(c3); !f.ownDM || f.offersMessage || adPrimary(f) != adMainAddToChannel {
 		t.Errorf("own DM, Messages tab: %+v main %d", f, adPrimary(f))
 	}
+	h.a.NotSlack = true
+	if f := v3.facts(c3); adPrimary(f) == adMainAddToChannel {
+		t.Error("another service's app is added to a channel")
+	}
+	h.a.NotSlack = false
 	aacView(t, "D0APPDM", "home")
 	if f := v3.facts(c3); f.offersAppHome || adPrimary(f) != adMainMessage {
 		t.Errorf("own DM, Home tab: %+v main %d", f, adPrimary(f))
