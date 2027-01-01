@@ -105,21 +105,22 @@ const (
 )
 
 type monkey struct {
-	t     *testing.T
-	e     *perfEnv
-	s     *demo.Session
-	rnd   *rand.Rand
-	seed  uint64
-	step  int
-	last  []string
-	steps *bufio.Writer
-	found *finds
-	drawn map[string]bool
-	told  map[string]bool // texts already looked at
-	chans []string
-	two   *tradingPlaces
-	was   *side // in front as the last step was taken
-	since int   // steps with it in front
+	t      *testing.T
+	e      *perfEnv
+	s      *demo.Session
+	rnd    *rand.Rand
+	seed   uint64
+	step   int
+	last   []string
+	steps  *bufio.Writer
+	found  *finds
+	drawn  map[string]bool
+	told   map[string]bool // texts already looked at
+	chans  []string
+	two    *tradingPlaces
+	was    *side // in front as the last step was taken
+	since  int   // steps with it in front
+	listed bool  // the list of the workspaces may have been open at the last look
 }
 
 func (m *monkey) round() {
@@ -466,12 +467,14 @@ func (m *monkey) switching() bool {
 
 // looks reads what was drawn.
 func (m *monkey) looks() {
+	listed := m.listed // also while it closes
+	m.listed = m.two != nil && m.switching()
 	if m.turned() {
 		clear(m.drawn)
 		return
 	}
 	if m.two != nil {
-		if m.e.a.inCall() == nil && !m.switching() { // which are of any of them
+		if m.e.a.inCall() == nil && !listed && !m.listed { // which are of any of them
 			for _, s := range m.two.strangers(slices.Collect(maps.Keys(m.drawn))) {
 				m.find("of the other workspace: "+s, "", 0)
 			}
@@ -487,6 +490,9 @@ func (m *monkey) looks() {
 		}
 		m.told[s] = true
 	}
+	// the search's own word, and a language by its own name
+	delete(m.drawn, "from:")
+	delete(m.drawn, "English (US)")
 	for _, s := range stillEnglish(m.t, "pt-BR", m.drawn) {
 		m.find("English: "+s, "", 0)
 	}
