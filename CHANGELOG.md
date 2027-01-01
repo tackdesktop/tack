@@ -9,6 +9,7 @@
 **Messages**
 
 - A message you forward is a real forward in Teams: who gets it sees the card with the author, the pictures, the files and the way back to it. It was a quote that Tack wrote. What Teams doesn't forward, and a forward into a thread, still goes as that quote.
+- Messages of kinds that Tack left out now show: a place, a contact, a file or a text message from a phone, and the Markdown that some agents write. What only Teams can draw says so, with a button that opens it there. Before, nothing said that they had come.
 
 ## 0.9.19
 

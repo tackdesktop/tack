@@ -642,6 +642,12 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	var other slack.Attachment
 	switch {
 	case m.MessageType == "RichText/Html", m.MessageType == "Text", m.MessageType == "RichText":
+	case m.MessageType == markdownKind:
+		if isHTML.MatchString(out.Content) {
+			out.MessageType = "RichText/Html"
+		}
+	case unseen.MatchString(m.MessageType):
+		return out, false, false
 	case m.MessageType == "Event/Call":
 		out.MessageType, out.Content = "ThreadActivity/CallStarted", "<p>📞 "+say("A huddle started", "Huddle iniciado")+"</p>"
 		if n, ended := noteOf(m.Content); ended {
@@ -665,6 +671,9 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	case strings.HasPrefix(m.MessageType, "RichText/Media_"):
 		out.MessageType = "RichText/Html"
 		out.Content, other = otherMedia(m)
+	case strings.HasPrefix(m.MessageType, "RichText/"), m.MessageType == "Poll":
+		out.MessageType = "RichText/Html"
+		out.Content, other = otherKind(m)
 	default:
 		return out, false, false
 	}

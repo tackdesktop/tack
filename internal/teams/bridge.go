@@ -514,7 +514,7 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 	b.cardPictures(out.Attachments, m.pics)
 	b.asBot(&out, m)
 	switch m.MessageType {
-	case "RichText/Html", "Text", "RichText":
+	case "RichText/Html", "Text", "RichText", markdownKind:
 		content := m.Content
 		if m.MessageType == "Text" {
 			content = strings.ReplaceAll(html.EscapeString(content), "\n", "<br>")
@@ -525,7 +525,9 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		if m.Properties.Title != "" {
 			content = "<h1>" + html.EscapeString(m.Properties.Title) + "</h1>" + content
 		}
-		out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed)
+		if out.Text, out.Blocks = toSlackWith(content, b.mentions(m.Properties.Mentions, convIn(m.ConversationLink)), b.orgEmojiNamed); m.MessageType == markdownKind {
+			out.Text, out.Blocks = markdown(m.Content)
+		}
 		ch, _ := b.idOf(convIn(m.ConversationLink))
 		out.Files = append(b.pictures(m.ID, content), b.inline(ch, out.TS, m.Files)...)
 		for i, f := range m.forwards {
