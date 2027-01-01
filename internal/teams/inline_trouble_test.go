@@ -324,7 +324,7 @@ func TestInlineForgets(t *testing.T) {
 	if len(b.inlined) > inlinedKeep || len(b.storage) > storedKeep {
 		t.Errorf("%d files and %d answers", len(b.inlined), len(b.storage))
 	}
-	if f, _ := b.storedKnown(docs + "2009.png"); f.W != 3 {
+	if f, _, _ := b.storedKnown(docs + "2009.png"); f.W != 3 {
 		t.Error("the newest was forgotten")
 	}
 	if _, ok := b.inlined[onScreen]; !ok {
@@ -413,5 +413,51 @@ func TestInlinePictureStays(t *testing.T) {
 		if _, _, ok := b.media(keyOf(b, f.Thumb360)); stays && !ok {
 			t.Error("its picture is gone")
 		}
+	}
+}
+
+// One whose copy Teams lost too becomes a card once, and doesn't come and go at
+// each reading of the conversation; with Teams in trouble it waits.
+func TestInlineNoCopyEither(t *testing.T) {
+	inSharePoint(t, nil)
+	const ours = "https://eu-api.asm.skype.com/v1/objects/0-eu-d1/views/imgo"
+	b, p, dm, ts := withFiles(t, `[{"id":"1","fileName":"tela.png","fileType":"png","fileInfo":{"fileUrl":"https://parceiro.sharepoint.com/x/tela.png"},"filePreview":{"previewUrl":"`+ours+`","previewWidth":1600,"previewHeight":900}}]`)
+	p.storageSays(answers(`{"noToken":true,"refreshError":"invalid_resource: AADSTS500011"}`))
+	at := keyOf(b, b.filesAt(t, dm, ts)[0].Thumb360)
+	picture := func() bool { f := b.filesAt(t, dm, ts)[0]; return slack.FileIsImage(&f) }
+	conv, _ := b.convOf(dm)
+	read := func() (changes int) { // as the open conversation is, every 20 s
+		t.Helper()
+		was := picture()
+		for range 10 {
+			if picture() {
+				b.media(at)
+			}
+			for range 2 {
+				if now := picture(); now != was {
+					changes, was = changes+1, now
+				}
+				pg, err := b.remote.messages(b.ctx, b.remote.messagesURL(conv, "", 20))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := b.sync(dm, pg.messages); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return changes
+	}
+	p.mu.Lock()
+	p.copies = 503
+	p.mu.Unlock()
+	if n := read(); n != 0 || !picture() {
+		t.Errorf("with Teams in trouble it changed %d times, and is a picture: %v", n, picture())
+	}
+	p.mu.Lock()
+	p.copies = 404
+	p.mu.Unlock()
+	if n := read(); n != 1 || picture() {
+		t.Errorf("it changed %d times, and is a picture: %v", n, picture())
 	}
 }

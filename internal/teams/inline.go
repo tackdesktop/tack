@@ -62,6 +62,7 @@ type storedSlot struct {
 	at      time.Time
 	refused int  // times in a row
 	bySite  bool // for its site, and not for itself
+	noCopy  bool // Teams has lost its own copy too
 	used    time.Time
 }
 
@@ -125,7 +126,7 @@ func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 		key := slackID("", "stored:"+ch+ts+f.ID+f.URLPrivate)
 		in := inlineFile{link: f.URLPrivate, ch: ch, ts: ts, id: f.ID, copied: copied, kind: f.Filetype, at: b.base + "img/teams/media/" + key, w: w, h: h, seen: time.Now()}
 		b.keepInline(key, in)
-		if known, gone := b.storedKnown(f.URLPrivate); !gone || copied != "" && videoKinds[in.kind] == "" && in.kind != "gif" { // Teams' copy is seen still
+		if known, gone, noCopy := b.storedKnown(f.URLPrivate); !gone || in.still() && copied != "" && !noCopy {
 			in.show(f, known)
 		}
 	}
@@ -155,6 +156,9 @@ func dropOldest[V any](m map[string]V, when func(V) time.Time) {
 		delete(m, k)
 	}
 }
+
+// still reports a picture that Teams' copy shows as well as the file does.
+func (in inlineFile) still() bool { return videoKinds[in.kind] == "" && in.kind != "gif" }
 
 // show makes f one the message shows, as far as it is known.
 func (in inlineFile) show(f *slack.File, known storedFile) {
@@ -296,7 +300,7 @@ func (b *Bridge) changeInline(in inlineFile, change func(*slack.File) bool) {
 // poster is the picture of one a message shows, asked for when it is on screen:
 // what the message couldn't say of it is read then too.
 func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, bool) {
-	video := videoKinds[in.kind] != ""
+	lost := true // Teams' copy, as far as it is known
 	ofTeams := func() ([]byte, string, bool) {
 		switch {
 		case in.copied == "":
@@ -307,9 +311,11 @@ func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, boo
 			return nil, "", false
 		}
 		data, kind, err := b.remote.object(ctx, in.copied)
+		var said statusError
+		lost = errors.As(err, &said) && slices.Contains([]int{http.StatusForbidden, http.StatusNotFound, http.StatusGone}, said.status)
 		return data, kind, err == nil && len(data) > 0
 	}
-	if !video && in.kind != "gif" || b.remote == nil {
+	if in.still() || b.remote == nil {
 		if data, kind, ok := ofTeams(); ok || b.remote == nil {
 			if c, _, err := image.DecodeConfig(bytes.NewReader(data)); ok && in.w == 0 && err == nil { // the message didn't say its shape
 				b.learnSize(in.link, c.Width, c.Height)
@@ -323,6 +329,12 @@ func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, boo
 	done()
 	switch {
 	case errors.Is(err, errFileGone):
+		if in.still() && !lost { // the copy may come yet
+			return nil, "", false
+		}
+		b.media1.Lock()
+		b.storedSlotLocked(in.link).noCopy = in.still()
+		b.media1.Unlock()
 		b.changeInline(in, func(f *slack.File) bool {
 			showed := f.Mimetype != ""
 			asCard(f)
@@ -409,12 +421,12 @@ func (b *Bridge) storedSlotLocked(link string) *storedSlot {
 }
 
 // storedKnown is what was read of link before, without waiting for anything:
-// gone when it couldn't be.
-func (b *Bridge) storedKnown(link string) (f storedFile, gone bool) {
+// gone when it couldn't be, and noCopy when Teams' own isn't there either.
+func (b *Bridge) storedKnown(link string) (f storedFile, gone, noCopy bool) {
 	b.media1.Lock()
 	defer b.media1.Unlock()
 	s := b.storedSlotLocked(link)
-	return s.f, s.err != nil
+	return s.f, s.err != nil, s.noCopy
 }
 
 // learnSize keeps the shape of a picture SharePoint wasn't asked about.
@@ -490,7 +502,7 @@ func (b *Bridge) stored(ctx context.Context, link string, again bool) (storedFil
 	if s.err != nil {
 		go b.showAgain(link, f)
 	}
-	s.f, s.err, s.at, s.refused, s.bySite = f, nil, time.Now(), 0, false
+	s.f, s.err, s.at, s.refused, s.bySite, s.noCopy = f, nil, time.Now(), 0, false, false
 	return f, nil
 }
 

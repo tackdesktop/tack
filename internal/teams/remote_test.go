@@ -76,8 +76,10 @@ func TestFetchScript(t *testing.T) {
 
 // fakePage answers the requests a Teams page would make.
 type fakePage struct {
-	drive  func(ctx context.Context, out any) error // answers what is asked of SharePoint (mu)
-	files  map[string][]byte                        // what an address of a file answers
+	drive func(ctx context.Context, out any) error // answers what is asked of SharePoint (mu)
+	files map[string][]byte                        // what an address of a file answers
+	// copies is the status Teams' own pictures answer with, when it isn't theirs
+	copies int
 	mu     sync.Mutex
 	answer map[string]string // a part of the URL -> body
 	asked  []string
@@ -99,6 +101,9 @@ func (p *fakePage) eval(ctx context.Context, expr string, out any) error {
 	if strings.Contains(expr, "fetch(") && strings.Contains(expr, "/v1/objects/") { // a picture's
 		p.mu.Lock()
 		defer p.mu.Unlock()
+		if p.copies != 0 {
+			return json.Unmarshal([]byte(`{"results":[{"status":`+strconv.Itoa(p.copies)+`,"body":null}]}`), out)
+		}
 		for at, data := range p.files {
 			if strings.Contains(expr, at) {
 				raw, _ := json.Marshal(data)
