@@ -610,6 +610,12 @@ func (m rawMessage) message() (out Message, deleted, ok bool) {
 	}
 	p := &out.Properties
 	_ = json.Unmarshal(m.Properties["subject"], &p.Subject)
+	if out.Content, out.forwards = m.forwards(); len(out.forwards) > 0 { // the title is the first one's
+		if f := &out.forwards[0]; f.Subject == "" {
+			f.Subject = p.Subject
+		}
+		p.Subject = ""
+	}
 	var ms []struct {
 		ItemID      flexInt `json:"itemid"`
 		MRI         string  `json:"mri"`

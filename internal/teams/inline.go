@@ -280,21 +280,35 @@ func asCard(f *slack.File) {
 // changeInline changes the file where its message shows it, when change has news.
 // Those of a gallery are read at the same time, so each writes only its own.
 func (b *Bridge) changeInline(in inlineFile, change func(*slack.File) bool) {
-	its := func(f slack.File) bool { return f.ID == in.id }
 	m, ok := b.sess.World.Message(in.ch, in.ts)
-	i := slices.IndexFunc(m.Files, its)
-	if !ok || i < 0 {
-		return
-	}
-	if f := m.Files[i]; !change(&f) {
+	f := fileIn(&m, in.id)
+	if !ok || f == nil || !change(f) {
 		return
 	}
 	b.sess.World.Change(in.ch, in.ts, func(m *slack.Message) {
-		if i := slices.IndexFunc(m.Files, its); i >= 0 {
-			m.Files = slices.Clone(m.Files)
-			change(&m.Files[i])
+		if f := fileIn(m, in.id); f != nil {
+			change(f)
 		}
 	})
+}
+
+// fileIn is a file of m, or of one it forwards, to be changed: what was read of
+// m before keeps its own.
+func fileIn(m *slack.Message, id string) *slack.File {
+	its := func(f slack.File) bool { return f.ID == id }
+	if i := slices.IndexFunc(m.Files, its); i >= 0 {
+		m.Files = slices.Clone(m.Files)
+		return &m.Files[i]
+	}
+	for i := range m.Attachments {
+		if j := slices.IndexFunc(m.Attachments[i].Files, its); j >= 0 {
+			m.Attachments = slices.Clone(m.Attachments)
+			a := &m.Attachments[i]
+			a.Files = slices.Clone(a.Files)
+			return &a.Files[j]
+		}
+	}
+	return nil
 }
 
 // poster is the picture of one a message shows, asked for when it is on screen:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -52,6 +53,13 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	}
 	subject := ""
 	_ = json.Unmarshal(old.Properties["subject"], &subject)
+	at := strings.Index(old.Content, forwardStart)
+	if at >= 0 && old.MessageType != "Text" {
+		maps.Copy(props, forwardProps(old))
+		if subject != "" { // the forwarded message's
+			props["subject"], subject = subject, ""
+		}
+	}
 	if subject != "" { // shown as a first line in bold
 		subject, content = titled(content, subject)
 		props["subject"] = subject
@@ -73,6 +81,9 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	for _, p := range pictures {
 		content += "<p>" + outer(p) + "</p>"
 	}
+	if at >= 0 && old.MessageType != "Text" { // what it forwards stays at its end
+		content += old.Content[at:]
+	}
 	return content, props, nil
 }
 
@@ -84,6 +95,7 @@ func sameProps(old rawMessage) obj {
 			props[k] = asText(raw)
 		}
 	}
+	maps.Copy(props, forwardProps(old))
 	return props
 }
 

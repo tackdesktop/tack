@@ -33,6 +33,7 @@ type Message struct {
 	pinned      int64              // when, in seconds
 	pinnedBy    string             // MRI
 	call        *callNote          // a call that ended, in a group
+	forwards    []forward
 }
 
 // Properties are the message properties the bridge reads. Mentions is a

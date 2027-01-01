@@ -1316,6 +1316,17 @@ func DocFromBlocksJSON(raw json.RawMessage, r AtomResolver) (*Doc, error) {
 				b.rtJSONInline(Line{Kind: Quote}, el.Elements, r, false)
 			case "rich_text_preformatted":
 				b.rtJSONInline(Line{Kind: CodeBlock, Quoted: el.Border > 0}, el.Elements, r, true)
+			case rtHeader:
+				k := Header1
+				switch el.Level {
+				case 2:
+					k = Header2
+				case 3, 4:
+					k = Header3
+				}
+				b.rtJSONInline(Line{Kind: k}, el.Elements, r, false)
+			case rtDivider:
+				b.line(Line{Kind: Divider})
 			case "rich_text_list":
 				l := Line{Kind: Bullet, Indent: el.Indent, Quoted: el.Border > 0}
 				if el.styleString() == "ordered" {

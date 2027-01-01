@@ -153,6 +153,9 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 			w.gap++
 			return
 		}
+		if n.Data[0] == 'h' && n.Data != "h4" && w.header(n) {
+			return
+		}
 		if len(w.cur) > 0 {
 			w.cur = append(trimBreaks(w.cur), textEl(strings.Repeat("\n", 1+w.gap), style{}, ""))
 		}
@@ -186,6 +189,13 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 		w.out = append(w.out, obj{"type": "rich_text_preformatted", "elements": []any{obj{"type": "text", "text": strings.Trim(plain(n), "\n")}}})
 	case "ul", "ol":
 		w.list(n, 0)
+	case "hr":
+		w.flush()
+		w.out = append(w.out, obj{"type": "rich_text_divider"})
+	case "table":
+		if !w.table(n) {
+			w.children(n, st, link)
+		}
 	case "blockquote":
 		w.flush()
 		q := &blockWriter{resolve: w.resolve, org: w.org}
@@ -322,6 +332,18 @@ func flat(blocks []any) (els []any) {
 		case "rich_text_preformatted":
 			code, _ := in[0].(obj)["text"].(string)
 			add([]any{textEl(code, style{code: true}, "")})
+		case "table":
+			for _, r := range o["rows"].([]any) {
+				var line []any
+				for i, c := range r.([]any) {
+					if i > 0 {
+						line = append(line, textEl("  ", style{}, ""))
+					}
+					parts, _ := c.(obj)["elements"].([]any)
+					line = append(line, flat(parts)...)
+				}
+				add(line)
+			}
 		default:
 			add(in)
 		}
@@ -405,7 +427,7 @@ func toSlackWith(content string, resolve func(itemid int, name string) string, o
 	if len(w.out) == 0 {
 		return "", nil
 	}
-	b, err := json.Marshal([]any{obj{"type": "rich_text", "elements": w.out}})
+	b, err := json.Marshal(blocksOf(w.out))
 	if err != nil {
 		return content, nil
 	}
@@ -456,8 +478,11 @@ func mrkdwn(els []any) string {
 	}
 	for _, e := range els {
 		o := e.(obj)
-		in := o["elements"].([]any)
+		in, _ := o["elements"].([]any)
 		switch o["type"] {
+		case "table":
+			parts = append(parts, tableLines(o, func(cell []any) string { return inline(flat(cell)) })...)
+		case "rich_text_divider":
 		case "rich_text_list":
 			for _, it := range in {
 				parts = append(parts, "• "+inline(it.(obj)["elements"].([]any)))
@@ -494,6 +519,7 @@ type slackEl struct {
 	Name     string          `json:"name"`
 	Unicode  string          `json:"unicode"`
 	Indent   int             `json:"indent"`
+	Level    int             `json:"level"` // a header's
 	Offset   int             `json:"offset"`
 	Style    json.RawMessage `json:"style"` // an object, or a list's kind
 	Elements []slackEl       `json:"elements"`
@@ -612,6 +638,13 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 				out.WriteString("<pre><code>" + strings.ReplaceAll(html.EscapeString(t.String()), "\n", "<br>") + "</code></pre>")
 			case "rich_text_quote":
 				out.WriteString("<blockquote>" + inline(e.Elements) + "</blockquote>")
+			case "rich_text_divider":
+				out.WriteString("<hr>")
+			case "rich_text_header":
+				if s := inline(e.Elements); s != "" {
+					h := "h" + strconv.Itoa(min(max(e.Level, 1), 3))
+					out.WriteString("<" + h + ">" + s + "</" + h + ">")
+				}
 			default:
 				if s := inline(e.Elements); s != "" {
 					out.WriteString("<p>" + s + "</p>")

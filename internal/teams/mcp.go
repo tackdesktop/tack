@@ -331,6 +331,13 @@ func (b *Bridge) transcript(ms []slack.Message) string {
 			text += " [arquivo: " + f.Name + "]"
 		}
 		for _, x := range m.Attachments {
+			if x.IsShare {
+				text += " [mensagem encaminhada, de " + x.AuthorName + ": " + strings.TrimSpace(plainText(x.Text)) + "]"
+				for _, f := range x.Files {
+					text += " [arquivo: " + f.Name + "]"
+				}
+				continue
+			}
 			text += " [cartão: " + strings.TrimSpace(x.Title+" "+plainText(x.Text)) + "]"
 		}
 		fmt.Fprintf(&t, "%s %s (ts %s): %s", slackTime(m.TS).Format("02/01 15:04"), name, m.TS, text)
