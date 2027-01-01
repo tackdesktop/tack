@@ -6,6 +6,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/emoji"
 )
 
 // AutocompleteEmoji is the composer's ":" list as Slack builds it
@@ -43,7 +44,7 @@ func epAutocomplete(x *emojiIndex, tone int, query string, o acrank.Options) []E
 		if !epMayMatch(names, q) && !acrank.KeywordsMayMatch(kws, q) && !acrank.WordsMayMatch(ws, wq) {
 			return
 		}
-		cands = append(cands, acrank.Cand{Kind: acrank.Emoji, ID: core.EmojiFrecencyID(names[0]), Name: names[0], Names: names, Keywords: kws, Words: ws})
+		cands = append(cands, acrank.Cand{Kind: acrank.Emoji, ID: core.EmojiFrecencyID(names[0]), Name: names[0], Names: names, Keywords: kws, Words: ws, Seldom: emoji.Seldom(names[0])})
 		ids = append(ids, id)
 	}
 	if len(x.std.order) == x.nStd {

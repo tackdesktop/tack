@@ -50,6 +50,19 @@ func TestEmojiWords(t *testing.T) {
 			t.Errorf(":%s: %v, want %s", q, got, want)
 		}
 	}
+	// many emoji have the same word: the one people mean is the first
+	for q, want := range map[string]string{"coração": "heart", "triste": "sob", "festa": "tada", "obrigado": "pray", "kkkk": "joy", "fogo": "fire", "valeu": "+1",
+		"urgente": "rotating_light", "alerta": "warning", "errado": "x", "certo": "white_check_mark", "reunião": "calendar", "férias": "palm_tree", "sol": "sunny"} {
+		if got := list(q); len(got) == 0 || got[0] != want {
+			t.Errorf(":%s starts with %v, want %s", q, got, want)
+		}
+		if got := picker(q); !slices.Contains(got[:min(3, len(got))], want) {
+			t.Errorf("the picker's %s starts with %v, want %s", q, got, want)
+		}
+	}
+	if got := list("rir"); !slices.Contains(got[:min(3, len(got))], "joy") {
+		t.Errorf(":rir starts with %v", got)
+	}
 	if got := list("foguete"); len(got) == 0 || got[0] != "rocket" {
 		t.Errorf(":foguete starts with %v", got)
 	}

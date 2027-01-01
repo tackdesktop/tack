@@ -20,6 +20,7 @@
 
 - A message that you schedule, move, rewrite or cancel in Teams, or on the phone, is so in **Drafts & sent** at once. A new time or text wasn't taken at all.
 - **To-dos**, **Saved** and **Activity** show what a message says in lines of text, as in Slack. One with a table, a title or a block of code was cut through the middle of it, and a voice message drew its player.
+- An emoji looked for by a word in Portuguese comes with the one people mean first: **:coração** is ❤️, **:triste** 😭 and **:rir** 🤣 😆 😂, where it was an orange heart, a trombone and a cat. **:obrigado**, **:urgente**, **:reunião**, **:férias**, **:kkkk** and many others find theirs; they found nothing, or something else.
 
 **Your availability**
 

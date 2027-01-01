@@ -172,8 +172,10 @@ func matchEmoji(e *entry, q string, m *Matcher) bool {
 		if i > 0 { // the first is its name, the others are about it
 			s.score, whole = s.score+0.1, false
 		}
+		s.score *= 0.2 + 0.8*c.Seldom // the same word is on many: the best known first
 		if s.score < best.score {
 			best, bestName, exact = s, c.Name, whole
+			e.byWord = true
 		}
 	}
 	if math.IsInf(best.score, 1) {

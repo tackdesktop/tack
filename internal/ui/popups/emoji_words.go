@@ -51,8 +51,14 @@ func (t *epStdTable) words() *epWords {
 				w.rows = append(w.rows, epWordRow{f, int32(id), i > 0})
 			}
 		}
-		// as the names go: the shortest first
-		sort.SliceStable(w.rows, func(i, j int) bool { return len(w.rows[i].word) < len(w.rows[j].word) })
+		// as the names go, the shortest first; the same word is on many: the best known first
+		sort.SliceStable(w.rows, func(i, j int) bool {
+			a, b := &w.rows[i], &w.rows[j]
+			if len(a.word) != len(b.word) {
+				return len(a.word) < len(b.word)
+			}
+			return emoji.Seldom(t.names[a.id][0]) < emoji.Seldom(t.names[b.id][0])
+		})
 	}
 	epWordsIn[k] = w
 	return w

@@ -53,5 +53,10 @@ func readWords(locale string) map[string][]string {
 			m[row[0]] = row[1:]
 		}
 	}
+	for name, more := range moreWords[locale] {
+		if has := m[name]; len(has) > 0 { // the first is its name
+			m[name] = append(has[:len(has):len(has)], more...)
+		}
+	}
 	return m
 }

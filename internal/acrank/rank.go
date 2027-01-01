@@ -86,7 +86,10 @@ type Cand struct {
 	// Words are what the emoji is called in the language in use, folded and
 	// with "_" for spaces, its name first: one that starts with the query
 	// stands for a name
-	Words    []string
+	Words []string
+	// Seldom orders what Words find: 0 for the emoji used the most, 1 for
+	// one that isn't used much (emoji.Seldom).
+	Seldom   float64
 	EmojiCtr float64 // offline features user_ctr_30dd (0: Slack's default)
 
 	// commands
@@ -157,6 +160,7 @@ type entry struct {
 	score       float64
 	exact       bool
 	emojiExact  bool
+	byWord      bool // one of Cand.Words matched better than any name
 	bestExact   bool // commands: bestNameIsExactMatch
 	passthrough bool
 	prevOnly    bool // bestPreviousNameMatch
@@ -646,6 +650,8 @@ func bonusPoints(e *entry, query string, o Options) map[string]float64 {
 				b["isEmojiExactMatch"] = 300
 			}
 		}
+	case e.byWord: // its name is in another language: how alike it is says nothing
+		b["emojiScoreBonus"] = (1 - min(e.emojiScore, 1)) * 150
 	case c.Kind == Emoji && e.emojiScore != 0 && !math.IsInf(e.emojiScore, 0):
 		b["emojiScoreBonus"] = Similarity(query, c.Name) * 150
 	case !gone:
