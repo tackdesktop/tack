@@ -4,6 +4,11 @@ import (
 	"net/url"
 	"testing"
 
+	"gioui.org/f32"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/unit"
+
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
 )
@@ -39,10 +44,17 @@ func TestLightboxUnfurlImage(t *testing.T) {
 		t.Errorf("Open in new window: %s, want %s", got, want)
 	}
 	lb.setZoom(1)
-	lb.wheel(-200)
+	lb.wheel(layout.Context{}, pointer.Event{Scroll: f32.Pt(0, -200)})
 	if lb.zoom != 1 {
 		t.Errorf("the wheel zoomed an unfurl image to %v", lb.zoom)
 	}
+	// a file's zooms by the wheel, and as far as two fingers go
+	lb.idx = 0
+	lb.wheel(layout.Context{Metric: unit.Metric{PxPerDp: 2}}, pointer.Event{Pinch: true, Scroll: f32.Pt(0, -200*0.0953)})
+	if lb.zoom < 1.09 || lb.zoom > 1.11 {
+		t.Errorf("a pinch of a tenth: %v", lb.zoom)
+	}
+	lb.idx = 1
 
 	// the file next to it keeps the file's actions and link
 	f := lb.items[0]

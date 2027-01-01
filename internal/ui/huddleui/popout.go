@@ -32,9 +32,8 @@ import (
 //     it, when you leave or switch huddles; Pop back puts the share back
 //     on the huddle window's stage and closes it.
 //
-// Clack doesn't draw Slack's zoom control or the drawing toggle (it has
-// neither); Close puts the share back on the stage too, since Clack's
-// gallery has no screen share tiles to view it from again.
+// The zoom is zoom.go's; there is no drawing toggle. In the compact window,
+// which has no grid to go back to, Close puts the share on the stage too.
 
 type popoutState struct {
 	mu   sync.Mutex
@@ -144,6 +143,12 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 	}
 	if w.click("pop-back").Clicked(gtx) {
 		w.c.closePopout(w.popout)
+		w.c.mu.Lock()
+		main, key := w.c.win, w.popout
+		w.c.mu.Unlock()
+		if main != nil {
+			winHost{main}.post(func() { main.onStage = key })
+		}
 		w.c.openOrRaise() // the huddle window, with the share on its stage
 		return
 	}
@@ -154,7 +159,7 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 	topH, barH := gtx.Dp(56), gtx.Dp(56)
 	vr := image.Rect(0, topH, sz.X, max(topH, sz.Y-barH))
 	if img, ok := w.vids.get(s, share.Key); ok && vr.Dx() > 0 && vr.Dy() > 0 {
-		at(gtx, vr.Min, vr.Size(), func(gtx C) D { fit(gtx, img, vr.Size(), 0); return D{} })
+		at(gtx, vr.Min, vr.Size(), func(gtx C) D { w.zoom.layout(gtx, w, share.Key, img, vr.Size(), 0); return D{} })
 	}
 	// the top toolbar: the presenter, then the buttons at the right
 	pad := gtx.Dp(12)
@@ -185,6 +190,7 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 		{"pop-close", "close", nsHuddles.T("Close screen share window")},
 	}
 	x := sz.X - pad - len(btns)*(bs+gtx.Dp(4))
+	w.zoom.bar(gtx, w, x-gtx.Dp(8), (topH-bs)/2, bs)
 	tip, tipAt := "", image.Rectangle{}
 	for _, b := range btns {
 		b := b
@@ -243,7 +249,9 @@ func (w *window) popoutButton(gtx C, share *huddle.Video, sr image.Rectangle) {
 			if hov {
 				bg = hudBtnHover
 			}
-			theme.RRect(gtx, image.Rectangle{Max: image.Pt(bs, bs)}, gtx.Dp(8), bg)
+			box := image.Rectangle{Max: image.Pt(bs, bs)}
+			theme.RRect(gtx, box, gtx.Dp(8), color.NRGBA{R: 0x1d, G: 0x1c, B: 0x1d, A: 0x99}) // the screen may be white
+			theme.RRect(gtx, box, gtx.Dp(8), bg)
 		}, func(gtx C) D { iconAt(gtx, image.Pt(bs, bs), "open-in-window", 20, hudWhite); return D{} })
 	})
 }

@@ -241,3 +241,23 @@ func (a *App) openHuddleMenu(gtx layout.Context, ch string, caret image.Rectangl
 	w := huddleui.MenuWidth(gtx, a.th, items)
 	a.ShowOverlay(popups.NewMenuOpts(a, items, popups.MenuOpts{Width: w, Anchor: huddleui.MenuAnchor(gtx, caret, w), Side: popups.Below}))
 }
+
+// HuddleLayouts is huddleui's: where the huddle window was left. Any goroutine.
+func (a *App) HuddleLayouts() (l huddleui.WindowLayouts) {
+	if p := a.hudWin.Load(); p != nil {
+		l = *p
+	}
+	return l
+}
+
+// SetHuddleLayouts keeps it. Any goroutine.
+func (a *App) SetHuddleLayouts(l huddleui.WindowLayouts) {
+	if a.HuddleLayouts() == l {
+		return
+	}
+	a.hudWin.Store(&l)
+	a.Post(func() {
+		a.prefs.HuddleWindow = &l
+		a.savePrefsSoon()
+	})
+}

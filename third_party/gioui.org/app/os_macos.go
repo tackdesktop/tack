@@ -1112,6 +1112,15 @@ func gio_onFileDrop(h C.uintptr_t, kind C.int, x, y C.CGFloat, paths C.CFTypeRef
 	w.ProcessEvent(e)
 }
 
+// gio_onPinch is Clack patch 71 (CLACK_PATCHES.md): m is how much larger the
+// fingers made what is under them since the last one, .1 for a tenth.
+//
+//export gio_onPinch
+func gio_onPinch(h C.uintptr_t, x, y, m C.CGFloat, ti C.double, mods C.NSUInteger) {
+	w := windowFor(h)
+	w.ProcessEvent(pinchEvent(float32(x), float32(y), float64(m), w.scale, time.Duration(float64(ti)*float64(time.Second)+.5), convertMods(mods)))
+}
+
 //export gio_onMouse
 func gio_onMouse(h C.uintptr_t, evt C.CFTypeRef, cdir C.int, cbtn C.NSInteger, x, y, dx, dy C.CGFloat, ti C.double, mods C.NSUInteger, clicks C.NSInteger, pressed C.NSUInteger, moved C.int) {
 	w := windowFor(h)

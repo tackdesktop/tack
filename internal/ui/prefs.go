@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uifont"
 	"github.com/some-du6e/clack/internal/ui/uiguard"
@@ -208,6 +209,8 @@ type prefs struct {
 	// was maximized or full screen. The next launch opens it there, on a
 	// display that is still connected (winbounds.go).
 	MainWindow *mainWindowSettings `json:"main_window_settings,omitempty"`
+	// HuddleWindow is the huddle window's two sizes (huddleui/large.go).
+	HuddleWindow *huddleui.WindowLayouts `json:"huddle_window,omitempty"`
 }
 
 func (a *App) prefsPath() string {
@@ -230,6 +233,7 @@ func (a *App) loadPrefs() {
 		return
 	}
 	a.updatesOff.Store(a.prefs.NoUpdateCheck)
+	a.hudWin.Store(a.prefs.HuddleWindow)
 	a.useAudioDevices()
 	if a.prefs.Dark != nil {
 		a.th.SetDark(*a.prefs.Dark)

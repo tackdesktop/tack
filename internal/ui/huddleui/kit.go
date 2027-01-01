@@ -157,9 +157,13 @@ func avatar(gtx C, th *theme.Theme, imgs *imgcache.Cache, url string, sz image.P
 type videoOps struct {
 	seq map[string]uint64
 	op  map[string]paint.ImageOp
+	set map[string]paint.ImageOp // tests' pictures
 }
 
 func (v *videoOps) get(s *huddle.Session, key string) (paint.ImageOp, bool) {
+	if img, ok := v.set[key]; ok {
+		return img, true
+	}
 	if v.seq == nil {
 		v.seq, v.op = map[string]uint64{}, map[string]paint.ImageOp{}
 	}

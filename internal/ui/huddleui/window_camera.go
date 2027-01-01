@@ -20,6 +20,7 @@ type camUI struct {
 	hideDeny  bool
 	tip       string
 	tipAnchor image.Rectangle // the hovered control, in toolbar coordinates
+	tipBelow  bool            // under it
 }
 
 const camUnsupported = "Camera isn't supported on this platform yet"
@@ -284,8 +285,12 @@ func (w *window) toolbarTip(gtx C, bar image.Rectangle) {
 	if w.cam.tip == "" {
 		return
 	}
-	hudTip(gtx, w.th, w.cam.tip, w.cam.tipAnchor.Add(bar.Min), gtx.Constraints.Max, theme.TipTop)
-	w.cam.tip = ""
+	pos := theme.TipTop
+	if w.cam.tipBelow {
+		pos = theme.TipBottom
+	}
+	hudTip(gtx, w.th, w.cam.tip, w.cam.tipAnchor.Add(bar.Min), gtx.Constraints.Max, pos)
+	w.cam.tip, w.cam.tipBelow = "", false
 }
 
 // hudTip draws a huddle window toolbar tooltip for target (window

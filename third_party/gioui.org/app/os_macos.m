@@ -434,6 +434,11 @@ static void handleMouse(GioView *view, NSEvent *event, int typ, CGFloat dx, CGFl
 	CGFloat dy = -event.scrollingDeltaY;
 	handleMouse(self, event, MOUSE_SCROLL, dx, dy);
 }
+// Clack patch 71 (CLACK_PATCHES.md): a trackpad's pinch
+- (void)magnifyWithEvent:(NSEvent *)event {
+	NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
+	gio_onPinch(self.handle, p.x, self.bounds.size.height - p.y, event.magnification, [event timestamp], [event modifierFlags]);
+}
 - (void)keyDown:(NSEvent *)event {
 	NSString *keys = [event charactersIgnoringModifiers];
 	gio_onKeys(self.handle, (__bridge CFTypeRef)event, (__bridge CFTypeRef)keys, [event timestamp], [event modifierFlags], true);

@@ -83,6 +83,7 @@ type pointerFilter struct {
 	kinds pointer.Kind
 	// min and max horizontal/vertical scroll
 	scrollX, scrollY pointer.ScrollRange
+	pinch            bool // Clack patch 71 (CLACK_PATCHES.md)
 
 	sourceMimes []string
 	targetMimes []string
@@ -312,13 +313,14 @@ func (p *pointerFilter) Add(f event.Filter) {
 		p.kinds = p.kinds | f.Kinds
 		p.scrollX = p.scrollX.Union(f.ScrollX)
 		p.scrollY = p.scrollY.Union(f.ScrollY)
+		p.pinch = p.pinch || f.Pinch
 	}
 }
 
 func (p *pointerFilter) Matches(e event.Event) bool {
 	switch e := e.(type) {
 	case pointer.Event:
-		return e.Kind&p.kinds == e.Kind
+		return e.Kind&p.kinds == e.Kind && (!e.Pinch || p.pinch)
 	case transfer.CancelEvent, transfer.InitiateEvent:
 		return len(p.sourceMimes) > 0 || len(p.targetMimes) > 0
 	case transfer.RequestEvent:
@@ -337,6 +339,7 @@ func (p *pointerFilter) Merge(p2 pointerFilter) {
 	p.kinds = p.kinds | p2.kinds
 	p.scrollX = p.scrollX.Union(p2.scrollX)
 	p.scrollY = p.scrollY.Union(p2.scrollY)
+	p.pinch = p.pinch || p2.pinch
 	p.sourceMimes = append(p.sourceMimes, p2.sourceMimes...)
 	p.targetMimes = append(p.targetMimes, p2.targetMimes...)
 }

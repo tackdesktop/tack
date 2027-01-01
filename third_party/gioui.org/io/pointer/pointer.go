@@ -43,6 +43,11 @@ type Event struct {
 	// Chromium does. Precise deltas (touchpads, trackpads) leave it false.
 	// Clack patch 9 (CLACK_PATCHES.md).
 	Notched bool
+	// Pinch marks a Scroll made of two fingers moving apart or together on
+	// a trackpad, as Chromium gives it to a page: Ctrl held, and up by 100
+	// dp times the logarithm of how much larger. Only Filters that ask for
+	// it get it. Clack patch 71 (CLACK_PATCHES.md).
+	Pinch bool
 	// Modifiers is the set of active modifiers when
 	// the mouse button was pressed.
 	Modifiers key.Modifiers
@@ -79,6 +84,10 @@ type Filter struct {
 	// ScrollY.Min <= e.Scroll.Y <= ScrollY.Max (vertical axis)
 	ScrollX ScrollRange
 	ScrollY ScrollRange
+	// Pinch takes the Scrolls a trackpad's pinch makes (Event.Pinch) too:
+	// nothing else gets them, so a pinch moves no list. Clack patch 71
+	// (CLACK_PATCHES.md).
+	Pinch bool
 }
 
 // ScrollRange describes the range of scrolling distances in an

@@ -1109,7 +1109,7 @@ func TestHuddleShotsTiles(t *testing.T) {
 	stage := func(name string, st huddle.State) *image.RGBA {
 		return render(t, name, 620, 320, func(gtx C) {
 			theme.Fill(gtx, image.Rectangle{Max: gtx.Constraints.Max}, hudFrame)
-			e.w.stage(gtx, s, st, image.Rectangle{Max: gtx.Constraints.Max}, now)
+			e.w.stage(gtx, s, st, e.w.staged(st), image.Rectangle{Max: gtx.Constraints.Max}, now)
 		})
 	}
 	// two tiles side by side: the left one's box, for the checks

@@ -79,6 +79,7 @@ type window struct {
 	panel      panelState // the Captions side panel (captions_panel.go)
 	chat       chatPanel  // chat_panel.go
 	split      bool       // the call is drawn beside the chat: its popups go over both
+	largeUI               // large.go
 	theme      bgShown    // the huddle theme on the stage (background.go)
 	bg         themeBg    // .p-theme_background behind it all (window_theme.go)
 	themeGen   uint64     // the main window's theme it took last (syncTheme)
@@ -177,8 +178,9 @@ func (w *window) run() {
 		// the compact window: getHuddleCompactWindowInitialWidthV2 (v1CF)
 		// is 565px, 24 more in the multi-view window; Slack sizes its
 		// height to the content (32 + 44 + 222 + 53); .p-huddle_window's
-		// min-width 455px and min-height 302px
-		ww.Option(app.Title("Huddle - "+AppName), app.Size(unit.Dp(589), unit.Dp(351)), app.MinSize(unit.Dp(455), unit.Dp(302)))
+		// min-width 455px and min-height 302px. The large one, and where
+		// either was left: large.go
+		ww.Option(w.sizes.opening(w.c.layouts())...)
 	}
 	main := w.c.h.Theme()
 	th := theme.Bare(true)
@@ -211,7 +213,19 @@ func (w *window) run() {
 		}
 		caption.sync(ev, ww, look)
 		switch e := ev.(type) {
+		case app.ConfigEvent:
+			was, kept := w.sizes.full, w.sizes.kept
+			w.sizes.note(e.Config)
+			if w.popout == "" && kept != w.sizes.kept {
+				w.keepSoon()
+			}
+			if was && !w.sizes.full {
+				w.expanded = false
+			}
 		case app.DestroyEvent:
+			if w.popout == "" {
+				w.c.keepLayouts(w.sizes.kept)
+			}
 			w.mu.Lock()
 			w.w = nil
 			w.mu.Unlock()
@@ -345,6 +359,7 @@ const (
 
 func (w *window) layout(gtx C) {
 	w.syncTheme() // your light or dark mode and theme colours (window_theme.go)
+	w.measure(gtx)
 	// what is written beside the huddle, over the captions when both are on
 	if pw := w.chatPanelWidth(gtx); pw > 0 {
 		if ss := w.c.Session(); ss != nil {
@@ -404,18 +419,23 @@ func (w *window) layoutCall(gtx C) {
 		return
 	}
 	w.cameraWatch(st)
+	bars := w.bars(gtx)
+	alone := w.sizes.full && w.expanded // the display with the shared screen only
 
 	// the title: HuddleMvaWindowTitle (CallTimer adds its timer after it):
 	// .p-multi_view_window_title__huddle, the headphones, 8px, the title,
-	// all at the title's .8 opacity; measured, then centred. No subtitle:
-	// the window is in compact mode (getIsCompactMode).
+	// all at the title's .8 opacity; measured, then centred. "{n} people" only
+	// in the large window.
 	titleH := gtx.Dp(winTitleH)
-	title, _ := w.c.windowTitle(st)
+	title, sub := w.c.windowTitle(st)
+	if !w.large {
+		sub = ""
+	}
 	tink := theme.WithAlpha(ink.title, 0xcc)
 	tg := gtx
 	tg.Constraints = layout.Constraints{Max: image.Pt(max(0, sz.X-gtx.Dp(24)-gtx.Dp(120)), titleH)}
 	tm := op.Record(gtx.Ops)
-	td := slackc.Render(tg, "HuddleMvaWindowTitle", w.titleProps(s, st, title, ""), func(gtx C, p slackc.Props) D {
+	td := slackc.Render(tg, "HuddleMvaWindowTitle", w.titleProps(s, st, title, sub), func(gtx C, p slackc.Props) D {
 		t := w.th.Label(gtx, 13, theme.Bold, tink, p.StrOr("title", title))
 		sb := p.StrOr("subtitle", "")
 		if sb == "" {
@@ -430,6 +450,9 @@ func (w *window) layoutCall(gtx C) {
 	tcall := tm.Stop()
 	ts := td.Size
 	ix := (sz.X - ts.X - gtx.Dp(24)) / 2
+	if alone {
+		titleH, ix = 0, sz.X
+	}
 	at(gtx, image.Pt(ix, (titleH-gtx.Dp(16))/2), image.Pt(gtx.Dp(16), gtx.Dp(16)), func(gtx C) D {
 		iconAt(gtx, image.Pt(gtx.Dp(16), gtx.Dp(16)), "headphones", 16, tink)
 		return D{Size: image.Pt(gtx.Dp(16), gtx.Dp(16))}
@@ -437,6 +460,9 @@ func (w *window) layoutCall(gtx C) {
 	tt := op.Offset(image.Pt(ix+gtx.Dp(24), (titleH-ts.Y)/2)).Push(gtx.Ops)
 	tcall.Add(gtx.Ops)
 	tt.Pop()
+	if !alone {
+		w.resizeButton(gtx, titleH)
+	}
 	// No elapsed time here: Slack's huddle window shows none (its only
 	// huddle timer is the Huddles page's HuddlesActiveTimer); Slick's
 	// CallTimer adds one after the title.
@@ -460,7 +486,7 @@ func (w *window) layoutCall(gtx C) {
 		top += gap + bh + gtx.Dp(6) // margin 4px 4px 6px
 	}
 	stage := image.Rect(gtx.Dp(4), top, sz.X-gtx.Dp(4), sz.Y-gtx.Dp(winStageGap))
-	share := w.stageShare(st)
+	share := w.staged(st)
 	if !stage.Empty() {
 		w.layoutTheme(gtx, st.RoomID, st.Background, stage, gtx.Dp(8))
 		if share != nil {
@@ -472,7 +498,7 @@ func (w *window) layoutCall(gtx C) {
 	// (.p-huddle_compact_header--screenshare_view) and, with
 	// huddles_new_grids, the troubleshooting button isn't drawn
 	hdrBottom := top
-	if share == nil {
+	if share == nil && !w.large {
 		hdrBottom = top + gtx.Dp(16) + gtx.Dp(connBtnH)
 		if !w.c.on(ExpNewGrids) {
 			w.connectionButton(gtx, st, image.Pt(sz.X-gtx.Dp(16)-gtx.Dp(8)-gtx.Dp(connBtnW), top+gtx.Dp(16)))
@@ -480,7 +506,11 @@ func (w *window) layoutCall(gtx C) {
 	}
 	barTop := sz.Y - gtx.Dp(winFooterH)
 	gallery := image.Rect(0, hdrBottom, sz.X, barTop)
-	if share == nil && !w.hasVideo(st) {
+	if w.large {
+		if gallery = stage; w.expanded {
+			gallery = image.Rect(0, top, sz.X, sz.Y)
+		}
+	} else if share == nil && !w.hasVideo(st) {
 		// the audio pane is at most 222px tall; Slack sizes the window to
 		// it, Clack's window keeps its size, so the pane is centred
 		if ph := gtx.Dp(winPaneMaxH); gallery.Dy() > ph {
@@ -491,7 +521,14 @@ func (w *window) layoutCall(gtx C) {
 		gallery = image.Rect(stage.Min.X, hdrBottom, stage.Max.X, stage.Max.Y)
 	}
 	if gallery.Dx() > 0 && gallery.Dy() > 0 {
-		w.stage(gtx, s, st, gallery, now)
+		if w.large {
+			w.layoutLarge(gtx, s, st, share, gallery, now, bars)
+			if share == nil && !w.c.on(ExpNewGrids) {
+				w.connectionButton(gtx, st, image.Pt(stage.Max.X-gtx.Dp(16)-gtx.Dp(connBtnW), stage.Min.Y+gtx.Dp(16)))
+			}
+		} else {
+			w.stage(gtx, s, st, share, gallery, now)
+		}
 	}
 	if !stage.Empty() {
 		if st.CaptionsOn {
@@ -500,7 +537,12 @@ func (w *window) layoutCall(gtx C) {
 	}
 	w.barTop = barTop
 	bar := image.Rect(0, barTop, sz.X, barTop+gtx.Dp(winBarH))
-	w.bottomBar(gtx, s, st, bar)
+	if w.expanded && bars { // over the screen
+		theme.Fill(gtx, image.Rect(0, barTop-gtx.Dp(3), sz.X, sz.Y), color.NRGBA{R: 0x1d, G: 0x1c, B: 0x1d, A: 0x99})
+	}
+	if bars {
+		w.bottomBar(gtx, s, st, bar)
+	}
 	if _, bad := w.mic.visible(st); !bad && w.c.noAudioAlert() && stage.Dx() > gtx.Dp(40) {
 		bw := min(stage.Dx()-gtx.Dp(24), gtx.Dp(480))
 		at(gtx, image.Pt((sz.X-bw)/2, stage.Min.Y+gtx.Dp(12)), image.Pt(bw, stage.Dy()), func(gtx C) D {
@@ -537,6 +579,9 @@ func (w *window) layoutCall(gtx C) {
 	w.cameraNotice(gtx, st, stage)
 	w.toolbarTip(gtx, bar)
 	w.layoutMore(gtx)
+	if w.expanded {
+		w.listen(gtx, sz)
+	}
 	if !w.split {
 		w.layoutOverlays(gtx)
 	}
@@ -544,17 +589,6 @@ func (w *window) layoutCall(gtx C) {
 
 // bgOverlayDark is .p-huddle_background__overlay--dark.
 var bgOverlayDark = color.NRGBA{R: 0x1a, G: 0x1d, B: 0x21, A: 0xff}
-
-// stageShare is the screen share the stage shows (nil: none, or it's
-// popped out).
-func (w *window) stageShare(st huddle.State) *huddle.Video {
-	for i := range st.Videos {
-		if v := st.Videos[i]; v.Content && !w.c.popped(v.Key) {
-			return &st.Videos[i]
-		}
-	}
-	return nil
-}
 
 // hasVideo reports whether anyone's camera is on (HuddleCompactAvPane:
 // the video pane instead of the audio pane).
@@ -638,22 +672,14 @@ func firstNonEmpty(s ...string) string {
 // one): with nobody's camera on, HuddleCompactAudioPane's tiles
 // (compactTiles); with cameras or a share, Clack's own grid (Slack's
 // compact video pane, yT9P, isn't ported).
-func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, r image.Rectangle, now time.Time) {
+func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, share *huddle.Video, r image.Rectangle, now time.Time) {
 	ps := galleryOrder(st, w.c.handQueue())
 	if w.c.hideSelf.Load() && len(ps) > 1 { // "Hide self-view": your tile leaves the gallery
 		ps = withoutSelf(ps)
 	}
 	cams := map[string]string{} // attendee -> video key
-	var share *huddle.Video
-	for i := range st.Videos {
-		v := st.Videos[i]
-		if v.Content {
-			// a popped-out share leaves the stage (the self content view
-			// "none"): the people show instead
-			if share == nil && !w.c.popped(v.Key) {
-				share = &st.Videos[i]
-			}
-		} else {
+	for _, v := range st.Videos {
+		if !v.Content {
 			cams[v.AttendeeID] = v.Key
 		}
 	}
@@ -692,26 +718,7 @@ func (w *window) stage(gtx C, s *huddle.Session, st huddle.State, r image.Rectan
 		}
 	}
 	if share != nil {
-		// the share takes the stage; the people sit in a column on the right
-		sr := image.Rect(area.Min.X, area.Min.Y, area.Max.X-col-gtx.Dp(10), area.Max.Y)
-		theme.RRect(gtx, sr, gtx.Dp(8), color.NRGBA{R: 0x1a, G: 0x1d, B: 0x21, A: 0xff})
-		if img, ok := w.vids.get(s, share.Key); ok {
-			at(gtx, sr.Min, sr.Size(), func(gtx C) D { fit(gtx, img, sr.Size(), gtx.Dp(8)); return D{} })
-		} else {
-			at(gtx, sr.Min, sr.Size(), func(gtx C) D {
-				centerLabel(gtx, w.th, sr.Size(), 13, theme.Bold, hudWhite, "Loading screen share…") // no Slack key
-				return D{}
-			})
-		}
-		// Slack's drawing layer over a shared screen (BaseDrawRenderer):
-		// Clack draws no annotations, so natively it's empty
-		drawP := slackc.Props{"$key": "huddle-draw-" + share.Key, "huddleId": s.RoomID(), "screenShareId": share.Key,
-			"isScreenSharing": true, "width": sr.Dx(), "height": sr.Dy()}
-		at(gtx, sr.Min, sr.Size(), func(gtx C) D { return slackc.Render(gtx, "BaseDrawRenderer", drawP, noNative) })
-		w.popoutButton(gtx, share, sr)
-		// no presenter label on the shared screen: Slack names the presenter
-		// only on a screen share tile's footer in the grid
-		column(0)
+		w.presented(gtx, s, st, share, ps, cams, r, now)
 	} else if pins > 0 {
 		w.pinnedTiles(gtx, s, ps[:pins], cams, area, col, n > pins, now)
 		column(pins)

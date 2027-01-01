@@ -294,11 +294,15 @@ func (lb *Lightbox) setZoom(z float32) {
 	lb.zoom = z
 }
 
-func (lb *Lightbox) wheel(dy float32) {
+func (lb *Lightbox) wheel(gtx layout.Context, e pointer.Event) {
 	if !lb.cur().hosted() {
 		return // no zoom control for images that aren't files
 	}
-	f := float32(math.Exp(float64(-dy) * 0.02))
+	rate := 0.02
+	if e.Pinch { // as far as the fingers
+		rate = .01 / float64(max(gtx.Metric.PxPerDp, .1))
+	}
+	f := float32(math.Exp(float64(-e.Scroll.Y) * rate))
 	if f < 0.8 {
 		f = 0.8
 	}
@@ -526,7 +530,7 @@ func (lb *Lightbox) pointerEvents(gtx layout.Context) bool {
 	big := pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}
 	closeReq := false
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: &lb.bgTag, Kinds: pointer.Press | pointer.Scroll, ScrollY: big, ScrollX: big})
+		e, ok := gtx.Event(pointer.Filter{Target: &lb.bgTag, Kinds: pointer.Press | pointer.Scroll, ScrollY: big, ScrollX: big, Pinch: true})
 		if !ok {
 			break
 		}
@@ -540,11 +544,11 @@ func (lb *Lightbox) pointerEvents(gtx layout.Context) bool {
 				closeReq = true
 			}
 		case pointer.Scroll:
-			lb.wheel(pe.Scroll.Y)
+			lb.wheel(gtx, pe)
 		}
 	}
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: &lb.imgTag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Scroll, ScrollY: big, ScrollX: big})
+		e, ok := gtx.Event(pointer.Filter{Target: &lb.imgTag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Scroll, ScrollY: big, ScrollX: big, Pinch: true})
 		if !ok {
 			break
 		}
@@ -567,7 +571,7 @@ func (lb *Lightbox) pointerEvents(gtx layout.Context) bool {
 		case pointer.Release, pointer.Cancel:
 			lb.dragging = false
 		case pointer.Scroll:
-			lb.wheel(pe.Scroll.Y)
+			lb.wheel(gtx, pe)
 		}
 	}
 	for {

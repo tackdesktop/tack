@@ -307,6 +307,7 @@ type App struct {
 
 	// hud, for the image cache's goroutines (imagesReady, huddle_wire.go)
 	hudLive atomic.Pointer[huddleui.Controller]
+	hudWin  atomic.Pointer[huddleui.WindowLayouts] // huddle_wire.go
 	// tickler is the session's core for the presence tickles of any
 	// goroutine (presence_activity.go): backend.start sets it, stop clears it
 	tickler atomic.Pointer[core.App]

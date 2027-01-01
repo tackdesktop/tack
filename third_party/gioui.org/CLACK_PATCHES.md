@@ -19,7 +19,7 @@ It should show only `gpu/gpu.go`, `widget/index.go`, `widget/editor.go`,
 `gesture/clack_wheel.go`, `io/input/router.go`, `app/window.go`,
 `app/clack_drop*.go`, `app/clack_hide*.go`, `app/clack_wakeup_test.go`, `app/clack_pancursor_windows*.go`,
 `app/clack_titlebar*.go`, `app/internal/windows/clack_titlebar.go`,
-`app/clack_bounds*.go`, `app/internal/windows/clack_bounds.go`,
+`app/clack_bounds*.go`, `app/clack_pinch.go`, `io/input/clack_pinch_test.go`, `app/internal/windows/clack_bounds.go`,
 `app/cocoatest/`, `app/clack_cursors/`, `app/os_unix.go`, `app/os_darwin.go`, `app/os_android.go`,
 `app/os_js.go`, `gesture/clack_autoscroll.go`, `io/input/clack_values.go`,
 `internal/ops/clack_size.go`, `internal/ops/clack_stale.go`, `internal/ops/reader.go`, `op/clack_stale_test.go`, `op/clack_size.go`, `op/clip/clack_size.go`, `op/clack_whole.go`,
@@ -3562,3 +3562,18 @@ instead.
 
 Tests: `op/clack_stale_test.go` and `internal/ui`
 (`TestClickNavigatesMidFrame`).
+
+## 71. app, io: a trackpad's pinch (macOS)
+
+`app/os_macos.m`, `app/os_macos.go`, `app/clack_pinch.go`,
+`io/pointer/pointer.go`, `io/input/pointer.go`. Upstream has no
+`magnifyWithEvent:`, so two fingers moving apart did nothing, and zooming
+into a shared screen took a key and the wheel.
+
+It comes as Chromium gives it to a page: a `pointer.Scroll` with Ctrl held
+and -100·ln(1+magnification) dp up or down, marked `Event.Pinch`. Only a
+`pointer.Filter` with `Pinch` set gets it, so a pinch over a list doesn't
+scroll it.
+
+Tests: `io/input/clack_pinch_test.go`, and `internal/ui/huddleui`
+(`TestSharedScreenByHand`) for what it does to a shared screen.

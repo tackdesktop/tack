@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.15
+
+**Huddles**
+
+- The huddle's window has a large size, as Slack's: the button at its top right, or dragging its edge. Everybody is in a grid, fifteen a page, with who shares a screen first. Each size opens where you left it.
+- A shared screen takes the large window's stage, with the people beside it. Zoom into it with two fingers on a Mac's trackpad, the slider, the + and - keys, or Ctrl (⌘ on a Mac) and the wheel, and drag it around. A click on it leaves only the screen; its buttons come back when you move the pointer. It can fill the display.
+- In the small window a shared screen takes the whole width, with who is speaking in its corner, and a click opens the large one. It had been pushed aside by a column of tiny pictures.
+- A screen opened in a window of its own has the zoom too.
+
+**Images**
+
+- On a Mac's trackpad, two fingers zoom into an open image.
+
 ## 0.9.14
 
 **Huddles**

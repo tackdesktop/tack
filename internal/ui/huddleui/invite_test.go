@@ -430,7 +430,7 @@ func TestHuddleShotsInvite(t *testing.T) {
 	st := huddle.State{Phase: huddle.Connected, RoomID: huddle.FakeRoomID, Channel: hcChannel, Participants: []huddle.Participant{self, remote}}
 	img := render(t, "invite-tiles-stickers", 620, 320, func(gtx C) {
 		theme.Fill(gtx, image.Rectangle{Max: gtx.Constraints.Max}, hudFrame)
-		e.w.stage(gtx, s, st, image.Rectangle{Max: gtx.Constraints.Max}, now)
+		e.w.stage(gtx, s, st, e.w.staged(st), image.Rectangle{Max: gtx.Constraints.Max}, now)
 	})
 	// the right tile's pill at its top left: white, wider than an emoji
 	g := shotCtx(nil, 620, 320)
@@ -445,7 +445,7 @@ func TestHuddleShotsInvite(t *testing.T) {
 	st.Participants = []huddle.Participant{self, audio}
 	render(t, "invite-tiles-audio-only", 620, 320, func(gtx C) {
 		theme.Fill(gtx, image.Rectangle{Max: gtx.Constraints.Max}, hudFrame)
-		e.w.stage(gtx, s, st, image.Rectangle{Max: gtx.Constraints.Max}, now)
+		e.w.stage(gtx, s, st, e.w.staged(st), image.Rectangle{Max: gtx.Constraints.Max}, now)
 	})
 	render(t, "invite-tiles-small", 240, 120, func(gtx C) {
 		theme.Fill(gtx, image.Rectangle{Max: gtx.Constraints.Max}, hudFrame)
@@ -469,7 +469,7 @@ func TestHuddleShotsInvite(t *testing.T) {
 	sg := newStickerGrid(e.c, winHost{e.w}, image.Rect(300*shotScale, 300*shotScale, 328*shotScale, 340*shotScale))
 	render(t, "invite-sticker-picker", 620, 360, func(gtx C) {
 		theme.Fill(gtx, image.Rectangle{Max: gtx.Constraints.Max}, hudFrame)
-		e.w.stage(gtx, s, st, image.Rectangle{Max: gtx.Constraints.Max}, now)
+		e.w.stage(gtx, s, st, e.w.staged(st), image.Rectangle{Max: gtx.Constraints.Max}, now)
 		sg.Layout(gtx)
 	})
 }

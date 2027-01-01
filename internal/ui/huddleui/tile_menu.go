@@ -307,6 +307,12 @@ func (w *window) hint(text string, a image.Rectangle) {
 	w.cam.tip, w.cam.tipAnchor = text, a.Sub(image.Pt(0, w.barTop))
 }
 
+// hintBelow is hint, under a.
+func (w *window) hintBelow(text string, a image.Rectangle) {
+	w.hint(text, a)
+	w.cam.tipBelow = true
+}
+
 // togglePerson opens (or closes) somebody's menu beside its button.
 func (w *window) togglePerson(s *huddle.Session, st huddle.State, p huddle.Participant, key string, btn image.Rectangle) {
 	same := w.person != nil && w.personKey == key
