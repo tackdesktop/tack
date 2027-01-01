@@ -55,6 +55,14 @@ func (a *App) HistoryAround(ctx context.Context, ch, ts string) (Around, error) 
 	if w, ok := a.S.WindowAt(ch, ts); ok {
 		return a.around(ch, w), nil
 	}
+	if a.isLocalTS(ts) { // the server doesn't have it: it is with the newest (putUnsent)
+		if err := a.loadLatestIfMissing(ctx, ch); err != nil {
+			return Around{}, err
+		}
+		if t := a.S.Timeline(ch); t != nil && a.S.Holds(ch, ts, "") {
+			return Around{Messages: a.timeline(ch, t.Msgs), HasOlder: t.HasMore, Merged: true}, nil
+		}
+	}
 	t0 := time.Now()
 	pins, subs, live := a.S.PinSeq(), a.S.SubSeq(), a.S.LiveSeq()
 	type answer struct {

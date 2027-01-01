@@ -59,12 +59,12 @@ type BackgroundEvent struct {
 
 // bgSessions is the App's background registry and its opt-in callbacks.
 type bgSessions struct {
-	cores     map[string]*core.App
-	detach    func(key string, c *core.App) error
-	handoff   SwitchHandoff
-	rtAllow   func(*core.App) bool
-	hasParked func(key string) bool // reports whether key is parked alive in the caller's pool
-	events    func(BackgroundEvent)
+	cores   map[string]*core.App
+	detach  func(key string, c *core.App) error
+	handoff SwitchHandoff
+	rtAllow func(*core.App) bool
+	parked  func(key string) *core.App // key's session in the caller's pool, nil when it has none alive
+	events  func(BackgroundEvent)
 	// waiting is the one detach queued until the open workspace has started
 	// (DetachForegroundWhenReady); nil when none is queued.
 	waiting *bgWait
@@ -86,11 +86,28 @@ type bgSessions struct {
 	pendingNav *pendingBGNav // click target waiting for switch/boot/attach
 }
 
-// SetBackgroundAccountCheck registers a predicate reporting whether account key
-// is currently parked alive in the background pool, so clicking an older
-// foreground-issued toast for that parked account can route back to it safely.
-func (a *App) SetBackgroundAccountCheck(f func(key string) bool) {
-	a.bgs.hasParked = f
+// SetBackgroundCores registers how an account's session is found in the
+// background pool (nil: not alive there), so what is done to a notification of
+// a workspace that isn't in front reaches its own.
+func (a *App) SetBackgroundCores(f func(key string) *core.App) {
+	a.bgs.parked = f
+}
+
+// coreFor is account's session, in front or behind, nil for one that isn't
+// signed in. UI goroutine.
+func (a *App) coreFor(account string) *core.App {
+	if account == "" {
+		return nil
+	}
+	if a.noteForOpenWorkspace(account) {
+		return a.Core()
+	}
+	if f := a.bgs.parked; f != nil {
+		if c := f(account); c != nil {
+			return c
+		}
+	}
+	return a.bgs.cores[account]
 }
 
 // bgPluginState tracks whether the foreground workspace's notification/privacy

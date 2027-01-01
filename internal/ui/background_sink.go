@@ -87,6 +87,9 @@ type BGOSConfig struct {
 	SuppressSound func() bool
 	// Play plays a sound file. nil: huddleui.PlaySlackSound.
 	Play func(file string)
+	// Reply sends what was typed into an account's toast (macOS), to where act
+	// says. nil: no toast has the box.
+	Reply func(account string, act toastActivation)
 	// OnShown optionally runs after a toast is delivered (for example, to
 	// bounce the Dock or flash the taskbar frame).
 	OnShown func()
@@ -102,6 +105,7 @@ type BGOSSink struct {
 	canPlay       func() bool
 	suppressSound func() bool
 	play          func(string)
+	reply         func(string, toastActivation)
 	onShown       func()
 }
 
@@ -121,7 +125,7 @@ func NewBGOSSink(c BGOSConfig) (*BGOSSink, error) {
 		return nil, errors.New("background OS delivery: no account Do Not Disturb")
 	}
 	s := &BGOSSink{notify: c.Notify, routes: c.Routes, slick: c.Slick, dndActive: c.DNDActive,
-		deviceDND: c.DeviceDND, canPlay: c.CanPlay, suppressSound: c.SuppressSound, play: c.Play, onShown: c.OnShown}
+		deviceDND: c.DeviceDND, canPlay: c.CanPlay, suppressSound: c.SuppressSound, play: c.Play, reply: c.Reply, onShown: c.OnShown}
 	if s.deviceDND == nil {
 		s.deviceDND = desktop.DoNotDisturb
 	}
@@ -156,6 +160,7 @@ func (s *BGOSSink) Show(t BGToast) error {
 	if !bgOSAllowed(f, n) {
 		return nil
 	}
+	n.HasReply = n.HasReply && s.reply != nil
 	n.Silent = true // the sound is played below, once, under the DND rules
 	if err := s.deliver(t, n); err != nil {
 		return err
@@ -182,6 +187,7 @@ func bgOSNote(t BGToast) *desktopNote {
 		Channel:   t.Activation.Channel,
 		Msg:       t.Activation.TS,
 		ThreadTS:  t.Activation.ThreadTS,
+		HasReply:  t.HasReply,
 		Silent:    t.SoundFile == "",
 	}
 }
@@ -207,8 +213,11 @@ func bgOSAllowed(f BGSlickFilter, n *desktopNote) bool {
 func (s *BGOSSink) deliver(t BGToast, n *desktopNote) error {
 	if nn, ok := s.notify.(noteNotifier); ok {
 		n.Activated = func(a toastActivation) {
-			if a.Type == "notification" {
+			switch {
+			case a.Type == "notification":
 				s.click(t)
+			case a.Type == "reply" && s.reply != nil: // to where this toast is of, whatever the OS says back
+				s.reply(t.Account, toastActivation{Type: "reply", Reply: a.Reply, Channel: t.Activation.Channel, MessageID: t.Activation.TS, ThreadTS: t.Activation.ThreadTS, NotificationID: t.ID, Index: -1})
 			}
 		}
 		return nn.NotifyNote(n)
@@ -309,6 +318,12 @@ func (a *App) NewBGOSSink(routes *BGRoutes, dndActive func(account string) bool)
 			t := a.bgs.pluginTaut
 			a.bgs.pluginMu.RUnlock()
 			playSlackSound(t, file)
+		},
+		Reply: func(account string, act toastActivation) {
+			a.Post(func() {
+				logActivation(act)
+				a.replyFromNotification(account, act)
+			})
 		},
 		OnShown: func() {
 			a.Post(func() {

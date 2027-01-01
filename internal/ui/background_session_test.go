@@ -1239,7 +1239,12 @@ func TestParkedForegroundToastClickRoutesBackToOwningWorkspace(t *testing.T) {
 	curKey := keyA
 	parked := map[string]bool{}
 	a.SetCurrentWorkspaceID(func() string { return curKey })
-	a.SetBackgroundAccountCheck(func(k string) bool { return parked[k] })
+	a.SetBackgroundCores(func(k string) *core.App {
+		if parked[k] {
+			return &core.App{}
+		}
+		return nil
+	})
 	a.SetSwitchAccount(func(slack.Creds) {
 		t.Error("SwitchAccount must not run when promoting parked A")
 	})

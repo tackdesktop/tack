@@ -29,6 +29,7 @@ import (
 type pendingSend struct {
 	opts      SendOpts
 	ts        string // local ts of the pending copy
+	local     *slack.Message
 	realTS    string // set once confirmed
 	failed    bool
 	confirmed bool
@@ -96,6 +97,25 @@ func (a *App) putLocal(ch string, m slack.Message) {
 	}
 	if m.ThreadTS != "" && m.ThreadTS != m.TS {
 		a.S.AddReplyLocal(ch, m)
+	}
+}
+
+// putUnsent puts the viewer's sends that the server doesn't have in the page
+// of ch, or of its thread, that has just been read: one that was answered from
+// a notification, or from a list, was sent with nothing there to keep it.
+func (a *App) putUnsent(ch, threadTS string) {
+	var out []slack.Message
+	a.mu.Lock()
+	for _, p := range a.pending {
+		if m := p.local; m != nil && !p.confirmed && p.opts.Channel == ch && (threadTS == "" && isTopLevel(m) || threadTS != "" && m.ThreadTS == threadTS) {
+			out = append(out, *m)
+		}
+	}
+	a.mu.Unlock()
+	for _, m := range out {
+		if !a.S.Holds(ch, m.TS, m.ClientMsgID) {
+			a.putLocal(ch, m)
+		}
 	}
 }
 
@@ -167,6 +187,9 @@ func (a *App) sendAs(ctx context.Context, p *pendingSend, cid string) (Message, 
 	}
 	local := slack.Message{Type: "message", TS: p.ts, User: a.S.SelfID(), Text: o.Text, ThreadTS: o.ThreadTS,
 		ClientMsgID: cid, Blocks: o.Blocks, ReplyBroadcast: o.Broadcast && o.ThreadTS != "", IsPending: true}
+	a.mu.Lock()
+	p.local = &local
+	a.mu.Unlock()
 	a.putLocal(o.Channel, local)
 	v := a.message(o.Channel, &local)
 	a.emit(Event{Type: "message", Channel: o.Channel, TS: p.ts, ThreadTS: o.ThreadTS, UserID: local.User, Msg: &v,
@@ -210,11 +233,14 @@ func (a *App) sendAs(ctx context.Context, p *pendingSend, cid string) (Message, 
 				a.S.Remove(o.Channel, p.ts)
 				return Message{}, err
 			}
-			fm, ok = a.S.Find(o.Channel, p.ts)
+			if fm, ok = a.S.Find(o.Channel, p.ts); !ok {
+				fm = local // nobody has read the conversation yet: it is there once they do (putUnsent)
+			}
 		}
-		if ok {
-			fv := a.message(o.Channel, &fm)
-			a.emit(Event{Type: "update", Channel: o.Channel, TS: p.ts, ThreadTS: o.ThreadTS, Msg: &fv, ClientMsgID: cid})
+		fv := a.message(o.Channel, &fm)
+		a.emit(Event{Type: "update", Channel: o.Channel, TS: p.ts, ThreadTS: o.ThreadTS, Msg: &fv, ClientMsgID: cid})
+		if canResend(err) {
+			a.emit(Event{Type: "send_failed", Channel: o.Channel, TS: p.ts, ThreadTS: o.ThreadTS, Msg: &fv, ClientMsgID: cid, ConvKind: a.kindOf(o.Channel)})
 		}
 		return Message{}, err
 	}
@@ -238,6 +264,15 @@ func (a *App) sendAs(ctx context.Context, p *pendingSend, cid string) (Message, 
 	}
 	return a.message(o.Channel, m), nil
 }
+
+// neverResent are the answers after which Slack offers no Retry (sendMessage's
+// showResend), and doesn't notify of the failure either: whoever wrote it is
+// told where they wrote it.
+var neverResent = map[string]bool{"6": true, "7": true, "8": true, "restricted_action_read_only_channel": true, "restricted_action_thread_only_channel": true,
+	"restricted_action_non_threadable_channel": true, "ekm_access_denied": true, "message_limit_exceeded": true}
+
+// canResend reports whether a send that failed with err may work another time.
+func canResend(err error) bool { return !neverResent[ErrCode(err)] }
 
 // confirmPending swaps a pending copy for the confirmed message. It reports
 // false when there was nothing pending for its client_msg_id (already

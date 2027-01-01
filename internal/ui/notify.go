@@ -484,23 +484,18 @@ func (a *App) huddleNote(c *core.App, h huddleui.Notification) *desktopNote {
 // ---- clicks (UI goroutine) ----
 
 // noteForOpenWorkspace reports whether a toast made for account (note.Account)
-// is for the account the window is on now. Replies and action buttons belong
-// only to the open core and are dropped when another workspace is open; a body
-// click on an older toast whose owning workspace is parked alive in the
-// background routes back to that workspace via OpenBackgroundNotification.
+// is for the account the window is on now. Action buttons belong only to the
+// open core and are dropped when another workspace is open; a body click on an
+// older toast whose owning workspace is parked alive in the background routes
+// back to that workspace via OpenBackgroundNotification, and a reply goes to
+// its own workspace whichever is open (Slack's resolveNotificationTeam).
 // UI goroutine.
 func (a *App) noteForOpenWorkspace(account string) bool {
 	return account != "" && a.noteAccount() == account
 }
 
 func (a *App) canRouteParkedAccount(account string) bool {
-	if account == "" || a.ws.switchTo == nil {
-		return false
-	}
-	if a.bgs.hasParked != nil && a.bgs.hasParked(account) {
-		return true
-	}
-	return a.bgs.cores[account] != nil
+	return a.ws.switchTo != nil && a.coreFor(account) != nil
 }
 
 // parkedToastActivation converts a body click on an older foreground-issued
@@ -570,6 +565,11 @@ func (a *App) toastActivated(n *desktopNote, act toastActivation) {
 		n.Buttons[act.Index].Do()
 		return
 	}
+	if act.Type == "reply" {
+		logActivation(act)
+		a.replyFromNotification(n.Account, act)
+		return
+	}
 	if !a.noteForOpenWorkspace(n.Account) {
 		if act.Type == "notification" && a.canRouteParkedAccount(n.Account) {
 			if bgAct, ok := parkedToastActivation(n, act); ok {
@@ -593,8 +593,6 @@ func (a *App) toastActivated(n *desktopNote, act toastActivation) {
 		a.withVia("a notification's click", func() {
 			a.notificationClicked(act.Channel, act.MessageID, act.ThreadTS, act.NotificationID)
 		})
-	case "reply":
-		a.replyFromNotification(act)
 	case "action":
 		if isSlackURI(act.LaunchURI) { // every Windows button that activates Clack has one
 			raise()
@@ -687,8 +685,9 @@ func (a *App) notificationClicked(ch, msg, thread, id string) {
 // text typed into a notification's reply box goes to its conversation (the
 // one its id names when the payload doesn't), in the thread when the
 // notification was for a reply, through the composer's send. The window
-// stays where it is.
-func (a *App) replyFromNotification(act toastActivation) {
+// stays where it is, and so does the workspace in front: the reply goes to
+// account's own. UI goroutine.
+func (a *App) replyFromNotification(account string, act toastActivation) {
 	ch, thread := act.Channel, act.ThreadTS
 	if ch == "" && act.NotificationID != "" {
 		if _, typ, payload, truncated := parseNotificationID(act.NotificationID); !truncated && typ == noteTypeMessage && len(payload) > 0 {
@@ -698,13 +697,17 @@ func (a *App) replyFromNotification(act toastActivation) {
 			}
 		}
 	}
-	c := a.Core()
+	c := a.coreFor(account)
 	if c == nil || ch == "" {
+		log.Printf("notify: a reply typed into a notification has nowhere to go (signed in: %t)", c != nil)
+		if act.Reply != "" { // what was written isn't lost without a word
+			a.notifyShow(nsGrowl.T("Couldn’t send message"), act.Reply, nil)
+		}
 		return
 	}
 	text := act.Reply
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute) // the composer's
 		defer cancel()
 		if err := composer.SendText(ctx, c, ch, thread, text); err != nil {
 			log.Printf("notify: the reply typed into a notification wasn't sent: %v", err)

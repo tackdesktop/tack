@@ -1520,6 +1520,7 @@ func (a *App) fetchLatest(ctx context.Context, ch string) error {
 	// slow connect while the page was out leaves the end stale
 	// (store/reached_end.go SetLatestReadAt)
 	a.S.SetLatestReadAt(ch, p.Messages, p.HasMore, live, gen, a.sendsIn(ch))
+	a.putUnsent(ch, "")
 	a.S.SyncPins(ch, pins, p.Messages) // a pin event newer than the answer (store/pins.go)
 	a.S.SyncSubs(ch, subs, p.Messages) // the roots' thread subscriptions (store/thread_subs.go)
 	a.announceReads()                  // after the pins and subscriptions: the copies as they are now

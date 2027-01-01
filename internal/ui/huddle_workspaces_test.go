@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/desktop"
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/huddle"
@@ -25,6 +26,8 @@ type teamsBehind struct {
 	*perfEnv
 	teams    *core.App
 	push     *fakeslack.Server // Teams'
+	world    *demo.World       // and what is in it
+	slacks   *fakeslack.Server // and of the one in front
 	dm, who  string            // somebody in Teams, and the conversation with them
 	name     string
 	center   *fakeCenter
@@ -35,7 +38,7 @@ type teamsBehind struct {
 func newTeamsBehind(t *testing.T) *teamsBehind {
 	t.Helper()
 	e, s, _ := tackWindow(t, "pt-BR", image.Pt(1180, 760), 1)
-	w := &teamsBehind{perfEnv: e, teams: e.a.Core(), push: s.FS, center: newFakeCenter()}
+	w := &teamsBehind{perfEnv: e, teams: e.a.Core(), push: s.FS, world: s.World, center: newFakeCenter()}
 	a := e.a
 	a.notify = newMacNotifier(w.center)
 	w.teams.SetExperimentGroup("desktop_notification_actions", "on")
@@ -51,14 +54,25 @@ func newTeamsBehind(t *testing.T) *teamsBehind {
 	}
 	a.SetWorkspaceHandlers(func() []Workspace { return nil }, nil, func(key string) { w.switched = append(w.switched, key) })
 	a.SetDetachHandler(func(string, *core.App) error { return nil })
-	a.SetBackgroundAccountCheck(func(key string) bool { return key == WorkspaceKey(w.teams) })
+	a.SetBackgroundCores(func(key string) *core.App {
+		if key == WorkspaceKey(w.teams) && a.Core() != w.teams {
+			return w.teams
+		}
+		return nil
+	})
 	w.front(t, func() {
 		fs := themeNewWorkspace(t)
+		w.slacks = fs
 		cache, creds := t.TempDir(), fs.Creds()
 		creds.Team = "T0INFRONT1" // every fake has the same one
 		a.Attach(core.New(slack.New(creds), store.New(cache)), cache)
 	})
-	m, err := StartBGMonitor(BGMonitorConfig{Account: WorkspaceKey(w.teams), Core: w.teams, Sink: &bgFakeSink{}, Gate: func() bool { return true }, Huddle: a.BackgroundHuddle})
+	routes := NewBGRoutes(a.OpenBackgroundNotification)
+	sink, err := a.NewBGOSSink(routes, func(string) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := StartBGMonitor(BGMonitorConfig{Account: WorkspaceKey(w.teams), Core: w.teams, Sink: sink, Routes: routes, Gate: func() bool { return true }, Huddle: a.BackgroundHuddle})
 	if err != nil {
 		t.Fatal(err)
 	}

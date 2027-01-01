@@ -1232,6 +1232,7 @@
  "Couldn’t schedule your message": "Não foi possível agendar sua mensagem",
  "Couldn’t search: {error}": "Não foi possível buscar: {error}",
  "Couldn’t send message": "Não foi possível enviar a mensagem",
+ "Couldn’t send to {channel}": "Não foi possível enviar para {channel}",
  "Couldn’t set the reminder: ": "Não foi possível definir o lembrete: ",
  "Couldn’t undo": "Não foi possível desfazer",
  "Couldn’t update Later: ": "Não foi possível atualizar Depois: ",

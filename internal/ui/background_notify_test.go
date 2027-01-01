@@ -1191,6 +1191,12 @@ func (r *bgRec) DNDOverride(ev core.Event) bool {
 	return true
 }
 
+func (r *bgRec) SendFailed(ev core.Event) bool {
+	defer r.enter()()
+	r.add("failed " + ev.Channel + "/" + ev.TS)
+	return true
+}
+
 func (r *bgRec) Thread(ev core.Event) bool {
 	defer r.enter()()
 	r.add("thread " + ev.Channel)

@@ -418,6 +418,7 @@ func (a *App) addOnePage(ch, ts string, pg repliesPage, w, A string, v bool, S s
 func (a *App) addRepliesPage(ch, ts string, msgs []slack.Message, tss []string, b store.ThreadPageBounds, since, pins, subs uint64) {
 	a.S.SyncSubs(ch, subs, msgs) // the root's thread subscription (store/thread_subs.go)
 	kept := a.S.AddThreadPageSince(ch, ts, msgs, tss, b, since)
+	a.putUnsent(ch, ts)
 	a.S.SyncPins(ch, pins, kept) // a pin event newer than the answer (store/pins.go)
 	a.announceReads()            // read_changes.go
 	for i := range kept {

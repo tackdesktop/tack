@@ -904,6 +904,8 @@ func (b *backend) handle(a *App, ev core.Event) {
 		a.noteForFiles(ev)
 	case "sent": // the viewer's own
 		a.noteForFiles(ev)
+	case "send_failed":
+		b.noteSendFailed(a, ev)
 	case "update":
 		// messageChanged: under defer_notification_3p_streaming the message
 		// whose chat stream just ended gets the notification it was held
@@ -1422,6 +1424,23 @@ func (b *backend) notifyTitle(ev core.Event, c *convInfo) string {
 		return nsGrowl.T("New message from {name}", "name", name)
 	}
 	return nsGrowl.T("New message in {channel}", "channel", notifyChannelName(c))
+}
+
+// sendFailedTitle is the title of a message of the viewer's that wasn't sent
+// (getNotificationTitle's messageSendFailed).
+func (b *backend) sendFailedTitle(ev core.Event) string {
+	c, _ := b.noteConv(ev.Channel)
+	return nsGrowl.T("Couldn’t send to {channel}", "channel", notifyChannelName(c))
+}
+
+// noteSendFailed is showMessageSendFailedNotification: a message of the
+// viewer's that wasn't sent is told of, wherever they are by then, with no
+// reply box. A click opens it, where it can be sent again. UI goroutine.
+func (b *backend) noteSendFailed(a *App, ev core.Event) {
+	c, _ := b.noteConv(ev.Channel)
+	n := a.messageNote(ev.Channel, ev.TS, ev.ThreadTS)
+	n.HasReply, n.textChecked = false, true
+	a.notifyMessage(b.sendFailedTitle(ev), b.notifyBody(ev, c), n)
 }
 
 // notifyBody is getContentForNotification: the message's text

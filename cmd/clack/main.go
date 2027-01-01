@@ -608,7 +608,7 @@ func runClient(run clientRun) {
 	// routing a click on an older foreground toast back to a parked account.
 	a.SetSwitchHandoff(bgw.handoff)
 	a.SetRealtimeAllowed(bgw.realtimeAllowed)
-	a.SetBackgroundAccountCheck(pool.Has)
+	a.SetBackgroundCores(pool.Core)
 	// attach shows a live session on the UI goroutine: claims are updated
 	// before Attach starts the backend so SetRealtime never overrides them.
 	attach := func(s session) {

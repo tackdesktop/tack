@@ -82,6 +82,7 @@ type BGToast struct {
 	// ThroughDND: a VIP's message plays through it (shouldOverrideDndForMessage).
 	SoundFile  string
 	ThroughDND bool
+	HasReply   bool // a message's, but one of the viewer's that wasn't sent
 	Activation BGActivation
 }
 
@@ -326,23 +327,14 @@ func (n *BGNotifier) show(ev core.Event, c *convInfo) {
 		Team:       team,
 		Workspace:  ws,
 		ThroughDND: b.noteVIPOverride(ev, c),
+		HasReply:   true,
 		Activation: BGActivation{Account: n.key, Team: team, Channel: ev.Channel, TS: ev.TS, ThreadTS: ev.Msg.ThreadTS},
 	}
-	if !cr.PrefBool("mute_sounds", false) {
-		pref := "desktop_sound"
-		if b.notePrioritySound(ev, c) {
-			pref = "priority_desktop_sound"
-		}
-		if f := messageSound(cr.GlobalNotifyString(pref)); f != "none" {
-			t.SoundFile = f
-		}
+	pref := "desktop_sound"
+	if b.notePrioritySound(ev, c) {
+		pref = "priority_desktop_sound"
 	}
-	if cr.Experiment("desktop_notification_actions") == "on" {
-		t.ID = buildNotificationID(team, noteTypeMessage, messageNotificationPayload(ev.Channel, ev.TS, ev.Msg.ThreadTS)...)
-		t.GroupID = buildNotificationID(team, noteTypeMessage, ev.Channel)
-	} else {
-		t.ID = shellNoteID(team, ev.TS)
-	}
+	n.finish(&t, cr, pref)
 	if !n.gate() {
 		noteDecided(ev.Channel, ev.TS, noteShow)
 		return
@@ -352,6 +344,39 @@ func (n *BGNotifier) show(ev core.Event, c *convInfo) {
 		return
 	}
 	noteDecided(ev.Channel, ev.TS, noteShow)
+}
+
+// finish gives a message's toast its sound (none under mute_sounds) and ids.
+func (n *BGNotifier) finish(t *BGToast, cr *core.App, pref string) {
+	if !cr.PrefBool("mute_sounds", false) {
+		if f := messageSound(cr.GlobalNotifyString(pref)); f != "none" {
+			t.SoundFile = f
+		}
+	}
+	to := t.Activation
+	if cr.Experiment("desktop_notification_actions") == "on" {
+		t.ID = buildNotificationID(t.Team, noteTypeMessage, messageNotificationPayload(to.Channel, to.TS, to.ThreadTS)...)
+		t.GroupID = buildNotificationID(t.Team, noteTypeMessage, to.Channel)
+	} else {
+		t.ID = shellNoteID(t.Team, to.TS)
+	}
+}
+
+// SendFailed tells of a message of the viewer's that wasn't sent, as the
+// foreground's noteSendFailed. It reports false when the session is closed.
+func (n *BGNotifier) SendFailed(ev core.Event) bool {
+	return n.submit(func() {
+		b := n.b
+		if b.ctx.Err() != nil || ev.Msg == nil || b.core.Prefs().NoDesktopPush {
+			return
+		}
+		c, _ := b.noteConv(ev.Channel)
+		team, ws := n.team()
+		t := BGToast{Account: n.key, Title: b.sendFailedTitle(ev), Body: b.notifyBody(ev, c), Team: team, Workspace: ws,
+			Activation: BGActivation{Account: n.key, Team: team, Channel: ev.Channel, TS: ev.TS, ThreadTS: ev.ThreadTS}}
+		n.finish(&t, b.core, "desktop_sound")
+		n.deliverDedup(t, ev.Channel, ev.TS, false)
+	}, true)
 }
 
 // team is the session's team id and name (the store's, under its lock).

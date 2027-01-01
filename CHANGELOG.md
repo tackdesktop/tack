@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.30
+
+**Notifications**
+
+- Answer from the notification of any workspace, also of one that isn't in front, as in Slack. Theirs had no reply box. And what you typed in one that had come before you changed workspaces was lost, without a word.
+- A message of yours that isn't sent is told in a notification, wherever you are by then, as in Slack: "Couldn't send to **#channel**". A click opens it, and **Retry** is there.
+
+**Messages**
+
+- A message that fails in a conversation you haven't opened yet, as one answered from a notification, is there when you open it. It was nowhere.
+
 ## 0.9.29
 
 **Huddles**

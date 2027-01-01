@@ -61,6 +61,7 @@ var bgUnreadEvents = map[string]bool{
 type bgDecider interface {
 	Submit(ev core.Event) bool
 	DNDOverride(ev core.Event) bool
+	SendFailed(ev core.Event) bool
 	Thread(ev core.Event) bool
 	Saved(ev core.Event) bool
 	Handoff(ctx context.Context) (*BGHandoff, error)
@@ -327,6 +328,8 @@ func (m *BGMonitor) dispatch(ev core.Event) {
 		}
 	case "dnd_override":
 		m.dec.DNDOverride(ev)
+	case "send_failed":
+		m.dec.SendFailed(ev)
 	case "desktop_notification":
 		m.dec.Thread(ev)
 	case "saved":
