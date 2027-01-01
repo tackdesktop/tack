@@ -230,6 +230,36 @@ func directID(a, z string) string {
 	return "19:" + a + "_" + z + "@unq.gbl.spaces"
 }
 
+// chatIs puts c in the list of chats, in the place of the one it has with its
+// id: a chat begun here is heard of from Teams too.
+func (b *Bridge) chatIs(c Chat) {
+	b.umu.Lock()
+	defer b.umu.Unlock()
+	chats := slices.Clone(b.tenant.Chats) // others are going through this one
+	if i := slices.IndexFunc(chats, func(x Chat) bool { return x.ID == c.ID }); i >= 0 {
+		chats[i] = c
+	} else {
+		chats = append(chats, c)
+	}
+	b.tenant.Chats = chats
+}
+
+// leftChat notes, for the next start, that the viewer is out of conv.
+func (b *Bridge) leftChat(conv string) {
+	b.umu.RLock()
+	i := slices.IndexFunc(b.tenant.Chats, func(x Chat) bool { return x.ID == conv })
+	var c Chat
+	if i >= 0 {
+		c = b.tenant.Chats[i]
+	}
+	b.umu.RUnlock()
+	if i >= 0 {
+		c.Open, c.Left = false, true
+		c.Members = slices.DeleteFunc(slices.Clone(c.Members), func(m string) bool { return m == b.tenant.Self })
+		b.chatIs(c)
+	}
+}
+
 // born creates in Teams a chat that Start only opened here.
 func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	b.mu.Lock()
@@ -250,9 +280,8 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	now := b.unborn[ch]
 	delete(b.unborn, ch)
 	b.mu.Unlock()
-	b.umu.Lock() // one of Teams' from here on: others may change it, and the next start has it
-	b.tenant.Chats = append(slices.Clone(b.tenant.Chats), Chat{ID: id, Members: slices.Clone(now), Direct: strings.HasPrefix(ch, "D"), Open: true, Created: time.Now().Unix()})
-	b.umu.Unlock()
+	// one of Teams' from here on: others may change it, and the next start has it
+	b.chatIs(Chat{ID: id, Members: slices.Clone(now), Direct: strings.HasPrefix(ch, "D"), Open: true, Created: time.Now().Unix()})
 	without := func(x, y []string) []string {
 		return slices.DeleteFunc(slices.Clone(x), func(m string) bool { return slices.Contains(y, m) })
 	}

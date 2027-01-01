@@ -211,9 +211,9 @@ func TestGroupBegunHereFollowsTeams(t *testing.T) {
 // goes on having.
 func TestGroupLeftStaysAway(t *testing.T) {
 	const conv, list = "19:m@thread.v2", "/api/csa/amer/api/v3/teams/users/me"
-	for _, how := range []string{"app open", "app closed"} {
+	for _, how := range []string{"app open", "app closed", "here"} {
 		t.Run(how, func(t *testing.T) {
-			b, p, _ := serveRemoteAs(t, true)
+			b, p, call := serveRemoteAs(t, true)
 			ch, _ := b.idOf(conv)
 			svc := bootOn(t, b)
 			path := filepath.Join(t.TempDir(), "list.json")
@@ -224,6 +224,12 @@ func TestGroupLeftStaysAway(t *testing.T) {
 			if how == "app open" {
 				happens(b, p, conv)("DeleteMember", "<deletemember><initiator>8:orgid:ana</initiator><target>"+b.tenant.Self+"</target></deletemember>")
 				eventually(t, "still here", func() bool { return !inSidebar(svc, ch) })
+			}
+			if how == "here" { // and Teams says nothing of it to who is out
+				p.set("DELETE "+conv+"/members/", "{}")
+				if r := call("conversations.leave", "channel", ch); r["ok"] != true {
+					t.Fatal(r)
+				}
 			}
 			b.snap()
 
@@ -268,5 +274,35 @@ func TestGroupLeftStaysAway(t *testing.T) {
 				t.Error("it came back")
 			}
 		})
+	}
+}
+
+// A chat begun here that Teams also tells of is one in the list, whoever comes
+// first.
+func TestChatBegunHereIsOne(t *testing.T) {
+	b, _, _ := serveRemoteAs(t, true)
+	const conv = "19:feito@thread.v2"
+	count := func() (n int) {
+		b.umu.RLock()
+		defer b.umu.RUnlock()
+		for _, c := range b.tenant.Chats {
+			if c.ID == conv {
+				n++
+			}
+		}
+		return n
+	}
+	for range 2 {
+		b.chatIs(Chat{ID: conv, Members: []string{b.tenant.Self, "8:orgid:ana", "8:orgid:caio"}, Open: true})
+	}
+	if n := count(); n != 1 {
+		t.Errorf("%d of it", n)
+	}
+	b.leftChat(conv)
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	c := b.tenant.Chats[slices.IndexFunc(b.tenant.Chats, func(c Chat) bool { return c.ID == conv })]
+	if c.Open || !c.Left || slices.Contains(c.Members, b.tenant.Self) {
+		t.Errorf("left: %+v", c)
 	}
 }

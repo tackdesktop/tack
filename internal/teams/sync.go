@@ -833,9 +833,7 @@ func (b *Bridge) started(ctx context.Context, conv string) (string, bool, error)
 	if h := int64(raw.Horizon.OriginalArrivalTime); h > 0 {
 		read, _ = slackTS(strconv.FormatInt(h, 10))
 	}
-	b.umu.Lock()
-	b.tenant.Chats = append(b.tenant.Chats, chat) // for the next start
-	b.umu.Unlock()
+	b.chatIs(chat) // for the next start
 	b.sess.World.AddConv(c, read)
 	return c.ID, true, nil
 }

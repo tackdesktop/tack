@@ -330,6 +330,9 @@ func (b *Bridge) Leave(ch string) error {
 		return err
 	}
 	b.regroup(ch, nil, demo.SelfID)
+	if conv, ok := b.convOf(ch); ok {
+		b.leftChat(conv) // whether or not Teams says so to who is out of it
+	}
 	return nil
 }
 

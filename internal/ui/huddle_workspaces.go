@@ -29,7 +29,7 @@ type workspaceHuddles struct {
 	ctl  *huddleui.Controller
 	key  string // WorkspaceKey, "" until the workspace is known; under hudSet.mu
 	core atomic.Pointer[core.App]
-	over atomic.Bool // the workspace's session ended, in a huddle
+	over atomic.Pointer[core.App] // the session that ended, in a huddle
 }
 
 // hudSet is every workspace's.
@@ -92,7 +92,6 @@ func (a *App) huddlesOf(c *core.App) *huddleui.Controller {
 		was := h.core.Load()
 		again = was != c && h.key != ""
 	}
-	h.over.Store(false) // before: letGo is for the one that was there
 	h.core.Store(c)
 	if key != "" {
 		h.key = key
@@ -173,20 +172,21 @@ func (a *App) ReleaseHuddles(c *core.App) {
 		return
 	}
 	h.ctl.Release()
-	h.over.Store(true)
+	h.over.Store(c)
 	h.letGo()
 }
 
 // letGo drops the core of a session that ended, once no huddle needs it.
 func (h *workspaceHuddles) letGo() {
-	if c := h.core.Load(); h.over.Load() && !h.ctl.Active() && h.core.CompareAndSwap(c, nil) {
-		h.over.Store(false)
+	if c := h.over.Load(); c != nil && !h.ctl.Active() {
+		h.core.CompareAndSwap(c, nil) // unless another session of the workspace has its place
+		h.over.CompareAndSwap(c, nil)
 	}
 }
 
 // Invalidate is also how the controller says that it changed.
 func (h *workspaceHuddles) Invalidate() {
-	if h.over.Load() && !h.ctl.Active() {
+	if h.over.Load() != nil && !h.ctl.Active() {
 		h.App.Post(h.letGo) // between frames: the huddle's window may be drawing its last
 	}
 	h.App.Invalidate()
