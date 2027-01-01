@@ -127,8 +127,7 @@ func argSilent(args map[string]any) bool {
 // inHuddle reports whether the viewer is in a huddle, when Slack's
 // maybePlayNewMsgSound plays no message sound (tests swap it).
 var inHuddle = func(a *App) bool {
-	h := a.hudLive.Load()
-	return h != nil && h.Session() != nil
+	return a.inCall() != nil
 }
 
 // soundDebounce is message_sound_debounce's quiet stretch (Slack's 5 s
@@ -236,32 +235,40 @@ func (a *App) notifyShow(title, body string, n *desktopNote) bool {
 	return true
 }
 
-// NotifyActions shows a huddle notification with Slack's buttons (the
-// incoming invite's Join / Decline, the missed one's View), if enabled.
-// With message previews off it says only PlainBody, like Slack's
-// shouldHideNotificationText. Any goroutine.
-func (a *App) NotifyActions(n huddleui.Notification) {
-	a.Post(func() { a.notifyActions(n) })
-}
-
-func (a *App) notifyActions(n huddleui.Notification) {
+// notifyActions shows a huddle notification of c's workspace with Slack's
+// buttons (the incoming invite's Join / Decline, the missed one's View), if
+// enabled. With message previews off it says only PlainBody, like Slack's
+// shouldHideNotificationText. UI goroutine.
+func (a *App) notifyActions(c *core.App, n huddleui.Notification) {
 	if !a.notifyOn() {
 		return
 	}
+	front := c == a.Core()
+	hide := uipref.Get().NoTextInNotifications
+	if !front && c != nil {
+		hide = c.Prefs().NoTextInNotifications
+	}
 	body := n.Body
-	if uipref.Get().NoTextInNotifications && n.PlainBody != "" {
+	if hide && n.PlainBody != "" {
 		body = n.PlainBody
 	}
 	nf := a.osNotifier()
 	sl := a.Slick()
 	t := a.Taut()
+	if !front { // the plugins are of the workspace in front
+		if no, why := a.bgNotificationFiltersBlocked(); no {
+			log.Printf("notify: a huddle's notification of another workspace isn't shown (%s)", why)
+			return
+		}
+		sl, t = nil, nil
+	}
 	var dn *desktopNote
 	nn, whole := nf.(noteNotifier)
 	if whole = whole && n.Channel != ""; whole {
-		dn = a.huddleNote(n)
+		dn = a.huddleNote(c, n)
 		dn.Body = body
 	}
-	account := a.noteAccount() // the account the toast was made for
+	account := noteAccountOf(c) // the account the toast was made for
 	// Slack's thunk for this alert, with the arguments Slack passes it:
 	// plugins (api.notifications) may drop it, silence it or rewrite it
 	name, args := huddleThunk(n)
@@ -308,17 +315,16 @@ func (a *App) notifyActions(n huddleui.Notification) {
 	})
 }
 
-// WithdrawInvite takes back the notification of a call that stopped ringing
-// or was answered. Slack leaves it there with a Join that joins nothing.
-func (a *App) WithdrawInvite(ch, call string) {
-	a.Post(func() {
-		t, ok := a.osNotifier().(interface{ Withdraw(id string) })
-		if !ok || call == "" || !a.noteActionsOn() {
-			return
-		}
-		team, _ := a.noteTeam()
-		t.Withdraw(buildNotificationID(team, noteTypeHuddle, ch, call))
-	})
+// withdrawInvite takes back the notification of a call of c's workspace that
+// stopped ringing or was answered. Slack leaves it there with a Join that joins
+// nothing. UI goroutine.
+func (a *App) withdrawInvite(c *core.App, ch, call string) {
+	t, ok := a.osNotifier().(interface{ Withdraw(id string) })
+	if !ok || call == "" || !noteActionsOf(c) {
+		return
+	}
+	team, _ := noteTeamOf(c)
+	t.Withdraw(buildNotificationID(team, noteTypeHuddle, ch, call))
 }
 
 // huddleThunk is the Slack thunk that shows huddle alert n, and its
@@ -377,8 +383,9 @@ func slickAllows(sl *slick.Slick, n *desktopNote) bool {
 
 // noteTeam is the signed-in team's id and name (teamId, and the
 // shell's win32.workspaceName).
-func (a *App) noteTeam() (id, name string) {
-	c := a.Core()
+func (a *App) noteTeam() (id, name string) { return noteTeamOf(a.Core()) }
+
+func noteTeamOf(c *core.App) (id, name string) {
 	if c == nil {
 		return "", ""
 	}
@@ -391,8 +398,9 @@ func (a *App) noteTeam() (id, name string) {
 // user IDs as workspaces.Key joins them, never a token or cookie. "" with
 // no session, or without a team or user to name the account, so a toast
 // made then is never taken for any account.
-func (a *App) noteAccount() string {
-	c := a.Core()
+func (a *App) noteAccount() string { return noteAccountOf(a.Core()) }
+
+func noteAccountOf(c *core.App) string {
 	if c == nil || c.C == nil || c.C.Creds.Team == "" || c.C.Creds.UserID == "" {
 		return ""
 	}
@@ -401,8 +409,9 @@ func (a *App) noteAccount() string {
 
 // noteActionsOn is desktop_notification_actions (awVE's Ky): Slack's
 // notification ids, groups and translated buttons.
-func (a *App) noteActionsOn() bool {
-	c := a.Core()
+func (a *App) noteActionsOn() bool { return noteActionsOf(a.Core()) }
+
+func noteActionsOf(c *core.App) bool {
 	return c != nil && c.Experiment("desktop_notification_actions") == "on"
 }
 
@@ -434,15 +443,15 @@ func (a *App) messageNote(ch, ts, thread string) *desktopNote {
 
 // huddleNote is desktopHuddleNotificationOptions (with
 // sharedHuddleNotificationOptions' text, which huddleui wrote) for an
-// invite or a missed one.
-func (a *App) huddleNote(h huddleui.Notification) *desktopNote {
-	team, ws := a.noteTeam()
+// invite or a missed one of c's workspace.
+func (a *App) huddleNote(c *core.App, h huddleui.Notification) *desktopNote {
+	team, ws := noteTeamOf(c)
 	now := time.Now()
 	// no reply box; silent: an invite's and a missed one's come from an
 	// invite (notifIsFromInvite), which rings in its own window; a
 	// suggestion's sound, when the macOS app has one, Clack plays
 	// (notifyActions)
-	n := &desktopNote{Team: team, Workspace: ws, Account: a.noteAccount(), Channel: h.Channel, Subtitle: h.Subtitle, Msg: huddleNotificationTag(h.Channel, now), Silent: true}
+	n := &desktopNote{Team: team, Workspace: ws, Account: noteAccountOf(c), Channel: h.Channel, Subtitle: h.Subtitle, Msg: huddleNotificationTag(h.Channel, now), Silent: true, anywhere: true}
 	typ := noteTypeHuddle
 	if h.Missed {
 		// showHuddleMissedNotification's title; an invite has none
@@ -450,13 +459,13 @@ func (a *App) huddleNote(h huddleui.Notification) *desktopNote {
 		typ, n.Title = noteTypeHuddleMissed, h.Title
 	}
 	switch {
-	case h.Recommend && a.noteActionsOn():
+	case h.Recommend && noteActionsOf(c):
 		// desktopHuddleRecommendNotificationOptions: the conversation and
 		// the minute
 		n.ID = buildNotificationID(team, noteTypeHuddleRecommend, h.Channel, notificationMinuteBucket(now))
 	case h.Recommend:
 		n.ID = shellNoteID(team, n.Msg)
-	case a.noteActionsOn():
+	case noteActionsOf(c):
 		call := h.Call
 		if call == "" {
 			call = "t" + strconv.FormatInt(now.UnixMilli(), 10) // notificationDedupKey
@@ -553,6 +562,14 @@ func parkedToastActivation(n *desktopNote, act toastActivation) (BGActivation, b
 // minimized, focus; a window a close hid comes back too, Raise's
 // ActionRaise); a reply and a button without a link leave it where it is.
 func (a *App) toastActivated(n *desktopNote, act toastActivation) {
+	if act.Type == "action" && n.anywhere && act.Index >= 0 && act.Index < len(n.Buttons) && n.Buttons[act.Index].Do != nil {
+		logActivation(act)
+		if isSlackURI(act.LaunchURI) && a.winLive.Load() != nil {
+			a.Raise()
+		}
+		n.Buttons[act.Index].Do()
+		return
+	}
 	if !a.noteForOpenWorkspace(n.Account) {
 		if act.Type == "notification" && a.canRouteParkedAccount(n.Account) {
 			if bgAct, ok := parkedToastActivation(n, act); ok {

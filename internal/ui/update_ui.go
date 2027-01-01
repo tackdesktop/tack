@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -313,7 +315,7 @@ func (a *App) inHuddle() bool {
 	if huddleOverride != nil {
 		return *huddleOverride
 	}
-	return a.hud != nil && a.hud.Active()
+	return slices.ContainsFunc(a.hud.controllers(), (*huddleui.Controller).Active)
 }
 
 var huddleOverride *bool

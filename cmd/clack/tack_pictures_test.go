@@ -34,7 +34,7 @@ func TestEmojiDoesNotNeedTheNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	load := pictures(session{c: c, creds: tack.creds})
+	load := pictures(session{c: c, creds: tack.creds}, nil)
 	for _, stem := range []string{"1f602", "1f6a8", "1f534"} {
 		if d, err := load(context.Background(), emoji.URL(stem, "")); err != nil || len(d) == 0 {
 			t.Errorf("%s: %v", stem, err)

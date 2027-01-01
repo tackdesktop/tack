@@ -126,6 +126,9 @@ type BGMonitorConfig struct {
 	// move it. It runs on the monitor's summary goroutine, never on the
 	// window's, and calls for one account are serial. Nil: no summaries.
 	OnUnread func(account string, s core.UnreadSummary)
+	// Huddle gets the account's huddle events, on the pump's goroutine
+	// (App.BackgroundHuddle). Nil: nobody calling there rings.
+	Huddle func(*core.App, core.Event)
 	// OnLifecycle gets this account's sign-out. It runs on its own goroutine,
 	// so it may block or call Stop.
 	OnLifecycle func(BGLifecycle)
@@ -146,6 +149,7 @@ type BGMonitor struct {
 	unread  func() core.UnreadSummary
 	onUnrd  func(string, core.UnreadSummary)
 	onLife  func(BGLifecycle)
+	huddle  func(*core.App, core.Event)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -209,7 +213,7 @@ func startBGMonitor(cfg BGMonitorConfig, dec bgDecider) (*BGMonitor, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &BGMonitor{
 		account: cfg.Account, core: cfg.Core, dec: dec, events: events, unsub: unsub,
-		unread: unread, onUnrd: cfg.OnUnread, onLife: cfg.OnLifecycle,
+		unread: unread, onUnrd: cfg.OnUnread, onLife: cfg.OnLifecycle, huddle: cfg.Huddle,
 		ctx: ctx, cancel: cancel, dirty: make(chan struct{}, 1), done: make(chan struct{}),
 		state: BGAccountActive,
 	}
@@ -328,6 +332,10 @@ func (m *BGMonitor) dispatch(ev core.Event) {
 	case "saved":
 		if ev.Name == "due" && ev.Saved != nil {
 			m.dec.Saved(ev)
+		}
+	case "huddle":
+		if m.huddle != nil {
+			m.huddle(m.core, ev)
 		}
 	case "resync":
 		m.gap()

@@ -236,6 +236,7 @@ func (c *Controller) onInvite(raw json.RawMessage) {
 	if old != nil {
 		c.dropInvite(old)
 	}
+	c.replaceInvites()
 	go c.presentInvite(inv)
 }
 
@@ -250,12 +251,13 @@ func (c *Controller) presentInvite(inv *incoming) {
 		app.EnsureUsers(ctx, []string{inv.Sender})
 		dnd = app.DNDActive(ctx)
 	}
+	elsewhere := c.elsewhere()
 	c.mu.Lock()
 	if c.inv != inv {
 		c.mu.Unlock()
 		return
 	}
-	inHuddle := c.s != nil
+	inHuddle := c.s != nil || elsewhere
 	if dnd {
 		inv.card = true // HuddleInviteWindowMounter: no window under DND
 	} else {

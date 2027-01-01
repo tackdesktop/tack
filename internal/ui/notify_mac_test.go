@@ -368,7 +368,7 @@ func testMacNotifierHuddleInvite(t *testing.T) {
 				{Key: "Join", Label: "Join", URI: "slack://huddle?id=C0NOTE0001&team=" + team, Do: func() { joined++ }},
 				{Key: "Decline", Label: "Decline", Do: func() { declined++ }}}}
 	}
-	a.notifyActions(inv())
+	a.notifyActions(a.Core(), inv())
 	u := fc.waitShown(t, a, 1)
 	want := desktop.UserNotification{ID: buildNotificationID(team, "huddle", "C0NOTE0001", "R0FAKECALL1"), Title: "Fake Workspace", Subtitle: "#general",
 		Body: "Ada is inviting you to a huddle in #general", Actions: []string{"Join", "Decline"}, CloseText: "Dismiss", Silent: true, Sound: "none"}
@@ -380,14 +380,14 @@ func testMacNotifierHuddleInvite(t *testing.T) {
 		t.Errorf("ACTION_0 (Join): joined %d, declined %d", joined, declined)
 	}
 
-	a.notifyActions(inv())
+	a.notifyActions(a.Core(), inv())
 	u = fc.waitShown(t, a, 2)
 	fc.respond(a, desktop.UserNotificationEvent{ID: u.ID, Kind: "action", Index: 1})
 	if joined != 1 || declined != 1 {
 		t.Errorf("ACTION_1 (Decline): joined %d, declined %d", joined, declined)
 	}
 
-	a.notifyActions(inv())
+	a.notifyActions(a.Core(), inv())
 	u = fc.waitShown(t, a, 3)
 	before := a.router.Current()
 	fc.respond(a, desktop.UserNotificationEvent{ID: u.ID, Kind: "close", Index: -1})

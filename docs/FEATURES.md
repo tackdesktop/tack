@@ -144,7 +144,7 @@
 | Zoom into a shared screen, and see it alone or over the whole display | 🧪 tried with a made-up pointer and keys |
 | Raised hand and reactions, both ways | 🧪 tried against a made-up call, not with Teams' own app |
 | The conversation beside the huddle, in its window | 🧪 drawn and measured in a test huddle |
-| Receive and decline a huddle | 🧪 |
+| Receive and decline a huddle, with any workspace in front | 🧪 |
 | A notice of every missed huddle | 🧪 reading the call log is checked |
 | A line in the conversation for each huddle, past ones too | 🧪 checked against a made-up call log |
 | The huddle's music while it rings | 🧪 |

@@ -599,7 +599,7 @@ func (a *App) sbKey(gtx layout.Context, e key.Event) {
 		gtx.Execute(key.FocusCmd{Tag: &s.filter.ed})
 	case "H":
 		if row != nil && row.kind == sbConv {
-			a.huddles().ShortcutToggle(row.key)
+			a.toggleHuddleIn(row.key)
 		}
 	}
 	a.Invalidate()

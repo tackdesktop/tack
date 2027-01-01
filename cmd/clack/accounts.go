@@ -983,6 +983,22 @@ func (p *accountPool) Core(key string) *core.App {
 	return nil
 }
 
+// slackFor is the Slack workspace in the pool that the picture at raw is of:
+// the one its address names, else any.
+func (p *accountPool) slackFor(raw string) (s session, ok bool) {
+	p.h.mu.Lock()
+	defer p.h.mu.Unlock()
+	for _, e := range p.entries {
+		if tack.is(e.s.creds) {
+			continue
+		}
+		if !ok || strings.Contains(raw, "/"+e.s.creds.Team+"-") {
+			s, ok = e.s, true
+		}
+	}
+	return s, ok
+}
+
 // Keys lists the background accounts' keys, sorted.
 func (p *accountPool) Keys() []string {
 	p.h.mu.Lock()

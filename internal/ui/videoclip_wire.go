@@ -33,7 +33,17 @@ func (a *App) RecordVideoClip(attach func(vclip.VideoFile), closed func()) {
 }
 
 // VideoClipOpen is whether its window is.
-func (a *App) VideoClipOpen() bool { return a.hud != nil && a.hud.ClipOpen() }
+func (a *App) VideoClipOpen() bool { return a.recording() != nil }
+
+// recording is the controller its window is of, nil for none.
+func (a *App) recording() *huddleui.Controller {
+	for _, h := range a.hud.controllers() {
+		if h.ClipOpen() {
+			return h
+		}
+	}
+	return nil
+}
 
 // stepAside and stepBack are the platform's: the window leaves the display that is
 // being recorded, and comes back.
@@ -76,7 +86,7 @@ func openClip(u string, off int64) (io.ReadCloser, media.Info, error) {
 
 // CloseVideoClip is composer.VideoClipHost's: the recording goes too.
 func (a *App) CloseVideoClip() {
-	if a.hud != nil {
-		a.hud.CloseClip()
+	if h := a.recording(); h != nil {
+		h.CloseClip()
 	}
 }

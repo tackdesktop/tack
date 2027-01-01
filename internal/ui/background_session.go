@@ -230,6 +230,7 @@ func (a *App) backgroundUnreadTotals(skipKey string) (mentions int, hasUnreads b
 // the switch itself waits until the foreground finishes starting.
 type pendingBGNav struct {
 	act           BGActivation
+	then          func() // what to do there, instead of opening act's target
 	at            time.Time
 	waitingSwitch bool
 }
@@ -260,18 +261,34 @@ func (a *App) OpenBackgroundNotification(act BGActivation) {
 		if a.winLive.Load() != nil {
 			a.Raise()
 		}
-		if a.isOpenAccount(act.Account) {
-			a.bgs.pendingNav = nil
-			a.openBGActivation(act)
-			return
-		}
-		if a.data != nil && a.data.starting() {
-			a.bgs.pendingNav = &pendingBGNav{act: act, at: time.Now(), waitingSwitch: true}
-			return
-		}
-		a.bgs.pendingNav = &pendingBGNav{act: act, at: time.Now()}
-		a.requestSwitch(act.Account)
+		a.inWorkspace(act, nil)
 	})
+}
+
+// inWorkspace opens act's target, or runs f when there is one, with act's
+// account in the window: at once when it is, else once it is switched to. UI
+// goroutine.
+func (a *App) inWorkspace(act BGActivation, f func()) {
+	p := &pendingBGNav{act: act, then: f, at: time.Now()}
+	if a.isOpenAccount(act.Account) {
+		a.bgs.pendingNav = nil
+		a.openPendingNav(p)
+		return
+	}
+	a.bgs.pendingNav = p
+	if a.data != nil && a.data.starting() {
+		p.waitingSwitch = true
+		return
+	}
+	a.requestSwitch(act.Account)
+}
+
+func (a *App) openPendingNav(p *pendingBGNav) {
+	if p.then != nil {
+		p.then()
+		return
+	}
+	a.openBGActivation(p.act)
 }
 
 // runQueuedBGSwitch starts a background notification switch that was queued
@@ -292,7 +309,7 @@ func (a *App) runQueuedBGSwitch(b *backend) {
 	p.waitingSwitch = false
 	if a.isOpenAccount(p.act.Account) {
 		a.bgs.pendingNav = nil
-		a.openBGActivation(p.act)
+		a.openPendingNav(p)
 		return
 	}
 	a.requestSwitch(p.act.Account)
@@ -321,7 +338,10 @@ func (a *App) consumePendingBGNav(b *backend) bool {
 		return false
 	}
 	a.bgs.pendingNav = nil
-	a.openBGActivation(p.act)
+	if p.then != nil && a.router.Current() == "" {
+		a.openDefault() // it may open nothing of its own
+	}
+	a.openPendingNav(p)
 	return true
 }
 
@@ -532,6 +552,7 @@ func (a *App) failWaitingDetach() {
 // background close (plugins' stop hooks can be slow, as in stop).
 func (b *backend) detachUI(a *App) {
 	a.tickler.CompareAndSwap(b.core, nil)
+	a.huddlesOf(b.core).Moved()
 	if b.unsub != nil {
 		b.unsub()
 	}

@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
@@ -26,33 +27,14 @@ func (a *App) SetHuddleListen(f func(channel string, hear func(huddle.Heard) str
 	a.hudListen = f
 }
 
-// CallHere starts channel's huddle, of the workspace that isn't Slack's;
-// otherwise runs when another workspace is the one showing. Any goroutine.
-func (a *App) CallHere(channel string, otherwise func()) {
-	a.Post(func() {
-		if c := a.Core(); c == nil || !c.NotSlack {
-			go otherwise()
-			return
-		}
-		a.huddles().Start(channel)
-	})
-}
-
-// huddles is the native huddle controller (internal/ui/huddleui): the
-// sidebar huddle bar, the header's huddle button and the huddle window.
-func (a *App) huddles() *huddleui.Controller {
-	if a.hud == nil {
-		huddleui.AppName = AppName
-		a.hud = huddleui.New(a)
-		if f := a.hudLine; f != nil {
-			a.hud.Tweak = func(o *huddle.Options) { o.Line, o.Listen = f, a.hudListen }
-		}
-		if s := a.opts.Service; s != nil {
-			a.hud.Assistant = s.ClaudeConv
-		}
-		a.hudLive.Store(a.hud)
+// CallIn starts channel's huddle in c's workspace, in front or not; otherwise
+// runs without it (nil: it isn't open). Any goroutine.
+func (a *App) CallIn(c *core.App, channel string, otherwise func()) {
+	if c == nil {
+		go otherwise()
+		return
 	}
-	return a.hud
+	a.Post(func() { a.huddlesOf(c).Start(channel) })
 }
 
 // sbHuddleSync asks core for new sections when the conversations with a
@@ -62,17 +44,17 @@ func (a *App) huddles() *huddleui.Controller {
 // The controller's Gen says cheaply whether anything moved. UI goroutine,
 // each sidebar frame.
 func (a *App) sbHuddleSync() {
-	if a.data == nil || a.hud == nil {
+	if a.data == nil {
 		return
 	}
-	s := &a.sidebar
-	g := a.hud.Gen()
-	if g == s.hudGen {
+	s, hud := &a.sidebar, a.huddles()
+	g := hud.Gen()
+	if g == s.hudGen && hud == s.hudOf {
 		return
 	}
-	s.hudGen = g
+	s.hudGen, s.hudOf = g, hud
 	ids := make([]string, 0, 4)
-	for id := range a.hud.HuddleChannels() {
+	for id := range hud.HuddleChannels() {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
@@ -86,7 +68,7 @@ func (a *App) sbHuddleSync() {
 // main window, and the huddle windows, which draw from the same cache.
 func (a *App) imagesReady() {
 	a.Invalidate()
-	if h := a.hudLive.Load(); h != nil {
+	for _, h := range a.hud.controllers() {
 		h.ImagesChanged()
 	}
 }
@@ -95,7 +77,7 @@ func (a *App) imagesReady() {
 // the window's bottom row while you're in a huddle: under the rail and
 // the workspace, which layoutShell and layoutBBM end above it.
 func (a *App) layoutHuddleDock(gtx layout.Context) {
-	hud := a.huddles()
+	hud := a.calling()
 	h := hud.DockHeight(gtx)
 	if h == 0 {
 		return
@@ -209,7 +191,15 @@ func (a *App) SupportsHuddles(ch string) bool { return a.huddles().SupportsHuddl
 
 // toggleHuddle is Cmd/Ctrl+Shift+H: leave the huddle you're in, else start
 // or join the one in the conversation on screen.
-func (a *App) toggleHuddle() { a.huddles().ShortcutToggle(a.router.Current().Channel()) }
+func (a *App) toggleHuddle() { a.toggleHuddleIn(a.router.Current().Channel()) }
+
+func (a *App) toggleHuddleIn(ch string) {
+	hud := a.huddles()
+	if c := a.calling(); c.Active() { // of another workspace: it is left
+		hud = c
+	}
+	hud.ShortcutToggle(ch)
+}
 
 // CopyText puts text on the clipboard at the next frame (huddleui's copy
 // huddle link answers off the UI goroutine).

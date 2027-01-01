@@ -120,7 +120,7 @@ func (a *App) halfDone() string {
 	switch {
 	case a.login != nil || a.intro != nil || a.data == nil:
 		return "nobody is signed in"
-	case a.inHuddle() || a.hud != nil && a.hud.ClipOpen():
+	case a.inHuddle() || a.VideoClipOpen():
 		return "in a huddle, or recording"
 	case a.dialogsOpen() || slackc.ModalOpen():
 		return "a dialog is open"

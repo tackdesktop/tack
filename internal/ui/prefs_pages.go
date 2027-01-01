@@ -204,7 +204,7 @@ func (p *prefsModal) notificationsPage(f *prefsForm) {
 	hmuted := p.prefBool("mute_huddle_sounds", false)
 	f.option("pref.mute_huddle_sounds", "Mute all huddle sounds from Slack", "", hmuted, false, func() { p.setPref("mute_huddle_sounds", !hmuted) })
 	if !hmuted {
-		f.selectBox("huddle_invite_sound_v2", "Notification sound (huddles)", soundName(p.prefStr("huddle_invite_sound_v2"), "Boop Plus"), true,
+		f.selectBox("huddle_invite_sound_v2", "Notification sound (huddles)", soundName(p.prefStr("huddle_invite_sound_v2"), huddleui.SoundLabel(huddleui.DefaultInviteSound)), true,
 			soundItems(huddleui.HuddleSounds, func(v string) { p.setPref("huddle_invite_sound_v2", v) }))
 	}
 	if runtime.GOOS == "darwin" { // MacAppearancePref

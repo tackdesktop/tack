@@ -339,6 +339,9 @@ func (b *backend) start(a *App) {
 			b.apply(a, snap)
 			applog.Mark("sidebar-live", fmt.Sprintf("%d convs", len(snap.Convs)))
 			b.booted = time.Now()
+			if b.core.NotSlack {
+				go a.huddlesOf(b.core).ReadyRing()
+			}
 			a.runQueuedDetach(b) // a detach queued while this workspace started (background_session.go)
 			a.runQueuedBGSwitch(b)
 			if a.data != b {
@@ -868,7 +871,7 @@ func (b *backend) wantsNotify(ch string, mention bool) bool {
 // handle applies one realtime event to the model.
 func (b *backend) handle(a *App, ev core.Event) {
 	if ev.Type == "huddle" {
-		a.huddles().Handle(ev)
+		a.huddlesOf(b.core).Handle(ev)
 	}
 	m := &b.m
 	changed := false
@@ -881,10 +884,8 @@ func (b *backend) handle(a *App, ev core.Event) {
 		if ev.Prefs != nil {
 			a.applyAccountPrefs(*ev.Prefs)
 			uipref.Set(*ev.Prefs)
-			if a.hud != nil {
-				go a.hud.PrefsChanged() // the global mute shortcut, the lounge music
-			}
-			a.updateDock() // mac_ssb_bullet
+			go a.huddlesOf(b.core).PrefsChanged() // the global mute shortcut, the lounge music
+			a.updateDock()                        // mac_ssb_bullet
 		}
 		// core's sidebar rules read sidebar_behavior, channel_sort,
 		// boost_mentions…: rebuild the sections from a fresh snapshot

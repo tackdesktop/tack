@@ -535,8 +535,12 @@ func (a *App) endSession(keepRoute bool) {
 	composer.CloseClips()   // a recording in progress goes, never into the next account
 	a.CloseSplit()          // its conversations are the account's views
 	if a.data != nil {
+		c := a.data.core
+		a.huddlesOf(c).Moved()
 		_ = a.data.stop()
 		a.data = nil
+		a.hud.front, a.hud.of = nil, nil
+		a.ReleaseHuddles(c)
 	}
 	a.resetSessionViews(keepRoute)
 }

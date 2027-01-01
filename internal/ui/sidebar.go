@@ -18,6 +18,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -134,6 +135,7 @@ type sidebarState struct {
 	// the huddles the rows were built for (huddle_wire.go sbHuddleSync):
 	// the controller's Gen when last checked and its HuddleChannels then
 	hudGen uint64
+	hudOf  *huddleui.Controller
 	hudKey string
 }
 
@@ -441,10 +443,10 @@ func (a *App) layoutSidebarNative(gtx layout.Context, p slackc.Props) layout.Dim
 	}
 
 	// scrolling list
-	barH := a.huddles().BarHeight(gtx) // the huddle bar sits under the list
+	barH := a.calling().BarHeight(gtx) // the huddle bar sits under the list
 	if barH > 0 {
 		at(gtx, image.Pt(0, sz.Y-barH), image.Pt(sz.X, barH), func(gtx layout.Context) layout.Dimensions {
-			return a.huddles().LayoutBar(gtx, a.th)
+			return a.calling().LayoutBar(gtx, a.th)
 		})
 	}
 	orgH := 0 // organize mode's OrganizeModeMenu, under the list (sidebar_organize.go)

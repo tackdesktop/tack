@@ -817,7 +817,7 @@ func testToastsCarryTheAccountKey(t *testing.T) {
 	notes := map[string]*desktopNote{
 		"message": a.messageNote(ch, wsRouteTS, ""),
 		"plain":   a.plainNote(),
-		"huddle":  a.huddleNote(huddleui.Notification{Channel: ch, Title: "Huddle"}),
+		"huddle":  a.huddleNote(a.Core(), huddleui.Notification{Channel: ch, Title: "Huddle"}),
 		"saved":   a.savedNote(&core.SavedItem{ItemType: "message", Channel: ch, TS: wsRouteTS}),
 	}
 	for kind, n := range notes {

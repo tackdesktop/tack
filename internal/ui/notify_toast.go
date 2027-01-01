@@ -61,6 +61,9 @@ type desktopNote struct {
 	// Activated runs when the toast or one of its buttons is clicked (any
 	// goroutine; nil: nothing happens).
 	Activated func(toastActivation)
+	// anywhere: its buttons do what they say with any workspace in front (a
+	// huddle's: huddle_workspaces.go).
+	anywhere bool
 	// pushChecked: the message path applied the conversation's
 	// desktop_push_enabled (notePushOn), which may turn its notifications
 	// on with the global switch off; textChecked: it wrote the body with

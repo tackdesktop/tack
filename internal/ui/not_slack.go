@@ -334,10 +334,8 @@ func (p *prefsModal) audioDevices(f *prefsForm) {
 	}
 	set := func(mic, out string, speakers bool) {
 		huddle.SelectAudioDevices(mic, out)
-		if p.a.hud != nil {
-			if s := p.a.hud.Session(); s != nil {
-				s.SwitchAudio(speakers, !speakers)
-			}
+		if s := p.a.inCall(); s != nil {
+			s.SwitchAudio(speakers, !speakers)
 		}
 		p.a.Invalidate()
 	}
@@ -363,10 +361,8 @@ func (p *prefsModal) cameraDevice(f *prefsForm) {
 	for i, d := range ds {
 		items = append(items, MenuItem{Label: d.Name, Radio: true, Checked: i == used, Do: func() {
 			huddle.SelectCamera(d.ID)
-			if p.a.hud != nil {
-				if s := p.a.hud.Session(); s != nil {
-					s.SwitchCamera()
-				}
+			if s := p.a.inCall(); s != nil {
+				s.SwitchCamera()
 			}
 			p.a.Invalidate()
 		}})

@@ -317,10 +317,8 @@ type App struct {
 	mu      sync.Mutex
 	pending []func()
 
-	// hud, for the image cache's goroutines (imagesReady, huddle_wire.go)
-	hudLive atomic.Pointer[huddleui.Controller]
-	aside   atomic.Bool                            // the window is out of a recording's way (videoclip_wire.go)
-	hudWin  atomic.Pointer[huddleui.WindowLayouts] // huddle_wire.go
+	aside  atomic.Bool                            // the window is out of a recording's way (videoclip_wire.go)
+	hudWin atomic.Pointer[huddleui.WindowLayouts] // huddle_wire.go
 	// tickler is the session's core for the presence tickles of any
 	// goroutine (presence_activity.go): backend.start sets it, stop clears it
 	tickler atomic.Pointer[core.App]
@@ -428,7 +426,7 @@ type App struct {
 	updProgressEvery time.Duration                    // tests: the progress throttle (default updateProgressEvery)
 	hudLine          func(channel string) huddle.Line // SetHuddleLine
 	hudListen        func(channel string, hear func(huddle.Heard) string) (huddle.Listener, error)
-	hud              *huddleui.Controller      // the native huddle (huddle_wire.go)
+	hud              hudSet                    // the native huddles (huddle_workspaces.go)
 	hudOrigin        map[string]*originTracker // headers' huddle buttons by channel (caret menus)
 	ccStopping       map[string]bool           // code channels whose agent is being stopped (codechannel.go)
 	ccPending        map[string]bool           // context bar actions in flight, "channel:key"
@@ -778,8 +776,8 @@ func (a *App) Run() error {
 			a.closeVideos()       // no sound after the window is gone (video.go)
 			composer.CloseClips() // nor a microphone recording a clip
 			a.shutdownIntro()     // the introduction's preview renderer and its folder (intro_preview.go)
-			if a.hud != nil {
-				a.hud.Close() // leave the huddle cleanly (Chime LEAVE)
+			for _, h := range a.hud.controllers() {
+				h.Close() // leave the huddle cleanly (Chime LEAVE)
 			}
 			if a.winSaveDue { // a move or resize savePrefsSoon hasn't written yet
 				a.savePrefs()
@@ -1186,7 +1184,7 @@ func (a *App) layoutShell(gtx layout.Context) image.Rectangle {
 		sbW = 0
 	}
 	demoH := a.demoBannerHeight(gtx)     // `clack demo` (demo_banner.go)
-	dockH := a.huddles().DockHeight(gtx) // the huddle bar's row (huddle_wire.go)
+	dockH := a.calling().DockHeight(gtx) // the huddle bar's row (huddle_wire.go)
 	ws := image.Rect(railW, navH+demoH, sz.X-inset, sz.Y-inset-dockH)
 	wsFull := ws
 	// Slack's split view takes the workspace's right end (split.go)

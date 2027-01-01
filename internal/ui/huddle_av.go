@@ -23,8 +23,8 @@ func (a *App) HuddleAudioPrefs() (agc, ns bool) {
 func (a *App) setHuddleAudio(agc, ns bool) {
 	a.prefs.HuddleAGC, a.prefs.HuddleNS = &agc, ns
 	a.savePrefs()
-	if a.hud != nil {
-		a.hud.SetMicProcessing(agc, ns)
+	for _, h := range a.hud.controllers() {
+		h.SetMicProcessing(agc, ns)
 	}
 	a.Invalidate()
 }
@@ -74,8 +74,8 @@ func (a *App) toggleHuddleBlur() {
 func (a *App) SetHuddleVideoEffect(e huddle.VideoEffect) {
 	a.prefs.HuddleVideoEffect = string(e)
 	a.savePrefs()
-	if a.hud != nil {
-		a.hud.SetVideoEffect(e)
+	for _, h := range a.hud.controllers() {
+		h.SetVideoEffect(e)
 	}
 	a.Invalidate()
 }

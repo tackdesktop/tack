@@ -2,6 +2,13 @@
 
 ## 0.9.29
 
+**Huddles**
+
+- Somebody calling you in Teams rings. Their window came up in silence: Slack's server gives everybody a sound for this, and Teams has no such thing. It is **Boop Plus**, as Slack's, until you choose another in Preferences, **Notifications**.
+- With a Slack workspace in front, somebody calling in Teams rings and has their window and notification, as in Slack. Nothing happened, and you only saw it as a missed call. Answering leaves you where you are.
+- The huddle you're in goes on when you look at another workspace, with its bar, its people and its conversation. Their names were lost, and the bar was of a conversation that isn't there. **Go to** the conversation brings its workspace to the front.
+- You are in one huddle at a time: starting one in a workspace leaves the one of another.
+
 **Sidebar**
 
 - The calendar, your calls and Claude can be favorites, go into your sections and be left unread, as any other conversation. The menu had it, and it failed. Where they are is kept on this computer.

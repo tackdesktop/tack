@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
 )
@@ -74,5 +76,46 @@ func TestHuddleChatPanel(t *testing.T) {
 	render(t, "window-chat-again", W, H, func(gtx C) { e.w.layout(gtx) })
 	if e.w.chat.comp != nil || e.w.moreBtn != bar {
 		t.Error("it stayed")
+	}
+}
+
+// The workspace comes to the front or leaves it, which drops what its
+// conversations have (messages.ForgetCore, composer.ForgetCore): the panel's
+// starts again, with what was being written.
+func TestHuddleChatOutlivesTheSwitch(t *testing.T) {
+	const W, H = 960, 600
+	fs, err := fakeslack.Start(fakeslack.Small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fs.Close() })
+	e, _ := windowShotEnv(t, false, 2)
+	app := e.h.app
+	app.C = slack.New(fs.Creds())
+	app.ServeOffline()
+	e.w.toggleChat()
+	lay := func() { render(t, "window-chat-moved", W, H, func(gtx C) { e.w.layout(gtx) }) }
+	lay()
+	was := e.w.chat.comp
+	if was == nil {
+		t.Fatal("no field")
+	}
+	was.TypeText("chego em cinco minutos")
+	lay()
+	e.c.mu.Lock()
+	e.c.win = e.w
+	e.c.mu.Unlock()
+	e.c.Moved()
+	messages.ForgetCore(app)
+	composer.ForgetCore(app)
+	got := ""
+	for end := time.Now().Add(10 * time.Second); got == "" && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		lay()
+		if c := e.w.chat.comp; c != nil && c != was {
+			got = c.DocText()
+		}
+	}
+	if got != "chego em cinco minutos" {
+		t.Errorf("the field has %q", got)
 	}
 }

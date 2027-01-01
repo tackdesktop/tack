@@ -192,17 +192,37 @@ type ringState struct {
 }
 
 // InviteSound is the file an invite would ring with now ("" = silent):
-// huddle_invite_sound_v2, unless mute_huddle_sounds.
+// huddle_invite_sound_v2, unless mute_huddle_sounds. Slack's server gives
+// everybody a value; a workspace without that server has DefaultInviteSound
+// until another is chosen.
 func (c *Controller) InviteSound() string {
 	app := c.h.Core()
 	if app == nil || app.PrefBool("mute_huddle_sounds", false) {
 		return ""
 	}
-	f := app.PrefString("huddle_invite_sound_v2")
-	if f == "none" {
+	switch f := app.PrefString("huddle_invite_sound_v2"); {
+	case f == "none":
 		return ""
+	case f == "" && app.NotSlack:
+		return DefaultInviteSound
+	default:
+		return f
 	}
-	return f
+}
+
+// DefaultInviteSound is Boop Plus, which Preferences shows for no choice.
+const DefaultInviteSound = "boop_remix.mp3"
+
+// ReadyRing has the invite's sound on this computer before anybody calls: the
+// first ring would wait for it. Any goroutine.
+func (c *Controller) ReadyRing() {
+	cdn, ok := slackSounds[c.InviteSound()]
+	if !ok || c.Ring != nil || PlayHook != nil || hush() {
+		return
+	}
+	if _, err := soundBytes(cdn); err != nil && !errors.Is(err, tlsfp.ErrNotLoopback) { // synth is at hand
+		log.Printf("huddle: invite sound: %v", err)
+	}
 }
 
 // ringInvite plays the invite sound once, through Slack's

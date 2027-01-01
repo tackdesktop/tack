@@ -84,7 +84,7 @@ func (a *App) animReady() {
 	case a.inval <- struct{}{}:
 	default: // one is already queued; it covers this one
 	}
-	if h := a.hudLive.Load(); h != nil {
+	for _, h := range a.hud.controllers() {
 		a.hudPings.Add(1)
 		h.ImagesChanged()
 	}

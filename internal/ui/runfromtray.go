@@ -107,7 +107,7 @@ func (a *App) closeToTray() bool {
 	if a.quitting.Load() { // app.isQuitting: Quit Clack, File > Quit, an update's restart
 		return false
 	}
-	if a.hud != nil && !a.hud.LeaveClip() { // no camera stays on behind a window that isn't there
+	if h := a.recording(); h != nil && !h.LeaveClip() { // no camera stays on behind a window that isn't there
 		return true
 	}
 	t := a.trayIcon()

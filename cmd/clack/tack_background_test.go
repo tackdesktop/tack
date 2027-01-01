@@ -33,7 +33,8 @@ func TestTeamsBehindSlack(t *testing.T) {
 		}
 		return poolBuild(l.hub)(c)
 	}
-	if _, _, err := l.hub.signIn(build, poolDeskCreds(1), true); err != nil {
+	front, _, err := l.hub.signIn(build, poolDeskCreds(1), true)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -49,6 +50,12 @@ func TestTeamsBehindSlack(t *testing.T) {
 				}
 			}
 		}, func(string) {}, func(string) {})
+	calls := make(chan core.Event, 100)
+	mons.onHuddle = func(c *core.App, ev core.Event) {
+		if c.NotSlack && ev.Name == "huddle_invite" {
+			calls <- ev
+		}
+	}
 	bg, err := newBackgroundSessions(bgDeps{Pool: p, Saved: l.hub.accounts, Blocked: l.hub.blocks, Build: build,
 		Prepare: func(session) {}, Activate: func(s session) { s.c.FlushSession() }, SetRealtime: setSessionRealtime,
 		Boot: func(ctx context.Context, s session) error {
@@ -93,5 +100,41 @@ func TestTeamsBehindSlack(t *testing.T) {
 	case <-counts:
 	case <-time.After(5 * time.Second):
 		t.Error("nothing was counted")
+	}
+
+	// somebody calling there is told to the window (ui.App.BackgroundHuddle)
+	r.bridge.Session().FS.PushHuddleInvite(dm, "R0BEHIND01", who)
+	select {
+	case ev := <-calls:
+		if !strings.Contains(string(ev.Raw), dm) {
+			t.Errorf("the call: %s", ev.Raw)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("a call from Teams wasn't told")
+	}
+
+	// the pictures of who is in it come from Teams, with Slack in front, and
+	// Slack's from Slack with Teams in front
+	c, err := r.bridge.Session().NewClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := svc.User(who)
+	if u.Avatar == "" {
+		t.Fatal("nobody's picture")
+	}
+	if b, err := pictures(front, p.slackFor)(t.Context(), u.Avatar); err != nil || len(b) == 0 {
+		t.Errorf("a Teams picture with Slack in front: %d bytes, %v", len(b), err)
+	}
+	if _, ok := p.slackFor("https://files.slack.com/files-pri/T1-F1/a.png"); ok {
+		t.Error("Teams was taken for a Slack workspace")
+	}
+	asked := 0
+	none := func(string) (session, bool) { asked++; return session{}, false }
+	teamsFront := pictures(session{c: c, creds: r.creds}, none)
+	_, _ = teamsFront(t.Context(), "https://ca.slack-edge.com/T1-U1-abc-72")
+	_, _ = teamsFront(t.Context(), u.Avatar)
+	if asked != 1 {
+		t.Errorf("Slack was asked for %d pictures, want its own", asked)
 	}
 }

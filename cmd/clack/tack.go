@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -496,13 +497,46 @@ func (t *tackRun) session(cacheDir string) session {
 	return session{c: c, svc: svc, st: st, creds: t.creds, dir: dir}
 }
 
-// pictures loads the pictures session s shows. All of Teams' come through the
-// bridge, the standard emoji too: their address is a public one, which would
-// send them to the network, where Tack asks for nothing.
-func pictures(s session) imgcache.Fetcher {
-	if tack.is(s.creds) {
-		return tack.fetch
+// pictures loads the pictures session s shows, and those of a huddle of a
+// workspace behind it, which slack finds (nil for none). All of Teams' come
+// through the bridge, the standard emoji too: their address is a public one,
+// which would send them to the network, where Tack asks for nothing.
+func pictures(s session, slack func(raw string) (session, bool)) imgcache.Fetcher {
+	teams, own := tack.is(s.creds), slackPictures(s)
+	return func(ctx context.Context, raw string) ([]byte, error) {
+		switch {
+		case teams && slack != nil && slackPicture(raw):
+			if s, ok := slack(raw); ok {
+				return slackPictures(s)(ctx, raw)
+			}
+			fallthrough
+		case teams, tack.serves(raw):
+			return tack.fetch(ctx, raw)
+		}
+		return own(ctx, raw)
 	}
+}
+
+// slackPicture is somebody's picture or a file in a Slack workspace. The
+// standard emoji have a Slack address too, and come from this computer.
+func slackPicture(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" {
+		return false
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "avatars.slack-edge.com", "ca.slack-edge.com", "secure.gravatar.com", "emoji.slack-edge.com", "files.slack.com":
+		return true
+	}
+	return false
+}
+
+// serves reports whether raw is a picture of Teams', at the bridge's address.
+func (t *tackRun) serves(raw string) bool {
+	return t != nil && t.bridge != nil && strings.HasPrefix(raw, t.bridge.Session().FS.URL)
+}
+
+func slackPictures(s session) imgcache.Fetcher {
 	return imgcache.SessionFetch(s.c.CredentialsOK, func(ctx context.Context, raw string) ([]byte, error) {
 		b, _, err := s.svc.Fetch(ctx, raw)
 		return b, err
@@ -614,11 +648,12 @@ func (t *tackRun) signedIn() {
 	}
 }
 
-// ready is called once the window has its first workspace.
-func (t *tackRun) ready(a *ui.App) {
+// ready is called once the window has its first workspace; open is Teams', in
+// front or not, nil without it.
+func (t *tackRun) ready(a *ui.App, open func() *core.App) {
 	a.SetHuddleLine(t.bridge.Line)
 	a.SetHuddleListen(t.bridge.Hear)
-	t.bridge.StartCall = a.CallHere
+	t.bridge.StartCall = func(ch string, otherwise func()) { a.CallIn(open(), ch, otherwise) }
 	desktop.OnShare(func(text, path string) {
 		a.Raise()
 		if path != "" {

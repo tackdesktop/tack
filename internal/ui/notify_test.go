@@ -604,7 +604,7 @@ func testHuddleAlertsRunTheHooks(t *testing.T) {
 	hookThunks(t, e, "showHuddleNotification", "showHuddleMissedNotification", "showHuddleRecommendNotification")
 	alert := func(ch, body string, n huddleui.Notification) {
 		n.Channel, n.Body, n.PlainBody, n.User, n.Call = ch, body, body, "U0FAKEUSER1", "R0FAKECALL1"
-		e.a.notifyActions(n)
+		e.a.notifyActions(e.a.Core(), n)
 	}
 	alert("C0HUSH00001", "a dropped invite", huddleui.Notification{})
 	alert("C0VEIL00001", "Ada is inviting you to a huddle", huddleui.Notification{Subtitle: "#synthetic"})
@@ -4176,7 +4176,7 @@ func testToastHuddleInvite(t *testing.T) {
 	}
 	join := func() { joined++ }
 	two := []huddleui.NotifyAction{{Key: "Dismiss", Label: "Dismiss"}, {Key: "Join", Label: "Join", URI: "slack://huddle?id=D0NOTE0001&team=" + team, Do: join}}
-	a.notifyActions(inv(two))
+	a.notifyActions(a.Core(), inv(two))
 	n := rec.wait(t, a, 1)
 	if n.Title != "" || n.Body != "Ada is inviting you to a huddle" || !strings.HasPrefix(n.Msg, "huddle_D0NOTE0001_") || n.ID != team+"_"+n.Msg {
 		t.Errorf("the invite's note: %+v", n)
@@ -4199,7 +4199,7 @@ func testToastHuddleInvite(t *testing.T) {
 
 	ca.SetExperimentGroup("desktop_notification_actions", "on")
 	three := append(two, huddleui.NotifyAction{Key: "Decline", Label: "Decline"})
-	a.notifyActions(inv(three))
+	a.notifyActions(a.Core(), inv(three))
 	n = rec.wait(t, a, 2)
 	if want := buildNotificationID(team, "huddle", "D0NOTE0001", "R0FAKECALL1"); n.ID != want {
 		t.Errorf("id %q, want %q", n.ID, want)

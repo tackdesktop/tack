@@ -555,6 +555,7 @@ func runClient(run clientRun) {
 		log.Printf("background: OS notification sink unavailable: %v", bgSinkErr)
 	}
 	bgw.mons = newBGMonitors(bgSink, bgRoutes, a.BackgroundNotifyGate(), a.NotificationLedger(), a.SetBackgroundUnread, a.ClearBackgroundUnread, func(key string) {
+		a.ReleaseHuddles(pool.Core(key))
 		a.PurgeNotificationAccount(pool.Core(key))
 		a.ClearBackgroundUnread(key)
 		if bgw.bg != nil {
@@ -564,6 +565,7 @@ func runClient(run clientRun) {
 			log.Printf("background: %s signed out: %v", key, err)
 		}
 	})
+	bgw.mons.onHuddle = a.BackgroundHuddle
 	if bg, err := newBackgroundSessions(bgDeps{
 		Pool:        pool,
 		Saved:       hub.accounts,
@@ -611,7 +613,7 @@ func runClient(run clientRun) {
 	// before Attach starts the backend so SetRealtime never overrides them.
 	attach := func(s session) {
 		images.SetDir(filepath.Join(s.dir, "img"))
-		images.SetFetcher(pictures(s))
+		images.SetFetcher(pictures(s, pool.slackFor))
 		bgw.noteForeground(s)
 		a.Attach(s.svc, cacheDir)
 		startBackground(s)
@@ -675,7 +677,7 @@ func runClient(run clientRun) {
 		a.SetLogin(login)
 	}
 	if tack != nil {
-		tack.ready(a)
+		tack.ready(a, func() *core.App { return bgw.coreFor(tack.key()) })
 	}
 	applog.Mark("attached", "")
 	if link != "" {
@@ -1330,6 +1332,7 @@ type bgMonitors struct {
 	onUnread    func(string, core.UnreadSummary)
 	clearUnread func(string)
 	signedOut   func(key string)
+	onHuddle    func(*core.App, core.Event) // ui.App.BackgroundHuddle
 }
 
 func newBGMonitors(
@@ -1401,6 +1404,7 @@ func (m *bgMonitors) start(key string, s session) error {
 		Gate:     gate,
 		Ledger:   m.ledger,
 		OnUnread: m.onUnread,
+		Huddle:   m.onHuddle,
 		OnLifecycle: func(ev ui.BGLifecycle) {
 			switch ev.State {
 			case ui.BGAccountSignedOut:

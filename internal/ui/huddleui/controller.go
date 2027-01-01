@@ -79,6 +79,9 @@ type Controller struct {
 	Tweak func(*huddle.Options)
 	// Assistant is the conversation to ask about the call in, "" for none.
 	Assistant func() string
+	// Others are the Controllers of the other workspaces (workspaces.go), nil
+	// with one. Any goroutine.
+	Others func() []*Controller
 	// NoWindow keeps the huddle window shut (tests: no display).
 	NoWindow bool
 	// Ring plays one of Slack's sounds by file name (the
@@ -306,10 +309,14 @@ func (c *Controller) toastFor(text, icon string, ms int) {
 }
 
 // Start starts or joins the huddle in channel (a channel or DM id). If
-// you're in another huddle you leave it first, like Slack.
+// you're in another huddle, of any workspace, you leave it first, like Slack.
 func (c *Controller) Start(channel string) {
 	c.noteMainTheme(c.h.Theme()) // the window opens in your theme (window_theme.go)
 	c.clearInvite(channel)       // the orchestrator's start: clearInviteForChannelId first
+	if o := c.joiningElsewhere(); o != nil {
+		o.OpenWindow()
+		return
+	}
 	c.mu.Lock()
 	if c.joining != "" || (c.s != nil && c.s.Channel() == channel) {
 		c.mu.Unlock()
@@ -333,6 +340,7 @@ func (c *Controller) Start(channel string) {
 		if old != nil {
 			c.leave(old)
 		}
+		c.leaveOthers()
 		c.OpenWindow()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
