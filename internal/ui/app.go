@@ -34,6 +34,7 @@ import (
 	"github.com/some-du6e/clack/internal/agenda"
 	"github.com/some-du6e/clack/internal/applog"
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/desktop"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/slack"
@@ -146,6 +147,16 @@ type Options struct {
 	// downloaded update applies on quit, so a Clack that's quit and
 	// opened again runs it instead of downloading it once more.
 	InstallUpdateOnQuit func(u UpdateInfo) error
+	// InstallUpdateIdle is InstallUpdate with nobody at the computer: the
+	// new version starts without coming to the front, and with no window
+	// when hidden (update_idle.go). Nil: it isn't offered.
+	InstallUpdateIdle func(u UpdateInfo, hidden bool) error
+	// QuietStart is how such a version was started: desktop.QuietShown or
+	// QuietHidden.
+	QuietStart string
+	// Busy is whether the service is in the middle of something that ends
+	// with the app.
+	Busy func() bool
 	// UpdateDialog checks at every launch, and asks to restart as soon as an
 	// update has downloaded; Slack only puts a dot on Help.
 	UpdateDialog bool
@@ -401,6 +412,7 @@ type App struct {
 	bloodAwake       bool                       // it started: Clack is quitting
 	bloodOmen        string                     // the card's status line
 	winMode          app.WindowMode             // the last ConfigEvent's (runFromTray leaves full screen first)
+	windowOut        bool                       // the window is closed or minimized: nothing was drawn since (update_idle.go)
 	winPlace         bool                       // Gio places the window here (Windows, macOS): mainWindowSettings keeps its bounds (winbounds.go)
 	winSaveDue       bool                       // mainWindowSettings changed since ui.json was last written
 	winOpened        image.Rectangle            // where mainWindowPlace opened the window (logs, tests)
@@ -727,6 +739,11 @@ func (a *App) Run() error {
 	// the window's place (above): a.winPlace and a.winOpened are set once
 	// this receives
 	a.win.Option(<-place...)
+	if a.opts.QuietStart == desktop.QuietHidden {
+		log.Print("ui: started again with no window, as it was")
+		a.win.Option(app.StartHidden(true))
+		a.windowOut = true
+	}
 	if a.startHidden() { // Keep in Background after a login launch (tray.go)
 		log.Print("ui: launched on login: the window stays in the notification area (Keep in Background)")
 		a.win.Option(app.StartHidden(true))
@@ -794,6 +811,7 @@ func (a *App) Run() error {
 			applog.Mark("config", "")
 			a.layoutDue.Store(true)
 			a.winMode = e.Config.Mode
+			a.windowOut = a.windowOut || e.Config.Mode == app.Minimized
 			a.noteWindowPlace(e.Config) // mainWindowSettings (winbounds.go)
 			if e.Config.Focused && !a.focused {
 				a.nudgeUpdates()       // back from sleep, often: is a check due?
@@ -817,6 +835,7 @@ func (a *App) Run() error {
 			a.drainIdle()
 		case app.FrameEvent:
 			t0 := time.Now()
+			a.windowOut = false
 			if !a.frameEvented {
 				a.frameEvented = true
 				applog.Mark("frame-event", "")

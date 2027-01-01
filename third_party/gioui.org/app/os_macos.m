@@ -902,6 +902,8 @@ void gio_viewSetHandle(CFTypeRef viewRef, uintptr_t handle) {
 	}
 }
 
+int gio_launchInactive = 0; // Clack patch (CLACK_PATCHES.md §74)
+
 @implementation GioAppDelegate
 // Clack patch (CLACK_PATCHES.md §56): the startup timeline's point
 - (void)applicationWillFinishLaunching:(NSNotification *)aNotification {
@@ -909,7 +911,9 @@ void gio_viewSetHandle(CFTypeRef viewRef, uintptr_t handle) {
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-	[NSApp activateIgnoringOtherApps:YES];
+	if (!gio_launchInactive) { // Clack patch (CLACK_PATCHES.md §74)
+		[NSApp activateIgnoringOtherApps:YES];
+	}
 	gio_onLaunchActivated(); // Clack patch (CLACK_PATCHES.md §56): the windows asked for during the launch open now
 }
 // Clack patch (CLACK_PATCHES.md §56): the stub menu's Quit (gio_main)

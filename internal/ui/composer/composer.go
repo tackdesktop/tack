@@ -330,6 +330,7 @@ func NewEdit(h Host, m core.Message, onDone func()) *Composer {
 	mm := m
 	c.edit = &mm
 	c.init()
+	noteEdit(c)
 	var r AtomResolver
 	if c.api.a != nil {
 		r = c.api.resolver()

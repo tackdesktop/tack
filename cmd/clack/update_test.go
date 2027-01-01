@@ -151,3 +151,29 @@ func testUpdateCLIUpToDateTouchesNoConfig(t *testing.T) {
 		t.Error("wantsUpdateCLI")
 	}
 }
+
+// An idle computer's install is also of what was staged, and only where the app
+// starts again without coming to the front.
+func TestInstallIdle(t *testing.T) {
+	info := ui.UpdateInfo{Tag: "v9.9.9"}
+	for _, c := range []struct {
+		name string
+		kind desktop.InstallKind
+		plan *desktop.Plan
+	}{
+		{"nothing staged", desktop.KindMacApp, nil},
+		{"another kind", desktop.KindAppImage, &desktop.Plan{Relaunch: []string{"/usr/bin/open", "/A.app"}}},
+		{"it would come to the front", desktop.KindMacApp, &desktop.Plan{Relaunch: []string{"/A.app/Contents/MacOS/tack"}}},
+	} {
+		u := &updates{inst: desktop.Install{Kind: c.kind}, plans: map[string]desktop.Plan{}}
+		if c.plan != nil {
+			u.plans[info.Tag] = *c.plan
+		}
+		if err := u.installIdle(info, false); !errors.Is(err, errNotOnQuit) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if _, kept := u.plans[info.Tag]; kept != (c.plan != nil) {
+			t.Errorf("%s: it isn't there for quitting any more", c.name)
+		}
+	}
+}

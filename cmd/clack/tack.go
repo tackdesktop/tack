@@ -525,6 +525,7 @@ func (t *tackRun) options(o *ui.Options) error {
 	o.HelpURL, o.ReleasesURL = "https://tackdesktop.github.io/", "https://github.com/tackdesktop/tack/releases"
 	if t.browser != nil {
 		o.Service = service{t}
+		o.Busy = t.bridge.Busy
 		o.Agenda = t.bridge.Agenda()
 	}
 	// a language is a public file of Slack's: asked for once, when chosen,
@@ -576,6 +577,9 @@ func (t *tackRun) options(o *ui.Options) error {
 	u.dl.Transport = desktop.UpdateTransport()
 	o.CheckUpdate, o.DownloadUpdate, o.InstallUpdate = u.check, u.download, u.install
 	o.InstallUpdateOnQuit, o.UpdateDialog, o.ShowVersion = u.installOnQuit, true, true
+	if quietKind(u.inst.Kind) && desktop.UpdateUnsupported(u.inst) == "" {
+		o.InstallUpdateIdle = u.installIdle
+	}
 	return nil
 }
 

@@ -43,7 +43,7 @@ func (w *Window) Hide() bool {
 // show: false that nothing shows yet (Slack's main window when Launch on
 // Login started it and Launch Control says Keep in Background). It draws
 // no frames and takes no focus until Perform(system.ActionRaise) shows it.
-// Windows only; elsewhere the window shows as usual. It only takes effect
+// Windows and macOS (CLACK_PATCHES.md §74); elsewhere the window shows as usual. It only takes effect
 // when the window is created.
 func StartHidden(enabled bool) Option {
 	return func(_ unit.Metric, cnf *Config) {

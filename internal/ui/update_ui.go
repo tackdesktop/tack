@@ -266,10 +266,11 @@ const updateQuiet = 4 * time.Second
 // offerUpdate opens the dialog by itself once an update has downloaded
 // (Options.UpdateDialog), once per release: Not Now leaves the Help dot, and
 // the update goes in on quit. It waits while the viewer types, is in a
-// huddle or has another dialog open.
+// huddle or has another dialog open, and doesn't come for one that goes in by
+// itself (update_idle.go).
 func (a *App) offerUpdate(gtx layout.Context) {
 	u := &a.update
-	if !a.opts.UpdateDialog || u.phase != updReady || u.offered == u.info.Tag {
+	if !a.opts.UpdateDialog || u.phase != updReady || u.offered == u.info.Tag || a.idleUpdates() && a.prefs.UpdateIdleTried != u.info.Tag {
 		return
 	}
 	if a.login != nil || a.intro != nil || a.inHuddle() || a.overlayOpen() || slackc.ModalOpen() {

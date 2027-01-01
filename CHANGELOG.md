@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.26
+
+**The app**
+
+- **Update when the computer is idle**, in Preferences, **Advanced**: for who never closes Tack. A new version that has downloaded goes in by itself after ten minutes with nobody at the keyboard, and Tack is back where it was: its window behind the others, or none if it was closed. It never does it during a huddle or a recording, with a dialog or a message being changed open, or with something still on its way. It is off until you turn it on.
+
 ## 0.9.25
 
 **People**

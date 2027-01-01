@@ -54,6 +54,11 @@ type prefs struct {
 	// NoUpdateDownload turns off "Download updates automatically" (on by
 	// default): a newer release then only shows its release page.
 	NoUpdateDownload bool `json:"no_update_download,omitempty"`
+	// UpdateIdle restarts into a downloaded update while nobody is at the
+	// computer, and UpdateIdleTried is the last one that was tried so
+	// (update_idle.go).
+	UpdateIdle      bool   `json:"update_idle,omitempty"`
+	UpdateIdleTried string `json:"update_idle_tried,omitempty"`
 	// DownloadPath is Preferences > Advanced > Download location (Slack's
 	// desktop setting PrefSSBFileDownloadPath; "": ~/Downloads), and
 	// DownloadAsk its "Choose location for each download" (the path

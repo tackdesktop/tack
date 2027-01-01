@@ -255,6 +255,10 @@ type updateState struct {
 	offered  string // the tag whose dialog came up, by itself or not (offerUpdate)
 	box      Overlay
 	boxTitle string
+	// idling: somebody waits for the computer to be idle, and idleWhy is
+	// what it was last in the middle of then (update_idle.go).
+	idling  bool
+	idleWhy string
 	// quit closes Clack after a successful InstallUpdate (tests replace it).
 	quit func()
 }
@@ -331,6 +335,7 @@ func (a *App) startUpdateDownload(force bool) {
 				return
 			}
 			u.phase, u.dlErr = updReady, ""
+			a.watchIdle()
 			a.Invalidate()
 		})
 	}()

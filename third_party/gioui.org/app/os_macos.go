@@ -134,6 +134,14 @@ static void makeKeyAndOrderFront(CFTypeRef windowRef) {
 	}
 }
 
+// orderFront is a Clack patch (CLACK_PATCHES.md §74): behind the active app.
+static void orderFront(CFTypeRef windowRef) {
+	@autoreleasepool {
+		NSWindow* window = (__bridge NSWindow *)windowRef;
+		[window orderFront:nil];
+	}
+}
+
 // orderFrontRegardless is Electron's showInactive (Clack patch,
 // CLACK_PATCHES.md §8).
 static void orderFrontRegardless(CFTypeRef windowRef) {
@@ -1639,11 +1647,16 @@ func newWindow(win *callbacks, options []Option) {
 		}
 		C.makeFirstResponder(window, w.view)
 		// makeKeyAndOrderFront assumes ownership of our window reference.
-		if cnf.panel {
+		switch {
+		case cnf.startHidden:
+			w.setHidden(true) // Clack patch (CLACK_PATCHES.md §74)
+		case cnf.panel:
 			// Clack patch (CLACK_PATCHES.md §8): a panel shows without
 			// becoming key (Electron's showInactive).
 			C.orderFrontRegardless(window)
-		} else {
+		case launchedInactive():
+			C.orderFront(window) // Clack patch (CLACK_PATCHES.md §74)
+		default:
 			C.makeKeyAndOrderFront(window)
 		}
 		startupWindowShown.mark() // Clack patch (CLACK_PATCHES.md §56)

@@ -3601,3 +3601,21 @@ of it, so there it stops halfway.
 `app/cocoatest/` (`Window.Display`). The recording of a screen has the main
 window leave that display and no other, and its test
 (`internal/ui`, `TestMacVideoClip`) needs the display's number to record it.
+
+## 74. app: starting without coming to the front (macOS)
+
+`app/clack_inactive_macos.go` and `app/clack_inactive_other.go` (new:
+`LaunchInactive`), `app/os_macos.m` (`applicationDidFinishLaunching:`),
+`app/os_macos.go` (`newWindow`, `orderFront`), `app/clack_hide.go`. An
+addition: without the call, and without `StartHidden`, an app starts as
+before.
+
+An app that updates itself while nobody is at the computer starts again with
+`open -g`, which doesn't activate it, but the app delegate did, and the first
+window then came over what was there. With `LaunchInactive` the delegate
+leaves the active app alone and the window is ordered behind it
+(`orderFront:`). `StartHidden` (§23) now works on macOS too: the window isn't
+ordered in at all, and is hidden as `Window.Hide` leaves one (§24).
+
+Checked by `packaging/ci/quiet-start.sh`, which opens the app both ways on a
+Mac of GitHub's.

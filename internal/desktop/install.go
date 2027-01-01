@@ -361,6 +361,29 @@ func ApplyUpdate(planPath string) error {
 
 var waitExit = waitPID
 
+// QuietFlag starts an app that was updated while nobody was at the computer: it
+// doesn't come to the front. Its value is QuietShown, or QuietHidden for one
+// whose window was closed.
+const (
+	QuietFlag   = "quiet-start"
+	QuietShown  = "shown"
+	QuietHidden = "hidden"
+)
+
+// Quietly has p start the app again that way. It reports false where an app
+// can't be started without coming to the front.
+func (p *Plan) Quietly(hidden bool) bool {
+	if len(p.Relaunch) != 2 || p.Relaunch[0] != "/usr/bin/open" {
+		return false
+	}
+	how := QuietShown
+	if hidden {
+		how = QuietHidden
+	}
+	p.Relaunch = []string{p.Relaunch[0], "-g", p.Relaunch[1], "--args", "-" + QuietFlag + "=" + how}
+	return true
+}
+
 func applyPlan(p Plan, wait time.Duration) error {
 	if p.PID > 0 && !waitExit(p.PID, wait) {
 		return fmt.Errorf("update: Clack (pid %d) didn't exit", p.PID)

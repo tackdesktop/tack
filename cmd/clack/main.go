@@ -335,6 +335,7 @@ func main() {
 type clientRun struct {
 	logs                      *applog.Logger
 	cfg, credsPath, link      string
+	quiet                     string // desktop.QuietFlag's
 	dark, noRealtime, startup bool
 	registered                chan struct{} // the slack:// handler's registration, when this start makes one
 }
@@ -379,7 +380,10 @@ func runClient(run clientRun) {
 	// flushSession writes the live desktop session's last rotated cookies
 	// before the process ends.
 	flushSession := hub.flush
-	opts := ui.Options{ConfigDir: cfg, Dark: *dark, Started: started, NoRealtime: *noRealtime, InvokedOnStartup: *startup,
+	if run.quiet != "" {
+		app.LaunchInactive()
+	}
+	opts := ui.Options{ConfigDir: cfg, Dark: *dark, Started: started, NoRealtime: *noRealtime, InvokedOnStartup: *startup, QuietStart: run.quiet,
 		LogDir: logs.Dir(), LogTail: logs.Tail, Spellcheck: true, FlushSession: flushSession,
 		// SignOut runs on the UI goroutine before the session is torn down. An
 		// error keeps the session open and the UI reports it. The active account

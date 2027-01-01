@@ -112,6 +112,7 @@ func teamsMain(args []string, stderr io.Writer) int {
 	claude := fs.Bool("claude", false, "the Claude app, an assistant for your conversations (experimental)")
 	showVersion := fs.Bool("version", false, "print the version")
 	update := fs.Bool("update", false, "install the newest version without opening the window")
+	quiet := fs.String(desktop.QuietFlag, "", "started again by an update, with nobody at the computer: \""+desktop.QuietShown+"\" or \""+desktop.QuietHidden+"\"")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -172,7 +173,7 @@ func teamsMain(args []string, stderr io.Writer) int {
 	app.ID = "tack"
 	slack.SetVersion(version)
 	ui.SetAppName(teamsName)
-	runClient(clientRun{logs: logs, cfg: dir, credsPath: filepath.Join(dir, "creds.json"), dark: *dark, link: link})
+	runClient(clientRun{logs: logs, cfg: dir, credsPath: filepath.Join(dir, "creds.json"), dark: *dark, link: link, quiet: *quiet})
 	return 0
 }
 

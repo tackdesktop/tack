@@ -143,6 +143,7 @@ func (a *App) closeToTray() bool {
 			a.noteExit("the window closed (it couldn't be hidden)")
 			return false
 		}
+		a.windowOut = true
 		log.Print("ui: attempted to close the window, hiding due to run from tray")
 	}
 	a.loseFocus() // no ConfigEvent may come before the next notification

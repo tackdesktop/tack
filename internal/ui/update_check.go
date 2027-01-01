@@ -538,6 +538,9 @@ func (p *prefsModal) updatesSection(f *prefsForm) {
 		return
 	}
 	p.updateRow(f, a.updateStatusAt(time.Now()))
+	if a.opts.InstallUpdateIdle != nil && a.autoUpdatesOn() {
+		f.option("update_idle", "Update when the computer is idle", nsApp.T("Restarts {app} after ten minutes with nobody at the computer, and never during a huddle or with something half done.", "app", AppName), a.prefs.UpdateIdle, false, a.toggleIdleUpdates)
+	}
 }
 
 // autoUpdatesOn is the row's box: automatic checks and downloads.

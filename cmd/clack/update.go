@@ -187,6 +187,24 @@ func (u *updates) install(info ui.UpdateInfo) error {
 	return err
 }
 
+// installIdle is install with nobody at the computer: only what stageForQuit
+// staged, and the new version stays where the old one was.
+func (u *updates) installIdle(info ui.UpdateInfo, hidden bool) error {
+	u.mu.Lock()
+	plan, ok := u.plans[info.Tag]
+	u.mu.Unlock()
+	if !quietKind(u.inst.Kind) || !ok || !plan.Quietly(hidden) {
+		return errNotOnQuit
+	}
+	if _, err := desktop.StartHelper(plan); err != nil {
+		return err
+	}
+	u.mu.Lock()
+	delete(u.plans, info.Tag) // the helper has it: quitting doesn't install it again
+	u.mu.Unlock()
+	return nil
+}
+
 // errNotOnQuit: installOnQuit ran nothing, and why.
 var errNotOnQuit = errors.New("update: not installed on quit")
 

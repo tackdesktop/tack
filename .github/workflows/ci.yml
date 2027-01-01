@@ -29,6 +29,7 @@ jobs:
           go test ./internal/ui/huddleui -run '^TestClip'
           go test ./internal/ui -run '^TestTackVideoClip$'
       - run: ARCHS="arm64 amd64" packaging/macos/build-tack.sh 0.0.0
+      - run: packaging/ci/quiet-start.sh dist/amd64/Tack.app
   # the window's own tests, which draw it without a screen, in software
   ui:
     runs-on: ubuntu-latest
