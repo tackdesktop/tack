@@ -912,3 +912,35 @@ func testInviteRingRunsTheHooks(t *testing.T) {
 		})
 	}
 }
+
+// Of two people calling at the same moment, in two workspaces, one goes on
+// ringing.
+func TestTwoInvitesAtOnce(t *testing.T) {
+	calls := func() *Controller {
+		c := New(newShotEnv(t, false).h)
+		c.NoWindow = true
+		c.Ring = func(string) {}
+		return c
+	}
+	x, y := calls(), calls()
+	x.Others = func() []*Controller { return []*Controller{y} }
+	y.Others = func() []*Controller { return []*Controller{x} }
+	for i := range 1000 {
+		var both sync.WaitGroup
+		both.Add(2)
+		for c, id := range map[*Controller]string{x: "X", y: "Y"} {
+			go func() {
+				defer both.Done()
+				c.Handle(core.Event{Type: "huddle", Name: "huddle_invite", Raw: []byte(`{"channel_id":"D` + id + `","call_id":"R` + id + `","sender_user_id":"U1"}`)})
+			}()
+		}
+		both.Wait()
+		_, a := x.Incoming()
+		_, b := y.Incoming()
+		if a == b {
+			t.Fatalf("pair %d: ringing in the first %v, in the second %v", i, a, b)
+		}
+		x.clearInvite("")
+		y.clearInvite("")
+	}
+}

@@ -361,6 +361,9 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 		}
 	}
 	b.mu.Unlock()
+	for _, draft := range gone { // first: nothing else knows of them any more
+		b.sess.World.ScheduledSent(draft)
+	}
 	for draft, d := range other {
 		b.mu.Lock()
 		k, ok := b.booked[draft]
@@ -381,9 +384,6 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			}
 		}
 		b.sess.World.ChangeScheduled(draft, blocks, k.at)
-	}
-	for _, draft := range gone {
-		b.sess.World.ScheduledSent(draft)
 	}
 	for client, d := range there {
 		conv, root, _ := strings.Cut(d.Thread, ";messageid=")

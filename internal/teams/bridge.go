@@ -420,6 +420,9 @@ func (b *Bridge) conversation(c Chat) slack.Conversation {
 		conv.User = b.userID(c.other(b.tenant.Self))
 	} else {
 		conv.ID, conv.IsMPIM, conv.IsGroup, conv.IsPrivate, conv.IsMember = slackID("G", c.ID), true, true, true, true
+		if id, ok := b.idOf(c.ID); ok { // made here, before Teams had given it one (born)
+			conv.ID = id
+		}
 		conv.Members, conv.NumMembers = members, len(members)
 		var names []string
 		for _, m := range members {

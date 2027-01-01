@@ -62,20 +62,25 @@ func (b *Bridge) regrouped(ch, conv string, raws []rawMessage, since string) {
 			}
 		}
 	}
+	c.Open, c.Left = !out, out            // for the next start
 	chats := slices.Clone(b.tenant.Chats) // others are going through this one
 	chats[i] = c
 	b.tenant.Chats = chats
 	b.umu.Unlock()
 	b.forgetRolls()
-	w := b.sess.World
 	if out {
-		b.regroup(ch, nil, demo.SelfID)
-		w.Left(ch)
+		b.out(ch)
 		return
 	}
 	b.introduce(came)
 	g := b.conversation(c)
-	w.GroupIs(ch, g.Name, c.Topic != "", g.Members)
+	b.sess.World.GroupIs(ch, g.Name, c.Topic != "", g.Members)
+}
+
+// out has the viewer not be in group ch any more.
+func (b *Bridge) out(ch string) {
+	b.regroup(ch, nil, demo.SelfID)
+	b.sess.World.Left(ch)
 }
 
 // teamEvents are those of a channel after which the team's list is another.

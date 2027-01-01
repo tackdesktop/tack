@@ -89,7 +89,7 @@ func (w *window) layoutChat(gtx C, st huddle.State, r image.Rectangle) {
 	if ch == "" || r.Dx() < gtx.Dp(200) {
 		return
 	}
-	if p.ch != ch || p.ts != ts || p.list == nil {
+	if p.ch != ch || p.ts != ts || p.list == nil || p.app != h.Core() {
 		p.drop()
 		p.ch, p.ts, p.app = ch, ts, h.Core()
 		if ts == "" {

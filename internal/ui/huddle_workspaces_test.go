@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"encoding/json"
 	"image"
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -219,4 +221,99 @@ func TestHuddleGoesOnBehind(t *testing.T) {
 	if len(w.rang) != 0 {
 		t.Errorf("it rang over a huddle: %v", w.rang)
 	}
+}
+
+// Who is in a huddle of the workspace behind may have to be asked for: the
+// switch to it doesn't wait for a slow network.
+func TestSwitchDoesntWaitForHuddleNames(t *testing.T) {
+	w := newTeamsBehind(t)
+	fs := themeNewWorkspace(t)
+	creds := fs.Creds()
+	creds.Team = "T0BEHIND01"
+	behind := core.New(slack.New(creds), store.New(t.TempDir()))
+	t.Cleanup(func() { _ = behind.Close() })
+	if err := behind.Boot(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	behind.SetRealtime(true)
+	w.until("the socket", 10*time.Second, func() bool { return fs.Sockets() > 0 })
+	m, err := StartBGMonitor(BGMonitorConfig{Account: WorkspaceKey(behind), Core: behind, Sink: &bgFakeSink{}, Gate: func() bool { return true }, Huddle: w.a.BackgroundHuddle})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := behind.S.ConvIDs()
+	i := slices.IndexFunc(ids, func(id string) bool { c, ok := behind.S.Conv(id); return ok && !c.IsIM && !c.IsMPIM })
+	var asked atomic.Int32
+	done := make(chan struct{})
+	fs.SetEdgeHook(func(method string, _ map[string]json.RawMessage) (any, bool) {
+		if method == "edge/users/info" {
+			asked.Add(1)
+			select { // a slow network
+			case <-done:
+			case <-time.After(6 * time.Second):
+			}
+		}
+		return nil, false
+	})
+	fs.PushHuddleRoom("sh_room_join", ids[i], "R0STRANGER", []string{"U0STRANGER1"}, time.Now().Unix(), nil)
+	w.until("the question", 10*time.Second, func() bool { return asked.Load() > 0 })
+	at := time.Now()
+	m.Stop() // cmd/clack's moveMonitors, on the window's goroutine
+	if d := time.Since(at); d > 3*time.Second {
+		t.Errorf("it waited %v", d.Round(time.Millisecond))
+	}
+	close(done)
+}
+
+// takenBack is a notification center that says what is withdrawn from it.
+type takenBack struct {
+	*fakeCenter
+	ids chan string
+}
+
+func (c takenBack) Withdraw(id string) { c.ids <- id }
+
+// The workspace is signed out while somebody calls in it: Join and Decline go
+// with it. And one signed out in a huddle is let go when the huddle ends.
+func TestSignedOutInACall(t *testing.T) {
+	w := newTeamsBehind(t)
+	a := w.a
+	c := takenBack{w.center, make(chan string, 8)}
+	a.notify = newMacNotifier(c)
+	in := w.quiet(a.huddlesOf(w.teams))
+	w.push.PushHuddleInvite(w.dm, "R0BEHIND09", w.who)
+	u := w.center.waitShown(t, a, 1)
+	w.settle(200 * time.Millisecond)
+	a.ReleaseHuddles(w.teams) // cmd/clack's signedOut
+	w.until("the notification to go", 10*time.Second, func() bool { return len(c.ids) > 0 })
+	if id := <-c.ids; id != u.ID {
+		t.Errorf("%q went; want %q", id, u.ID)
+	}
+	if _, ok := in.Incoming(); ok {
+		t.Error("it goes on ringing")
+	}
+
+	var h *workspaceHuddles
+	a.huddlesOf(w.teams) // opened again
+	for _, o := range a.hud.list {
+		if o.ctl == in {
+			h = o
+		}
+	}
+	fk := huddle.NewFake(nil, t.Errorf)
+	t.Cleanup(fk.Close)
+	in.Client, in.SelfID = fk.Caller(), huddle.FakeSelfUser
+	t.Cleanup(in.Close)
+	in.Start(w.dm)
+	w.until("the huddle", 30*time.Second, func() bool {
+		s := in.Session()
+		return s != nil && s.State().Phase == huddle.Connected
+	})
+	a.ReleaseHuddles(w.teams)
+	w.settle(300 * time.Millisecond)
+	if h.Core() != w.teams || !in.Active() {
+		t.Fatal("the huddle that was on lost its workspace")
+	}
+	in.Leave()
+	w.until("the workspace to be let go", 20*time.Second, func() bool { return h.Core() == nil })
 }

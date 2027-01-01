@@ -250,6 +250,9 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	now := b.unborn[ch]
 	delete(b.unborn, ch)
 	b.mu.Unlock()
+	b.umu.Lock() // one of Teams' from here on: others may change it, and the next start has it
+	b.tenant.Chats = append(slices.Clone(b.tenant.Chats), Chat{ID: id, Members: slices.Clone(now), Direct: strings.HasPrefix(ch, "D"), Open: true, Created: time.Now().Unix()})
+	b.umu.Unlock()
 	without := func(x, y []string) []string {
 		return slices.DeleteFunc(slices.Clone(x), func(m string) bool { return slices.Contains(y, m) })
 	}

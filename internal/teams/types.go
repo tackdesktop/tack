@@ -118,6 +118,7 @@ type Chat struct {
 	Meeting   bool
 	Join      string // a meeting's link
 	Open      bool   // in the sidebar; the others are a search away
+	Left      bool   `json:",omitempty"` // a group the viewer isn't in any more
 	Created   int64  `json:",omitempty"`
 }
 

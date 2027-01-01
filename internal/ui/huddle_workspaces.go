@@ -29,6 +29,7 @@ type workspaceHuddles struct {
 	ctl  *huddleui.Controller
 	key  string // WorkspaceKey, "" until the workspace is known; under hudSet.mu
 	core atomic.Pointer[core.App]
+	over atomic.Bool // the workspace's session ended, in a huddle
 }
 
 // hudSet is every workspace's.
@@ -91,6 +92,7 @@ func (a *App) huddlesOf(c *core.App) *huddleui.Controller {
 		was := h.core.Load()
 		again = was != c && h.key != ""
 	}
+	h.over.Store(false) // before: letGo is for the one that was there
 	h.core.Store(c)
 	if key != "" {
 		h.key = key
@@ -104,7 +106,6 @@ func (a *App) huddlesOf(c *core.App) *huddleui.Controller {
 
 func (a *App) newHuddles() *workspaceHuddles {
 	h := &workspaceHuddles{App: a}
-	huddleui.AppName = AppName
 	h.ctl = huddleui.New(h)
 	if f := a.hudLine; f != nil {
 		h.ctl.Tweak = func(o *huddle.Options) { o.Line, o.Listen = f, a.hudListen }
@@ -158,7 +159,8 @@ func (a *App) BackgroundHuddle(c *core.App, ev core.Event) {
 }
 
 // ReleaseHuddles is the end of c, signed out or closed: what rings in it
-// stops. A huddle that is on goes on, with the names it has. Any goroutine.
+// stops. A huddle that is on goes on, with the names it has, and lets c go
+// when it ends (Invalidate). Any goroutine.
 func (a *App) ReleaseHuddles(c *core.App) {
 	a.hud.mu.Lock()
 	i := slices.IndexFunc(a.hud.list, func(h *workspaceHuddles) bool { return c != nil && h.core.Load() == c })
@@ -171,9 +173,23 @@ func (a *App) ReleaseHuddles(c *core.App) {
 		return
 	}
 	h.ctl.Release()
-	if !h.ctl.Active() {
-		h.core.CompareAndSwap(c, nil)
+	h.over.Store(true)
+	h.letGo()
+}
+
+// letGo drops the core of a session that ended, once no huddle needs it.
+func (h *workspaceHuddles) letGo() {
+	if c := h.core.Load(); h.over.Load() && !h.ctl.Active() && h.core.CompareAndSwap(c, nil) {
+		h.over.Store(false)
 	}
+}
+
+// Invalidate is also how the controller says that it changed.
+func (h *workspaceHuddles) Invalidate() {
+	if h.over.Load() && !h.ctl.Active() {
+		h.App.Post(h.letGo) // between frames: the huddle's window may be drawing its last
+	}
+	h.App.Invalidate()
 }
 
 // ---- the window, for a workspace that may not be in it ----
@@ -243,9 +259,19 @@ func (h *workspaceHuddles) FollowLink(u string, openRoot bool) bool {
 var _ messages.LinkFollower = (*workspaceHuddles)(nil)
 
 func (h *workspaceHuddles) NotifyActions(n huddleui.Notification) {
-	h.App.Post(func() { h.App.notifyActions(h.Core(), n) })
+	c := h.Core() // now: it may be gone by then
+	h.App.Post(func() { h.App.notifyActions(c, n) })
 }
 
 func (h *workspaceHuddles) WithdrawInvite(ch, call string) {
-	h.App.Post(func() { h.App.withdrawInvite(h.Core(), ch, call) })
+	c := h.Core()
+	h.App.Post(func() { h.App.withdrawInvite(c, ch, call) })
+}
+
+// BackgroundStarted has what a workspace needs behind another: c's is up. Any
+// goroutine.
+func (a *App) BackgroundStarted(c *core.App) {
+	if c != nil && c.NotSlack && !a.inert {
+		go a.huddlesOf(c).ReadyRing()
+	}
 }

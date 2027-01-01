@@ -174,6 +174,8 @@ func (b *Bridge) catchUp(t Tenant) {
 		switch old, ok := known[c.ID]; {
 		case !ok:
 			w.AddConv(conv, "")
+		case c.Left && old.Open:
+			b.out(conv.ID)
 		case c.Open && !old.Open:
 			w.OpenConv(conv.ID)
 		}

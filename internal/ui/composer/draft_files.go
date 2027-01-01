@@ -2,6 +2,7 @@ package composer
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
@@ -68,11 +69,16 @@ func ForgetCore(c *core.App) {
 	attStore.Unlock()
 	forgetLive(c)  // its open composers (openFields)
 	forgetLater(c) // what it queued for the UI (restoreQ)
+	// what is being written in another workspace goes on: a huddle's
+	// conversation is open with any of them in front
+	stays := openKeys()
 	drafts.Lock()
-	clear(drafts.m)
+	maps.DeleteFunc(drafts.m, func(k string, _ *Doc) bool { return !stays[k] })
 	drafts.Unlock()
 	serverDraftIDs.Range(func(k, _ any) bool {
-		serverDraftIDs.Delete(k)
+		if !stays[k.(string)] {
+			serverDraftIDs.Delete(k)
+		}
 		return true
 	})
 }

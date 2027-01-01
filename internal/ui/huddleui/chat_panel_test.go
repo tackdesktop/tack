@@ -4,12 +4,16 @@ import (
 	"image"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
@@ -94,6 +98,7 @@ func TestHuddleChatOutlivesTheSwitch(t *testing.T) {
 	app.C = slack.New(fs.Creds())
 	app.ServeOffline()
 	e.w.toggleChat()
+	t.Cleanup(func() { e.w.chat.drop(); composer.ForgetCore(app) })
 	lay := func() { render(t, "window-chat-moved", W, H, func(gtx C) { e.w.layout(gtx) }) }
 	lay()
 	was := e.w.chat.comp
@@ -117,5 +122,47 @@ func TestHuddleChatOutlivesTheSwitch(t *testing.T) {
 	}
 	if got != "chego em cinco minutos" {
 		t.Errorf("the field has %q", got)
+	}
+}
+
+// What is being written beside a huddle goes on being one draft when the
+// workspace in front, which is another, changes.
+func TestHuddleDraftIsOne(t *testing.T) {
+	const W, H = 960, 600
+	fs, err := fakeslack.Start(fakeslack.Small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fs.Close() })
+	e, _ := windowShotEnv(t, false, 2)
+	app := e.h.app
+	app.C = slack.New(fs.Creds())
+	app.ServeOffline()
+	front := core.New(slack.New(fs.Creds()), store.New(t.TempDir()))
+	t.Cleanup(func() { _ = front.Close() })
+	e.w.toggleChat()
+	t.Cleanup(func() { e.w.chat.drop(); composer.ForgetCore(app) })
+	lay := func() { render(t, "window-chat-draft", W, H, func(gtx C) { e.w.layout(gtx) }) }
+	lay()
+	field, before := e.w.chat.comp, len(fs.LiveDrafts())
+	until := func(what string, f func() bool) {
+		t.Helper()
+		for end := time.Now().Add(15 * time.Second); !f(); time.Sleep(30 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal(what)
+			}
+			lay()
+		}
+	}
+	field.TypeText("chego em cinco")
+	until("the draft wasn't saved", func() bool { return len(fs.LiveDrafts()) == before+1 })
+	messages.ForgetCore(front)
+	composer.ForgetCore(front)
+	field.TypeText(" minutos")
+	until("the rest wasn't saved", func() bool {
+		return slices.ContainsFunc(fs.LiveDrafts()[before:], func(d fakeslack.Draft) bool { return strings.Contains(string(d.Blocks), "cinco minutos") })
+	})
+	if n := len(fs.LiveDrafts()) - before; n != 1 {
+		t.Errorf("%d drafts of one field", n)
 	}
 }

@@ -925,10 +925,15 @@ func (c *Controller) Handle(ev core.Event) {
 	}
 	c.gen++
 	c.mu.Unlock()
-	if app := c.h.Core(); app != nil {
-		app.EnsureUsers(context.Background(), parts)
-	}
 	c.h.Invalidate()
+	if app := c.h.Core(); app != nil && len(parts) > 0 {
+		go func() { // the event's goroutine has others to hand on, and the window may wait for it
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			app.EnsureUsers(ctx, parts)
+			c.h.Invalidate()
+		}()
+	}
 }
 
 // Seed loads the huddles running now (edge huddles/list) once.

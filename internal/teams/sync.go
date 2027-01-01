@@ -826,7 +826,7 @@ func (b *Bridge) started(ctx context.Context, conv string) (string, bool, error)
 	if !ok || chat.ID != conv {
 		return "", false, nil
 	}
-	chat.Open = true
+	chat.Open = !chat.Left
 	b.introduce(chat.Members)
 	c := b.conversation(chat)
 	read := ""

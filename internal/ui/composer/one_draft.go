@@ -89,6 +89,19 @@ func fieldsOf(key string) []*Composer {
 	return nil
 }
 
+// openKeys are the drafts with a field open.
+func openKeys() map[string]bool {
+	openFields.Lock()
+	defer openFields.Unlock()
+	out := make(map[string]bool, len(openFields.m))
+	for k, o := range openFields.m {
+		if len(o.open()) > 0 {
+			out[k] = true
+		}
+	}
+	return out
+}
+
 // liveComposer is the one opened last, for what finds the draft's field open
 // (SelectStashedDraft).
 func liveComposer(key string) *Composer {

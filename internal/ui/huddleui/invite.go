@@ -211,20 +211,26 @@ func (c *Controller) onInvite(raw json.RawMessage) {
 		return
 	}
 	team := c.teamID() // the invite's teamId: the conversation's team, else the focused workspace (both this one)
+	c.inviting(func() *incoming { return c.takeInvite(ev, team) })
+}
+
+// takeInvite makes ev the active invite, nil for one that isn't. The one it
+// replaces goes (dropInvite).
+func (c *Controller) takeInvite(ev inviteEvent, team string) *incoming {
 	c.mu.Lock()
 	if c.s != nil && c.s.Channel() == ev.Channel && c.s.RoomID() == ev.Call {
 		c.mu.Unlock()
 		log.Printf("huddle: ignoring invite to active huddle")
-		return
+		return nil
 	}
 	if c.joining == ev.Channel {
 		c.mu.Unlock()
-		return
+		return nil
 	}
 	if i := c.inv; i != nil && i.Channel == ev.Channel && i.Call == ev.Call {
 		c.mu.Unlock()
 		log.Printf("huddle: ignoring invite to active invite")
-		return
+		return nil
 	}
 	old := c.inv
 	inv := &incoming{Channel: ev.Channel, Call: ev.Call, Sender: ev.Sender, Team: ev.Team, At: time.Now(), status: "pending"}
@@ -236,8 +242,7 @@ func (c *Controller) onInvite(raw json.RawMessage) {
 	if old != nil {
 		c.dropInvite(old)
 	}
-	c.replaceInvites()
-	go c.presentInvite(inv)
+	return inv
 }
 
 // presentInvite shows a new invite: window and sound (or the sidebar card

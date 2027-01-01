@@ -490,6 +490,8 @@ type rawChat struct {
 	Meeting   *struct{ Subject, MeetingJoinURL string } `json:"meetingInformation"`
 	Relations *struct{ InQuarantine bool }              `json:"relationshipState"`
 	Created   rawTime                                   `json:"createdAt"`
+	Joined    rawTime                                   `json:"lastJoinAt"`
+	Gone      rawTime                                   `json:"lastLeaveAt"`
 }
 
 // chat is c as the bridge keeps it; ok is false for one that can't be shown.
@@ -511,6 +513,7 @@ func (c rawChat) chat(self string) (Chat, bool) {
 	}
 	if !mine {
 		chat.Members = append(chat.Members, self)
+		chat.Left = !chat.Direct && c.Gone > c.Joined
 	}
 	return chat, len(chat.Members) > 1 // else nobody else is left in it
 }
@@ -959,8 +962,8 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 			if meetings++; meetings > maxMeetings {
 				continue
 			}
-			chat.Open = true
-		} else {
+			chat.Open = !chat.Left
+		} else if !chat.Left {
 			// "hidden" isn't what it says: Teams sets it on every 1:1 chat
 			open++
 			chat.Open = open <= openChats || unread || foldered[c.ID]

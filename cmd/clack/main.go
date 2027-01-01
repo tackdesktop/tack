@@ -565,7 +565,7 @@ func runClient(run clientRun) {
 			log.Printf("background: %s signed out: %v", key, err)
 		}
 	})
-	bgw.mons.onHuddle = a.BackgroundHuddle
+	bgw.mons.onHuddle, bgw.mons.onStart = a.BackgroundHuddle, a.BackgroundStarted
 	if bg, err := newBackgroundSessions(bgDeps{
 		Pool:        pool,
 		Saved:       hub.accounts,
@@ -1333,6 +1333,7 @@ type bgMonitors struct {
 	clearUnread func(string)
 	signedOut   func(key string)
 	onHuddle    func(*core.App, core.Event) // ui.App.BackgroundHuddle
+	onStart     func(*core.App)             // ui.App.BackgroundStarted
 }
 
 func newBGMonitors(
@@ -1427,6 +1428,9 @@ func (m *bgMonitors) start(key string, s session) error {
 		return err
 	}
 	m.live[key] = bgMonEntry{gen: gen, mon: mon}
+	if m.onStart != nil {
+		m.onStart(s.svc)
+	}
 	return nil
 }
 

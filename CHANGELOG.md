@@ -12,12 +12,12 @@
 **Sidebar**
 
 - The calendar, your calls and Claude can be favorites, go into your sections and be left unread, as any other conversation. The menu had it, and it failed. Where they are is kept on this computer.
-- What you change in your sections and favorites in Teams, or on the phone, is here in about a second. It took up to half an hour.
+- What you change in your sections and favorites in Teams, or on the phone, is here in a few seconds. It took up to half an hour.
 
 **Groups**
 
 - A group that somebody renames, joins or leaves while Tack is open has its new name and people at once, in the sidebar and over the conversation. It took a restart.
-- A group that you leave on the phone, or that somebody takes you out of, goes from the sidebar, and is back when you are brought into it again.
+- A group that you leave on the phone, or that somebody takes you out of, goes from the sidebar, also when Tack was closed then, and is back when you are brought into it again.
 
 **Channels**
 
