@@ -872,6 +872,9 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 			for _, mri := range append(msg.others(), mriOf(msg.From)) { // an event's
 				see(mri, "")
 			}
+			for _, f := range msg.forwards {
+				see(f.Sender, "")
+			}
 		}
 		if unread && horizon > 0 {
 			t.LastRead[conv] = int64(horizon)

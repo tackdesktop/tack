@@ -409,7 +409,7 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 		}
 		files, text := m.Files, ""
 		if m.Text != "" || len(files) > 0 || !slices.ContainsFunc(m.Attachments, func(a slack.Attachment) bool { return a.IsShare }) {
-			text = b.passed(m.User, m.Blocks, m.Text)
+			text = b.passed(b.nameOf(m.User), m.Blocks, m.Text)
 		}
 		for _, a := range m.Attachments { // what it forwards
 			if !a.IsShare {
@@ -419,7 +419,7 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 			if len(a.MessageBlocks) > 0 {
 				blocks = a.MessageBlocks[0].Message.Blocks
 			}
-			files, text = append(slices.Clone(files), a.Files...), text+b.passed(a.AuthorID, blocks, a.Text)
+			files, text = append(slices.Clone(files), a.Files...), text+b.passed(orDefault(b.nameOf(a.AuthorID), a.AuthorName), blocks, a.Text)
 		}
 		for _, f := range files {
 			key, picture := strings.CutPrefix(f.URLPrivate, b.base+"img/teams/media/")
@@ -454,12 +454,12 @@ func (b *Bridge) forwarded(ctx context.Context, conv, content string) (text, fil
 
 // passed is what somebody wrote, to be sent in another message: their name, and
 // the text without what only works where it was.
-func (b *Bridge) passed(user string, blocks json.RawMessage, text string) string {
+func (b *Bridge) passed(name string, blocks json.RawMessage, text string) string {
 	content := ""
 	if text != "" || len(blocks) > 0 {
 		content, _ = toTeams(blocks, text, b.who, b.emojiHTML)
 	}
-	return `<p><strong>` + html.EscapeString(b.nameOf(user)) + `</strong></p>` + pictureLink.ReplaceAllString(spans.ReplaceAllString(content, ""), "")
+	return `<p><strong>` + html.EscapeString(name) + `</strong></p>` + pictureLink.ReplaceAllString(spans.ReplaceAllString(content, ""), "")
 }
 
 // copyPicture sends a picture a message showed to another conversation.

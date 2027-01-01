@@ -105,7 +105,7 @@ func unquoted(raw json.RawMessage) string {
 func (b *Bridge) shared(m Message, f forward, i int) slack.Attachment {
 	author := b.userID(f.Sender)
 	u, known := b.person(author)
-	if !known && (strings.HasPrefix(f.Sender, "8:") || strings.HasPrefix(f.Sender, "28:")) && b.remote != nil {
+	if !known && (strings.HasPrefix(f.Sender, "8:") || strings.HasPrefix(f.Sender, "28:")) && b.remote != nil && b.sess != nil { // at the start tenant asks
 		b.mu.Lock()
 		asked := b.asked[f.Sender]
 		b.asked[f.Sender] = true

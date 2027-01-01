@@ -785,12 +785,12 @@ func (w *World) Summaries() []Summary {
 	out := make([]Summary, 0, len(w.convs))
 	for _, c := range w.convs {
 		s := Summary{ID: c.ID}
-		said := "" // the last message that isn't a huddle's line
+		said := "" // the last message that somebody wrote
 		for _, m := range w.hist[c.ID] {
 			if tsBefore(s.Latest, m.TS) {
 				s.Latest = m.TS
 			}
-			if m.Subtype != "huddle_thread" && tsBefore(said, m.TS) {
+			if !slices.Contains(quietly, m.Subtype) && tsBefore(said, m.TS) {
 				said = m.TS
 			}
 		}

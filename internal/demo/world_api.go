@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1281,7 +1282,7 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	}
 	m := slack.Message{User: SelfID, Text: f.Get("text"), ThreadTS: f.Get("thread_ts"), ClientMsgID: f.Get("client_msg_id")}
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
-		m.Blocks = json.RawMessage(b)
+		m.Blocks = w.inText(json.RawMessage(b))
 	}
 	if m.ThreadTS != "" && (f.Get("reply_broadcast") == "true" || f.Get("reply_broadcast") == "1") {
 		m.Subtype = "thread_broadcast"
@@ -1307,6 +1308,63 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	return okMap("channel", ch, "ts", ts, "message", stored), true
 }
 
+var emojiCode = regexp.MustCompile(`:([a-z0-9_+'-]+):`)
+
+// inText is what a person wrote, with its titles and dividers in the rich text
+// of another service's message, as that service gives it back. The composer has
+// them beside it, where the next edit would leave them at the end.
+func (w *World) inText(blocks json.RawMessage) json.RawMessage {
+	var bs []struct {
+		Type     string            `json:"type"`
+		Elements []json.RawMessage `json:"elements"`
+		Text     json.RawMessage   `json:"text"`
+		Level    int               `json:"level"`
+	}
+	if w.custom == nil || json.Unmarshal(blocks, &bs) != nil {
+		return blocks
+	}
+	var els []any
+	beside := false
+	for _, b := range bs {
+		switch b.Type {
+		case "rich_text":
+			for _, e := range b.Elements {
+				els = append(els, e)
+			}
+		case "divider":
+			els, beside = append(els, map[string]any{"type": "rich_text_divider"}), true
+		case "header":
+			var t struct{ Text string }
+			_ = json.Unmarshal(b.Text, &t)
+			var in []any
+			from := 0
+			plain := func(to int) {
+				if to > from {
+					in = append(in, map[string]any{"type": "text", "text": t.Text[from:to]})
+				}
+			}
+			for _, at := range emojiCode.FindAllStringSubmatchIndex(t.Text, -1) {
+				if name := t.Text[at[2]:at[3]]; w.validEmoji(name) {
+					plain(at[0])
+					in, from = append(in, map[string]any{"type": "emoji", "name": name}), at[1]
+				}
+			}
+			plain(len(t.Text))
+			els, beside = append(els, map[string]any{"type": "rich_text_header", "level": max(b.Level, 1), "elements": in}), true
+		default:
+			return blocks
+		}
+	}
+	if !beside {
+		return blocks
+	}
+	out, err := json.Marshal([]any{map[string]any{"type": "rich_text", "elements": els}})
+	if err != nil {
+		return blocks
+	}
+	return out
+}
+
 func (w *World) update(f url.Values) any {
 	ch, ts := f.Get("channel"), f.Get("ts")
 	w.mu.Lock()
@@ -1321,7 +1379,7 @@ func (w *World) update(f url.Values) any {
 	text := f.Get("text")
 	var blocks json.RawMessage
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
-		blocks = json.RawMessage(b)
+		blocks = w.inText(json.RawMessage(b))
 	}
 	if w.custom != nil && (f.Has("reply_broadcast") || f.Has("file_ids") || strings.TrimSpace(text) == "" && len(blocks) == 0) {
 		return failMap("cant_update_message") // no new text in it: saving that would blank the message

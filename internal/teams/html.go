@@ -674,6 +674,7 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 			}
 		}
 	}
+	other := false
 	for _, b := range bs {
 		switch b.Type {
 		case "rich_text":
@@ -684,10 +685,7 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 			var t struct{ Text string }
 			_ = json.Unmarshal(b.Text, &t)
 			titled(b.Level, shortcode.ReplaceAllStringFunc(html.EscapeString(t.Text), func(s string) string {
-				if name := strings.Trim(s, ":"); emojiText(name) != s {
-					return emoji(name)
-				}
-				return s
+				return emoji(strings.Trim(s, ":"))
 			}))
 		case "divider":
 			out.WriteString("<hr>")
@@ -707,7 +705,12 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 				out.WriteString("</tr>")
 			}
 			out.WriteString("</tbody></table>")
+		default:
+			other = other || len(b.Text) > 0
 		}
+	}
+	if text != "" && (other || out.Len() == 0) { // made of more than a person writes: a card's words are in its text
+		return toTeams(nil, text, who, emoji)
 	}
 	return out.String(), mentions
 }

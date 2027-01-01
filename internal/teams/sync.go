@@ -233,9 +233,10 @@ func (b *Bridge) alongsideIn(raw rawMessage, m slack.Message) []slack.Message {
 }
 
 // presents asks the directory who the people of raws' events are, those it
-// wasn't asked about: an event has their ids, and nobody's name.
+// wasn't asked about: an event has their ids, and nobody's name. What is on the
+// disk shows before there is anybody to ask, and is read again after.
 func (b *Bridge) presents(raws []rawMessage) {
-	if b.remote == nil {
+	if b.remote == nil || !b.remote.isOpen() {
 		return
 	}
 	var ask []string

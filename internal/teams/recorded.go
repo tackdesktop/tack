@@ -142,7 +142,8 @@ type clipPiece struct {
 	Whole bool  // it is all of it, from the start
 }
 
-func (r *Remote) clipPiece(ctx context.Context, at string, off int64) (p clipPiece, data []byte, err error) {
+// clipPiece reads one. measure is whether to find out its size.
+func (r *Remote) clipPiece(ctx context.Context, at string, off int64, measure bool) (p clipPiece, data []byte, err error) {
 	if !isClip(at) {
 		return p, nil, errors.New("teams: endereço de vídeo recusado")
 	}
@@ -168,10 +169,10 @@ func (r *Remote) clipPiece(ctx context.Context, at string, off int64) (p clipPie
 		// for, and only this header tells; when the page can't read it, one more byte is asked for
 		const all = /\/(\d+)\s*$/.exec(response.headers.get('Content-Range') || '');
 		let left = all ? Number(all[1]) - from : ended ? size : Number(response.headers.get('Content-Length')) || 0;
-		if (!whole && !all && ended) {
-			const more = await ask((from + size) + '-' + (from + size));
-			if (more.body) more.body.cancel();
-			if (more.status !== 416) left = 0;
+		if (!whole && !all && left) {
+			const more = ` + strconv.FormatBool(measure) + ` && await ask((from + left) + '-' + (from + left));
+			if (more && more.body) more.body.cancel();
+			if (!more || more.status !== 416) left = 0;
 		}
 		let text = '';
 		for (const part of parts) for (let i = 0; i < part.length; i += 0x8000) text += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
@@ -187,7 +188,7 @@ func (r *Remote) clipPiece(ctx context.Context, at string, off int64) (p clipPie
 // clipFrom opens a clip from its byte off on.
 func (r *Remote) clipFrom(ctx context.Context, at string, off int64) (io.ReadCloser, slack.RangeInfo, error) {
 	info := slack.RangeInfo{Total: -1}
-	p, data, err := r.clipPiece(ctx, at, off)
+	p, data, err := r.clipPiece(ctx, at, off, true)
 	if err != nil {
 		return nil, info, err
 	}
@@ -224,7 +225,7 @@ func (c *clipBody) Read(to []byte) (int, error) {
 		if c.at == "" || c.end >= 0 && c.next >= c.end {
 			return 0, io.EOF
 		}
-		p, data, err := c.r.clipPiece(c.ctx, c.at, c.next)
+		p, data, err := c.r.clipPiece(c.ctx, c.at, c.next, false)
 		switch {
 		case err != nil && c.end < 0 && isStatus(err, http.StatusRequestedRangeNotSatisfiable): // it ended with the last one
 			return 0, io.EOF

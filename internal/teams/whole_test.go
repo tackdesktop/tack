@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -58,6 +59,12 @@ func TestEditWhole(t *testing.T) {
 		{"a title and a rule, as the editor has them", "<h2>Tempo</h2><p>antes</p><hr><p>depois</p>", nil,
 			`{"type":"header","text":{"type":"plain_text","text":"Tempo :tada: <1> :nada:","emoji":true},"level":2},` + typed("antes!") + `,{"type":"divider"},` + typed("depois"),
 			"<h2>Tempo 🎉 &lt;1&gt; :nada:</h2><p>antes!</p><hr><p>depois</p>"},
+		{"a title with a link, left as it was", `<h2>Ver <a href="https://site.example/p">o plano</a></h2><p>antes</p>`, nil,
+			`{"type":"header","text":{"type":"plain_text","text":"Ver o plano"},"level":2},` + typed("certo"), `<h2>Ver <a href="https://site.example/p">o plano</a></h2><p>certo</p>`},
+		{"a title with a link, taken out", `<h2>Ver <a href="https://site.example/p">o plano</a></h2><p>antes</p>`, nil, typed("certo"), "<p>certo</p>"},
+		{"a title with a link, changed", `<h2>Ver <a href="https://site.example/p">o plano</a></h2><p>antes</p>`, nil,
+			`{"type":"header","text":{"type":"plain_text","text":"Ver o outro"},"level":2},` + typed("certo"), ""},
+		{"a title that calls somebody", "<h2>Com " + called + "</h2><p>antes</p>", nil, `{"type":"header","text":{"type":"plain_text","text":"Com Ana Modelo"},"level":2},` + typed("certo"), ""},
 		{"what follows what it forwards", "<p>nota</p>" + quote + "<p>fim</p>", from, typed("certo"), "<p>certo</p>" + quote},
 		{"a quote that doesn't say where it is from", "<p>nota</p>" + quote, nil, typed("certo"), "<p>certo</p>"},
 		{"somebody called in what it forwards", "<p>nota</p>" + forwardStart + "><p>oi " + called + "</p></blockquote>", from, typed("certo"), "<p>certo</p>" + forwardStart + "><p>oi Ana Modelo</p></blockquote>"},
@@ -207,5 +214,111 @@ func TestEventNamesAndCounts(t *testing.T) {
 	}
 	if n := call("client.counts")["ims"].([]any)[0].(map[string]any)["mention_count"]; n != 0.0 {
 		t.Errorf("people who came are %v unread messages", n)
+	}
+	for _, s := range b.sess.World.Summaries() {
+		if s.ID == ch && s.Unread {
+			t.Error("the brief says that there is something to read")
+		}
+	}
+}
+
+// A message made of a card's blocks is forwarded as its text says it, and who
+// wrote what another forwards has a name even when nobody knows them.
+func TestForwardWords(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	link := func(ch, ts string) string {
+		return `<p><a href="https://` + b.tenant.Domain + `.slack.com/archives/` + ch + `/p` + strings.Replace(ts, ".", "", 1) + `">x</a></p>`
+	}
+	for name, blocks := range map[string]string{
+		"a card's": `[{"type":"section","text":{"type":"mrkdwn","text":"O resumo"}},{"type":"actions","elements":[{"type":"button","action_id":"x","text":{"type":"plain_text","text":"Salvar"}}]}]`,
+		"both":     `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"parte"}]}]},{"type":"section","text":{"type":"mrkdwn","text":"resto"}}]`,
+	} {
+		ts := b.sess.World.Receive(agentConv, slack.Message{User: agentUser, Text: "O resumo inteiro", Blocks: json.RawMessage(blocks)})
+		if got, _, err := b.forwarded(context.Background(), chatID, link(agentConv, ts)); err != nil || !strings.Contains(got, "O resumo inteiro") {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+	ch, m, _ := put(t, b, p, forwardStart+`><p>dela</p></blockquote>`, map[string]any{"originalMessageContext": map[string]any{"originalSender": "8:live:alguem", "messageId": "1700000001000", "originalThreadId": "19:z@thread.v2"}})
+	if got, _, _ := b.forwarded(context.Background(), chatID, link(ch, wholeTS)); m.Attachments[0].AuthorName == "" || !strings.Contains(got, "<strong>"+m.Attachments[0].AuthorName+"</strong>") {
+		t.Errorf("by %q: %q", m.Attachments[0].AuthorName, got)
+	}
+}
+
+// What is kept on the disk shows before the sign-in is confirmed, also with an
+// event of somebody without a name in it.
+func TestEventFromDisk(t *testing.T) {
+	b, _, _ := serveRemoteAs(t, true)
+	b.archive = testArchive(t, t.TempDir())
+	b.archive.add(chatID, []rawMessage{
+		{ID: wholeID, MessageType: "RichText/Html", Content: "<p>do disco</p>", From: "8:orgid:ana", ConversationLink: "https://x/conversations/" + chatID},
+		event("AddMember", "<addmember><initiator>8:orgid:ana</initiator><target>8:orgid:fora</target></addmember>"),
+	}, true)
+	b.archive.Flush()
+	b.remote.gate = make(chan struct{})
+	defer close(b.remote.gate)
+	ch, done := b.byConv[chatID], make(chan bool, 1)
+	go func() { done <- b.fromDisk(ch) }()
+	select {
+	case ok := <-done:
+		if !ok || !b.sess.World.Has(ch, wholeTS) {
+			t.Error("nothing is shown")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("it waits for the sign-in")
+	}
+}
+
+// Who wrote what the last message of a conversation forwards is asked about with
+// the rest of the people, before there is a window to tell.
+func TestForwardAtTheStart(t *testing.T) {
+	p := newFakePage()
+	key, was := "/api/csa/amer/api/v3/teams/users/me", `{"id":"1700000000500","messageType":"ThreadActivity/AddMember"}`
+	content, _ := json.Marshal(forwardStart + `><p>dela</p></blockquote>`)
+	p.answer[key] = strings.Replace(p.answer[key], was, `{"id":"1700000000500","messageType":"RichText/Html","from":"8:orgid:ana","conversationLink":"https://x/conversations/19:m@thread.v2","content":`+string(content)+
+		`,"properties":{"originalMessageContext":{"originalSender":"8:orgid:bia","messageId":"1700000001000","originalThreadId":"19:z@thread.v2"}}}`, 1)
+	p.set("/beta/users/fetchShortProfile", `{"value":[{"mri":"8:orgid:bia","displayName":"Bia Modelo"}]}`)
+	r := &Remote{page: p, write: true}
+	tn, err := r.tenant(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := New(tn, func(string, string, any) {})
+	b.remote = r
+	ln, err := Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Serve(ln); err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	ch, _ := b.idOf("19:m@thread.v2")
+	if m, ok := b.sess.World.Message(ch, "1700000000.500000"); !ok || len(m.Attachments) != 1 || m.Attachments[0].AuthorName != "Bia Modelo" {
+		t.Errorf("%v %+v", ok, m.Attachments)
+	}
+}
+
+// What was edited is kept as Teams gives it back: a title stays where it is when
+// it is edited again before that.
+func TestTitleStaysInText(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	ch, _, _ := put(t, b, p, "<p>antes</p>", nil)
+	r := call("chat.update", "channel", ch, "ts", wholeTS, "text", "x", "blocks",
+		`[{"type":"header","text":{"type":"plain_text","text":"Meta :tada: de :nada: hoje"},"level":1},{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"texto"}]}]},{"type":"divider"}]`)
+	m, _ := b.sess.World.Message(ch, wholeTS)
+	var bs []struct {
+		Type     string
+		Elements []struct {
+			Type     string
+			Level    int
+			Elements []struct{ Type, Text, Name string }
+		}
+	}
+	if err := json.Unmarshal(m.Blocks, &bs); err != nil || r["ok"] != true || len(bs) != 1 || bs[0].Type != "rich_text" || len(bs[0].Elements) != 3 {
+		t.Fatalf("%v, %v: %s", r["ok"], err, m.Blocks)
+	}
+	h := bs[0].Elements[0]
+	if h.Type != "rich_text_header" || h.Level != 1 || len(h.Elements) != 3 || h.Elements[1].Name != "tada" || h.Elements[2].Text != " de :nada: hoje" || bs[0].Elements[1].Type != "rich_text_section" || bs[0].Elements[2].Type != "rich_text_divider" {
+		t.Errorf("%s", m.Blocks)
 	}
 }

@@ -54,7 +54,11 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	}
 	subject := ""
 	_ = json.Unmarshal(old.Properties["subject"], &subject)
-	_, forwards := old.forwards()
+	rest, forwards := old.forwards()
+	content, ok := headed(rest, content)
+	if !ok {
+		return "", nil, errors.New("teams: mensagem com link ou menção no título não pode ser editada aqui")
+	}
 	if len(forwards) > 0 {
 		maps.Copy(props, forwardProps(old))
 		if subject != "" { // the forwarded message's
@@ -89,6 +93,47 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 		content += uncalled.ReplaceAllString(f.raw, "$1")
 	}
 	return content, props, nil
+}
+
+// headed puts back in content the titles of old that have links, which the
+// editor has as plain text. ok is false when one of them changed, or calls
+// somebody: it would lose that.
+func headed(old, content string) (_ string, ok bool) {
+	titles := func(s string) (out []*html.Node) {
+		var walk func(*html.Node)
+		walk = func(n *html.Node) {
+			if n.Type == html.ElementNode && (n.Data == "h1" || n.Data == "h2" || n.Data == "h3") {
+				out = append(out, n)
+				return
+			}
+			for c := n.FirstChild; c != nil; c = c.NextSibling {
+				walk(c)
+			}
+		}
+		if body := bodyOf(s); body != nil {
+			walk(body)
+		}
+		return out
+	}
+	were := titles(old)
+	now := titles(content)
+	for _, h := range were {
+		raw := outer(h)
+		if strings.Contains(raw, mentionType) {
+			return "", false
+		}
+		if !strings.Contains(raw, "<a ") {
+			continue
+		}
+		i := slices.IndexFunc(now, func(n *html.Node) bool { return squeezed(said(n)) == squeezed(said(h)) })
+		if i < 0 && len(now) >= len(were) {
+			return "", false
+		}
+		if i >= 0 {
+			content = strings.Replace(content, outer(now[i]), raw, 1)
+		}
+	}
+	return content, true
 }
 
 // uncalled is a mention in what a message forwards: its number is of a list
