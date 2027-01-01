@@ -93,6 +93,7 @@ type clipWindow struct {
 	m   *popups.Modal
 	rec *vclip.VideoRecorder
 	up  atomic.Bool // rec and m are there
+	lit atomic.Bool // the window is in the light theme: the panel is as well
 
 	mu      sync.Mutex
 	sources []*pickTile
@@ -125,6 +126,7 @@ func (c *Controller) RecordClip(ph popups.Host, o ClipOptions) {
 		return
 	}
 	w := &clipWindow{c: c, h: ph, o: o}
+	w.lit.Store(!ph.Theme().Dark)
 	w.list.Axis = layout.Vertical
 	bo := huddle.Options{Logf: log.Printf, VideoEffect: c.videoEffect()}
 	if c.Tweak != nil {
@@ -165,6 +167,23 @@ func (c *Controller) ClipRecorder() *vclip.VideoRecorder {
 	return nil
 }
 
+// ClipPanelAt is where its panel is on the screen (tests), empty with none.
+func (c *Controller) ClipPanelAt() image.Rectangle {
+	w := c.clip.Load()
+	if w == nil {
+		return image.Rectangle{}
+	}
+	w.mu.Lock()
+	p := w.panel
+	w.mu.Unlock()
+	if p == nil {
+		return image.Rectangle{}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.at
+}
+
 // CloseClip ends the recorder, and what it recorded, with the session it is in.
 func (c *Controller) CloseClip() {
 	if w := c.clip.Load(); w != nil {
@@ -185,7 +204,7 @@ func (w *clipWindow) changed() {
 	shut := (*miniPanel)(nil)
 	switch on := live && scr.State.Sharing() && !w.c.NoWindow; {
 	case on && w.panel == nil:
-		w.panel = &miniPanel{c: w.c, src: scr.Source, own: w.drawPanel, wide: clipPanelW, tall: clipPanelH}
+		w.panel = &miniPanel{c: w.c, src: scr.Source, own: w.drawPanel, wide: clipPanelW, tall: clipPanelH, light: w.lit.Load()}
 		open = w.panel
 		if scr.Source.Kind() == huddle.ShareScreen {
 			w.hid, hide = true, true
@@ -581,6 +600,7 @@ func (w *clipWindow) over(gtx C) {
 
 func (w *clipWindow) body(gtx C) D {
 	th := w.h.Theme()
+	w.lit.Store(!th.Dark)
 	cl := popups.ColorsOf(th)
 	dp := gtx.Dp
 	width := gtx.Constraints.Max.X

@@ -7,8 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/op"
 
 	vclip "github.com/some-du6e/clack/internal/clip"
 	"github.com/some-du6e/clack/internal/huddle"
@@ -237,5 +240,86 @@ func TestClipWindowSmall(t *testing.T) {
 	h.right(w)
 	if w.rec.State() != vclip.Counting {
 		t.Errorf("after Record: %v", w.rec.State())
+	}
+}
+
+// The panel over a screen that is being recorded: in the window's theme, with what can be
+// done from there.
+func TestClipPanel(t *testing.T) {
+	h, w := studio(t, 900, 760, ClipOptions{})
+	waitFor(t, "the picture and the screens", func() bool {
+		h.frame()
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.rec.Booth().Frame().Img != nil && len(w.sources) > 0
+	})
+	if w.lit.Load() == w.h.Theme().Dark {
+		t.Error("the panel isn't in the window's theme")
+	}
+	p := &miniPanel{c: h.e.c, own: w.drawPanel, wide: clipPanelW, tall: clipPanelH}
+	src := w.sources[0].src
+	w.rec.Pick(&src)
+	r := new(input.Router)
+	var ops op.Ops
+	frame := func() {
+		ops.Reset()
+		gtx := shotCtx(&ops, clipPanelW, clipPanelH)
+		gtx.Source = r.Source()
+		p.layout(gtx, bareTheme(false))
+		r.Frame(&ops)
+	}
+	says := func(what string, wants []string, never ...string) {
+		t.Helper()
+		got := strings.Join(hudStrings(hudSurface{w: clipPanelW, h: clipPanelH, draw: func(gtx C) { p.layout(gtx, bareTheme(false)) }}), "|")
+		for _, s := range wants {
+			if !strings.Contains(got, s) {
+				t.Errorf("%s: no %q in %s", what, s, got)
+			}
+		}
+		for _, s := range never {
+			if strings.Contains(got, s) {
+				t.Errorf("%s: %q in %s", what, s, got)
+			}
+		}
+		for _, dark := range []bool{false, true} {
+			name := "clip-panel-" + what
+			if dark {
+				name += "-dark"
+			}
+			render(t, name, clipPanelW, clipPanelH, func(gtx C) { p.layout(gtx, bareTheme(dark)) })
+		}
+	}
+	click := func(right int) { // dp from the right edge
+		at := f32.Pt(float32(shotScale*(clipPanelW-right)), float32(shotScale*clipPanelH/2))
+		frame()
+		r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+		frame()
+		r.Queue(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: at},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: at})
+		frame()
+		frame()
+	}
+	w.rec.Start()
+	says("counting", []string{"Recording begins in 3…", "Stop Recording"}, "Pause")
+	waitFor(t, "the recording", func() bool {
+		h.frame()
+		return w.rec.Elapsed() > 300*time.Millisecond && w.rec.Booth().Screen().State.Sharing()
+	})
+	says("recording", []string{"/ 5:00", "Recording Entire Screen", "Stop Sharing", "Pause", "Stop"}, "Resume")
+	click(16 + 70 + 8 + 30)
+	if st := w.rec.State(); st != vclip.Paused {
+		t.Fatalf("after Pause: %v", st)
+	}
+	says("paused", []string{"Resume", "Stop"}, "Pause")
+	click(16 + 70 + 8 + 30)
+	waitFor(t, "going on", func() bool { h.frame(); return w.rec.State() == vclip.Filming })
+	// without the camera there is nothing to go on with
+	w.rec.SetCamera(false)
+	waitFor(t, "the camera off", func() bool { h.frame(); return !w.rec.CameraOn() })
+	says("screen-only", []string{"Recording Entire Screen", "Pause", "Stop"}, "Stop Sharing")
+	click(16 + 30)
+	waitFor(t, "the clip", func() bool { h.frame(); return w.took != nil })
+	if !w.took.Screen {
+		t.Error("the clip isn't a screen's")
 	}
 }

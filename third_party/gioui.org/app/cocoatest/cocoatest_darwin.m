@@ -91,6 +91,7 @@ void cocoatest_state(uintptr_t viewRef, cocoatest_window *s) {
 		}
 		s->screenFrame = flipped(w.frame);
 		s->occlusionVisible = (w.occlusionState & NSWindowOcclusionStateVisible) != 0;
+		s->display = [w.screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
 	}
 }
 

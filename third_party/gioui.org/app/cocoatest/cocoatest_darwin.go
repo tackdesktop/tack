@@ -29,6 +29,7 @@ typedef struct {
 	char title[256];
 	cocoatest_rect screenFrame;
 	int occlusionVisible;
+	unsigned int display;
 } cocoatest_window;
 
 void cocoatest_state(uintptr_t view, cocoatest_window *s);
@@ -114,6 +115,9 @@ type Window struct {
 	// NSWindowOcclusionStateVisible, some of it on a screen (Clack patch,
 	// CLACK_PATCHES.md §32).
 	OcclusionVisible bool
+	// Display is the CGDirectDisplayID of the screen it is on, 0 on none (Clack patch,
+	// CLACK_PATCHES.md §73).
+	Display uint32
 }
 
 func rect(r C.cocoatest_rect) Rect {
@@ -144,6 +148,7 @@ func State(view uintptr) Window {
 		Title:               C.GoString(&s.title[0]),
 		ScreenFrame:         rect(s.screenFrame),
 		OcclusionVisible:    s.occlusionVisible != 0,
+		Display:             uint32(s.display),
 	}
 	for i := range w.Buttons {
 		w.ButtonsHidden[i] = s.buttonsHidden[i] != 0

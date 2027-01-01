@@ -3595,3 +3595,9 @@ gives one: the size known then is the display's. The same on X11
 Test: `internal/ui/huddleui` (`TestMacHuddleWindow`), with
 `CLACK_MACOS_WINDOW_TESTS=1`; CI's runner goes into full screen and never out
 of it, so there it stops halfway.
+
+## 73. app/cocoatest: which display a window is on (macOS)
+
+`app/cocoatest/` (`Window.Display`). The recording of a screen has the main
+window leave that display and no other, and its test
+(`internal/ui`, `TestMacVideoClip`) needs the display's number to record it.

@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -113,7 +114,11 @@ func (p *miniPanel) frameEvent(e app.FrameEvent, ops *op.Ops, patch *slackc.SubW
 		gtx.Execute(op.InvalidateCmd{At: next})
 		// its patch points (HuddleMiniPanel) are shared with the main
 		// window's dock: one frame at a time (frame holds the frame lock)
-		restore := patch.Frame(gtx, "sk-client-theme--dark", panelInk)
+		class, ink := "sk-client-theme--dark", panelInk
+		if p.light {
+			class, ink = "sk-client-theme--light", popups.ColorsOf(th).Fg
+		}
+		restore := patch.Frame(gtx, class, ink)
 		p.layout(gtx, th)
 		restore()
 	})
