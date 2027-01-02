@@ -217,7 +217,7 @@ func (s *shortcuts) process(gtx layout.Context, a *App) {
 	filters := make([]event.Filter, 0, len(s.list))
 	// a focused widget that handles plain Escape itself (shortcut.OwnEscape)
 	// keeps it from "Close / mark as read"
-	escOwned := a.sidebar.drag.dragging // it ends the drag
+	escOwned := shortcut.TakeHeldEscape() || a.sidebar.drag.dragging // it ends the drag
 	for _, t := range shortcut.TakeEscapeOwners() {
 		if gtx.Focused(t) {
 			escOwned = true

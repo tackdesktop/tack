@@ -95,6 +95,7 @@ func TestTackDraftGallery(t *testing.T) {
 		r := tile(name)
 		return f32.Pt(float32(r.Min.X-20), float32(r.Max.Y+20))
 	}
+	escape := false // before it is let go
 	drag := func(from, to string, off f32.Point, what string) {
 		t.Helper()
 		a, b := in(from), in(to).Add(off)
@@ -109,6 +110,11 @@ func TestTackDraftGallery(t *testing.T) {
 		}
 		e.settle(250 * time.Millisecond)
 		shot(what)
+		if escape {
+			e.press(key.NameEscape, 0)
+			shot(what + "-after")
+			e.typeText("!") // the field keeps the focus
+		}
 		at(pointer.Release, b, 0)
 		e.settle(100 * time.Millisecond)
 	}
@@ -118,6 +124,13 @@ func TestTackDraftGallery(t *testing.T) {
 	saved("azul.png", "plano.pdf", "verde.png", "tela.mp4")
 	drag("plano.pdf", "azul.png", f32.Pt(0, -200), "-nowhere") // let go over nothing
 	drag("plano.pdf", "tela.mp4", f32.Point{}, "-video")       // a video is no place for it
+	escape = true
+	drag("plano.pdf", "azul.png", f32.Point{}, "-escape")
+	escape = false
+	if got := c.DocText(); got != "segue!" {
+		t.Errorf("Escape took the focus from the field, which has %q", got)
+	}
+	e.press(key.NameDeleteBackward, 0)
 	e.settle(600 * time.Millisecond)
 	saved("azul.png", "plano.pdf", "verde.png", "tela.mp4")
 	if len(e.a.overlays) != 0 {

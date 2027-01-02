@@ -50,6 +50,7 @@ const (
 
 // windowFace is what each window keeps of the App's fields.
 type windowFace struct {
+	claims    shortcut.Claims
 	pane      paneState
 	split     splitState
 	router    router
@@ -152,6 +153,7 @@ func (a *App) swapFace(f *windowFace) {
 	trade(&a.kbMode, &f.kbMode)
 	trade(&a.kbShows, &f.kbShows)
 	trade(&a.ringDone, &f.ringDone)
+	shortcut.Trade(&f.claims)
 	trade(&a.kbRelated, &f.kbRelated)
 	trade(&a.kbFocus, &f.kbFocus)
 	trade(&a.ringAt, &f.ringAt)

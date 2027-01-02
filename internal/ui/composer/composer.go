@@ -627,6 +627,7 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	c.pane = slackc.CurrentPane()
 	c.maybeRestoreServerDraft()
 	c.adoptBack()
+	c.att.escapeDrag(gtx)
 	syncHooks()
 	th := c.h.Theme()
 	// the style's colours are the theme's: rebuild them when it changes

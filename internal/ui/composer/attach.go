@@ -1470,11 +1470,11 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 			// MultiFileUploadItem (attach_slack.go): the chip.
 			return slackc.Component(gtx, "MultiFileUploadItem", attItem{a: a, v: t.v, sz: t.r.Size()}, attItem.props, attItem.layout)
 		})
-		if t.v.c == a.drag.over {
+		if t.v.c == a.dragged(gtx).over {
 			a.dropLine(gtx, t.r, i == 0 || i == videos)
 		}
 	}
-	if d := &a.drag; d.on {
+	if d := a.dragged(gtx); d.on {
 		if i := slices.IndexFunc(tiles, func(t attTile) bool { return t.v.c == d.c }); i >= 0 {
 			a.ghost(gtx, tiles[i])
 		}

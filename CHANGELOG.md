@@ -15,6 +15,7 @@
 
 **Windows**
 
+- Escape in a conversation's own window goes to what is being done in it, as giving up the edit of a message. With two windows open it could mark the conversation as read, and the edit went on.
 - What was asked in a conversation's own window, and was answered while another workspace was in front, comes up in that window when its workspace is back. It came up in the main one.
 
 **Apps' cards**

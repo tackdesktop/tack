@@ -13,27 +13,48 @@ import "gioui.org/io/event"
 //
 // UI goroutine only.
 
-var escOwners []event.Tag
+// Claims are the keys that what is in a window wants for itself: each window has its own.
+type Claims struct {
+	esc  []event.Tag
+	held bool // plain Escape, whatever has the focus
+	msg  []msgKeyOwner
+}
+
+var claims Claims
+
+// Trade puts c in the place of the window's claims there are, and has them in c: another
+// window is the one that is drawn.
+func Trade(c *Claims) { *c, claims = claims, *c }
+
+// HoldEscape claims plain Escape wherever the focus is: a drag ends with it.
+func HoldEscape() { claims.held = true }
+
+// TakeHeldEscape reports whether it was since the last call.
+func TakeHeldEscape() bool {
+	h := claims.held
+	claims.held = false
+	return h
+}
 
 // OwnEscape claims plain Escape for tag while tag has the key focus.
 func OwnEscape(tag event.Tag) {
 	if tag != nil {
-		escOwners = append(escOwners, tag)
+		claims.esc = append(claims.esc, tag)
 	}
 }
 
 // TakeEscapeOwners returns the claims made since the last call and
 // forgets them.
 func TakeEscapeOwners() []event.Tag {
-	o := escOwners
-	escOwners = nil
+	o := claims.esc
+	claims.esc = nil
 	return o
 }
 
 // OwnsEscape reports whether tag claimed plain Escape since the last
 // TakeEscapeOwners (in the frame laid out so far), keeping the claims.
 func OwnsEscape(tag event.Tag) bool {
-	for _, t := range escOwners {
+	for _, t := range claims.esc {
 		if t == tag {
 			return true
 		}
@@ -53,13 +74,11 @@ type msgKeyOwner struct {
 	combo string
 }
 
-var msgKeyOwners []msgKeyOwner
-
 // OwnMessageKey claims combo ("Mod+Shift+S") for tag while it has the key
 // focus.
 func OwnMessageKey(tag event.Tag, combo string) {
 	if tag != nil {
-		msgKeyOwners = append(msgKeyOwners, msgKeyOwner{tag, combo})
+		claims.msg = append(claims.msg, msgKeyOwner{tag, combo})
 	}
 }
 
@@ -67,9 +86,9 @@ func OwnMessageKey(tag event.Tag, combo string) {
 // tags by combo, and forgets them.
 func TakeMessageKeyOwners() map[string][]event.Tag {
 	out := map[string][]event.Tag{}
-	for _, o := range msgKeyOwners {
+	for _, o := range claims.msg {
 		out[o.combo] = append(out[o.combo], o.tag)
 	}
-	msgKeyOwners = nil
+	claims.msg = nil
 	return out
 }

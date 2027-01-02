@@ -9,6 +9,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/gesture"
 	"gioui.org/io/event"
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 )
 
 // A draft's files as BaseComposerAttachments has them: the videos before the others, a line
@@ -31,6 +33,7 @@ import (
 
 // attDrag is a file on its way to another's place. UI goroutine.
 type attDrag struct {
+	in        input.Source // the window it is dragged in: another may show the same draft
 	c         *attChip
 	id        pointer.ID
 	from, at  f32.Point // where its tile is held, and where the pointer is in the gallery
@@ -94,6 +97,29 @@ func (t *attTile) canDrag(gtx layout.Context, at f32.Point) bool {
 	return true
 }
 
+// dragged is the drag in gtx's window, an empty one where there is none.
+func (a *attachments) dragged(gtx layout.Context) *attDrag {
+	if a.drag.in != gtx.Source {
+		return &attDrag{}
+	}
+	return &a.drag
+}
+
+// escapeDrag ends a drag where it began, on Escape, before the field hears of the key.
+func (a *attachments) escapeDrag(gtx layout.Context) {
+	for a.dragged(gtx).on {
+		e, ok := gtx.Event(key.Filter{Name: key.NameEscape})
+		if !ok {
+			shortcut.HoldEscape()
+			return
+		}
+		if k, ok := e.(key.Event); ok && k.State == key.Press {
+			a.drag = attDrag{}
+			a.h.Invalidate()
+		}
+	}
+}
+
 // updateDrag follows the file that is dragged among ts, of which the first videos are videos.
 func (a *attachments) updateDrag(gtx layout.Context, ts []attTile) {
 	for i := range ts {
@@ -109,10 +135,13 @@ func (a *attachments) updateDrag(gtx layout.Context, ts []attTile) {
 				continue
 			}
 			d := &a.drag
+			if e.Kind != pointer.Press && d.in != gtx.Source {
+				continue
+			}
 			switch e.Kind {
 			case pointer.Press:
 				if e.Buttons == pointer.ButtonPrimary && t.canDrag(gtx, e.Position) {
-					*d = attDrag{c: c, id: e.PointerID, from: e.Position}
+					*d = attDrag{in: gtx.Source, c: c, id: e.PointerID, from: e.Position}
 				}
 			case pointer.Drag:
 				if d.c != c || d.id != e.PointerID {
@@ -140,7 +169,7 @@ func (a *attachments) updateDrag(gtx layout.Context, ts []attTile) {
 			}
 		}
 	}
-	if d := &a.drag; d.c != nil && !slices.ContainsFunc(ts, func(t attTile) bool { return t.v.c == d.c }) {
+	if d := a.dragged(gtx); d.c != nil && !slices.ContainsFunc(ts, func(t attTile) bool { return t.v.c == d.c }) {
 		*d = attDrag{} // it is gone
 	}
 }
@@ -174,7 +203,10 @@ func (a *attachments) reorder(c, to *attChip) {
 // shift is how far the i-th of ts is from its place, for the one that is dragged to go in
 // beside it: the one under the pointer and the one on its other side each make room.
 func (a *attachments) shift(gtx layout.Context, ts []attTile, i int) int {
-	want, d, c := float32(0), &a.drag, ts[i].v.c
+	want, d, c := float32(0), a.dragged(gtx), ts[i].v.c
+	if a.drag.on && !d.on { // in another window
+		return 0
+	}
 	if d.over != nil {
 		beside := func(j int) bool {
 			return j >= 0 && j < len(ts) && ts[j].v.c == d.over && ts[j].v.video() == ts[i].v.video()

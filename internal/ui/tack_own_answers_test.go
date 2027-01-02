@@ -14,8 +14,10 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 )
@@ -345,4 +347,37 @@ func TestOwnWindowNewCanvas(t *testing.T) {
 	if a.chTab[ch] != 0 || o.w.face.pane.chTab[ch] == 0 {
 		t.Errorf("the main window is at its tab %d, the other at %d", a.chTab[ch], o.w.face.pane.chTab[ch])
 	}
+}
+
+// A key that something in a window keeps for itself, as Escape while a message is edited, is
+// that window's: another that is drawn in between leaves it so.
+func TestTackOwnWindowEscape(t *testing.T) {
+	e, s, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	a, ch := e.a, ids["engenharia-geral"]
+	s.World.Receive(ch, slack.Message{User: demo.SelfID, Text: "uma minha"})
+	e.openChannel(ids["deploys"])
+	e.settle(400 * time.Millisecond)
+	o := takeWindows(t, e, image.Pt(960, 720))
+	a.OpenInWindow("c/" + ch)
+	o.both("its field", 5*time.Second, func() bool {
+		c := o.w.face.pane.convos[ch+"/"]
+		return c != nil && c.comp != nil
+	})
+	o.both("", 500*time.Millisecond, nil)
+	o.press("Mensagem engenharia-geral")
+	o.both("", 200*time.Millisecond, nil)
+	o.stroke(key.NameUpArrow, 0)
+	editing := func() (on bool) {
+		a.inWindow(o.w, func() {
+			on = a.convos[ch+"/"].list.(interface{ EditComposer() *composer.Composer }).EditComposer() != nil
+		})
+		return on
+	}
+	o.both("the edit", 5*time.Second, editing)
+	o.both("", 300*time.Millisecond, nil)
+	o.own.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	o.frame() // the main one is drawn first
+	o.both("the edit ended", 2*time.Second, func() bool { return !editing() })
 }
