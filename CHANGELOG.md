@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.9.35
+
+**Tables**
+
+- Cells copied from Excel or from another sheet and pasted in the message field are a table of the message, as in Slack. They wait under the text as a tile, which a click opens whole, and **Undo** or the x takes them out. A draft and a scheduled message keep theirs. To have the words alone, paste as plain text.
+- A table wider than the conversation scrolls sideways, and its words are no longer cut in the middle. One with more than ten rows shows the first ten, and a click opens it whole.
+- With the pointer on a table, it can be copied, to be pasted in a sheet, or downloaded.
+- A message of Teams that has a table after its text can be edited here. The table stays as it was.
+
+**Messages**
+
+- Hebrew and Arabic are drawn in their order and from the right, also in the middle of a line in another language.
+- Underlined text goes to Teams underlined, and comes back so.
+- Two reactions of Teams that are the same emoji here are one, and taking yours out takes out the one you gave.
+- **Join channel temporarily** works with Teams: the channel leaves the sidebar when its time is over, and a bar over the message field says until when it stays.
+
+**Keyboard and screen readers**
+
+- Tab stays in what is open over the window (a menu, a dialog, the search) until it is closed.
+- A group of options is one stop of Tab, and the arrows go from one option to the next and pick it.
+- The focus is around the box of an option everywhere, and not around its whole line.
+- More buttons have a name, and a section of the sidebar that is collapsed is read so.
+
+**Fixed**
+
+- A GIF sent by itself, with no text, could come back to the message field with a plugin on.
+- With a plugin or a style of your own on, a file's card didn't say what a click does.
+
 ## 0.9.34
 
 **A conversation in a window of its own**

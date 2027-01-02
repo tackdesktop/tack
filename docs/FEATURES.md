@@ -21,7 +21,9 @@
 | Translate a message, with Teams' own translation | ✅ |
 | GIFs: find one with `/giphy`, see it before sending; the ones that arrive move | ✅ |
 | A message forwarded in Teams, as a card with who wrote it, its pictures and files, and the way to it | 🧪 |
-| Tables, titles and dividers written in Teams | 🧪 shown as Slack's; a message with a table can't be edited here |
+| Tables, titles and dividers written in Teams | 🧪 shown as Slack's; a message with a table can be edited when the table comes after the text |
+| Cells pasted from a sheet, as a table of the message | 🧪 |
+| Text in Hebrew and Arabic, from the right | 🧪 |
 | Video clips and voice messages recorded in Teams, played in the conversation | 🧪 |
 | Places, contacts, text messages and agents' Markdown from Teams; what Tack can't show says what it is and opens in Teams | 🧪 |
 | Announcements in channels, with their title and picture; Loop components, as a link | 🧪 |
