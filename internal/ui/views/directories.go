@@ -1336,7 +1336,14 @@ func (d *Directories) filterBar(gtx C, t int) D {
 		sort := dd.layoutSort(&d.base, g, label).Size
 		call := m.Stop()
 		w := gtx.Constraints.Max.X
-		g.Constraints.Max.X = max(0, w-sort.X-gtx.Dp(8))
+		beside := w - sort.X - gtx.Dp(8)
+		if beside < gtx.Dp(180) { // not one filter would fit: the select goes under them
+			left := wrapped(gtx, 8, pills).Size
+			defer op.Offset(image.Pt(0, left.Y+gtx.Dp(8))).Push(gtx.Ops).Pop()
+			call.Add(gtx.Ops)
+			return D{Size: image.Pt(w, left.Y+gtx.Dp(8)+sort.Y)}
+		}
+		g.Constraints.Max.X = beside
 		left := wrapped(g, 8, pills).Size
 		defer op.Offset(image.Pt(w-sort.X, 0)).Push(gtx.Ops).Pop()
 		call.Add(gtx.Ops)

@@ -10,10 +10,10 @@ import (
 	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
-// In the smallest window no button of a page is over another one, nor past the page's edge:
-// the rows of filters take more lines (Slack's wrap).
+// In a small window, and in the smallest one at 150%, no button of a page is over another
+// one, nor past the edge: the rows of filters take more lines (Slack's wrap).
 func TestTackNarrowPages(t *testing.T) {
-	for _, size := range []image.Point{{800, 600}, {1000, 680}} {
+	for _, size := range []image.Point{{800, 600}, {1000, 680}, {533, 400}} {
 		t.Run(fmt.Sprint(size.X), func(t *testing.T) {
 			e, _, ids := tackWindow(t, "pt-BR", size, 1)
 			aloud.Set(true)
