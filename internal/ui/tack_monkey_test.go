@@ -567,7 +567,14 @@ func (m *monkey) closesAll() {
 	}
 	var open []string
 	for _, o := range m.e.a.overlays {
-		open = append(open, fmt.Sprintf("%T", o))
+		what := fmt.Sprintf("%T", o)
+		if peeking(o) {
+			what += " under the pointer"
+		}
+		if r, ok := o.(interface{ Rect() image.Rectangle }); ok {
+			what += " at " + r.Rect().String()
+		}
+		open = append(open, what)
 	}
 	m.find("Escape doesn't close "+strings.Join(open, ", "), "", 0)
 	for _, o := range slices.Clone(m.e.a.overlays) {
