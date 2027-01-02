@@ -756,6 +756,7 @@ func FocusRing(gtx layout.Context, th *theme.Theme, r image.Rectangle, rad int) 
 // Both are drawn outside r only (box-shadows), so a transparent icon
 // button keeps its own background.
 func FocusRingColors(gtx layout.Context, solid, halo color.NRGBA, r image.Rectangle, rad int) {
+	theme.Ringed()
 	hw := dp(gtx, 5)
 	one := max(1, dp(gtx, 1))
 	stroke(gtx, r.Inset(-hw), rad+hw, hw-one, halo)

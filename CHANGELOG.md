@@ -12,6 +12,14 @@
 **Keyboard**
 
 - The sidebar, the lists beside a page, the thread's pane and the split view go wider and narrower with the arrows: Tab goes to their edge, which is lit with the focus and under the pointer, as in Slack. The page of shortcuts already said so, and nothing answered. An arrow past the narrowest closes the sidebar, and the other one opens it.
+- Tab leaves the message field for what comes after it, and Shift+Tab for what comes before, as in Slack: everything in the window can be reached without the pointer. In a list and in a block of code it goes on indenting, and with the suggestions open it picks one.
+- What has the focus shows it, everywhere: a ring around the button, or around the box of an option. Most buttons took the focus and looked the same.
+- In a dialog Tab goes through all there is in it, and the page scrolls along. In Preferences it stopped at the button that closes them.
+
+**Messages**
+
+- What Tack says to you alone, as the answer to `/status`, comes from Tack, with its picture. It came from nobody: a grey square and no name.
+- The buttons over a draft say what they do with the pointer on them, and so do those that come up over the text you select.
 
 **Files**
 

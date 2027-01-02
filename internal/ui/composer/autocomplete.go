@@ -340,6 +340,12 @@ func (ac *Autocomplete) accept(i int) {
 	ac.pending = &acAccept{it: it, start: start, end: end}
 }
 
+// writes is whether what is written before caret is for the popup, open or not yet.
+func (ac *Autocomplete) writes(d *Doc, caret int) bool {
+	t, ok := detectTrigger(d, caret)
+	return ok && !(ac.hasDis && t == ac.dismissed)
+}
+
 // Update re-detects the trigger before caret and refreshes the rows. It is
 // cheap when nothing changed, so it can run every frame.
 func (ac *Autocomplete) Update(d *Doc, caret int) {

@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 )
@@ -92,5 +93,59 @@ func TestFocusTagCanFocusWithin(t *testing.T) {
 	}
 	if s.Disabled().FocusTag() != nil || s.Disabled().CanFocus(layer) || s.Disabled().AskedFocus(layer) || s.Disabled().Within(layer, layer) {
 		t.Error("a disabled Source answers")
+	}
+}
+
+// Clack patch 34: FocusOrder is what Tab goes through after a tag, and RevealFocus
+// scrolls the focus into view once the frame is done.
+func TestFocusOrder(t *testing.T) {
+	var r Router
+	before, dialog, one, two, mute, list := new(int), new(int), new(int), new(int), new(int), new(int)
+	scrolled := 0
+	frame := func() {
+		var ops op.Ops
+		for _, tag := range []event.Tag{before, dialog, one, two} {
+			events(&r, -1, key.FocusFilter{Target: tag})
+		}
+		events(&r, -1, pointer.Filter{Target: mute, Kinds: pointer.Press})
+		for _, e := range events(&r, -1, pointer.Filter{Target: list, Kinds: pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1000, Max: 1000}}) {
+			if pe, ok := e.(pointer.Event); ok && pe.Kind == pointer.Scroll {
+				scrolled += int(pe.Scroll.Y)
+			}
+		}
+		put := func(tag event.Tag, at image.Rectangle) {
+			defer clip.Rect(at).Push(&ops).Pop()
+			event.Op(&ops, tag)
+		}
+		put(before, image.Rect(0, 0, 10, 10))
+		put(dialog, image.Rect(0, 0, 200, 200))
+		put(one, image.Rect(0, 20, 10, 30))
+		put(mute, image.Rect(0, 40, 10, 50))
+		func() {
+			defer clip.Rect(image.Rect(0, 60, 200, 100)).Push(&ops).Pop()
+			event.Op(&ops, list)
+			put(two, image.Rect(0, 150, 10, 170))
+		}()
+		r.Frame(&ops)
+	}
+	frame()
+	s := r.Source()
+	if got := s.FocusOrder(dialog); len(got) != 2 || got[0] != one || got[1] != two {
+		t.Errorf("after the dialog: %v, want %v and %v", got, one, two)
+	}
+	if got := s.FocusOrder(mute); got != nil {
+		t.Errorf("after what takes no focus: %v", got)
+	}
+	s.Execute(key.FocusCmd{Tag: two})
+	s.RevealFocus(image.Rect(0, 0, 200, 200))
+	frame()
+	frame()
+	if scrolled < 70 {
+		t.Errorf("the list scrolled %d, want the 70 that show all of it", scrolled)
+	}
+	was := scrolled
+	frame()
+	if scrolled != was {
+		t.Error("it scrolls again with nobody asking")
 	}
 }

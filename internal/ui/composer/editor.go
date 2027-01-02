@@ -175,6 +175,9 @@ type Editor struct {
 	// modifiers) before the editor handles them; returning true consumes
 	// the key (used by the autocomplete popup).
 	Intercept func(name key.Name, mods key.Modifiers) bool
+	// Menu is whether what Intercept is for is open, or about to be with what is
+	// written: Tab is its own then. Without it Tab is always the editor's (a canvas's).
+	Menu func() bool
 	// OwnsEscape, if set, says plain Escape is the editor's while it
 	// holds (shortcut.OwnEscape: not the shell's "Close / mark as read"),
 	// as escapeClearsFormat does for a quote or code line
@@ -226,6 +229,8 @@ type Editor struct {
 	// filtersSel is filters plus Mod+K, read while text is selected and
 	// CmdKCoachmark is set; otherwise Mod+K goes on to the shell's main search.
 	filtersSel []event.Filter
+	// and both with Tab, and with Shift+Tab as well (takesTab)
+	filtersTab [2][2][]event.Filter
 	// CmdKCoachmark is MessageInput's onCmdKWhenSelected (not the edit
 	// composer's).
 	CmdKCoachmark bool
@@ -347,6 +352,12 @@ func (e *Editor) init() {
 		e.filters = e.keyFilters()
 		e.filtersSel = append(append(make([]event.Filter, 0, len(e.filters)+1), e.filters...),
 			key.Filter{Focus: e, Name: "K", Required: key.ModShortcut})
+		for i, fs := range [][]event.Filter{e.filters, e.filtersSel} {
+			for j, mods := range []key.Modifiers{0, key.ModShift} {
+				e.filtersTab[i][j] = append(append(make([]event.Filter, 0, len(fs)+1), fs...),
+					key.Filter{Focus: e, Name: key.NameTab, Optional: mods})
+			}
+		}
 	}
 }
 

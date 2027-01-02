@@ -2,6 +2,7 @@ package popups
 
 import (
 	"image"
+	"slices"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -10,6 +11,7 @@ import (
 	"gioui.org/op/clip"
 
 	"github.com/some-du6e/clack/internal/ui/refocus"
+	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 )
@@ -72,6 +74,8 @@ func (m *Modal) stops() []event.Tag {
 				out = append(out, t)
 			}
 		}
+	} else {
+		out = append(out, m.inner...)
 	}
 	for _, left := range []bool{true, false} {
 		for _, b := range m.o.Buttons {
@@ -170,6 +174,26 @@ func (m *Modal) keys(gtx layout.Context) bool {
 	return false
 }
 
+// inside is the body's tab order where no FocusStops say it: all that takes the focus
+// there, as it is drawn. What is scrolled away has no place on screen, and counts.
+func (m *Modal) inside(gtx layout.Context) []event.Tag {
+	var out []event.Tag
+	for _, t := range gtx.Source.FocusOrder(m) {
+		if t == event.Tag(&m.close) || slices.ContainsFunc(m.o.Buttons, func(b *ModalButton) bool { return t == event.Tag(&b.click) }) {
+			continue
+		}
+		if _, text := t.(*richview.View); text {
+			continue // it has the focus while it is selected: Tab goes past a text
+		}
+		full, shown, ok := gtx.Source.AreaBounds(t)
+		if !ok || full.Empty() || full.Min.X < m.rect.Min.X || full.Max.X > m.rect.Max.X || !shown.In(m.rect) {
+			continue // a toast's, or what is as wide as the window
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
 func (m *Modal) hasStop(t event.Tag) bool {
 	for _, s := range m.stops() {
 		if s == t {
@@ -181,6 +205,10 @@ func (m *Modal) hasStop(t event.Tag) bool {
 
 // tab moves the focus to the next (back: previous) stop, wrapping.
 func (m *Modal) tab(gtx layout.Context, back bool) {
+	if m.o.FocusStops == nil {
+		m.inner = m.inside(gtx)
+		gtx.Source.RevealFocus(image.Rectangle{Max: gtx.Constraints.Max})
+	}
 	stops := m.stops()
 	if len(stops) == 0 {
 		gtx.Execute(key.FocusCmd{Tag: m})

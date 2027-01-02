@@ -64,10 +64,10 @@ func (e *Editor) keyFilters() []event.Filter {
 		key.Filter{Focus: e, Name: key.NameDownArrow, Optional: move},
 	}
 	if !e.textOnly {
-		// a text-only input leaves Tab to the focus order and Escape to
-		// its dialog (Texty binds neither there)
-		fs = append(fs, key.Filter{Focus: e, Name: key.NameTab, Optional: key.ModShift},
-			key.Filter{Focus: e, Name: key.NameEscape, Optional: anyMod})
+		// a text-only input leaves Tab to the focus order (so do the others,
+		// where it has nothing to do: takesTab) and Escape to its dialog
+		// (Texty binds neither there)
+		fs = append(fs, key.Filter{Focus: e, Name: key.NameEscape, Optional: anyMod})
 	}
 	// Mod+Shift+. is the keyboard module's "blockquote-alt" (keyCode
 	// 190): "." or, shifted on X11, ">".
@@ -75,6 +75,36 @@ func (e *Editor) keyFilters() []event.Filter {
 		fs = append(fs, key.Filter{Focus: e, Name: n, Required: sc | key.ModShift})
 	}
 	return fs
+}
+
+// takesTab is whether Tab, and Shift+Tab, do something where the caret is: in the menu by
+// the text, in a list with a selection or the caret at an item's start, and in a code
+// block, which takes the tab itself (not in Slack). Anywhere else they go to what is after
+// the field and before it, as Slack's tab binding leaves them to the browser.
+func (e *Editor) takesTab() (tab, back bool) {
+	if e.textOnly {
+		return false, false
+	}
+	if e.Menu == nil || e.Menu() {
+		return true, true
+	}
+	l0, l1 := e.selLines()
+	if e.allList(l0, l1) {
+		lo, hi := e.sel()
+		start := lo != hi || lo == e.doc.LineStart(e.doc.LineOf(lo))
+		return start, start
+	}
+	return l0 < len(e.doc.Lines) && e.doc.Lines[l0].Kind == CodeBlock, false
+}
+
+// allList is whether the lines from l0 to l1 are all a list's.
+func (e *Editor) allList(l0, l1 int) bool {
+	for i := l0; i <= l1 && i < len(e.doc.Lines); i++ {
+		if k := e.doc.Lines[i].Kind; k != Bullet && k != Ordered {
+			return false
+		}
+	}
+	return true
 }
 
 // command handles one key press.
@@ -588,13 +618,7 @@ func (e *Editor) secondEmptyBlockLine(line, pos int) bool {
 func (e *Editor) tab(shift bool) {
 	d := e.doc
 	l0, l1 := e.selLines()
-	list := true
-	for i := l0; i <= l1 && i < len(d.Lines); i++ {
-		if k := d.Lines[i].Kind; k != Bullet && k != Ordered {
-			list = false
-			break
-		}
-	}
+	list := e.allList(l0, l1)
 	if lo, hi := e.sel(); list && lo == hi && lo != d.LineStart(d.LineOf(lo)) {
 		return
 	}

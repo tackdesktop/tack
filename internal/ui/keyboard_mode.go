@@ -1,12 +1,17 @@
 package ui
 
 import (
+	"image"
+
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
 // Keyboard mode is Slack's FocusEventManager.hasKeyboardFocus (client-boot,
@@ -85,6 +90,60 @@ func (a *App) keyboardModeFrame(gtx layout.Context) {
 		return
 	}
 	a.kbRelated = kbRelNone
+}
+
+// ringFocus draws .c-button--focus-visible's ring on the button the keyboard is at, if
+// the button doesn't draw one itself. It runs twice in a frame: once the window is laid
+// out, so that what covers a button covers its ring as well, and over, once the dialogs
+// and the menus are, for a button of theirs.
+func (a *App) ringFocus(gtx layout.Context, over bool) {
+	ringed := theme.TakeRinged()
+	if over && a.ringDone {
+		return
+	}
+	a.ringDone = false
+	c, ok := gtx.Source.FocusTag().(*widget.Clickable)
+	if !ok || !a.kbMode || !gtx.Source.AskedFocus(c) {
+		return // it isn't a button, or wasn't laid out yet
+	}
+	a.ringDone = true
+	if ringed {
+		a.ringAt, a.ringMore = image.Rectangle{}, 0
+		return
+	}
+	full, at, ok := gtx.Source.AreaBounds(c)
+	// where it is comes from the last frame, which a list scrolls after: two more follow one
+	// that something else asked for, or the ring would stay where the button was
+	switch {
+	case a.ringAt != at || a.ringMore == 0:
+		a.ringAt, a.ringMore = at, 2
+	default:
+		a.ringMore--
+	}
+	if a.ringMore > 0 {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	win := gtx.Constraints.Max
+	if !ok || at.Empty() || at.Dx() > win.X*3/4 && at.Dy() > win.Y*3/4 { // what is behind a dialog, to close it
+		return
+	}
+	rad := min(gtx.Dp(8), full.Dx()/2, full.Dy()/2)
+	if !over && !a.bbmOn() && (at.Min.X < a.primaryOrigin.X || at.Max.Y <= a.primaryOrigin.Y) {
+		ring := a.sbFocusColor() // on the sidebar, the rail and the top, as the sidebar's rows have it
+		popups.FocusRingColors(gtx, ring, theme.LinearAlpha(theme.WithAlpha(ring, 0x4d), a.sbBase), at, rad)
+	} else {
+		popups.FocusRing(gtx, a.th, at, rad)
+	}
+	theme.TakeRinged()
+}
+
+// boxRing is the ring of a checkbox or a radio at p, which its label presses as well: the
+// box has it, and not the line. It goes past the line's edge, so draw it outside.
+func (a *App) boxRing(gtx layout.Context, b *widget.Clickable, p image.Point) {
+	if a.kbMode && gtx.Focused(b) {
+		s := gtx.Dp(theme.NativeCheckSize)
+		popups.FocusRing(gtx, a.th, image.Rectangle{Min: p, Max: p.Add(image.Pt(s, s))}, s/2)
+	}
 }
 
 // isTextInput is isInputElement for a focus tag: an editor's.

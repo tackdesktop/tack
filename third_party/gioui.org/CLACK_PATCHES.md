@@ -1676,8 +1676,9 @@ drag never reach a handler at the root. Test: `TestPressHook`; `internal/ui`
 ## 34. io/input: where the key focus is
 
 `io/input/clack_focus.go` (new: `Source.FocusTag`, `Source.CanFocus`,
-`Source.AskedFocus`, `Source.Within`). An addition: nothing upstream
-behaves differently.
+`Source.AskedFocus`, `Source.Within`, `Source.FocusOrder`,
+`Source.RevealFocus`), `io/input/router.go` (`Frame`, its end). An addition:
+nothing upstream behaves differently.
 
 A Source answers only "is this tag focused?". Clack's overlay layers
 (`internal/ui/slackc` layers.go: kit's Popover, Slack's modals, plugin
@@ -1703,11 +1704,16 @@ the frame in progress:
   clip area or one nested in it (the pointer queue's area tree). Deferred
   macros run from the root area, so a container whose content is
   deferred draws its own op inside the macro.
+- `FocusOrder(tag)`: what Tab goes through after tag, from the last frame. A
+  dialog that keeps Tab to itself finds in it what it has.
+- `RevealFocus(viewport)`: what has the focus after this frame is scrolled
+  into view, which the window only does for a Tab nobody took.
 
-All four read the router's state and nothing else. A disabled Source
+The first five read the router's state and nothing else. A disabled Source
 answers nil and false.
 
-Test: `io/input/clack_focus_test.go` (`TestFocusTagCanFocusWithin`) on
+Test: `io/input/clack_focus_test.go` (`TestFocusTagCanFocusWithin`,
+`TestFocusOrder`) on
 ci's linux-gio job. Stock Gio builds of `internal/ui/slackc` (the
 gio-layer-fix job's richview) use `gio_patch34_stock.go`. With no
 answers there, a layer neither records an opener nor sees the focus

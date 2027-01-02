@@ -512,6 +512,9 @@ type App struct {
 	kbMode    bool
 	kbRelated kbRelated
 	kbFocus   event.Tag
+	ringDone  bool            // the focused button was laid out, and has its ring (ringFocus)
+	ringAt    image.Rectangle // where it was, and how many more frames make sure of it
+	ringMore  int
 	// noMoveFocus: an open that keeps the focus where it is
 	// (PreventMoveFocus: Activity's option+up/down)
 	noMoveFocus bool
@@ -1138,6 +1141,7 @@ func (a *App) frame(gtx layout.Context) {
 	client.Leave()
 	a.syncSplitWindow(gtx) // the split view's minimum window width (split.go)
 
+	a.ringFocus(gtx, false)
 	a.layoutSwipe(gtx, primary)
 	a.layoutConnBanner(gtx, primary)
 	a.layoutVideoPip(gtx)  // the mini player: over the content, under the overlays (video_pip.go)
@@ -1149,6 +1153,7 @@ func (a *App) frame(gtx layout.Context) {
 	a.layoutWorkflowRunToast(gtx)
 	a.layoutDownloadToast(gtx) // Slack's download toast (downloads.go)
 	a.layoutIntroOverlay(gtx)  // Replay introduction, over everything
+	a.ringFocus(gtx, true)
 	// middle-click autoscroll's window-wide area: over everything but the
 	// tracker
 	a.autoscroll.End(gtx.Ops, gtx.Source, sz)

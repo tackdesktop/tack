@@ -131,7 +131,11 @@ func (f *prefsForm) optionAt(key, label, hint string, on, radio, enabled bool, d
 		hintCall, hintH = txt(hint, sub)
 		rowH += gtx.Dp(2) + hintH
 	}
+	a.boxRing(gtx, b, image.Pt(0, f.y+gtx.Dp(4)))
 	at(gtx, image.Pt(0, f.y), image.Pt(w, rowH), func(gtx layout.Context) layout.Dimensions {
+		if !enabled {
+			gtx = gtx.Disabled() // Tab goes past it
+		}
 		return clickArea(gtx, b, nil, func(gtx layout.Context) layout.Dimensions {
 			st := theme.NativeCheckState{Radio: radio, On: on, Hover: enabled && b.Hovered()}
 			if !enabled { // Slack's .c-input_checkbox--disabled

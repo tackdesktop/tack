@@ -533,6 +533,7 @@ func (a *App) focusCard(gtx layout.Context) layout.Dimensions {
 	y += gtx.Dp(8)
 	vip := cr.PrefBool("priority_dnd_override", false)
 	rh := gtx.Dp(20)
+	a.boxRing(gtx, &f.vipBtn, image.Pt(gtx.Dp(16), y+(rh-gtx.Dp(theme.NativeCheckSize))/2))
 	at(gtx, image.Pt(gtx.Dp(16), y), image.Pt(sw, rh), func(gtx layout.Context) layout.Dimensions {
 		return clickArea(gtx, &f.vipBtn, nil, func(gtx layout.Context) layout.Dimensions {
 			at(gtx, image.Pt(0, (rh-gtx.Dp(theme.NativeCheckSize))/2), image.Pt(rh, rh), func(gtx layout.Context) layout.Dimensions {

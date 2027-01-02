@@ -624,6 +624,7 @@ func (p *prefsModal) updateRow(f *prefsForm, st updateStatus) {
 	})
 	textH := gtx.Dp(6) + lh + gtx.Dp(2) + hd.Size.Y
 	box := p.btn("update_auto")
+	a.boxRing(gtx, box, image.Pt(0, f.y+gtx.Dp(4)))
 	at(gtx, image.Pt(0, f.y), image.Pt(tw, textH), func(gtx layout.Context) layout.Dimensions {
 		return clickArea(gtx, box, nil, func(gtx layout.Context) layout.Dimensions {
 			cs := theme.NativeCheckState{On: on, Hover: box.Hovered()}

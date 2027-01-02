@@ -274,10 +274,11 @@ type Modal struct {
 	bodyOrg image.Point
 	focus   bool
 	// keyboard focus (focus.go)
-	ring   bool      // the focused button shows Slack's focus ring
-	prev   event.Tag // focused before the modal opened (refocus)
-	kept   bool      // CloseGuard kept it open at the last Dismiss
-	last   event.Tag // the stop that had the focus last
+	ring   bool        // the focused button shows Slack's focus ring
+	prev   event.Tag   // focused before the modal opened (refocus)
+	kept   bool        // CloseGuard kept it open at the last Dismiss
+	last   event.Tag   // the stop that had the focus last
+	inner  []event.Tag // the body's stops, where FocusStops don't say them (inside)
 	wasTop bool
 	ptr    int // pointer tag: a press anywhere hides the ring
 	frames int

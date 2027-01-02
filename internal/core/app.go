@@ -1806,6 +1806,9 @@ func (a *App) locality(u *slack.User) (team string, external bool) {
 
 // User returns a known user (from memory; see EnsureUsers).
 func (a *App) User(id string) (User, bool) {
+	if a.SpeaksAs(id) {
+		return a.itself(), true
+	}
 	u, ok := a.S.User(id)
 	if !ok {
 		return User{}, false
@@ -1817,6 +1820,9 @@ func (a *App) User(id string) (User, bool) {
 // holds it, with no hit recorded and nothing asked for. For logic over
 // people nothing draws (a closed DM's partner in a list of every DM).
 func (a *App) RawUser(id string) (User, bool) {
+	if a.SpeaksAs(id) {
+		return a.itself(), true
+	}
 	u, ok := a.S.RawUser(id)
 	if !ok {
 		return User{}, false

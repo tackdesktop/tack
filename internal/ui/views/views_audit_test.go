@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ import (
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
@@ -495,8 +497,31 @@ func TestDraftsScheduledActions(t *testing.T) {
 		}
 		e.until(t, "drafts", func() bool { return len(d.drafts) == 1 && len(d.scheduled) == 2 })
 		vaShot(t, e, "drafts", dark)
+		// what its row's buttons do, for who points at them and for who hears them
+		aloud.Set(true)
+		says := func(id string, want ...string) {
+			t.Helper()
+			d.rowState("d:" + id).pin = true
+			e.frame()
+			e.frame()
+			for _, w := range want {
+				if !slices.ContainsFunc(aloud.Read(&e.r, e.size), func(it aloud.Item) bool { return it.Kind == aloud.Button && it.Name == w }) {
+					t.Errorf("no button says %q", w)
+				}
+			}
+			d.rowState("d:" + id).pin = false
+		}
+		says(d.drafts[0].ID, "Delete draft", "Edit draft", "Schedule message", "Send message")
 		d.tabs.Sel, d.dirty = draftsTabScheduled, true
 		e.frame()
+		for _, x := range d.scheduled {
+			if x.ThreadTS == "" {
+				says(x.ID, "Edit message", "Reschedule message", "Send message", "More actions")
+			} else {
+				says(x.ID, "Delete message", "Edit message", "Reschedule message", "Send message")
+			}
+		}
+		aloud.Set(false)
 		var sched core.Draft
 		for _, x := range d.scheduled {
 			if x.ThreadTS == "" {

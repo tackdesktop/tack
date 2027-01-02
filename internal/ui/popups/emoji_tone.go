@@ -368,6 +368,7 @@ func (p *EmojiPicker) layoutTonePopover(gtx layout.Context, th *theme.Theme, cl 
 // epToneRing is Slack's focus ring: 1px focus colour and a 5px halo at .3,
 // radius 8 (sk_input_styles-radius).
 func epToneRing(gtx layout.Context, cl *Colors, r image.Rectangle) {
+	theme.Ringed()
 	o := r.Inset(-dp(gtx, 5))
 	rad := dp(gtx, 8)
 	stroke(gtx, o, rad+dp(gtx, 5), dp(gtx, 4), cl.FocusRing)

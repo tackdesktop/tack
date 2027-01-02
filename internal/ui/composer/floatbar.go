@@ -14,7 +14,10 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
+	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // The floating formatting bar (boot-shared ZGif TextyFloatingFormattingBar
@@ -39,6 +42,7 @@ import (
 
 type floatBar struct {
 	btns   [len(crFmtOrder)]widget.Clickable
+	tips   [len(crFmtOrder)]popups.TipState
 	hidLo  int // the selection Escape hid the bar for (hidHi > hidLo)
 	hidHi  int
 	shown  bool
@@ -293,6 +297,14 @@ func (b *floatBar) draw(gtx layout.Context, st *chromeState, c *Composer) {
 			}
 			return layout.Dimensions{Size: sz}
 		})
+		aloud.Unusable(gtx.Ops, image.Pt(bw, btn), disabled)
+		if id == crPara {
+			aloud.Stands(gtx.Ops, image.Pt(bw, btn), i18n.L("Paragraph"))
+		}
+		if tip := crInfo[id].tip; tip != "" {
+			b.tips[i].Delay = composerTipDelay // the same ComposerButton
+			popups.Tooltip(gtx, c.h.Theme(), &b.tips[i], cl.Hovered(), image.Pt(bw, btn), popups.Above, tip, crInfo[id].keys)
+		}
 		off.Pop()
 		x += bw + mg
 	}

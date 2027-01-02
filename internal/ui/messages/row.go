@@ -1785,7 +1785,7 @@ func (r *row) memberMenuOn(gtx layout.Context, tag *ctxTag) {
 		if !ok {
 			return
 		}
-		if e, ok := ev.(pointer.Event); ok && ctxclick.Press(e) && r.m.User != "" {
+		if e, ok := ev.(pointer.Event); ok && ctxclick.Press(e) && r.m.User != "" && !r.rc.h.Core().SpeaksAs(r.m.User) {
 			h := r.rc.h
 			if l := r.rc.list; l != nil {
 				l.ctx.taken = true
@@ -2541,7 +2541,7 @@ func (r *row) nameButton(gtx layout.Context, bs slackc.Styled) layout.Dimensions
 // hoverUser is the member whose hover card the sender's name and avatar
 // open (the one their click opens; none for a custom-response sender).
 func (r *row) hoverUser() string {
-	if r.custom {
+	if r.custom || r.rc != nil && r.rc.h != nil && r.rc.h.Core().SpeaksAs(r.m.User) {
 		return ""
 	}
 	return r.m.User
@@ -2604,6 +2604,9 @@ type SenderOpener interface {
 // hover card opens).
 func (r *row) openSender(rc *rowCtx) {
 	user := r.m.User // a custom response's avatar opens its member too (its bot is none: hoverBot)
+	if rc.h.Core().SpeaksAs(user) {
+		return
+	}
 	if so, ok := rc.h.(SenderOpener); ok {
 		if bot := r.senderBot(true); user != "" || bot != "" {
 			so.OpenSender(rc.origin(image.Point{}), user, bot)

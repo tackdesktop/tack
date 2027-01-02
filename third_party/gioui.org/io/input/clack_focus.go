@@ -2,7 +2,11 @@
 
 package input
 
-import "gioui.org/io/event"
+import (
+	"image"
+
+	"gioui.org/io/event"
+)
 
 // Clack patch 34 (CLACK_PATCHES.md): where the key focus is. A Source
 // answers only "is this tag focused?". Clack's overlay layers (internal/ui/
@@ -71,4 +75,31 @@ func (q *Router) within(tag, container event.Tag) bool {
 		}
 	}
 	return false
+}
+
+// FocusOrder returns what Tab would go through after tag, in order: what was
+// drawn after it in the last frame and asked for focus events.
+func (s Source) FocusOrder(tag event.Tag) []event.Tag {
+	if !s.Enabled() {
+		return nil
+	}
+	h, ok := s.r.handlers[tag]
+	if !ok || h.key.orderPlusOne == 0 {
+		return nil
+	}
+	var out []event.Tag
+	for _, t := range s.r.key.queue.order[h.key.orderPlusOne:] {
+		if o, ok := s.r.handlers[t]; ok && o.filter.focusable && o.key.visible {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// RevealFocus has what has the focus at the end of this frame scrolled into
+// viewport, as the window does when it moves the focus itself.
+func (s Source) RevealFocus(viewport image.Rectangle) {
+	if s.Enabled() {
+		s.r.reveal = viewport
+	}
 }

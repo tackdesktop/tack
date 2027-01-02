@@ -186,10 +186,17 @@ func (e *Editor) nextKeyEvent(gtx layout.Context) (event.Event, bool) {
 		e.missed = e.missed[1:]
 		return ev, true
 	}
+	fs, sel := e.filters, 0
 	if e.CmdKCoachmark && e.anchor != e.caret {
-		return gtx.Event(e.filtersSel...)
+		fs, sel = e.filtersSel, 1
 	}
-	return gtx.Event(e.filters...)
+	switch tab, back := e.takesTab(); {
+	case back:
+		fs = e.filtersTab[sel][1]
+	case tab:
+		fs = e.filtersTab[sel][0]
+	}
+	return gtx.Event(fs...)
 }
 
 // ---- fallback: a drop that happened anyway ----

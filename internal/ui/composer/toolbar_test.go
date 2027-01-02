@@ -20,6 +20,7 @@ import (
 	"github.com/some-du6e/clack/internal/jsrt"
 	"github.com/some-du6e/clack/internal/store"
 	"github.com/some-du6e/clack/internal/taut"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
@@ -855,7 +856,9 @@ func TestFloatBarShowsLikeSlack(t *testing.T) {
 		gtx := layout.Context{Ops: &ops, Source: r.Source(), Now: now, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
 			Constraints: layout.Constraints{Max: image.Pt(900, 400)}}
 		slackc.Frame(gtx)
+		down := op.Offset(image.Pt(0, 100)).Push(gtx.Ops) // the bar is over the field
 		c.Layout(gtx)
+		down.Pop()
 		r.Frame(&ops)
 		now = now.Add(16 * time.Millisecond)
 	}
@@ -884,6 +887,24 @@ func TestFloatBarShowsLikeSlack(t *testing.T) {
 	settle()
 	if !c.fbar.shown {
 		t.Fatal("no floating bar with Aa off and text selected")
+	}
+	aloud.Set(true)
+	settle()
+	names := 0
+	for _, it := range aloud.Read(&r, image.Pt(900, 400)) {
+		if it.Kind != aloud.Button {
+			continue
+		}
+		if it.Name == "" {
+			t.Errorf("a button at %v says nothing", it.At)
+		}
+		if it.Name == "Bold" || it.Name == "Paragraph" || it.Name == "Link" {
+			names++
+		}
+	}
+	aloud.Set(false)
+	if names != 3 {
+		t.Errorf("%d of the bar's buttons were found", names)
 	}
 	// a button runs the toolbar's action: Bold
 	c.fbar.btns[0].Click()

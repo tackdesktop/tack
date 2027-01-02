@@ -85,6 +85,7 @@ type draftsRow struct {
 	dlRowState
 	del, edit, sched, send widget.Clickable
 	more                   widget.Clickable // scheduled messages: the ⋮ menu
+	tips                   [5]popups.TipState
 }
 
 // draftsEdit is a draft being edited in place: the card holds the
@@ -2004,8 +2005,12 @@ func (d *Drafts) draftCard(gtx C, dr *core.Draft, scheduled bool) D {
 			if d.selecting {
 				return D{}
 			}
-			ib := func(c *widget.Clickable, icon string) layout.FlexChild {
-				return layout.Rigid(func(gtx C) D { return d.iconButton(gtx, c, icon, 32, 18, d.p.Sec) })
+			ib := func(c *widget.Clickable, n int, icon, tip string) layout.FlexChild {
+				return layout.Rigid(func(gtx C) D {
+					dims := d.iconButton(gtx, c, icon, 32, 18, d.p.Sec)
+					popups.Tooltip(gtx, d.th, &r.tips[n], c.Hovered(), dims.Size, popups.Above, tip, "")
+					return dims
+				})
 			}
 			// Slack's DraftItem actions: a draft has Delete draft, Edit
 			// draft, Schedule message and Send message; a scheduled
@@ -2014,12 +2019,16 @@ func (d *Drafts) draftCard(gtx C, dr *core.Draft, scheduled bool) D {
 			// up front instead of the menu).
 			var btns []layout.FlexChild
 			thread := dr.ThreadTS != ""
-			if !scheduled || thread {
-				btns = append(btns, ib(&r.del, "trash"))
+			del, edit, sched := "Delete draft", "Edit draft", "Schedule message"
+			if scheduled {
+				del, edit, sched = "Delete message", "Edit message", "Reschedule message"
 			}
-			btns = append(btns, ib(&r.edit, "edit"), ib(&r.sched, "schedule"), ib(&r.send, "send"))
+			if !scheduled || thread {
+				btns = append(btns, ib(&r.del, 0, "trash", del))
+			}
+			btns = append(btns, ib(&r.edit, 1, "edit", edit), ib(&r.sched, 2, "schedule-send", sched), ib(&r.send, 3, "send", "Send message"))
 			if scheduled && !thread {
-				btns = append(btns, ib(&r.more, "kebab"))
+				btns = append(btns, ib(&r.more, 4, "kebab", "More actions"))
 			}
 			dims := d.draftsBar(gtx, btns...)
 			if d.schedOpen && d.schedID == dr.ID {

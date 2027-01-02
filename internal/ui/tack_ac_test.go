@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"image"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -143,5 +144,32 @@ func TestHuddlePickerReturn(t *testing.T) {
 	e.settle(200 * time.Millisecond)
 	if got != "D2" {
 		t.Errorf("it called %q", got)
+	}
+}
+
+// What the app says to the viewer alone is said by the app, with its name and
+// its picture, and it isn't somebody to write to.
+func TestTackSpeaksForItself(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	c, ch := e.a.data.core, ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.settle(500 * time.Millisecond)
+	ts := c.CommandFeedback(ch, "", "Seu status é ativo.")
+	e.settle(500 * time.Millisecond)
+	m, ok := c.S.Find(ch, ts)
+	if !ok {
+		t.Fatal("it wasn't said")
+	}
+	u, ok := c.User(m.User)
+	if !ok || u.Name != AppName || u.Avatar == "" {
+		t.Errorf("it is said by %+v (%v)", u, ok)
+	}
+	for _, p := range c.KnownUsers() {
+		if p.ID == m.User {
+			t.Error("it is one of the people")
+		}
+	}
+	if dir := os.Getenv("TACK_RESIZER_SHOTS"); dir != "" {
+		e.shotTo(t, dir, "speaks")
 	}
 }

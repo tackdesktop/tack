@@ -637,7 +637,7 @@ func (a *App) BroadcastWarningAdmin() (admin bool, settingsURL string) {
 // loaded first when the store doesn't have it yet, as Slack's member
 // store always does.
 func (a *App) LocalEphemeral(ch, threadTS, text string) string {
-	if len(a.S.MissingUsers([]string{"USLACKBOT"})) > 0 {
+	if !a.SpeaksAs("USLACKBOT") && len(a.S.MissingUsers([]string{"USLACKBOT"})) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		a.EnsureUsers(ctx, []string{"USLACKBOT"})
 		cancel()

@@ -798,7 +798,7 @@ func (c *Composer) acceptAutocomplete() {
 // the live document (Live), so text typed in the same input batch as the
 // Tab/Enter lands after the inserted pill instead of being reordered.
 func bindAutocomplete(ed *Editor, ac *Autocomplete, invalidate func()) {
-	ed.Intercept = ac.Key
+	ed.Intercept, ed.Menu = ac.Key, func() bool { return ac.writes(ed.Doc(), caretOf(ed)) }
 	ac.Live = func() (*Doc, int) { return ed.Doc(), caretOf(ed) }
 	ac.OnAccept = func(it acItem, start, end int) {
 		// the pick's recordFrecencyEvent ran in Autocomplete.accept

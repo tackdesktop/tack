@@ -9,6 +9,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/menubar"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -183,6 +185,9 @@ func (a *App) appMenuButton(gtx layout.Context, h int) {
 			return layout.Dimensions{Size: image.Pt(b, b)}
 		})
 	})
+	t := op.Offset(org).Push(gtx.Ops)
+	aloud.Stands(gtx.Ops, image.Pt(b, b), i18n.L("Menu"))
+	t.Pop()
 	if clicked(btn) {
 		a.menu(image.Pt(org.X, org.Y+b+gtx.Dp(4)), a.appMenuItems())
 	}

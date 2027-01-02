@@ -50,6 +50,7 @@ type Router struct {
 	// InvalidateCmd summary.
 	wakeup     bool
 	wakeupTime time.Time
+	reveal     image.Rectangle // Clack patch 34: where to scroll the focus into after this frame
 	// Clack patch 57: the areas the frame being laid out read through
 	// FollowArea, and where they were (clack_follow.go)
 	follow map[event.Tag]followedArea
@@ -477,6 +478,10 @@ func (q *Router) Frame(frame *op.Ops) {
 
 	// Collapse state and events.
 	q.collapseState(len(q.changes) - 1)
+	if v := q.reveal; !v.Empty() { // Clack patch 34
+		q.reveal = image.Rectangle{}
+		q.RevealFocus(v)
+	}
 }
 
 // Queue events to be routed.
