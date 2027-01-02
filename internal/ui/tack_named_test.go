@@ -68,3 +68,16 @@ func TestTackNames(t *testing.T) {
 	a.Navigate("dms")
 	e.until("the group by its name", 20*time.Second, func() bool { return slices.Contains(e.drawnFrame(), "App da loja") })
 }
+
+// The line of a conversation is what its last message says, without the message it forwards.
+func TestTackLineOfAForwardedMessage(t *testing.T) {
+	e, _, _ := tackWindow(t, "pt-BR", image.Pt(1200, 800), 1)
+	e.a.Navigate("dms")
+	has := func(what string) bool {
+		return slices.ContainsFunc(e.drawnFrame(), func(s string) bool { return strings.Contains(s, what) })
+	}
+	e.until("the conversations", 10*time.Second, func() bool { return has("Você viu isto?") })
+	if has("conexão esgotada") {
+		t.Error("the line has the forwarded message too")
+	}
+}

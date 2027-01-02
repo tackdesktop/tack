@@ -237,8 +237,20 @@ func (b *base) viewsPatched() bool {
 	return b.tt.SlicePatched("members") || b.tt.SlicePatched("channels") || b.tt.SlicePatched("messages")
 }
 
-// preview is the one-line preview of m as plugins present it.
-func (b *base) preview(m *core.Message) string { return previewWith(b.viewMsg(m), b.plainText) }
+// preview is the one-line preview of m as plugins present it. What is attached to it (a message
+// it shares, a link's card) is part of it only when it says nothing itself, as in Slack
+// (extractTextFromMessage).
+func (b *base) preview(m *core.Message) string {
+	m = b.viewMsg(m)
+	if c := b.h.Core(); m != nil && c != nil && len(m.Attachments) > 2 {
+		if d, ok := c.PreviewDoc(m); ok {
+			if t := oneLine(b.plainText(d)); t != "" {
+				return t
+			}
+		}
+	}
+	return previewWith(m, b.plainText)
+}
 
 // ---- thunks (taut.Dispatch; Slack's argument shapes) ----
 

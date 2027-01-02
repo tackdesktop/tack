@@ -404,7 +404,9 @@ func (c *Controller) scrubToLocked(t *tile, p image.Point) {
 	v := t.z.timeAt(p, d)
 	t.elapsed = v
 	if t.h == nil {
+		t.startAt = v
 		c.mountLocked(t, false)
+		t.elapsed = v
 	}
 	if t.h != nil {
 		t.h.Seek(v)

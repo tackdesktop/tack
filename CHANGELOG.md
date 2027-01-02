@@ -2,6 +2,11 @@
 
 ## 0.9.30
 
+**Huddles**
+
+- Hear how you sound before you call anybody: **Start a test huddle** in Preferences, **Audio & video**, has Teams record you and play it back. The page stays open beside it, and another microphone or speaker that you pick there is used at once.
+- Your screens have their names in Portuguese where you choose what to share or record.
+
 **Notifications**
 
 - Answer from the notification of any workspace, also of one that isn't in front, as in Slack. Theirs had no reply box. And what you typed in one that had come before you changed workspaces was lost, without a word.
@@ -19,6 +24,8 @@
 - A message that you were changing when another workspace came in front is being changed still when you come back, with what you had written, as in Slack. It was lost.
 - What came after a message that failed is all there when you go back in the conversation. Past fifty messages, those between were never read.
 - A channel that two of your workspaces share has a draft in each. One could take the other's place.
+- In your direct messages, the line under a name is what the last message says. With a forwarded message, what was forwarded ran on after it.
+- A video that you move to a place before it plays starts there. Now and then it went back to the start.
 
 **Workspaces**
 

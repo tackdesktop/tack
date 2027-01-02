@@ -43,6 +43,7 @@ func TestPlayerPlayback(t *testing.T) {
 	t.Run("AudioDoesNotDock", testAudioDoesNotDock)
 	t.Run("AutoplayPausesTheOtherOnceItPlays", testAutoplayPausesTheOtherOnceItPlays)
 	t.Run("ControlsKeys", testControlsKeys)
+	t.Run("StartsWhereAsked", testStartsWhereAsked)
 	t.Run("CornerDockButton", testCornerDockButton)
 	t.Run("ControlTooltips", testControlTooltips)
 	t.Run("OverlayActiveWhileMenuOpen", testOverlayActiveWhileMenuOpen)
@@ -548,6 +549,41 @@ func (g *tileRig) press(k gkey.Name, mods gkey.Modifiers) {
 }
 
 func near(a, b time.Duration) bool { return a-b < 60*time.Millisecond && b-a < 60*time.Millisecond }
+
+// What a new player says before it hears where to start doesn't take the time
+// shown back to zero.
+func testStartsWhereAsked(t *testing.T) {
+	c := fakeEnvSlow(t, map[string]time.Duration{"F1": 2 * time.Second})
+	g := &tileRig{c: c, r: c.Row("channel", "C1", "1.0", &cornerHost{}), f: videoFile("F1"), size: image.Pt(480, 270), at: time.Second}
+	g.frame()
+	g.frame()
+	g.focusOn(fScrub)
+	g.press(gkey.NameRightArrow, 0)
+	c.mu.Lock()
+	var tl *tile
+	for _, x := range c.tiles {
+		if x.h != nil {
+			tl = x
+		}
+	}
+	c.mu.Unlock()
+	if tl == nil {
+		t.Fatal("no player")
+	}
+	says := func(k media.EventKind, at time.Duration) time.Duration {
+		c.onEvent(tl, tl.gen, media.Event{Kind: k, State: media.State{Pos: at, Duration: 3 * time.Second}})
+		return state(t, c, g.r, g.f).Elapsed
+	}
+	if at := says(media.LoadedMetadata, 0); !near(at, time.Second) {
+		t.Errorf("before it heard of it: %v", at)
+	}
+	if at := says(media.Seeked, time.Second); !near(at, time.Second) {
+		t.Errorf("there: %v", at)
+	}
+	if at := says(media.Pause, 0); at != 0 {
+		t.Errorf("its own time afterwards: %v", at)
+	}
+}
 
 func testControlsKeys(t *testing.T) {
 	c, p := fakeEnv(t)

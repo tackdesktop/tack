@@ -343,6 +343,15 @@ func (p *prefsModal) audioDevices(f *prefsForm) {
 	box("speaker", "Speaker", out, false, func(id string) { set(mic, id, true) })
 }
 
+// testHuddle starts a huddle in the viewer's own conversation, where the other
+// side says back what it hears. This page stays open beside it: a device picked
+// meanwhile is heard at once.
+func (p *prefsModal) testHuddle(f *prefsForm, c *core.App) {
+	f.y += f.gtx.Dp(8)
+	f.button("test_huddle", "Start a test huddle", p.a.inCall() == nil, func() { p.a.huddlesOf(c).StartWith(c.Self().ID) })
+	f.muted("Say something and hear it back, to check your microphone and speaker.", false)
+}
+
 // cameraDevice is the camera's box, where there is one to choose.
 func (p *prefsModal) cameraDevice(f *prefsForm) {
 	if !p.cameras.asked {

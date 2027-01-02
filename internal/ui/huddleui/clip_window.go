@@ -589,7 +589,7 @@ func (w *clipWindow) shareMenu() {
 		if t.src.Kind() == huddle.ShareWindow {
 			icon = "window"
 		}
-		items = append(items, popups.MenuItem{Label: t.src.Name, Icon: icon, Do: func() { w.rec.Pick(&t.src) }})
+		items = append(items, popups.MenuItem{Label: sourceName(t.src), Icon: icon, Do: func() { w.rec.Pick(&t.src) }})
 	}
 	if len(items) > 0 {
 		w.h.ShowOverlay(popups.NewMenuOpts(w.h, items, popups.MenuOpts{Anchor: w.onScreen(w.shareAt), Side: popups.Above}))
@@ -1015,7 +1015,7 @@ func (w *clipWindow) tile(gtx C, th *theme.Theme, cl *popups.Colors, t *pickTile
 			if t.have {
 				at(gtx, image.Pt(pad, pad), thumb, func(gtx C) D { fit(gtx, t.img, thumb, 0); return D{} })
 			}
-			name := ellipsize(gtx, th, 13, wt, t.src.Name, thumb.X)
+			name := ellipsize(gtx, th, 13, wt, sourceName(t.src), thumb.X)
 			ls := labelSize(gtx, th, 13, wt, name)
 			at(gtx, image.Pt((sz.X-ls.X)/2, pad+thumb.Y+pad), ls, func(gtx C) D { return th.Label(gtx, 13, wt, ink, name) })
 			return D{Size: sz}

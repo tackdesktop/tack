@@ -91,7 +91,7 @@ func (w *clipWindow) drawPanel(gtx C, th *theme.Theme, sz image.Point) {
 	clock := clipClock(w.rec.Elapsed()) + " / " + clipClock(vclip.VideoTimeLimit)
 	what := ""
 	if src, ok := w.rec.Picked(); ok {
-		what = nsClips.T("Recording {screenName}", "screenName", src.Name)
+		what = nsClips.T("Recording {screenName}", "screenName", sourceName(src))
 	}
 	ls := labelSize(gtx, th, 15, theme.Bold, clock)
 	what = ellipsize(gtx, th, 13, theme.Regular, what, right-x)

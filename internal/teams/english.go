@@ -2,7 +2,8 @@ package teams
 
 // english is the texts of the bridge for an interface that isn't in Portuguese.
 var english = map[string]string{
-	"Calendário": "Calendar",
+	"Calendário":   "Calendar",
+	"Teste de som": "Sound test",
 	"Suas reuniões. Só você vê esta conversa":                   "Your meetings. Only you see this conversation",
 	"O Teams não liberou o calendário desta conta para o Tack.": "Teams didn’t let Tack read this account’s calendar.",
 	"Hoje":                     "Today",

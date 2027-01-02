@@ -175,13 +175,14 @@ type callEvent struct {
 
 // line is one call. It implements huddle.Line.
 type line struct {
-	b     *Bridge
-	ch    string
-	id    string // of the call, in our callback addresses
-	in    *incoming
-	echo  bool
-	video bool // a test call with video lines too
-	meet  *meetingAt
+	b      *Bridge
+	ch     string
+	id     string // of the call, in our callback addresses
+	in     *incoming
+	echo   bool // a test call
+	echoed bool // whose other side came (mu)
+	video  bool // a test call with video lines too
+	meet   *meetingAt
 
 	from    obj
 	leg     string // the media leg
@@ -260,7 +261,17 @@ func (b *Bridge) Line(ch string) huddle.Line {
 	if m, ok := b.meeting(ch); ok {
 		l.meet = &m
 	}
+	if b.yours(ch) {
+		l.echo, l.video = true, true
+	}
 	return l
+}
+
+// yours reports the viewer's chat with themselves. A huddle there is a test
+// call: Teams' echo service says back what it heard.
+func (b *Bridge) yours(ch string) bool {
+	conv, _ := b.convOf(ch)
+	return conv == notesID
 }
 
 func (b *Bridge) newLine(ch string) *line {
@@ -799,6 +810,10 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 				if !telling { // else once that is through
 					tell()
 				}
+			case "own/tested":
+				l.logf("encerrada (o teste acabou)")
+				cut = true
+				return nil
 			case "own/video", "own/restart":
 				l.begun()
 				var err error
@@ -1631,7 +1646,11 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		if !waits && !in && slices.Contains(l.door.knocks, mri) { // it is about something else
 			continue
 		}
-		l.b.meet(mri, p.Details.Name)
+		name := p.Details.Name
+		if l.echo && name == "" {
+			name = tr("Teste de som")
+		}
+		l.b.meet(mri, name)
 		l.at(mri, waits, !waits)
 		if waits {
 			delete(l.people, mri)
@@ -1675,8 +1694,17 @@ func (l *line) roster(leg *huddle.Leg, raw json.RawMessage) {
 		delete(l.asked, mri)
 	}
 	n := len(l.people)
+	_, echo := l.people[echoBot]
+	done := l.echo && l.echoed && !echo
+	l.echoed = echo
 	l.mu.Unlock()
 	l.logf("%d pessoa(s) além de você", n)
+	if done { // it said back what it heard, and left
+		select {
+		case l.events <- callEvent{scope: "own", name: "tested"}:
+		default:
+		}
+	}
 	l.tell(leg)
 	if !l.direct && l.overtaken() {
 		l.screenTaken(leg)
@@ -1736,6 +1764,9 @@ func (b *Bridge) callable(ch string) bool {
 	b.ringing.mu.Unlock()
 	if ringing {
 		return line != nil
+	}
+	if b.yours(ch) { // with no socket it says so, there is nothing to open on Teams web
+		return b.remote != nil && b.remote.write
 	}
 	b.lines.mu.Lock()
 	up := b.lines.base != "" // down for a moment, the call waits for it

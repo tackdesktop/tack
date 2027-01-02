@@ -298,6 +298,8 @@ type tile struct {
 	// startAt is the caller's time for it (Expand's), 0 for the file's
 	viewer  bool
 	startAt time.Duration
+	// starting: it was told where to start, and hasn't been heard from there
+	starting bool
 	// shown: the viewer's footer shows (its clock and bar follow the
 	// time, as the inline overlay's do while hovered)
 	shown bool
@@ -394,7 +396,7 @@ func (c *Controller) mountLocked(t *tile, autoplay bool) {
 	if t.size.X > 0 && t.size.Y > 0 {
 		h.SetDrawSize(t.size)
 	}
-	if start > 0 {
+	if t.starting = start > 0; t.starting {
 		h.Seek(start)
 	}
 	if autoplay {
@@ -534,7 +536,9 @@ func (c *Controller) onEvent(t *tile, gen uint64, ev media.Event) {
 		}
 	}
 	was := t.elapsed
-	if !t.scrub {
+	if t.starting && st.Pos == 0 && ev.Kind != media.Seeked && ev.Kind != media.Ended && ev.Kind != media.Error {
+		// said before it was told where to start
+	} else if t.starting = false; !t.scrub {
 		t.elapsed = st.Pos
 	}
 	if st.Duration > 0 {

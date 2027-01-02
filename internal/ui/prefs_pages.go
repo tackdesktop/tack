@@ -707,6 +707,9 @@ func (p *prefsModal) audioVideoPage(f *prefsForm) {
 	agc, ns := p.a.HuddleAudioPrefs()
 	f.option("agc", "Enable automatic gain control", "", agc, false, func() { p.a.setHuddleAudio(!agc, ns) })
 	f.option("ns", "Enable noise suppression", "", ns, false, func() { p.a.setHuddleAudio(agc, !ns) })
+	if c := p.a.Core(); c != nil && c.NotSlack {
+		p.testHuddle(f, c) // not_slack.go
+	}
 	f.hr()
 	f.subheading("When audio or video is playing…")
 	// clips' picture-in-picture reads it (boot-render); Clack plays clips inline

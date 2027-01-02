@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"log"
+	"strings"
 	"sync"
 
 	"gioui.org/io/pointer"
@@ -15,6 +16,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -399,7 +401,7 @@ func (p *screenPicker) tile(gtx C, th *theme.Theme, ink pickerInk, t *pickTile, 
 			lg := gtx
 			lg.Constraints = layout.Constraints{Max: image.Pt(inner, gtx.Sp(18))}
 			m := op.Record(gtx.Ops)
-			d := th.Label(lg, 13, wt, col, t.src.Name)
+			d := th.Label(lg, 13, wt, col, sourceName(t.src))
 			call := m.Stop()
 			at(gtx, image.Pt(1+gtx.Dp(4)+(inner-d.Size.X)/2, ty+(gtx.Sp(18)-d.Size.Y)/2), d.Size, func(gtx C) D {
 				call.Add(gtx.Ops)
@@ -441,4 +443,16 @@ func (p *screenPicker) audioBox(gtx C) D {
 		pointer.CursorPointer.Add(gtx.Ops)
 		return D{Size: image.Pt(w, bh)}
 	})
+}
+
+// sourceName is a screen's name in the language of the interface. A window's is
+// its title, somebody else's words.
+func sourceName(src huddle.ShareSource) string {
+	if src.Kind() != huddle.ShareScreen {
+		return src.Name
+	}
+	if n, ok := strings.CutPrefix(src.Name, "Screen "); ok {
+		return i18n.F("Screen {number}", "number", n)
+	}
+	return i18n.L(src.Name)
 }

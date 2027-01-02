@@ -25,7 +25,7 @@ type rings struct {
 func (l *line) Invites() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.up && l.links["addParticipantAndModality"] != ""
+	return l.up && !l.echo && l.links["addParticipantAndModality"] != ""
 }
 
 // Invite implements huddle.InviteLine. A call between two becomes a group's, and
