@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // The files of drafts, from one run to the next: what was attached and not sent, as a
@@ -40,10 +41,41 @@ type keptDraft struct {
 	Users []string `json:"users,omitempty"`
 }
 
+// OwnFiles is what a Remote that keeps scheduled messages may also say of a file it has in
+// one, so that it can be sent in another run.
+type OwnFiles interface {
+	// FileSaid is that, "" for a file it doesn't know.
+	FileSaid(id string) string
+	// FileAgain has f be the file that said was of, and returns it as it is in this run.
+	FileAgain(f slack.File, said string) slack.File
+}
+
+func (w *World) ownFiles() (OwnFiles, bool) {
+	if w.custom == nil {
+		return nil, false
+	}
+	r, ok := w.custom.Remote.(OwnFiles)
+	return r, ok
+}
+
+func (w *World) saidOf(id string) string {
+	if r, ok := w.ownFiles(); ok {
+		return r.FileSaid(id)
+	}
+	return ""
+}
+
 func (w *World) noteDraft(d fakeslack.Draft) keptDraft {
 	k := keptDraft{Draft: d}
 	for _, id := range d.FileIDs {
-		if f, ok := w.fs.File(id); ok && f.At() != "" {
+		f, ok := w.fs.File(id)
+		switch {
+		case !ok:
+		case f.Kept != nil:
+			if said := w.saidOf(id); said != "" {
+				k.Files = append(k.Files, fakeslack.KeptFile{Name: f.Name, Own: f.Kept, Said: said})
+			}
+		case f.At() != "":
 			k.Files = append(k.Files, f.Note())
 		}
 	}
@@ -54,6 +86,12 @@ func (w *World) noteDraft(d fakeslack.Draft) keptDraft {
 func (w *World) keepDraft(k keptDraft) {
 	k.FileIDs = nil
 	for _, f := range k.Files {
+		if f.Own != nil {
+			if r, ok := w.ownFiles(); ok {
+				k.FileIDs = append(k.FileIDs, w.keepFiles([]slack.File{r.FileAgain(*f.Own, f.Said)})...)
+			}
+			continue
+		}
 		from := func(get func(FileStore, string) []byte) func() []byte {
 			return func() []byte {
 				if s := w.fileStore(); s != nil {
@@ -118,7 +156,7 @@ func (w *World) StoreFiles() error {
 	}
 	var loose []fakeslack.UploadedFile
 	for _, id := range w.draftFiles() {
-		if f, ok := w.fs.File(id); ok && f.At() == "" && f.Completed {
+		if f, ok := w.fs.File(id); ok && f.At() == "" && f.Completed && f.Kept == nil {
 			loose = append(loose, f)
 		}
 	}
@@ -156,7 +194,7 @@ func (w *World) LooseFiles() bool {
 	}
 	return slices.ContainsFunc(w.draftFiles(), func(id string) bool {
 		f, ok := w.fs.File(id)
-		return ok && f.Completed && f.At() == ""
+		return ok && f.Completed && f.At() == "" && f.Kept == nil
 	})
 }
 

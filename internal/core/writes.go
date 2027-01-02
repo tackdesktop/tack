@@ -133,6 +133,15 @@ func FilesSeen(ctx context.Context, ids []string) context.Context {
 	return context.WithValue(ctx, filesSeen{}, append([]string{}, ids...))
 }
 
+// AsSeen is to with what FilesSeen has in from: an edit goes on in another context when a
+// plugin looks at it.
+func AsSeen(to, from context.Context) context.Context {
+	if ids, ok := from.Value(filesSeen{}).([]string); ok {
+		return context.WithValue(to, filesSeen{}, ids)
+	}
+	return to
+}
+
 // showEdit has a message as an edit that is on its way leaves it: its text, and those of its
 // files that stay, in their order. undo puts it back, unless it changed meanwhile.
 func (a *App) showEdit(ch, ts, text string, blocks json.RawMessage, fileIDs []string) (undo func()) {

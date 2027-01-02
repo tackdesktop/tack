@@ -524,6 +524,9 @@ func (a *App) ownGone(w *ownWindow) {
 	if i < 0 {
 		return
 	}
+	w.mu.Lock()
+	w.closed = true // by its own button nobody had said so
+	w.mu.Unlock()
 	a.inWindow(w, func() {
 		for _, o := range slices.Backward(slices.Clone(a.overlays)) { // what they hold goes too: a microphone, a file going up
 			if !o.Dismissed() && !invisible(o) {

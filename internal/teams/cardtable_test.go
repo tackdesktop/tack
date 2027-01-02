@@ -143,3 +143,33 @@ func TestCardColumns(t *testing.T) {
 		}
 	}
 }
+
+// An address in a cell whose parameters are names of characters in HTML.
+func TestCardCellLink(t *testing.T) {
+	const u = "https://x.example/console?id=1&region=sa-east-1&timestamp=5&section=2"
+	_, bs := cardOf(t, `{"type":"Table","rows":[{"type":"TableRow","cells":[{"type":"TableCell","items":[{"type":"TextBlock","text":"a"}]},
+		{"type":"TableCell","items":[{"type":"ActionSet","actions":[{"type":"Action.OpenUrl","title":"Abrir","url":"`+u+`"}]}]}]}]}`)
+	var at []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, x := range v {
+				walk(x)
+			}
+		case map[string]any:
+			if s, ok := v["url"].(string); ok {
+				at = append(at, s)
+			}
+			for _, x := range v {
+				walk(x)
+			}
+		}
+	}
+	for _, b := range bs {
+		walk(map[string]any(b))
+	}
+	if len(at) != 1 || at[0] != u {
+		t.Errorf("it opens %q", at)
+	}
+}

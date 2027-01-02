@@ -245,3 +245,53 @@ func TestScheduleRefused(t *testing.T) {
 		return wrote(c) == "para as nove\noutro assunto" && c.att.Len() == 1 && c.one.quote != nil
 	})
 }
+
+// A change that is refused once the message was changed again isn't opened over what it says.
+func TestRefusedEditOfBefore(t *testing.T) {
+	e := newRefusals(t)
+	late, refused := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	n := 0
+	e.fs.SetHook(func(method string, f url.Values) (any, bool) {
+		if method != "chat.update" {
+			return nil, false
+		}
+		mu.Lock()
+		n++
+		first := n == 1
+		mu.Unlock()
+		if first {
+			<-late
+			defer close(refused)
+			return map[string]any{"ok": false, "error": "cant_update_message"}, true
+		}
+		return map[string]any{"ok": true, "channel": e.ch, "ts": "1762700000.000300", "text": "segunda"}, true
+	})
+	t.Cleanup(func() { e.fs.SetHook(nil) })
+	saves := func(k int) func() bool { return func() bool { mu.Lock(); defer mu.Unlock(); return n >= k } }
+	m := core.Message{Channel: e.ch, TS: "1762700000.000300", User: e.app.Self().ID, Text: "original"}
+	m.Doc.Blocks = []richtext.Block{{Kind: richtext.Paragraph, Spans: []richtext.Span{{Kind: richtext.Text, Text: "original"}}},
+		{Kind: richtext.FileBlock, File: &richtext.File{ID: "F0A", Name: "a.png"}}, {Kind: richtext.FileBlock, File: &richtext.File{ID: "F0B", Name: "b.png"}}}
+	other := New(e.h, e.ch, "")
+	t.Cleanup(other.Close)
+	c := NewEdit(e.h, m, func() {})
+	e.frame(c)
+	c.ed.InsertText("primeira ")
+	c.att.remove(c.att.chips[0])
+	e.frame(c)
+	c.submit()
+	e.until(t, "the first was never saved", other, saves(1))
+	again := NewEdit(e.h, m, func() {})
+	e.frame(again)
+	again.ed.InsertText("segunda ")
+	again.submit()
+	e.until(t, "nor the second", other, saves(2))
+	close(late)
+	<-refused
+	for range 30 {
+		if e.frame(other); AnyEditLeft() {
+			t.Fatal("the first is open again")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

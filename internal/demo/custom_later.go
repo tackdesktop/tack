@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
@@ -62,6 +63,9 @@ func (w *World) laterAPI(method string, f url.Values) (out any, handled bool) {
 		return nil, false
 	}
 	id := f.Get("draft_id")
+	if method == "drafts.update" || method == "drafts.delete" {
+		defer w.planning(id)()
+	}
 	switch method {
 	case "drafts.update":
 		at, _ := strconv.ParseInt(f.Get("date_scheduled"), 10, 64)
@@ -117,6 +121,15 @@ func (w *World) laterAPI(method string, f url.Values) (out any, handled bool) {
 		}
 	}
 	return nil, false
+}
+
+// planning waits for a draft's turn to be scheduled, or let go of. While the files of one are
+// on their way the service doesn't have it yet: another time for it would be another message,
+// and one that is deleted would go out all the same.
+func (w *World) planning(draft string) (done func()) {
+	turn, _ := w.plans.LoadOrStore(draft, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock()
+	return turn.(*sync.Mutex).Unlock
 }
 
 // AddScheduled brings a message scheduled on another device, or in another run.

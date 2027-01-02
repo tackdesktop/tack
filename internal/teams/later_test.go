@@ -340,3 +340,183 @@ func TestScheduledFilesElsewhere(t *testing.T) {
 	}
 	has("sent now", "contrato.docx", "anexo.docx", picture, "agora com o anexo")
 }
+
+// plannedThere is a bridge with one message that another device scheduled, and what Teams has
+// of it: how many were made, and the last one sent or changed.
+func plannedThere(t *testing.T, content string, files ...string) (b *Bridge, p *fakePage, call func(string, ...string) map[string]any, told func() string) {
+	t.Helper()
+	soon := plansSoon
+	plansSoon = 20 * time.Millisecond
+	t.Cleanup(func() { plansSoon = soon })
+	b, p, call = serveRemoteAs(t, true)
+	at := time.Now().Add(time.Hour).Truncate(time.Second)
+	var docs []obj
+	for _, f := range files {
+		docs = append(docs, obj{"fileName": f, "fileInfo": obj{"fileUrl": "https://contoso-my.sharepoint.com/personal/a/" + f}})
+	}
+	list, _ := json.Marshal(docs)
+	raw, _ := json.Marshal(obj{"drafts": []any{obj{"id": "d77", "clientmessageid": "77", "draftType": "ScheduledDraft", "innerThreadId": chatID, "content": content,
+		"draftDetails": obj{"sendAt": strconv.FormatInt(at.UnixMilli(), 10)}, "properties": obj{"files": string(list)}}}})
+	var mu sync.Mutex
+	last, gone := "", false
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case strings.HasSuffix(u, "/messages") && method == "POST":
+			last = body
+			return 201, `{"OriginalArrivalTime":1700000009000}`
+		case !strings.Contains(u, "/v1/users/ME/drafts"):
+			return 0, ""
+		case method == "GET" && gone:
+			return 200, `{"drafts":[]}`
+		case method == "GET":
+			return 200, string(raw)
+		case method == "DELETE":
+			gone = true
+		default:
+			last = body
+		}
+		return 200, "null"
+	}
+	p.mu.Unlock()
+	b.pushed(`{"channel":"event","eventKind":"drafts_changed","resourceType":"UpdateDraft"}`)
+	eventually(t, "it never came", func() bool { return len(b.sess.FS.KeptDrafts()) == 1 })
+	return b, p, call, func() string { mu.Lock(); defer mu.Unlock(); return last }
+}
+
+// A message scheduled on the phone, whose schedule is cancelled here: the draft has its files
+// in the next run too, and they go with it.
+func TestCancelledScheduleNextRun(t *testing.T) {
+	const picture = "https://eu-api.asm.skype.com/v1/objects/0-eu-a/views/imgo"
+	b, _, call, _ := plannedThere(t, `<p>segue o contrato</p><p><img src="`+picture+`" itemtype="http://schema.skype.com/AMSImage"></p>`, "contrato.docx")
+	d := b.sess.FS.KeptDrafts()[0]
+	ids, _ := json.Marshal(d.FileIDs)
+	if r := call("drafts.update", "draft_id", d.ID, "blocks", string(d.Blocks), "destinations", string(d.Destinations), "file_ids", string(ids), "date_scheduled", "0"); r["ok"] != true {
+		t.Fatal(r)
+	}
+	if b.sess.World.LooseFiles() {
+		t.Error("its files aren't only of this run")
+	}
+	raw, err := b.sess.World.State("me")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	next, p, call := serveRemoteAs(t, true)
+	if err := next.sess.World.Restore(raw); err != nil {
+		t.Fatal(err)
+	}
+	ds := next.sess.FS.KeptDrafts()
+	if len(ds) != 1 || len(ds[0].FileIDs) != 2 {
+		t.Fatalf("the next run has %+v", ds)
+	}
+	for _, id := range ds[0].FileIDs {
+		f, _ := call("files.info", "file", id)["file"].(map[string]any)
+		if name, _ := f["name"].(string); name != "contrato.docx" && name != "imagem.png" && name != "image.png" {
+			t.Errorf("a file is %v", f)
+		} else if u, _ := f["thumb_360"].(string); strings.HasSuffix(name, ".png") && !strings.HasPrefix(u, next.base) {
+			t.Errorf("the picture is at %q, and this run at %q", u, next.base)
+		}
+	}
+	p.hook = func(method, u, _ string, _ bool) (int, string) {
+		if strings.HasSuffix(u, "/messages") && method == "POST" {
+			return 201, `{"OriginalArrivalTime":1700000009000}`
+		}
+		return 0, ""
+	}
+	ch := next.byConv[chatID]
+	if r := call("files.share", "channel", ch, "files", strings.Join(ds[0].FileIDs, ","), "blocks", string(ds[0].Blocks), "client_msg_id", "11111111-2222-4333-8444-555555555555"); r["ok"] != true {
+		t.Fatal(r)
+	}
+	if said := p.lastOf("POST", "/messages"); !strings.Contains(said, "contrato.docx") || !strings.Contains(said, picture) {
+		t.Errorf("Teams is told %s", said)
+	}
+}
+
+// While a scheduled message's file is on its way, another time for it waits and is a change of
+// the same one, and one that is deleted doesn't go out.
+func TestScheduleWhileItsFileGoes(t *testing.T) {
+	for _, then := range []string{"another time", "deleted"} {
+		t.Run(then, func(t *testing.T) {
+			b, p, call := serveRemoteAs(t, true)
+			gate := make(chan struct{})
+			going := make(chan struct{}, 9)
+			var mu sync.Mutex
+			made := map[string]obj{} // what Teams has, by its id there
+			count := map[string]int{}
+			p.mu.Lock()
+			p.hook = func(method, u, body string, _ bool) (int, string) {
+				switch {
+				case strings.HasSuffix(u, "/createUploadSession"):
+					p.mu.Unlock()
+					going <- struct{}{}
+					<-gate
+					p.mu.Lock()
+					return 200, `{"uploadUrl":"https://contoso-my.sharepoint.com/up"}`
+				case strings.HasSuffix(u, "/invite"):
+					return 200, `{}`
+				case !strings.Contains(u, "/v1/users/ME/drafts"):
+					return 0, ""
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				count[method]++
+				switch method {
+				case "GET":
+					all := []any{}
+					for _, d := range made {
+						all = append(all, d)
+					}
+					raw, _ := json.Marshal(obj{"drafts": all})
+					return 200, string(raw)
+				case "POST":
+					var d struct {
+						Details obj `json:"draftDetails"`
+						Message obj `json:"message"`
+					}
+					_ = json.Unmarshal([]byte(body), &d)
+					made["d1"] = obj{"id": "d1", "clientmessageid": d.Message["clientmessageid"], "draftType": "ScheduledDraft", "innerThreadId": chatID,
+						"content": d.Message["content"], "draftDetails": d.Details, "properties": obj{}}
+				case "DELETE":
+					delete(made, "d1")
+				}
+				return 200, "null"
+			}
+			p.mu.Unlock()
+			ch := b.byConv[chatID]
+			x := uploaded(t, call, "x.pdf", "application/pdf", []byte("%PDF-1.4"))
+			blocks := `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"segue"}]}]}]`
+			dest := `[{"channel_id":"` + ch + `","user_ids":[],"thread_ts":""}]`
+			r := call("drafts.create", "blocks", blocks, "destinations", dest, "file_ids", `["`+x+`"]`, "client_msg_id", "c1", "is_from_composer", "true")
+			draft, _ := r["draft"].(map[string]any)["id"].(string)
+			at := func(h int) any {
+				return call("drafts.update", "draft_id", draft, "blocks", blocks, "destinations", dest, "file_ids", `["`+x+`"]`, "date_scheduled", strconv.FormatInt(time.Now().Add(time.Duration(h)*time.Hour).Unix(), 10))["ok"]
+			}
+			first, second := make(chan any, 1), make(chan any, 1)
+			go func() { first <- at(1) }()
+			<-going
+			go func() {
+				if then == "deleted" {
+					second <- call("drafts.delete", "draft_id", draft)["ok"]
+					return
+				}
+				second <- at(2)
+			}()
+			time.Sleep(100 * time.Millisecond)
+			close(gate)
+			if a, e := <-first, <-second; a != true || e != true {
+				t.Errorf("the first is %v, the second %v", a, e)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if count["POST"] != 1 || len(going) != 0 {
+				t.Errorf("Teams was asked %v, and for the file %d times more", count, len(going))
+			}
+			if want := map[string]int{"another time": 1, "deleted": 0}[then]; len(made) != want || then == "another time" && count["PUT"] != 1 {
+				t.Errorf("Teams has %d of it, asked %v", len(made), count)
+			}
+		})
+	}
+}

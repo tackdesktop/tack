@@ -1704,14 +1704,14 @@ func (c *Composer) submit() {
 	if c.edit != nil {
 		m := c.edit
 		blocks := withKeptBlocks(blocks, m.Blocks) // saveMessageEdit keeps the message's other blocks (edit_blocks.go)
-		was := c.ed.Doc().Clone()
+		was, still := c.ed.Doc().Clone(), c.savesEdit()
 		if then := c.SaveEditThen; then != nil {
 			// the edit's thunks and transforms are the user's: queued now,
 			// on the UI goroutine (taut.UserAction, DispatchThen), so a
 			// plugin click after Enter comes after them
 			then(taut.UserAction(context.Background()), m.Channel, m.TS, text, blocks, nil, func(err error) {
 				if err != nil {
-					c.editRefused(was, nil, err)
+					c.editRefused(was, nil, still, err)
 				}
 			})
 			c.finishEdit()
@@ -1730,7 +1730,7 @@ func (c *Composer) submit() {
 				err = api.edit(ctx, m.Channel, m.TS, text, blocks)
 			}
 			if err != nil {
-				c.editRefused(was, nil, err)
+				c.editRefused(was, nil, still, err)
 			}
 		}()
 		c.finishEdit()
@@ -2536,7 +2536,7 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 	m := c.edit
 	text, blocks := doc.Mrkdwn(), withKeptBlocks(doc.RichTextBlocks(), m.Blocks)
 	files, chips := c.att.takeForEdit()
-	was, seen := c.ed.Doc().Clone(), c.editFiles0
+	was, seen, still := c.ed.Doc().Clone(), c.editFiles0, c.savesEdit()
 	save, api := c.SaveEdit, c.api
 	go func() {
 		limit := 10 * time.Minute
@@ -2556,7 +2556,7 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 			}
 		}
 		if err != nil {
-			c.editRefused(was, chips, err)
+			c.editRefused(was, chips, still, err)
 		}
 	}()
 	c.finishEdit()

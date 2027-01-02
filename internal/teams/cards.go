@@ -350,7 +350,7 @@ func (w *cardWriter) link(name, u string) {
 	if name == "" {
 		name = u
 	}
-	w.links = append(w.links, "<"+u+"|"+escape(name)+">")
+	w.links = append(w.links, "<"+escape(u)+"|"+escape(name)+">")
 	if len(w.buttons) < 20 {
 		w.buttons = append(w.buttons, obj{"type": "button", "action_id": "tack_url" + strconv.Itoa(len(w.buttons)), "url": u, "text": obj{"type": "plain_text", "text": named(clip(name, 60)), "emoji": true}})
 	}

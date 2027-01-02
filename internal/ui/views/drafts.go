@@ -821,7 +821,7 @@ func (d *Drafts) saveEdit() {
 	if dr.DateScheduled > 0 {
 		done.okMsg, done.errMsg = "Scheduled message saved", "Couldn’t save your scheduled message"
 	}
-	d.run(done,
+	d.runWith(o.FileIDs, done,
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			nd, err := c.SaveDraft(ctx, o)
 			if err != nil {
@@ -1174,9 +1174,24 @@ func (p *draftsPicker) body(gtx C) D {
 
 // run performs a write off the UI goroutine and reports through drainDone.
 func (d *Drafts) run(dn draftsDone, f func(ctx context.Context, c *core.App) (*core.Draft, error)) {
+	d.runFor(draftsWrite, dn, f)
+}
+
+var draftsWrite = time.Minute
+
+// runWith is run for a draft whose files may go to the service now, which takes what it takes.
+func (d *Drafts) runWith(files []string, dn draftsDone, f func(ctx context.Context, c *core.App) (*core.Draft, error)) {
+	limit := draftsWrite
+	if c := d.h.Core(); c != nil && len(files) > 0 {
+		limit = c.ShareLimit()
+	}
+	d.runFor(limit, dn, f)
+}
+
+func (d *Drafts) runFor(limit time.Duration, dn draftsDone, f func(ctx context.Context, c *core.App) (*core.Draft, error)) {
 	c, h := d.h.Core(), d.h
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		saved, err := f(ctx, c)
 		dn.saved, dn.err = saved, err
@@ -1254,7 +1269,7 @@ func (d *Drafts) deleteDraft(dr *core.Draft) {
 func (d *Drafts) sendDraft(dr *core.Draft) {
 	id := dr.ID
 	d.remove(id)
-	d.run(draftsDone{okMsg: "Message sent", errMsg: i18n.T("msg_input", "Message not sent"), unhide: []string{id}},
+	d.runWith(dr.FileIDs, draftsDone{okMsg: "Message sent", errMsg: i18n.T("msg_input", "Message not sent"), unhide: []string{id}},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			_, err := c.SendDraft(ctx, id)
 			return nil, err
@@ -1278,7 +1293,7 @@ func (d *Drafts) scheduleDraft(dr *core.Draft, at time.Time) {
 		}
 	}
 	d.place(l)
-	d.run(draftsDone{okMsg: i18n.F("Scheduled for {when}", "when", laterWhen(at)), errMsg: "Couldn’t schedule your message"},
+	d.runWith(dr.FileIDs, draftsDone{okMsg: i18n.F("Scheduled for {when}", "when", laterWhen(at)), errMsg: "Couldn’t schedule your message"},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			_, err := c.RescheduleMessage(ctx, id, ts)
 			return nil, err

@@ -13,6 +13,7 @@
 - A scheduled message goes with its files, its GIFs and the message it answers, as in Slack. The files stayed in the field, and the quote was lost.
 - One scheduled on another device, or before Tack was last opened, shows its files and keeps them when its time or its text is changed. Changing its time here took them out.
 - A message that couldn't be scheduled is back in the field whole, or in **Drafts** when the next one is there by now.
+- From **Drafts & sent** too, a file takes the time it takes: after a minute the page said it had failed, and the message could be scheduled twice. One that is deleted while its file goes doesn't go out.
 
 **Editing a message**
 

@@ -70,6 +70,12 @@ func TestTackEscapeUnderAlonePane(t *testing.T) {
 
 // A change refused in a window of its own is there again, and not in the main window.
 func TestTackEditRefusedInOwnWindow(t *testing.T) {
+	t.Run("there", func(t *testing.T) { editRefusedInOwnWindow(t, false) })
+	t.Run("gone", func(t *testing.T) { editRefusedInOwnWindow(t, true) })
+}
+
+// gone: the window is at another conversation when it is refused, and is closed by its button.
+func editRefusedInOwnWindow(t *testing.T, gone bool) {
 	e, s, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
 	aloud.Set(true)
 	t.Cleanup(func() { aloud.Set(false) })
@@ -101,8 +107,24 @@ func TestTackEditRefusedInOwnWindow(t *testing.T) {
 	o.both("", 300*time.Millisecond, nil)
 	o.own.Queue(key.EditEvent{Text: " mudada"})
 	o.both("", 300*time.Millisecond, nil)
-	s.FS.SetFault("chat.update", fakeslack.Fault{Error: "restricted_action", Times: 1})
+	f := fakeslack.Fault{Error: "restricted_action", Times: 1}
+	if gone {
+		f.Delay = time.Second
+	}
+	s.FS.SetFault("chat.update", f)
 	o.stroke(key.NameReturn, 0)
+	if gone {
+		o.both("", 200*time.Millisecond, nil)
+		a.inWindow(o.w, func() { a.Navigate("c/" + ids["deploys"]) })
+		o.both("it was refused", 5*time.Second, func() bool { return composer.AnyEditLeft() })
+		o.both("", 300*time.Millisecond, nil)
+		if edit(nil) != nil {
+			t.Error("it is in the main window, with its own there")
+		}
+		a.ownGone(o.w) // what DestroyEvent does
+		e.until("it in the main window", 5*time.Second, func() bool { return edit(nil) != nil })
+		return
+	}
 	o.both("it came back", 5*time.Second, func() bool { return len(o.w.face.overlays) == 1 && edit(o.w) != nil })
 	o.stroke(key.NameReturn, 0)
 	o.both("the keyboard in it", 5*time.Second, func() bool { c := edit(o.w); return c != nil && c.Focused() })

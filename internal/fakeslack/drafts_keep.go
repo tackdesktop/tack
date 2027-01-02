@@ -119,6 +119,9 @@ type KeptFile struct {
 	Height  int    `json:"height,omitempty"`
 	Millis  int64  `json:"millis,omitempty"`
 	At      string `json:"at"`
+	// Own is one that another service has already, and Said what it says of it.
+	Own  *slack.File `json:"own,omitempty"`
+	Said string      `json:"said,omitempty"`
 }
 
 func (f *UploadedFile) bytes() []byte {

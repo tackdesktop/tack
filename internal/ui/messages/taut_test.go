@@ -688,3 +688,35 @@ return WrapActions
 		t.Errorf("hover toolbar at %v in a 900px list; want it right-aligned and card-sized", v.s.tbRect)
 	}
 }
+
+const lookingPlugin = `
+class LooksAtEdits extends TautPlugin {
+  static id = 'LooksAtEdits'
+  static pluginName = 'Looks at edits'
+  static description = 'test'
+  static authors = ['clack']
+  static category = 'other'
+  static defaultConfig = { enabled: false }
+  start() { this.api.redux.patchThunk('commitMessageEdit', (orig) => (args, ...rest) => orig(args, ...rest)) }
+}
+return LooksAtEdits`
+
+// The files an edit had as it was opened are told with a plugin that looks at edits too.
+func TestEditFilesSeenPastPlugin(t *testing.T) {
+	app, api := newTestApp(t)
+	app.NotSlack = true
+	tt := newTaut(t, app, taut.UIHooks{})
+	SetTaut(tt)
+	t.Cleanup(func() { SetTaut(nil) })
+	install(t, tt, pluginJS(lookingPlugin))
+	until(t, 5*time.Second, "patched", func() {}, func() bool { return tt.ThunkPatched("commitMessageEdit") })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	blocks := json.RawMessage(`[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"edited"}]}]}]`)
+	if err := commitEdit(core.FilesSeen(ctx, []string{"F1", "F2"}), app, tGen, tsMine, "edited", blocks, []string{"F1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := api.called("chat.update"); len(got) != 1 || got[0].Get("seen_file_ids") != "F1,F2" || got[0].Get("file_ids") != "F1" {
+		t.Errorf("%v", got)
+	}
+}

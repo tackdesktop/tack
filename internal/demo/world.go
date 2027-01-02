@@ -55,6 +55,7 @@ type World struct {
 	held    []heldBack
 	dug     map[string]*dig // what was looked for far back in a conversation (deepen)
 	hushed  map[string]bool // whose notifications are, by id (SetPresence)
+	plans   sync.Map        // a draft -> the *sync.Mutex of its schedule (planning)
 	over    int             // files of drafts there is no room for
 	// quietTold is the pause of the schedule the client knows (quiet_hours.go)
 	quietTold [2]int64

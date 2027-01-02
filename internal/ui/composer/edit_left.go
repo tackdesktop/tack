@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -31,6 +32,31 @@ var edits struct {
 	open []weak.Pointer[Composer]               // in the order they were opened
 	left map[weak.Pointer[core.App]][]*leftEdit // the conversation's, and its thread's
 	any  atomic.Bool                            // whether left has one, for what asks at each frame
+	last map[editOf]int                         // how many times each message was saved
+}
+
+type editOf struct {
+	app    weak.Pointer[core.App]
+	ch, ts string
+}
+
+func (c *Composer) editOf() editOf { return editOf{weak.Make(c.api.a), c.edit.Channel, c.edit.TS} }
+
+// savesEdit counts this save of c's message, and returns whether it is the last one still.
+func (c *Composer) savesEdit() (still func() bool) {
+	of := c.editOf()
+	edits.Lock()
+	defer edits.Unlock()
+	if edits.last == nil {
+		edits.last = map[editOf]int{}
+	}
+	edits.last[of]++
+	n := edits.last[of]
+	return func() bool {
+		edits.Lock()
+		defer edits.Unlock()
+		return edits.last[of] == n
+	}
 }
 
 // goesOn is NewEdit's: c has what was left of changing its message, if it was.
@@ -110,12 +136,13 @@ func leaveEdit(c *Composer, doc *Doc, under *bool) {
 // editRefused is the end of a change that wasn't saved (saveMessageEdit's catch): it is in
 // its message's place again as it was written, was and its files, and a dialog says why. One
 // whose message is gone has no place. One that was begun meanwhile goes on: it started from
-// what this one said. On any goroutine.
-func (c *Composer) editRefused(was *Doc, chips []*attChip, err error) {
+// what this one said. One that was saved again since isn't opened over what it says now: still
+// is savesEdit's. On any goroutine.
+func (c *Composer) editRefused(was *Doc, chips []*attChip, still func() bool, err error) {
 	c.later(func() {
 		under := true
 		a, ch, ts := c.api.a, c.edit.Channel, c.edit.TS
-		if a != nil && popups.APICode(err) != "message_not_found" && editing(a, ch, ts) == nil {
+		if a != nil && popups.APICode(err) != "message_not_found" && editing(a, ch, ts) == nil && still() {
 			c.att.putBack(chips)
 			edits.Lock()
 			leaveEdit(c, was, &under)
@@ -186,6 +213,8 @@ func EditLeft(a *core.App, ch, thread string, deleted func(ts string) bool) stri
 func forgetEdits(a *core.App) {
 	edits.Lock()
 	defer edits.Unlock()
-	delete(edits.left, weak.Make(a))
+	w := weak.Make(a)
+	delete(edits.left, w)
+	maps.DeleteFunc(edits.last, func(of editOf, _ int) bool { return of.app == w })
 	edits.any.Store(len(edits.left) > 0)
 }

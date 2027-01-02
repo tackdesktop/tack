@@ -429,6 +429,41 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 // text, or a document in the list of them.
 type sentFile struct{ picture, document string }
 
+// FileSaid is demo.OwnFiles: what a scheduled message said of its file id.
+func (b *Bridge) FileSaid(id string) string {
+	b.mu.Lock()
+	own := b.sentOn[id]
+	b.mu.Unlock()
+	switch {
+	case own.picture != "":
+		return "p" + own.picture
+	case own.document != "":
+		return "d" + own.document
+	}
+	return ""
+}
+
+// FileAgain is demo.OwnFiles: f is that file in this run too.
+func (b *Bridge) FileAgain(f slack.File, said string) slack.File {
+	own := sentFile{}
+	if p, ok := strings.CutPrefix(said, "p"); ok {
+		own.picture = p
+		if again := b.pictures("", p); len(again) == 1 { // where it is found is of each run
+			again[0].ID = f.ID
+			f = again[0]
+		}
+	} else {
+		own.document = strings.TrimPrefix(said, "d")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.sentOn == nil {
+		b.sentOn = map[string]sentFile{}
+	}
+	b.sentOn[f.ID] = own
+	return f
+}
+
 // itsFiles is what a scheduled message with these files says of them, and their sum, so that
 // a change of its time or of its text leaves them where they are. With b.mu held.
 func (b *Bridge) itsFiles(conv string, files []slack.File) (sum, pics, docs string) {

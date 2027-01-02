@@ -102,7 +102,7 @@ type commitEditArgs struct {
 // file_ids.
 func commitEdit(ctx context.Context, app *core.App, ch, ts, text string, blocks json.RawMessage, fileIDs []string) error {
 	t := tautOf()
-	_, err := taut.Dispatch(ctx, t, "commitMessageEdit", commitArgs(ch, ts, text, blocks, fileIDs), commitNative(t, app))
+	_, err := taut.Dispatch(ctx, t, "commitMessageEdit", commitArgs(ch, ts, text, blocks, fileIDs), commitNative(ctx, t, app))
 	return err
 }
 
@@ -111,7 +111,7 @@ func commitEdit(ctx context.Context, app *core.App, ch, ts, text string, blocks 
 // click after it); done hears the outcome on another goroutine.
 func commitEditThen(ctx context.Context, app *core.App, ch, ts, text string, blocks json.RawMessage, fileIDs []string, done func(error)) {
 	t := tautOf()
-	taut.DispatchThen(ctx, t, "commitMessageEdit", commitArgs(ch, ts, text, blocks, fileIDs), commitNative(t, app),
+	taut.DispatchThen(ctx, t, "commitMessageEdit", commitArgs(ch, ts, text, blocks, fileIDs), commitNative(ctx, t, app),
 		func(_ any, err error) { done(err) })
 }
 
@@ -124,9 +124,10 @@ func commitArgs(ch, ts, text string, blocks json.RawMessage, fileIDs []string) c
 }
 
 // commitNative is commitMessageEdit's native: the plugins' send
-// transforms, then core's edit.
-func commitNative(t *taut.Taut, app *core.App) func(context.Context, commitEditArgs) (any, error) {
+// transforms, then core's edit. asked is the context of the edit, which a plugin's isn't.
+func commitNative(asked context.Context, t *taut.Taut, app *core.App) func(context.Context, commitEditArgs) (any, error) {
 	return func(ctx context.Context, a commitEditArgs) (any, error) {
+		ctx = core.AsSeen(ctx, asked)
 		b := a.Blocks
 		if t != nil && len(b) > 0 && t.HasSendTransforms() {
 			b = t.TransformSendBlocks(ctx, b)
