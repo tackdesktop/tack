@@ -6,6 +6,11 @@
 
 - Slack's GIF picker, with Teams: the **GIFs** tab beside the emoji, or **GIF** in the + menu. What you search is found by Teams itself, and the GIF waits in the message, to go with its words, its files or what it answers, now or at the time you schedule. A draft keeps its own.
 
+**Translation**
+
+- **Translate message** puts the translation in the message itself, as in Slack, with **See original** under it. It came as a loose note at the end of the conversation.
+- The first time it asks for the language, and it can be another one for a single message. The one you use always is in Preferences > Language & region.
+
 **Fixed**
 
 - Another draft picked from the list came with the GIF of the one before it, which lost it.

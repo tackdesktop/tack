@@ -238,6 +238,9 @@ func actMessageItems(h Host, m core.Message, o MessageMenuOpts) []MenuItem {
 		if PinShown(app, &m) && !(app != nil && app.Experiment("system_messages_redesign_m1") == "on" && IsAutomatedSubtype(m.Subtype)) {
 			items = append(items, MenuItem{Action: "organize_actions_menu", Label: "Organize", Sub: []MenuItem{pin}}.In(nsMessage))
 		}
+		if tr := TranslationItems(h, m); len(tr) > 0 {
+			items = append(items, append([]MenuItem{Sep()}, tr...)...)
+		}
 		if own := ownShortcuts(h, m); len(own) > 0 {
 			items = append(append(items, Sep()), own...)
 		} else if connectToAppsShown(app, &m) && !(app != nil && app.NotSlack) {

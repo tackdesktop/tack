@@ -1131,5 +1131,6 @@ var clackOwn = map[string]string{
 	"reply":             "a reply arrow (plugins' arrow-reply); Slack's set has email-reply only",
 	"slick-mark":        "Slick's mark (a plugin system's, not Slack's)",
 	"sticker":           "a peeling sticker (huddle reactions); Slack's set has none",
+	"translate":         "two scripts, for a message in another language; Slack's ai-translate is newer than the set CI reads",
 	"unreads":           "Slack's set has mark-as-unread, no unreads glyph",
 }

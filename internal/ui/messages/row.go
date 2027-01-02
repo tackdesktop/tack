@@ -148,6 +148,7 @@ type row struct {
 	threadBtn          widget.Clickable
 	barCancelAt        time.Time // the last cancelled reply bar press logged (logBarCancels)
 	broadcastBtn       widget.Clickable
+	trBar              translationBar   // translation_bar.go
 	newerBtn           widget.Clickable // ThreadBroadcastFooter's "View newer replies" (broadcast_footer.go)
 	newerRect          image.Rectangle  // its box (row-local), empty when not drawn
 	labelLink          widget.Clickable // the label's link (broadcastLabel)
@@ -1988,6 +1989,9 @@ func (r *row) layoutColumn(gtx layout.Context) layout.Dimensions {
 	}
 	if r.edit != nil || r.textMargin() {
 		y += dp(gtx, mt.bodyMarginBottom)
+	}
+	if r.edit == nil {
+		y += r.translationLine(gtx, y, cw)
 	}
 
 	// reactions

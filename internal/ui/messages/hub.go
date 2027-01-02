@@ -1383,7 +1383,7 @@ func sameExceptDoc(a, b *core.Message) bool {
 func sameView(a, b *core.Message) bool {
 	if a.Text != b.Text || a.EditedTS != b.EditedTS || a.ReplyCount != b.ReplyCount || a.LatestReply != b.LatestReply ||
 		a.Pinned != b.Pinned || a.Pending != b.Pending || a.Subtype != b.Subtype || len(a.Reactions) != len(b.Reactions) ||
-		len(a.Doc.Blocks) != len(b.Doc.Blocks) || a.Name != b.Name || a.Avatar != b.Avatar {
+		len(a.Doc.Blocks) != len(b.Doc.Blocks) || a.Name != b.Name || a.Avatar != b.Avatar || !reflect.DeepEqual(a.Translation, b.Translation) {
 		return false
 	}
 	for i := range a.Reactions {

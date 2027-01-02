@@ -176,6 +176,7 @@ func tackWindow(t *testing.T, lang string, size image.Point, scale float32) (e *
 	svc.SetExperimentGroup("session_channels", "off")
 	svc.NotSlack = true
 	svc.GIF = b.GIFAt
+	svc.Translator = core.TranslatorOf(b.Translate, teams.ErrNothingToTranslate, teams.ErrTranslationOff)
 	svc.TeamOf = b.TeamOf
 	svc.FixedSection, svc.HomeSection = b.FixedSection, b.HomeSection
 	svc.Folder = func(ctx context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {

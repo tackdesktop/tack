@@ -544,6 +544,10 @@ func (p *prefsModal) languagePage(f *prefsForm) {
 		f.hr()
 		f.selectBox("keyboard_layout", "Keyboard layout", pt("English (US)"), false, nil)
 	}
+	if c := p.a.Core(); c != nil && c.Translator != nil {
+		f.hr()
+		p.translationPref(f, c)
+	}
 	f.hr()
 	p.spellcheckPrefs(f) // prefs_spell.go
 }

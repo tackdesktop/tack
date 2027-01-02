@@ -19,8 +19,7 @@ import (
 const actSeen = "tack_seen"
 
 func (b *Bridge) shortcuts() []demo.Shortcut {
-	list := []demo.Shortcut{{ID: actSeen, Name: say("Seen by", "Visto por"), Text: say("Who has read this message", "Quem já leu esta mensagem"), OnMessage: true},
-		{ID: actTranslate, Name: say("Translate", "Traduzir"), Text: say("This message in your language", "Esta mensagem no seu idioma"), OnMessage: true}}
+	list := []demo.Shortcut{{ID: actSeen, Name: say("Seen by", "Visto por"), Text: say("Who has read this message", "Quem já leu esta mensagem"), OnMessage: true}}
 	if b.agentHere.Load() {
 		list = append(list, demo.Shortcut{ID: actRecap, Name: say("Summarize with Claude", "Resumir com o Claude"), Text: say("The thread, or everything since this message", "A thread, ou tudo a partir desta mensagem"), OnMessage: true})
 	}
@@ -51,11 +50,10 @@ func (b *Bridge) shortcut(id, ch, ts string) error {
 		go b.recap(ch, ts, "")
 		return nil
 	}
-	run := map[string]func(ch, ts string) (string, error){actSeen: b.seenBy, actTranslate: b.translated}[id]
-	if run == nil {
+	if id != actSeen {
 		return errNotHere
 	}
-	text, err := run(ch, ts)
+	text, err := b.seenBy(ch, ts)
 	if err != nil {
 		return logged(err)
 	}

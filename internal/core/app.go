@@ -59,6 +59,8 @@ type App struct {
 	GroupsIn Groups
 	// TakesEmoji is set where the workspace takes emoji of its own though it isn't Slack's.
 	TakesEmoji bool
+	// Translator, when set, is the service's translation of a message (translate.go).
+	Translator Translator
 	// GIF, when set, is what loads a GIF of the picker, by the workspace's own service.
 	GIF func(ctx context.Context, at string) ([]byte, error)
 	// TeamOf is the team ch is in, whether people added to ch join all of it,
@@ -190,16 +192,17 @@ type App struct {
 	convQs     map[string]*laterQueue
 	convHold   map[string]int
 
-	pending   map[string]*pendingSend  // client_msg_id -> optimistic send
-	sendLast  map[string]chan struct{} // the last place of each line of sends, by (channel, threadTS) (sendPlace)
-	fileEvs   *fileEvents              // file_created seen / awaited (upload_send.go)
-	retired   map[string]string        // confirmed sends' local ts -> real ts (send.go LocalTS)
-	retiredQ  []string                 // retired's insertion order (bounded)
-	saved     map[string]bool          // "channel/ts" of saved / to-do messages
-	savedMeta map[string]SavedMeta     // their saved metadata (saved_meta.go)
-	starred   map[string]bool          // starred conversation ids (stars.list)
-	starsOK   bool                     // starred was loaded
-	held      sectionsHeld             // section changes on their way (section_place.go)
+	pending      map[string]*pendingSend  // client_msg_id -> optimistic send
+	sendLast     map[string]chan struct{} // the last place of each line of sends, by (channel, threadTS) (sendPlace)
+	fileEvs      *fileEvents              // file_created seen / awaited (upload_send.go)
+	retired      map[string]string        // confirmed sends' local ts -> real ts (send.go LocalTS)
+	retiredQ     []string                 // retired's insertion order (bounded)
+	saved        map[string]bool          // "channel/ts" of saved / to-do messages
+	translations map[string]*translation  // "channel/ts" -> what was asked for (translate.go)
+	savedMeta    map[string]SavedMeta     // their saved metadata (saved_meta.go)
+	starred      map[string]bool          // starred conversation ids (stars.list)
+	starsOK      bool                     // starred was loaded
+	held         sectionsHeld             // section changes on their way (section_place.go)
 	// starEdits/savedEdits, non-nil while loadStars/loadSaved is in
 	// flight, record the stars and saves made meanwhile (Star, star_added,
 	// Save), so the list read before them doesn't undo them.
@@ -2075,6 +2078,7 @@ func (a *App) messageWith(ch string, m *slack.Message, peek bool) Message {
 	rn := refNames{msgNames: msgNames{a.S}, app: a, peek: peek}
 	v.Doc = richtext.FromMessageIn(&rn, m, ch)
 	v.Refs = rn.refs
+	a.translated(&v, m, ch, &rn)
 	// what senderOf and the reactions read besides: the sending bot's
 	// name, the reactions' emoji
 	if m.User == "" && m.BotID != "" {

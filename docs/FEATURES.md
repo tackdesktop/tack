@@ -20,7 +20,7 @@
 | Accents typed before their letter (`'` then `e`), on keyboards that have them | ✅ |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
 | Take out, add or reorder the files of a message while editing it | 🧪 |
-| Translate a message, with Teams' own translation | ✅ |
+| Translate a message in its place, into the language you choose, with Teams' own translation | ✅ |
 | GIFs: Slack's picker, beside the emoji, over the search of Teams; `/giphy`; the ones that arrive move | 🧪 |
 | A message forwarded in Teams, as a card with who wrote it, its pictures and files, and the way to it | 🧪 |
 | Tables, titles and dividers written in Teams | 🧪 shown as Slack's; a message with a table can be edited when the table comes after the text |

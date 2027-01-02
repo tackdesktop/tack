@@ -474,6 +474,7 @@ func (t *tackRun) session(cacheDir string) session {
 		svc.TakesEmoji = true
 	}
 	svc.GIF = t.bridge.GIFAt
+	svc.Translator = core.TranslatorOf(t.bridge.Translate, teams.ErrNothingToTranslate, teams.ErrTranslationOff)
 	svc.LookAt = t.bridge.LookAt
 	svc.Awaits = core.Await{State: t.bridge.AwaitState, Ask: t.bridge.Await}
 	svc.Places = func() (out []core.ChannelPlace) {

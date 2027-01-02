@@ -2007,7 +2007,7 @@ func docForMessage(m core.Message, r AtomResolver) *Doc {
 	if slack.TableOf(m.Blocks) != nil { // its text is the table's, which stays
 		return NewDoc()
 	}
-	d := DocFromRichtext(m.Doc.Blocks)
+	d := DocFromRichtext(m.Source().Blocks)
 	if d == nil || d.Len() == 0 {
 		d = NewDoc()
 		d.Insert(0, m.Text, Attr{})

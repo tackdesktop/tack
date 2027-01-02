@@ -65,6 +65,7 @@ type Message struct {
 	Reactions       []Reaction
 	Huddle          json.RawMessage
 	Doc             richtext.Doc
+	Translation     *Translation // nil until one is asked for (translate.go)
 	// Refs are the members and conversations Doc was built from (msg_refs.go)
 	Refs MsgRefs
 	// Raw Slack data for plugins (Taut): memory only, never written to disk.
