@@ -1528,7 +1528,11 @@ func (f *Files) fileMeta(it *fileItem) string {
 		case sameDay(t, time.Now()):
 			parts = append(parts, "Last updated today")
 		default:
-			parts = append(parts, "Last updated "+listTime(t))
+			when := listTime(t)
+			if when == "Yesterday" { // inside the sentence, as "today" is
+				when = "yesterday"
+			}
+			parts = append(parts, "Last updated "+when)
 		}
 	}
 	if len(parts) == 0 {

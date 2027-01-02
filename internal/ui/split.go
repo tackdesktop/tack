@@ -111,8 +111,7 @@ type splitState struct {
 
 	def, maxW float32 // this frame's default and largest widths (dp)
 
-	rz    colResizer // the column's resizer (resizer.go)
-	hover bool
+	rz colResizer // the column's resizer (resizer.go)
 
 	minW int      // the window minimum width last applied (dp), 0: Clack's own
 	data *backend // the session the pane's conversations belong to
@@ -586,10 +585,12 @@ func (a *App) splitResizeEvents(gtx layout.Context, right int) {
 		case resizeReset: // onReset: the default width, "auto"
 			s.width, s.mode = int(s.def+.5), "auto"
 			a.saveSplitWidth()
+		case resizeLeast:
+			s.width, s.mode = splitMinW, "manual"
 		case resizeMove:
 			w := (float32(right) - e.pos) / pd
 			mode := "manual"
-			if w >= s.def-splitSnap && w <= s.def+splitSnap {
+			if !e.key && w >= s.def-splitSnap && w <= s.def+splitSnap {
 				w, mode = s.def, "auto" // calculateColumnWidth's snap
 			} else {
 				w = clampF(w, splitMinW, s.maxW)
@@ -605,20 +606,14 @@ func (a *App) splitResizeEvents(gtx layout.Context, right int) {
 }
 
 // layoutSplitResize is the split column's resizer (className
-// p-ia4_client__resizer--split): 8px on the card's left edge, a 2px
-// highlight line while hovered or dragged.
+// p-ia4_client__resizer--split): 8px on the card's left edge, its line 2px.
 func (a *App) layoutSplitResize(gtx layout.Context, col, card image.Rectangle) {
 	s := &a.split
 	hw := gtx.Dp(splitHandleW)
 	r := image.Rect(card.Min.X-hw/2, card.Min.Y, card.Min.X+hw-hw/2, card.Max.Y)
-	if s.hover || s.rz.dragging() {
-		// .p-resizer:hover:after for --split: 2px, highlight accent, with a
-		// 1px ring
-		lx := card.Min.X - gtx.Dp(2)
-		theme.Fill(gtx, image.Rect(lx-gtx.Dp(1), card.Min.Y, lx+gtx.Dp(3), card.Max.Y), a.th.C.Link)
-	}
-	s.rz.area(gtx, r, col.Min.X)
-	s.hover = a.ptrOK && a.ptrWin.In(r) && !a.visibleOverlays()
+	s.rz.area(gtx, r, col.Min.X, resizeSpan{
+		name: "Split panel width", at: float32(col.Dx()) / gtx.Metric.PxPerDp, lo: splitMinW, hi: s.maxW, wide: true,
+	})
 }
 
 // ---- the split view's channel header ----

@@ -9,6 +9,10 @@
 - The zoom of a photo or of a shared screen moves the same way.
 - A link, a mention, a file, a photo or a button in a message is there by itself, to be opened. Before, it was only read with the rest of the message.
 
+**Keyboard**
+
+- The sidebar, the lists beside a page, the thread's pane and the split view go wider and narrower with the arrows: Tab goes to their edge, which is lit with the focus and under the pointer, as in Slack. The page of shortcuts already said so, and nothing answered. An arrow past the narrowest closes the sidebar, and the other one opens it.
+
 **Files**
 
 - A message with two files or more that can be downloaded has **Download all** beside how many they are.

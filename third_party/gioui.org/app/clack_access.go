@@ -35,12 +35,17 @@ type AccessItem struct {
 	Focused  bool
 	Key      string // what it is, wherever it goes and whatever it says; "" if its name tells
 	In       string // the row it is in: what is of one row never becomes what is of another
+	Steps    bool   // a step of this slider is AccessStep's, not a click further on
 }
 
 // Access reads what is in a window of size from its router, in the order it is
 // to be read. It is called on the UI's thread after a frame, and only while a
 // screen reader is at work. Set it before Main; macOS only.
 var Access func(q *input.Router, size image.Point) []AccessItem
+
+// AccessStep has a slider with Steps go a step up or down. It is called on the
+// window's thread, not the UI's; macOS only.
+var AccessStep func(it AccessItem, up bool)
 
 // AccessChanged is told when a screen reader starts and stops, and once as the
 // app starts with one. UI thread; macOS only.

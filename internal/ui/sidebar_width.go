@@ -31,6 +31,7 @@ import (
 	"image"
 
 	"gioui.org/layout"
+	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -94,13 +95,26 @@ func (a *App) sidebarResizeEvents(gtx layout.Context, left int) {
 		if !ok {
 			break
 		}
+		if e.key && s.hidden { // onDirectManipulationShow
+			if e.kind == resizeOpen || e.kind == resizeMove && e.pos > float32(left) {
+				s.hidden = false
+				s.rz.edge = left + gtx.Dp(unit.Dp(s.widthFor(float32(gtx.Constraints.Max.X)/px)))
+			}
+			a.savePrefs()
+			continue
+		}
 		switch e.kind {
 		case resizeReset: // onReset: the default width, "auto"
 			s.intent, s.mode = 0, "auto"
 			a.savePrefs()
+		case resizeLeast: // onDirectManipulationCollapse
+			s.hidden = true
 		case resizeMove:
 			pos := (e.pos - float32(left)) / px
-			if pos >= def-sbSnap && pos <= def+sbSnap {
+			if e.key && pos < sbWidthMin-.5 { // and for a step past the narrowest
+				s.hidden = true
+			}
+			if !e.key && pos >= def-sbSnap && pos <= def+sbSnap {
 				s.intent, s.mode = 0, "auto"
 			} else {
 				s.intent, s.mode = int(clampF(pos, sbWidthMin, sbWidthMax)+.5), "manual"
@@ -114,7 +128,9 @@ func (a *App) sidebarResizeEvents(gtx layout.Context, left int) {
 // layoutSidebarResize is the 6px drag handle on the sidebar's right edge
 // (BaseResizer) at x, px in the shell's frame.
 func (a *App) layoutSidebarResize(gtx layout.Context, x, y, h int) {
-	a.sidebar.rz.area(gtx, image.Rect(x-gtx.Dp(3), y, x+gtx.Dp(3), y+h), x)
+	a.sidebar.rz.area(gtx, image.Rect(x-gtx.Dp(3), y, x+gtx.Dp(3), y+h), x, resizeSpan{
+		name: "Sidebar width", at: float32(a.sidebar.width), lo: sbWidthMin, hi: sbWidthMax, shut: a.sidebar.hidden,
+	})
 }
 
 // secTabWidths are the secondary pane's widths by tab: Slack keeps one

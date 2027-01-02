@@ -1290,7 +1290,8 @@ func (a *App) layoutShell(gtx layout.Context) image.Rectangle {
 			atExact(gtx, primary.Min, primary.Size(), a.layoutPrimary)
 		}()
 	}
-	if sbW > 0 {
+	if sbW > 0 || a.sidebar.hidden && !pageOwnsWorkspace(a.router.Current()) && gtx.Focused(&a.sidebar.rz.drag) {
+		// closed with its handle's keys, it opens with them
 		a.layoutSidebarResize(gtx, primary.Min.X, primary.Min.Y, primary.Dy())
 	}
 	tp.Leave()

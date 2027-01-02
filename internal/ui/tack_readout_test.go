@@ -73,7 +73,7 @@ func TestReadOutWhereItShows(t *testing.T) {
 	e.settle(time.Second)
 	e.drawnFrame()
 	rows, buttons := 0, 0
-	all := accessItems(&e.r, size)
+	all := e.a.accessItems(&e.r, size)
 	for _, it := range all {
 		if it.Key == root {
 			rows++
@@ -93,7 +93,7 @@ func TestReadOutWhereItShows(t *testing.T) {
 		e.until("the message", 10*time.Second, func() bool { e.frame(); return side.core.S.Holds(c, ts, "") })
 		e.settle(time.Second)
 		e.drawnFrame()
-		all := accessItems(&e.r, size) // the first has nothing to read, and did away with the app
+		all := e.a.accessItems(&e.r, size) // the first has nothing to read, and did away with the app
 		i := slices.IndexFunc(all, func(it app.AccessItem) bool { return it.Key == ts })
 		if len(text) > 1 && (i < 0 || !strings.Contains(all[i].Name, "erro no build")) {
 			t.Errorf("the message %q isn't read", text)
@@ -110,7 +110,7 @@ func TestReadOutWhereItShows(t *testing.T) {
 	e.press(key.NameReturn, 0)
 	e.settle(600 * time.Millisecond)
 	e.drawnFrame()
-	all = accessItems(&e.r, size)
+	all = e.a.accessItems(&e.r, size)
 	if i := slices.IndexFunc(all, func(it app.AccessItem) bool { return it.Role == app.AccessField && it.Focused }); i < 0 || all[i].Name != i18n.L("Edit message") || all[i].Value != "a minha" {
 		t.Errorf("changing a message, the field in use isn't called so: %+v", all)
 	}

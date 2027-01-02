@@ -191,6 +191,10 @@ func gio_onAccessStep(h C.uintptr_t, id, up C.int) C.int {
 	if i < 0 || v.items[i].Disabled || v.items[i].Role != AccessSlider {
 		return 0
 	}
+	if it := v.items[i]; it.Steps && AccessStep != nil {
+		AccessStep(it, up != 0)
+		return 1
+	}
 	at := accessStepAt(v.items[i], up != 0)
 	w.accessClick(f32.Pt(float32(at.X), float32(at.Y)), pointer.ButtonPrimary)
 	return 1

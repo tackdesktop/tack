@@ -3642,7 +3642,8 @@ clicks the middle of it, through the same pointer events as the mouse's; a text
 takes none. Of what is focused, a row or a suggestion goes before the field. An
 `AccessSlider` is as far along as `Along` says, and a step of the reader
 (`accessibilityPerformIncrement` and `Decrement`) clicks it a twentieth of its
-width further on or back (`accessStepAt`).
+width further on or back (`accessStepAt`); one with `Steps`, as the edge of a
+column, which is too thin for that, goes to `AccessStep`.
 
 `SemanticHit` is for what the tree doesn't say: how much of an area shows, and
 whether something drawn after it, as a dialog, takes its presses.

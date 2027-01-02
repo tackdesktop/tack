@@ -527,10 +527,7 @@ func (a *App) secondaryResizeEvents(gtx layout.Context, panel int) {
 	s := &a.secondary
 	px := gtx.Metric.PxPerDp
 	def := float32(a.secondaryDefault(gtx, panel)) / px
-	hi := float32(panel)/px - 300
-	if a.savedListClamped() || a.nestedSecondary() && a.primaryFloor(gtx) > gtx.Dp(300) {
-		hi = float32(panel)/px - 320
-	}
+	hi := a.secondaryMost(gtx, panel)
 	for {
 		e, ok := s.rz.next(gtx)
 		if !ok {
@@ -540,13 +537,15 @@ func (a *App) secondaryResizeEvents(gtx layout.Context, panel int) {
 		case resizeReset: // onReset: the default, "auto"
 			s.width = 0
 			a.savePrefs()
+		case resizeLeast:
+			s.width = theme.SecondaryMin
 		case resizeMove:
 			w := (float32(panel) - e.pos) / px
 			switch {
-			case w >= def-15 && w <= def+15: // calculateColumnWidth: snap to the default
+			case !e.key && w >= def-15 && w <= def+15: // calculateColumnWidth: snap to the default
 				s.width = 0
 			default:
-				s.width = int(min(max(w, theme.SecondaryMin), max(hi, theme.SecondaryMin)) + .5)
+				s.width = int(min(max(w, theme.SecondaryMin), hi) + .5)
 			}
 		case resizeEnd:
 			a.savePrefs()
@@ -554,11 +553,23 @@ func (a *App) secondaryResizeEvents(gtx layout.Context, panel int) {
 	}
 }
 
+// secondaryMost is the widest the pane can be in a panel that wide, dp.
+func (a *App) secondaryMost(gtx layout.Context, panel int) float32 {
+	hi := float32(panel)/gtx.Metric.PxPerDp - 300
+	if a.savedListClamped() || a.nestedSecondary() && a.primaryFloor(gtx) > gtx.Dp(300) {
+		hi -= 20
+	}
+	return max(hi, theme.SecondaryMin)
+}
+
 // layoutSecondaryResize is the pane's resizer handle, .p-resizer: an 8px
 // strip on the pane's edge (live: 8 wide, 4 into the pane). x is the
 // pane's left edge in the panel, h its height.
 func (a *App) layoutSecondaryResize(gtx layout.Context, x, h int) {
-	a.secondary.rz.area(gtx, image.Rect(x-gtx.Dp(4), 0, x+gtx.Dp(4), h), x)
+	panel := gtx.Constraints.Max.X
+	a.secondary.rz.area(gtx, image.Rect(x-gtx.Dp(4), 0, x+gtx.Dp(4), h), x, resizeSpan{
+		name: "Secondary panel width", at: float32(panel-x) / gtx.Metric.PxPerDp, lo: theme.SecondaryMin, hi: a.secondaryMost(gtx, panel),
+	})
 }
 
 // replaceRoute replaces the current route (a thread pane opened or closed

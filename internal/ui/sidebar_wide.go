@@ -151,9 +151,11 @@ func (a *App) WideSidebarWidth(gtx layout.Context, total int, extra bool) int {
 		case resizeReset: // onReset: the default width, "auto"
 			s.intent, s.mode = 0, "auto"
 			a.savePrefs()
+		case resizeLeast:
+			s.intent, s.mode = int(b.lo+.5), "manual"
 		case resizeMove: // calculateColumnWidth: min sidebarMin, max the column's
 			pos := e.pos / px
-			if pos >= b.def-sbSnap && pos <= b.def+sbSnap {
+			if !e.key && pos >= b.def-sbSnap && pos <= b.def+sbSnap {
 				s.intent, s.mode = 0, "auto"
 			} else {
 				s.intent, s.mode = int(clampF(pos, b.lo, b.hi)+.5), "manual"
@@ -172,5 +174,8 @@ func (a *App) WideSidebarWidth(gtx layout.Context, total int, extra bool) int {
 // WideSidebarHandle is views.WideSidebar: the 6px drag handle on the
 // column's right edge at x (px, the view's frame), as the Home sidebar's.
 func (a *App) WideSidebarHandle(gtx layout.Context, x, h int, extra bool) {
-	a.wideState(extra).rz.area(gtx, image.Rect(x-gtx.Dp(3), 0, x+gtx.Dp(3), h), x)
+	b := a.wideBoundsNow(gtx, extra)
+	a.wideState(extra).rz.area(gtx, image.Rect(x-gtx.Dp(3), 0, x+gtx.Dp(3), h), x, resizeSpan{
+		name: "Sidebar width", at: float32(x) / gtx.Metric.PxPerDp, lo: b.lo, hi: b.hi, stays: true,
+	})
 }

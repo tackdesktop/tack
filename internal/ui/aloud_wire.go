@@ -14,7 +14,8 @@ import (
 // readAloud lets the system's screen reader read every window, and has them
 // drawn again with their words as one starts. Call it before the first opens.
 func (a *App) readAloud() {
-	app.Access, aloud.Voice = accessItems, app.Announce
+	app.Access, aloud.Voice = a.accessItems, app.Announce
+	app.AccessStep = func(it app.AccessItem, up bool) { a.Post(func() { a.stepResizer(it.Name, up) }) }
 	app.AccessChanged = func(on bool) {
 		aloud.Set(on)
 		a.Invalidate()
@@ -48,7 +49,7 @@ func (b *backend) readOut(a *App, ev core.Event) {
 }
 
 // accessItems is what is in a window, as the system wants it.
-func accessItems(q *input.Router, size image.Point) []app.AccessItem {
+func (a *App) accessItems(q *input.Router, size image.Point) []app.AccessItem {
 	roles := map[aloud.Kind]app.AccessRole{aloud.Button: app.AccessButton, aloud.Field: app.AccessField, aloud.Check: app.AccessCheck, aloud.Choice: app.AccessRadio, aloud.Slide: app.AccessSlider}
 	items := aloud.Read(q, size)
 	out := make([]app.AccessItem, len(items))
@@ -58,6 +59,7 @@ func accessItems(q *input.Router, size image.Point) []app.AccessItem {
 			On: it.On, Selected: it.Selected, Disabled: it.Off, Focused: it.Focused,
 			Along: it.Along, Key: it.ID, In: it.In,
 		}
+		out[i].Steps = it.Kind == aloud.Slide && a.resizer(it.Name) != nil // too thin for a click further on
 	}
 	return out
 }
