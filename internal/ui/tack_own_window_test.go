@@ -441,3 +441,55 @@ func TestTackOwnWindowThread(t *testing.T) {
 		t.Errorf("the profile closed: %d windows, showing %v", len(a.owns), o.w.face.secondary.kind)
 	}
 }
+
+// A workspace takes its windows along when it goes behind another, and has them again in
+// front, with what was being written.
+func TestTackOwnWindowsOfTwo(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	o := takeWindows(t, w.perfEnv, image.Pt(700, 600))
+	w.until("the first", 20*time.Second, func() bool { return w.front() == w.sides[0] && w.settled() })
+	first, second := w.sides[0].chans(), w.sides[1].chans()
+	w.openChannel(first[0])
+	a.OpenInWindow("c/" + first[1])
+	field := func() (text string, ok bool) {
+		if o.w == nil || o.w.face.pane.convos[first[1]+"/"] == nil {
+			return "", false
+		}
+		b, ok := o.w.face.pane.convos[first[1]+"/"].comp.(composerBox)
+		if !ok {
+			return "", false
+		}
+		return b.DocText(), true
+	}
+	o.both("its field", 5*time.Second, func() bool { _, ok := field(); return ok })
+	o.both("", 300*time.Millisecond, nil)
+	o.stroke(key.NameF6, 0)
+	o.stroke(key.NameF6, 0)
+	st := o.own.EditorState()
+	o.own.Queue(key.EditEvent{Range: st.Selection.Range, Text: "sem terminar"})
+	o.draw()
+	o.draw()
+	if got, _ := field(); got != "sem terminar" {
+		t.Fatalf("the window's field has %q", got)
+	}
+
+	w.swap()
+	w.until("the other in front", 20*time.Second, func() bool { return w.front() == w.sides[1] && w.settled() })
+	if len(a.owns) != 0 {
+		t.Fatalf("%d windows of the one behind", len(a.owns))
+	}
+	w.openChannel(second[0])
+	a.OpenInWindow("c/" + second[0])
+	o.both("", 300*time.Millisecond, nil)
+	if len(a.owns) != 1 {
+		t.Fatalf("the other has %d windows", len(a.owns))
+	}
+
+	w.swap()
+	w.until("the first again", 20*time.Second, func() bool { return w.front() == w.sides[0] && w.settled() && len(a.owns) == 1 })
+	if got := a.owns[0].place().Route; got != "c/"+first[1] {
+		t.Errorf("its window is at %q, want %q", got, "c/"+first[1])
+	}
+	o.both("what was being written", 5*time.Second, func() bool { got, _ := field(); return got == "sem terminar" })
+}

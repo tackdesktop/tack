@@ -354,8 +354,12 @@ func (w *ownWindow) invalidate() {
 	}
 }
 
-// ownInvalidateHook, when set, sees every invalidate (tests).
-var ownInvalidateHook func(*ownWindow)
+// ownInvalidateHook, when set, sees every invalidate, and ownEventHook every event of a
+// real window (tests).
+var (
+	ownInvalidateHook func(*ownWindow)
+	ownEventHook      func(*ownWindow, event.Event)
+)
 
 func (w *ownWindow) raise() {
 	if ww := w.window(); ww != nil {
@@ -388,7 +392,11 @@ func (w *ownWindow) run() {
 	}
 	var ops op.Ops
 	for {
-		switch e := ww.Event().(type) {
+		ev := ww.Event()
+		if h := ownEventHook; h != nil {
+			h(w, ev)
+		}
+		switch e := ev.(type) {
 		case app.ConfigEvent:
 			slackc.LockFrame()
 			w.configured(e.Config)
@@ -511,6 +519,7 @@ func (a *App) ownFrame(gtx layout.Context, w *ownWindow) {
 	sz := gtx.Constraints.Max
 	a.pxPerDp, a.winSize = gtx.Metric.PxPerDp, sz
 	a.prevNow, a.frameNow = a.frameNow, gtx.Now
+	windowActive.Store(a.focused)
 	a.dropZonesReset()
 	tabstops.Reset()
 	defer tabstops.Done()
