@@ -112,6 +112,8 @@ func (a *App) sectionOf(gtx layout.Context, t event.Tag, r image.Rectangle) stri
 		return secSplit
 	case p.Y < gtx.Dp(theme.TopNavH):
 		return secTop
+	case a.own != nil: // a conversation's own window has nothing else
+		return secPrimary
 	case p.Y >= sz.Y-a.calling().DockHeight(gtx):
 		return secDock
 	case a.bbmOn() && p.Y >= a.primaryOrigin.Y: // it has no rail, and one container
@@ -246,22 +248,29 @@ next:
 		}
 		out = append(out, s)
 	}
-	for _, l := range lists { // the days over it are drawn from the last one up
-		var at []int
+	// what is over a list and in no row (the days, drawn from the last one up) comes
+	// before it, as it is read: from what is under it, the list is next
+	for _, l := range lists {
+		at := slices.IndexFunc(out, func(s tabStop) bool { return s.tag == l.Tag })
+		if at < 0 {
+			continue
+		}
 		var over []tabStop
-		for i, s := range out {
-			if _, button := s.tag.(*widget.Clickable); button && rows[s.tag] == nil && tabstops.BarOf(s.tag) == nil && src.Within(s.tag, l.Tag) {
-				at, over = append(at, i), append(over, s)
+		for i := at + 1; i < len(out); {
+			t := out[i].tag
+			if _, button := t.(*widget.Clickable); button && rows[t] == nil && tabstops.BarOf(t) == nil && src.Within(t, l.Tag) {
+				over = append(over, out[i])
+				out = slices.Delete(out, i, i+1)
+				continue
 			}
+			i++
 		}
 		slices.SortStableFunc(over, func(x, y tabStop) int {
 			a, _, _ := src.AreaBounds(x.tag)
 			b, _, _ := src.AreaBounds(y.tag)
 			return cmp.Compare(a.Min.Y, b.Min.Y)
 		})
-		for i, k := range at {
-			out[k] = over[i]
-		}
+		out = slices.Insert(out, at, over...)
 	}
 	for _, l := range lists { // some have theirs drawn over the rows: first the list, then its row
 		at := slices.IndexFunc(out, func(s tabStop) bool { return s.tag == l.Tag })

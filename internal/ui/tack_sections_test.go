@@ -149,6 +149,7 @@ func TestTackSections(t *testing.T) {
 
 	// a message: what is in it, and then its toolbar
 	e.goKey(key.NameTab, key.ModShift)
+	at(secPrimary, "messages.kbNav")
 	e.goKey(key.NameUpArrow, 0)
 	e.goKey(key.NameUpArrow, 0)
 	e.goKey(key.NameUpArrow, 0)

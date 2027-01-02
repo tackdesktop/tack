@@ -13,6 +13,7 @@ import (
 	"gioui.org/app"
 	"gioui.org/f32"
 	"gioui.org/gpu/headless"
+	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -212,6 +213,30 @@ func TestTackOwnWindow(t *testing.T) {
 	}
 	o.stroke(key.NameEscape, 0)
 	o.both("the menu closed", 2*time.Second, func() bool { return !has("Abrir na visualização principal")() })
+
+	// F6 and Tab go round this window, and the arrows through its bars
+	o.both("", 300*time.Millisecond, nil)
+	secs := map[string]bool{}
+	for range 4 {
+		o.stroke(key.NameF6, 0)
+		o.draw()
+		secs[o.w.face.nav.at] = true
+	}
+	if len(secs) != 2 || !secs[secTop] || !secs[secPrimary] {
+		t.Errorf("F6 goes through %v", secs)
+	}
+	for i := 0; i < 4 && o.w.face.nav.at != secPrimary; i++ {
+		o.stroke(key.NameF6, 0)
+	}
+	stops := map[event.Tag]bool{}
+	for range 40 {
+		o.stroke(key.NameTab, 0)
+		o.draw()
+		stops[o.own.Source().FocusTag()] = true
+	}
+	if !stops[o.w.face.pane.convos[eng+"/"].comp.(composerBox).FocusTag()] || len(stops) < 8 {
+		t.Errorf("Tab gets to %d places, the field %v", len(stops), stops[o.w.face.pane.convos[eng+"/"].comp.(composerBox).FocusTag()])
+	}
 
 	// what is written in it is sent, and the field is this window's
 	r, ok := o.reads("Mensagem engenharia-geral")

@@ -24,6 +24,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/videoplayer"
 )
@@ -511,6 +512,8 @@ func (a *App) ownFrame(gtx layout.Context, w *ownWindow) {
 	a.pxPerDp, a.winSize = gtx.Metric.PxPerDp, sz
 	a.prevNow, a.frameNow = a.frameNow, gtx.Now
 	a.dropZonesReset()
+	tabstops.Reset()
+	defer tabstops.Done()
 	if v := a.vids; v != nil {
 		v.BeginFrame()
 		defer v.EndFrame()
@@ -548,6 +551,7 @@ func (a *App) ownFrame(gtx layout.Context, w *ownWindow) {
 	a.layoutToast(gtx)
 	a.ringFocus(gtx, true)
 	a.rootPointer(gtx)
+	a.navKeys(gtx)
 	a.keys.processGlobal(gtx)
 	a.threadFocusUnmount()
 	a.releaseHidden(gtx)
@@ -585,6 +589,11 @@ func (a *App) ownTopNav(gtx layout.Context, w *ownWindow, width, h int) {
 		}
 		x += b + gap
 	}
+	top := &a.nav.top
+	top.Begin()
+	top.Add(a.clicks.get("nav.back"))
+	top.Add(a.clicks.get("nav.forward"))
+	top.End()
 	m := op.Record(gtx.Ops)
 	tg := gtx
 	tg.Constraints = layout.Constraints{Max: image.Pt(max(0, width-2*(x+gtx.Dp(8))), h)}
@@ -724,7 +733,8 @@ func ownShortcuts(main *shortcuts) *shortcuts {
 		switch b.desc {
 		case "Search in conversation", "Jump to the first unread reply", "Toggle huddle", "Toggle the right pane",
 			"Keyboard shortcuts", "Actual size", "Zoom", "Back", "Forward", "Close / mark as read":
-		case "Toggle sidebar", "Move focus to the next section", "Move focus to the previous section":
+		case "Move focus to the next section", "Move focus to the previous section":
+		case "Toggle sidebar":
 			continue
 		default:
 			do := b.do
