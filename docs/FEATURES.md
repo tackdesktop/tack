@@ -204,6 +204,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | | |
 |---|---|
 | macOS, Apple silicon and Intel | ✅ |
+| A conversation or a thread in a window of its own, which comes back after a restart | 🧪 |
 | Opens before Teams answers | ✅ in about a second, two on a busy Mac; the first time after an update takes longer |
 | Error reports and start times, only after you say yes | ✅ |
 | The version in the top bar, where a click checks for an update | 🧪 |

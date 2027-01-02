@@ -393,9 +393,11 @@ open_in_home, open_in_split_view, open_in_new_window. New in Clack:
   mode): the thread or the channel in the split view, with the "Ctrl Alt
   Click" / "⌘ Opt Click" hint; that modifier click on a row does the same
   (GMkG maybeOpenInSurface). See docs/SPLIT-VIEW.md.
+- Open in new window, under it: the same route in a window of its own
+  (`own_window.go`), with "⌘ Click" / "Ctrl Click" for a hint.
 - **Left out:** Summarize thread (needs
   `ACCESS_SLACK_AI_CHANNEL_THREAD_SUMMARIES`, Slack AI, which the account
-  lacks); Open in new window (Clack has no second window).
+  lacks).
 
 **Clear all, offline, saved views.** `activity_clear_all_completed` with
 an undo_key raises `ActivityClearAllToast` (bottom right):
@@ -1442,7 +1444,7 @@ Karim (α.161, Windows): "u sure u can click from here", over a mention row whos
 
 - The channel accept's other workspaces, start-trial modal and other
   alternatives (see "Leftovers"); the trust modal's illustration.
-- Summarize thread, Open in new window (see above).
+- Summarize thread (see above).
 - With activity_entry_layout_revisions_2 off Slack draws its older rows
   (Pck2 ActivityRowContentDense / ActivityRowContentDetailed, with
   ActivityRowContentTimestampAndActionsWithResolvedReply's text badges);

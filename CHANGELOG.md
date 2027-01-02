@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.34
+
+**A conversation in a window of its own**
+
+- **Open in new window**, in the menu of a conversation, of a thread, of a line of Activity and of the DMs, and in the search bar, as in Slack. ⌘ with a click does the same (Ctrl on Linux). A channel, a DM or a thread stays open beside whatever the main window goes through.
+- It is a whole conversation: the header with its tabs, the messages, the thread beside them (in their place, in a narrow window), the message field and its draft. What opens from it opens in it, and **Open in main view** takes it back to the main window.
+- The windows open again where they were after the app restarts, and with their workspace after a switch. Closed by you, they stay closed.
+
+**Keyboard and screen readers**
+
+- The buttons over a message (react, reply, forward and so on) are within Tab's reach, and a menu opened from one gives the focus back to it.
+- In a menu, a row is read by its name and then its shortcut.
+
+**Messages**
+
+- The name of a file that is cut by its line is whole when the pointer is over it.
+
 ## 0.9.33
 
 **Screen readers**
