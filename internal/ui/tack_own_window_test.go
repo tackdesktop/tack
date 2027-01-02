@@ -624,6 +624,8 @@ func TestTackOwnWindowsOfTwo(t *testing.T) {
 	if got, _ := field(); got != "sem terminar" {
 		t.Fatalf("the window's field has %q", got)
 	}
+	var answer func(func()) // to what was asked in that window
+	a.inWindow(o.w, func() { answer = a.Here() })
 
 	w.swap()
 	w.until("the other in front", 20*time.Second, func() bool { return w.front() == w.sides[1] && w.settled() })
@@ -636,6 +638,13 @@ func TestTackOwnWindowsOfTwo(t *testing.T) {
 	if len(a.owns) != 1 {
 		t.Fatalf("the other has %d windows", len(a.owns))
 	}
+	var at Route
+	var in *ownWindow
+	a.postTo(w.sides[0].core, func() { answer(func() { at, in = a.router.Current(), a.own }) }) // it comes with the workspace behind
+	o.both("", 300*time.Millisecond, nil)
+	if at != "" {
+		t.Errorf("the answer came up at %s, in the other workspace", at)
+	}
 
 	w.swap()
 	w.until("the first again", 20*time.Second, func() bool { return w.front() == w.sides[0] && w.settled() && len(a.owns) == 1 })
@@ -643,4 +652,8 @@ func TestTackOwnWindowsOfTwo(t *testing.T) {
 		t.Errorf("its window is at %q, want %q", got, "c/"+first[1])
 	}
 	o.both("what was being written", 5*time.Second, func() bool { got, _ := field(); return got == "sem terminar" })
+	o.both("the answer", 5*time.Second, func() bool { return at != "" })
+	if in != a.owns[0] || at != Route("c/"+first[1]) {
+		t.Errorf("the answer came up at %s, not in its window (in the main one: %v)", at, in == nil)
+	}
 }

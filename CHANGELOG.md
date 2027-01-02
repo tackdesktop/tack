@@ -13,6 +13,10 @@
 - The files of a message can be changed while it is edited: take one out, add others, or drag them into another order. The field offered it and Teams never got it: saving was refused.
 - The text of a message with files can be taken out, and the files stay.
 
+**Windows**
+
+- What was asked in a conversation's own window, and was answered while another workspace was in front, comes up in that window when its workspace is back. It came up in the main one.
+
 **Apps' cards**
 
 - A table in an app's card is a table, with its links and its alignment, and can be copied and downloaded. It was a line of text for each row.

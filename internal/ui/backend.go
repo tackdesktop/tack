@@ -350,8 +350,8 @@ func (b *backend) start(a *App) {
 			if a.data != b {
 				return
 			}
+			a.reopenOwnWindows(b) // first: what waited may have been asked in one of them
 			a.runLater(b.core)
-			a.reopenOwnWindows(b)
 			if !a.consumePendingBGNav(b) {
 				if a.router.Current() == "" {
 					a.openDefault()
