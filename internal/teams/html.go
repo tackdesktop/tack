@@ -546,6 +546,11 @@ type slackBlock struct {
 	Columns []struct {
 		Align string `json:"align"`
 	} `json:"column_settings"`
+	URL      string `json:"image_url"` // a GIF's
+	Alt      string `json:"alt_text"`
+	W        int    `json:"image_width"`
+	H        int    `json:"image_height"`
+	Animated bool   `json:"is_animated"`
 }
 
 var shortcode = regexp.MustCompile(`:[a-z0-9_+'-]+(?:::skin-tone-[2-6])?:`)
@@ -708,6 +713,10 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 				out.WriteString("</tr>")
 			}
 			out.WriteString("</tbody></table>")
+		case "image":
+			if g := (gif{url: b.URL, title: b.Alt, w: b.W, h: b.H}); b.Animated && isGiphy(b.URL) {
+				out.WriteString(g.shown().html())
+			}
 		default:
 			other = other || len(b.Text) > 0
 		}

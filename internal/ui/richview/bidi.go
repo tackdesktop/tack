@@ -90,6 +90,7 @@ func (l *lay) bidiLines(items []item, first int, x0, room float32, right bool, r
 		b = 1
 	}
 	for li := first; li < len(d.lines); li++ {
+		d.lines[li].fromRight = b == 1
 		l.bidiLine(items, li, b, x0, room, right && b == 1, runs)
 	}
 }

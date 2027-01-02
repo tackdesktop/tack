@@ -212,8 +212,9 @@ func TestPasteBigTable(t *testing.T) {
 	if d == nil || d.spec.text != big || d.typ != "tsv" || wrote(a) != "antes  e depois" {
 		t.Fatalf("the snippet has %+v, and the field %q", d, wrote(a))
 	}
+	a.ed.InsertText(", e mais") // it was sent, failed, and is open again
 	d.cancel()
-	if p.turns(3); wrote(a) != "antes  e depois" {
+	if p.turns(3); wrote(a) != "antes  e depois, e mais" {
 		t.Errorf("given up, the field has %q", wrote(a))
 	}
 }
@@ -264,6 +265,48 @@ func TestTableWithFiles(t *testing.T) {
 		if ts, rest := slack.CutQuote([]byte(sent[1].Get("blocks"))); ts != "1700000000.000100" || len(rest) != 0 {
 			t.Errorf("the answer went %s", sent[1].Get("blocks"))
 		}
+	}
+}
+
+// So does a GIF, where the files and the message go together; on Slack it waits for them.
+func TestGIFWithFiles(t *testing.T) {
+	for _, notSlack := range []bool{true, false} {
+		p, a, _ := two(t)
+		a.api.a.NotSlack = notSlack
+		a.ed.InsertText("veja")
+		if !a.att.add("f.txt", []byte("x")) {
+			t.Fatal("no file")
+		}
+		a.att.addGif(testGif("a").Selected(true))
+		p.turns(50)
+		a.submit()
+		p.turns(200)
+		sent := p.e.slack.called("files.share")
+		if len(sent) != 1 {
+			t.Fatalf("%d shares", len(sent))
+		}
+		b := sent[0].Get("blocks")
+		if went := strings.Contains(b, `"is_animated":true`); went != notSlack || (a.att.gifCount() == 0) != notSlack || !strings.Contains(b, "veja") {
+			t.Errorf("not on Slack %v: went %s, and %d GIFs are left", notSlack, b, a.att.gifCount())
+		}
+	}
+}
+
+// The GIF of a draft is that draft's: another that takes its place in the field comes without it.
+func TestStashedGIF(t *testing.T) {
+	p, a, _ := two(t)
+	a.att.addGif(testGif("a").Selected(true))
+	p.turns(50)
+	SelectStashedDraft(p.e.h, a, tChGen, "", core.Draft{ID: "Dr9", Text: "the picked one"})
+	p.e.until(15*time.Second, "the other draft", p.frame, func() bool { return wrote(a) == "the picked one" })
+	if n := a.att.gifCount(); n != 0 {
+		t.Errorf("it has %d GIFs of the one before", n)
+	}
+	gif := gifAttachments([]*draftGif{{sel: testGif("b").Selected(true)}}, true)
+	SelectStashedDraft(p.e.h, a, tChGen, "", core.Draft{ID: "Dr10", Text: "with one", Attachments: gif})
+	p.e.until(15*time.Second, "the draft with a GIF", p.frame, func() bool { return wrote(a) == "with one" })
+	if n := a.att.gifCount(); n != 1 {
+		t.Errorf("it has %d GIFs, and its own is one", n)
 	}
 }
 

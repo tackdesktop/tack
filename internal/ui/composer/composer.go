@@ -1781,10 +1781,10 @@ func (c *Composer) submit() {
 		return
 	}
 
-	if c.att.Len() == 0 && !o.command {
+	if !o.command && (c.att.Len() == 0 || c.tableInBlocks()) {
 		// prepareAndSendMessage: the draft's GIFs as EwsX attachments.
-		// With files they wait in the draft: Clack shares files with
-		// files.share, which takes no attachments.
+		// With files they wait in the draft on Slack: Clack shares files
+		// with files.share, which takes no attachments.
 		o.gifs = c.att.takeGifs()
 		o.attachments = gifAttachments(o.gifs, gifPickerOn(c.api.a))
 	}
@@ -2140,6 +2140,9 @@ func (j *sendJob) deliver(ctx context.Context, ch, ts, text string, blocks json.
 		blocks = slack.WithTable(blocks, t.raw)
 	}
 	if j.files {
+		if j.tableInBlocks {
+			blocks = slack.WithGIFs(blocks, j.o.attachments)
+		}
 		if j.sent != nil {
 			// sendDraftFiles: appendPlaceholderMessage puts the message in
 			// (no jumpToTimestamp there), then the uploads and files.share
@@ -2909,6 +2912,9 @@ func (c *Composer) AttachFile(name string, data []byte) { c.att.Add(name, data) 
 
 // Attached is the number of files attached now.
 func (c *Composer) Attached() int { return c.att.Len() }
+
+// GIFs is the number of GIFs in the message now.
+func (c *Composer) GIFs() int { return c.att.gifCount() }
 
 // groupDMName is a group DM's name as the sidebar shows it: its custom
 // name (mpdm_naming), else the other members' names, so the placeholder

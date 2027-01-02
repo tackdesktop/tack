@@ -59,6 +59,8 @@ type App struct {
 	GroupsIn Groups
 	// TakesEmoji is set where the workspace takes emoji of its own though it isn't Slack's.
 	TakesEmoji bool
+	// GIF, when set, is what loads a GIF of the picker, by the workspace's own service.
+	GIF func(ctx context.Context, at string) ([]byte, error)
 	// TeamOf is the team ch is in, whether people added to ch join all of it,
 	// and whether the viewer may add them, where channels belong to teams
 	// (Tack). Views ask it every frame.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.37
+
+**GIFs**
+
+- Slack's GIF picker, with Teams: the **GIFs** tab beside the emoji, or **GIF** in the + menu. What you search is found by Teams itself, and the GIF waits in the message, to go with its words, its files or what it answers, now or at the time you schedule. A draft keeps its own.
+
+**Fixed**
+
+- Another draft picked from the list came with the GIF of the one before it, which lost it.
+- In Hebrew and Arabic, code or a name that goes on to the next line had the ends of its box swapped.
+- Giving up a snippet that had failed to be sent took out what was written in the message field after it.
+- An answer with only a file, that the app closed before sending, was a draft with the quote as text of one's own.
+
 ## 0.9.36
 
 **The files of a message being written**

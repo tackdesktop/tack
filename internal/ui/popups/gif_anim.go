@@ -241,7 +241,15 @@ func gifAnimSweep() {
 
 func gifAnimLoad(h Host, k gifAnimKey, a *gifAnim) {
 	gifAnims.sem <- struct{}{}
-	g, err := gifAnimDecode(k.url, k.px)
+	gifAnims.mu.Lock()
+	fetch := gifAnims.fetch
+	gifAnims.mu.Unlock()
+	if h != nil {
+		if c := h.Core(); c != nil && c.GIF != nil {
+			fetch = c.GIF
+		}
+	}
+	g, err := gifAnimDecode(k.url, k.px, fetch)
 	<-gifAnims.sem
 	gifAnims.mu.Lock()
 	a.loading = false
@@ -289,12 +297,9 @@ type gifDecoded struct {
 
 // gifAnimDecode fetches and decodes url into px×px cover-cropped frames,
 // charged, as kept, to the returned budget.
-func gifAnimDecode(raw string, px int) (gifDecoded, error) {
+func gifAnimDecode(raw string, px int, fetch func(ctx context.Context, raw string) ([]byte, error)) (gifDecoded, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	gifAnims.mu.Lock()
-	fetch := gifAnims.fetch
-	gifAnims.mu.Unlock()
 	b, err := fetch(ctx, raw) // no credentials; Giphy direct, anything else via Slack's image proxy
 	if err != nil {
 		return gifDecoded{}, err

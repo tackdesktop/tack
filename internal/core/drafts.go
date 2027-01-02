@@ -424,7 +424,7 @@ func (a *App) saveDraft(ctx context.Context, o DraftOpts, scheduleAt int64) (Dra
 	dest, _ := json.Marshal(dests)
 	files, _ := json.Marshal(append([]string{}, o.FileIDs...))
 	atts := "[]"
-	if len(o.Attachments) > 0 {
+	if slack.Holds(o.Attachments) {
 		atts = string(o.Attachments)
 	}
 	p := url.Values{"blocks": {string(blocks)}, "destinations": {string(dest)}, "file_ids": {string(files)},
@@ -520,6 +520,9 @@ func (a *App) SendDraft(ctx context.Context, id string) (Message, error) {
 			// the files were uploaded with the draft: share them with its
 			// text as their comment, like the composer's send
 			o := UploadOpts{Channel: ch, ThreadTS: d.ThreadTS, Comment: d.Text, Blocks: d.Blocks, Broadcast: d.Broadcast}
+			if a.NotSlack {
+				o.Blocks = slack.WithGIFs(d.Blocks, d.Attachments)
+			}
 			for _, f := range d.FileInfo {
 				// titled on Slack already: no files.edit
 				o.Prepared = append(o.Prepared, PreparedUpload{ID: f.ID, Name: f.Name, Size: f.Size})
@@ -527,7 +530,7 @@ func (a *App) SendDraft(ctx context.Context, id string) (Message, error) {
 			if _, err := a.Upload(ctx, o); err != nil {
 				return Message{}, err
 			}
-			if len(d.Attachments) > len("[]") && !a.NotSlack {
+			if slack.Holds(d.Attachments) && !a.NotSlack {
 				// files.share takes none of the draft's GIFs and table: they stay in it, as
 				// in the composer
 				_, _ = a.saveDraft(ctx, DraftOpts{ID: id, Channel: d.Channel, Users: d.Users, ThreadTS: d.ThreadTS,
@@ -601,7 +604,7 @@ func (a *App) UnscheduleDraft(ctx context.Context, id string) (Draft, error) {
 		dest, _ := json.Marshal([]draftDest{{ChannelID: d.Channel, UserIDs: d.Users, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast}})
 		files, _ := json.Marshal(append([]string{}, d.FileIDs...))
 		atts := "[]"
-		if len(d.Attachments) > 0 {
+		if slack.Holds(d.Attachments) {
 			atts = string(d.Attachments)
 		}
 		p := url.Values{"draft_id": {id}, "blocks": {string(blocks)}, "destinations": {string(dest)}, "file_ids": {string(files)},

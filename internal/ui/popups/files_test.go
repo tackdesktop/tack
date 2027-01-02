@@ -347,7 +347,7 @@ func testGIFPickerDecodeBudgeted(t *testing.T) {
 	serveGIF(t, manyFrameGIF(1024, 1024, 400))
 	var d gifDecoded
 	var err error
-	alloc := allocBytes(func() { d, err = gifAnimDecode("https://media.giphy.com/media/x/200w.gif", 64) })
+	alloc := allocBytes(func() { d, err = gifAnimDecode("https://media.giphy.com/media/x/200w.gif", 64, gifAnims.fetch) })
 	if err != nil {
 		t.Fatalf("decoding a 400-frame GIF: %v", err)
 	}
@@ -375,7 +375,7 @@ func testGIFPickerSmallLane(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		d, err := gifAnimDecode("https://media.giphy.com/media/y/200w.gif", 198)
+		d, err := gifAnimDecode("https://media.giphy.com/media/y/200w.gif", 198, gifAnims.fetch)
 		d.keep.Release()
 		done <- err
 	}()

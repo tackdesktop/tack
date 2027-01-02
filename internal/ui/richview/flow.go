@@ -369,6 +369,8 @@ type lineInfo struct {
 	top, bot int
 	f0, f1   int  // frag range
 	bidi     bool // its words aren't all from left to right (bidi.go)
+	// fromRight: its paragraph runs from the right, and a box that wraps starts there
+	fromRight bool
 }
 
 // display is the laid-out result of a Doc at one width.
@@ -906,6 +908,9 @@ func (l *lay) addPseudoSlot(which uint8, w float32, box bool, dc int16, k faceKe
 // code beside it (dc.noL, dc.noR: no border or radius there).
 func (l *lay) uncap(bx *box, dc *deco, e decoSpan, line int) {
 	left, right := dc.noL && line == e.first, dc.noR && line == e.last
+	if l.d.lines[line].fromRight {
+		left, right = right, left
+	}
 	if !left && !right {
 		return
 	}
@@ -1656,7 +1661,7 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 			switch dc.kind {
 			case 2:
 				bx := box{kind: bBorder, r: rr, radius: dc.radius, fill: dc.bg, see: dc.see, stroke: dc.border, bw: l.dp(1), target: -1, part: dc.part, inline: true}
-				dl[r.decoI].slice(&bx, r.line, dc.radius)
+				dl[r.decoI].slice(&bx, r.line, dc.radius, ln.fromRight)
 				l.uncap(&bx, dc, dl[r.decoI], r.line)
 				d.boxes = append(d.boxes, bx)
 			default:
@@ -1667,14 +1672,18 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 					p := &l.st.Palette
 					capW := l.dp(3)
 					cr := image.Rect(rr.Min.X, int(bl-fm.asc-l.dpf(2)+0.5), rr.Max.X, int(bl+fm.desc+l.dpf(1)+0.5))
-					if !dc.noL && r.line == dl[r.decoI].first {
+					left, right := !dc.noL && r.line == dl[r.decoI].first, !dc.noR && r.line == dl[r.decoI].last
+					if ln.fromRight {
+						left, right = right, left
+					}
+					if left {
 						cr.Min.X -= capW
 					}
-					if !dc.noR && r.line == dl[r.decoI].last {
+					if right {
 						cr.Max.X += capW
 					}
 					cb := box{kind: bBorder, r: cr, radius: l.dp(3), fill: p.CodeBg, see: p.raw.CodeBg, stroke: p.CodeBorder, bw: l.dp(1), target: -1, inline: true}
-					dl[r.decoI].slice(&cb, r.line, l.dp(3))
+					dl[r.decoI].slice(&cb, r.line, l.dp(3), ln.fromRight)
 					l.uncap(&cb, dc, dl[r.decoI], r.line)
 					d.boxes = append(d.boxes, cb)
 				}
@@ -1683,7 +1692,7 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 					bx.hover, bx.seeHover, bx.hoverOver = l.st.Palette.MentionHoverBg, l.st.Palette.raw.MentionHoverBg, true
 				}
 				if dc.kind == 1 {
-					dl[r.decoI].slice(&bx, r.line, dc.radius)
+					dl[r.decoI].slice(&bx, r.line, dc.radius, ln.fromRight)
 				}
 				d.boxes = append(d.boxes, bx)
 			}
@@ -1794,19 +1803,23 @@ type decoSpan struct {
 // slice gives bx, the deco's box on line, Chromium's corners and sides for
 // an inline box over lines: its start edge (NW SW, a left border) only on
 // its first line, its end edge (NE SE, a right border) only on its last
-// and not when it goes on past a truncation.
-func (e decoSpan) slice(bx *box, line, radius int) {
-	start, end := line == e.first, line == e.last && !e.goesOn
-	if start && end {
+// and not when it goes on past a truncation. In a paragraph that runs from the
+// right the start edge is the right one (CSS 2.1, 8.6).
+func (e decoSpan) slice(bx *box, line, radius int, fromRight bool) {
+	left, right := line == e.first, line == e.last && !e.goesOn
+	if left && right {
 		return
 	}
+	if fromRight {
+		left, right = right, left
+	}
 	bx.perCorner = true
-	if start {
+	if left {
 		bx.corners[0], bx.corners[3] = radius, radius // NW, SW
 	} else {
 		bx.cut |= cutStart
 	}
-	if end {
+	if right {
 		bx.corners[1], bx.corners[2] = radius, radius // NE, SE
 	} else {
 		bx.cut |= cutEnd

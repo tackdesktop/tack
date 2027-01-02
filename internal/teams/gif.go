@@ -14,11 +14,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
-// /giphy, as in Slack: a GIF only the viewer sees, to send, change for
-// another or leave. The search is the one Teams' own picker uses, and an
+// The GIFs of Slack's picker, and /giphy, as in Slack: a GIF only the viewer sees, to send,
+// change for another or leave. The search is the one Teams' own picker uses, and an
 // organization may have it turned off.
 
 const (
@@ -79,12 +80,69 @@ func (r *Remote) gifs(ctx context.Context, words string) ([]gif, error) {
 		if !isGiphy(g.small) {
 			g.small = g.url
 		}
-		if g.h > gifHeight {
-			g.w, g.h = max(1, g.w*gifHeight/g.h), gifHeight
-		}
-		out = append(out, g)
+		out = append(out, g.shown())
 	}
 	return out, nil
+}
+
+// shown is g in the size a message has it.
+func (g gif) shown() gif {
+	if g.w <= 0 || g.h <= 0 {
+		g.w, g.h = gifHeight, gifHeight
+	}
+	if g.h > gifHeight {
+		g.w, g.h = max(1, g.w*gifHeight/g.h), gifHeight
+	}
+	return g
+}
+
+// findGIFs is demo.Custom.GIFs.
+func (b *Bridge) findGIFs(words string) ([]demo.GIF, error) {
+	ctx, cancel := b.checking()
+	defer cancel()
+	words = strings.Join(strings.Fields(words), " ")
+	if b.remote == nil {
+		return madeUpGIFs(words), nil
+	}
+	list, err := b.remote.gifs(ctx, words)
+	if words == "" && !isStatus(err, 403) && len(list) == 0 { // it has none for no words
+		log.Printf("teams: GIFs em destaque: nenhum (%v)", err)
+		list, err = b.remote.gifs(ctx, "trending")
+	}
+	if isStatus(err, 403) {
+		return nil, demo.ErrNoGIFs
+	}
+	out := make([]demo.GIF, 0, len(list))
+	for _, g := range list {
+		out = append(out, demo.GIF{URL: g.url, Small: g.small, Title: g.title, W: g.w, H: g.h})
+	}
+	return out, logged(err)
+}
+
+// GIFAt is the GIF at a Giphy address, by way of Teams' service of pictures: Giphy never sees
+// the viewer.
+func (b *Bridge) GIFAt(ctx context.Context, at string) ([]byte, error) {
+	if b.remote == nil {
+		if data := drawnGIF(at); data != nil {
+			return data, nil
+		}
+		return nil, errFile
+	}
+	if !isGiphy(at) {
+		return nil, errFile
+	}
+	data, _, err := b.remote.object(ctx, pictureAt(at))
+	return data, err
+}
+
+// IsGIF is whether GIFAt has the picture at an address.
+func IsGIF(at string) bool { return isGiphy(at) }
+
+// gifFiles is demo.Custom.GIFFiles: as pictures has them when the message is read.
+func (b *Bridge) gifFiles(ts string, blocks json.RawMessage) []slack.File {
+	_, gifs := slack.CutGIFs(blocks)
+	content, _ := toTeams(slack.WithGIFs(nil, gifs), "", b.who, b.emojiHTML)
+	return b.pictures(teamsID(ts), content)
 }
 
 func isGiphy(raw string) bool {

@@ -119,7 +119,11 @@ func newGoing(ch string, m slack.Message, broadcast bool, ids []string) goingOut
 	}
 	dest, _ := json.Marshal([]any{to})
 	now := time.Now()
-	return goingOut{try: m.ClientMsgID, draft: fakeslack.Draft{Blocks: draftBlocks(m), Destinations: dest, FileIDs: slices.Clone(ids),
+	blocks, gifs := slack.CutGIFs(draftBlocks(m))
+	if len(blocks) == 0 {
+		blocks = json.RawMessage("[]")
+	}
+	return goingOut{try: m.ClientMsgID, draft: fakeslack.Draft{Blocks: blocks, Attachments: gifs, Destinations: dest, FileIDs: slices.Clone(ids),
 		DateCreated: now.Unix(), LastUpdatedTS: strconv.FormatInt(now.UnixMilli(), 10)}}
 }
 
@@ -139,11 +143,8 @@ func (w *World) peopleLocked(ch string) []string {
 
 // draftBlocks is what m says as its draft had it.
 func draftBlocks(m slack.Message) json.RawMessage {
-	if _, rest := slack.CutQuote(m.Blocks); len(rest) > 0 {
-		return rest
-	}
-	if len(m.Blocks) > 0 {
-		return m.Blocks
+	if _, blocks := slack.CutQuote(m.Blocks); len(blocks) > 0 { // what it answers isn't kept
+		return blocks
 	}
 	if m.Text == "" {
 		return json.RawMessage("[]")

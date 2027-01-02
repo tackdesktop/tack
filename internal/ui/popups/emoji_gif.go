@@ -52,6 +52,7 @@ type gifPanel struct {
 	loading bool   // first page in flight
 	paging  bool   // next page in flight
 	err     string
+	off     bool // the organization has them turned off
 	items   []Gif
 	cursor  string // next page cursor ("" = no more)
 	// tiles are the GIFs' buttons, kept by GIF (gifKey) as Slack keys its
@@ -135,7 +136,7 @@ func (p *EmojiPicker) gifFetch(q string, more bool) {
 		g.seq++
 		g.query = q
 		g.loading, g.paging = true, false
-		g.err = ""
+		g.err, g.off = "", false
 	}
 	seq, cursor, h := g.seq, g.cursor, p.h
 	if !more {
@@ -159,7 +160,7 @@ func (p *EmojiPicker) gifFetch(q string, more bool) {
 			g.loading = false
 			if err != nil {
 				g.items, g.cursor = g.items[:0], ""
-				g.err = errText(err)
+				g.err, g.off = errText(err), APICode(err) == "gifs_off"
 				return
 			}
 			g.items = append(g.items[:0], r.gifs...)
@@ -503,7 +504,10 @@ func (p *EmojiPicker) gifEmpty(gtx layout.Context, th *theme.Theme, cl *Colors, 
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	header, sub := nsGifPicker.T("No GIFs to show"), nsGifPicker.T("You\u2019ve stumped the GIF search. Impressive.")
-	if g.err != "" {
+	switch {
+	case g.off:
+		header, sub = nsGifPicker.T("Your organization turned GIFs off"), ""
+	case g.err != "":
 		header, sub = i18n.F("Couldn’t load GIFs: {error}", "error", g.err), ""
 	}
 	p.noResults(gtx, th, cl, w, h, header, sub, &g.clear, nsGifPicker.T("Clear Search"))

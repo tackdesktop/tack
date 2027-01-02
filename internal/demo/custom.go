@@ -61,6 +61,11 @@ type Custom struct {
 	// Remote, when set, is asked to do what the viewer writes before it is
 	// stored here; whatever it doesn't do is refused.
 	Remote Remote
+	// GIFs, when set, finds GIFs for the GIF picker by their words, and the popular ones for
+	// none. A message of the viewer's comes with them after its blocks (slack.WithGIFs), and
+	// GIFFiles is those, in the message ts, as the service gives them back.
+	GIFs     func(words string) ([]GIF, error)
+	GIFFiles func(ts string, blocks json.RawMessage) []slack.File
 	// Search, when set, finds messages the server has and this workspace may
 	// not have loaded.
 	Search func(Ask) []Found
@@ -378,7 +383,7 @@ func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
 	}
 	fs.OnTyping, fs.OnTickle = c.OnTyping, c.OnTickle
 	if !c.ReadOnly {
-		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "allow_video_clips": true, "warn_before_at_channel": "always"}
+		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "allow_video_clips": true, "warn_before_at_channel": "always", "allow_native_gif_picker": c.GIFs != nil}
 	}
 	fs.SetPrefs(map[string]any{"dnd_enabled": false}) // no quiet hours until the viewer sets some
 	w := newWorldWith(fs, ws, opts, &c)
@@ -410,8 +415,11 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 	if out, ok := w.actionCall(method, f); ok {
 		return out, true
 	}
-	if method == "emoji.add" {
+	switch method {
+	case "emoji.add":
 		return w.newEmoji(f), true
+	case "gif.featured", "gif.search":
+		return w.findGIFs(f.Get("query")), true
 	}
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
 	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil) && !(groupsDo(method) && w.groups() != nil)) {
@@ -1347,7 +1355,8 @@ func (w *World) share(f url.Values) any {
 	for _, id := range ids {
 		w.fs.Forget(id)
 	}
-	m.TS, m.Files = ts, stored
+	m.TS, m.Files = ts, stored // its GIFs too
+	m.Blocks, _ = slack.CutGIFs(m.Blocks)
 	if m.ThreadTS != "" && !strings.HasPrefix(ch, "C") {
 		m.Subtype = "thread_broadcast"
 	}

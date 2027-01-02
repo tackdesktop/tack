@@ -795,7 +795,7 @@ func (d *Drafts) updateEdit(gtx C) {
 
 // draftHasMore: dr has a table or GIFs besides its words.
 func draftHasMore(dr *core.Draft) bool {
-	return slack.TableOf(dr.Blocks) != nil || len(dr.Attachments) > len("[]")
+	return slack.TableOf(dr.Blocks) != nil || slack.Holds(dr.Attachments)
 }
 
 // saveEdit writes the editor's document back to the draft (SaveDraft), in place of its words:

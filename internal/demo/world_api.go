@@ -1285,6 +1285,7 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
 		m.Blocks = json.RawMessage(b)
 	}
+	m.Blocks = w.withGIFs(m.Blocks, json.RawMessage(f.Get("attachments")))
 	if m.ThreadTS != "" && (f.Get("reply_broadcast") == "true" || f.Get("reply_broadcast") == "1") {
 		m.Subtype = "thread_broadcast"
 	}
@@ -1292,6 +1293,9 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 		return failMap("no_text"), true
 	}
 	asked := m
+	if w.remote() == nil {
+		w.gifsAsFiles(m.ClientMsgID, &m)
+	}
 	if w.custom != nil && w.custom.Rewrite != nil {
 		m = w.custom.Rewrite(ch, m)
 	}
@@ -1312,6 +1316,7 @@ func (w *World) postMessage(f url.Values) (any, bool) {
 			}
 		}
 	}
+	w.gifsAsFiles(m.TS, &m)
 	m.Blocks = w.inText(m.Blocks)
 	ts, stored := w.post(ch, m, true)
 	return okMap("channel", ch, "ts", ts, "message", stored), true

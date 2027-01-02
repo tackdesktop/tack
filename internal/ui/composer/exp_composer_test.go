@@ -352,7 +352,7 @@ func TestSnippetTypeOptions(t *testing.T) {
 }
 
 // The paste-limit dialog's Create a Snippet takes the refused paste and
-// keeps the composer's text to put back on cancel.
+// leaves the composer's text where it is.
 func TestPasteLimitCreatesSnippet(t *testing.T) {
 	app, _ := syntheticApp(t, func(*store.Store) {})
 	stubTyping(t)
@@ -374,10 +374,12 @@ func TestPasteLimitCreatesSnippet(t *testing.T) {
 	if dlg.code.ed.Text() != strings.Repeat("z", pasteMaxLength+1) || c.ed.Doc().Text() != "draft" {
 		t.Fatal("the paste didn't become the snippet, or the composer changed")
 	}
-	c.ed.SetDoc(NewDoc())
+	d = NewDoc()
+	d.Insert(0, "draft, and more", Attr{})
+	c.ed.SetDoc(d)
 	dlg.cancel()
-	if c.ed.Doc().Text() != "draft" {
-		t.Fatal("cancel didn't put the composer's text back")
+	if got := c.ed.Doc().Text(); got != "draft, and more" {
+		t.Fatalf("given up, the composer has %q", got)
 	}
 }
 

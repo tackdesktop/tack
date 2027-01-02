@@ -114,7 +114,7 @@ type snippetSpec struct {
 	share     *bool  // initialShareWith (nil: share when there is a conversation)
 	ch, ts    string // initialChannelId, threadTs
 	msg       string // the message (reopening only)
-	restore   *Doc   // initialContents: back into the composer on cancel
+	pasted    bool   // what was pasted in the composer, which has the keyboard again on cancel
 }
 
 type snippetDialog struct {
@@ -158,13 +158,13 @@ func (c *Composer) openSnippet(fromKeys bool) {
 }
 
 // openSnippetFromPaste is the paste-limit dialog's "Create a Snippet":
-// the refused paste, with the composer's contents to put back on cancel.
+// the refused paste. Slack puts the composer's contents back on cancel; here they stay there.
 func (c *Composer) openSnippetFromPaste(pasted string) {
 	if c.edit != nil {
 		return
 	}
 	c = c.keeper()
-	openSnippetDialog(c, snippetSpec{text: pasted, ch: c.ch, ts: c.ts, restore: c.ed.Doc().Clone()})
+	openSnippetDialog(c, snippetSpec{text: pasted, ch: c.ch, ts: c.ts, pasted: true})
 }
 
 // lastSnippet is the dialog openSnippetDialog opened last (tests).
@@ -239,7 +239,7 @@ func (d *snippetDialog) goDisabled() bool {
 }
 
 // closeGuard is shouldShowSpeedBump on cancel or close: changed content
-// asks first; otherwise handleCancel puts the composer's text back.
+// asks first.
 func (d *snippetDialog) closeGuard() bool {
 	if d.submitted || d.code.ed.Text() == d.spec.text {
 		d.cancel()
@@ -253,19 +253,12 @@ func (d *snippetDialog) closeGuard() bool {
 	return false
 }
 
-// cancel is handleCancel: initialContents back into the composer.
+// cancel is handleCancel. What the composer has may be written after the snippet was made,
+// when that one failed: it stays.
 func (d *snippetDialog) cancel() {
-	if d.submitted || d.spec.restore == nil {
-		return
+	if !d.submitted && d.spec.pasted {
+		d.c.keeper().Focus()
 	}
-	c := d.c
-	if c.closed { // its workspace went behind meanwhile: what it held is the draft's
-		c.keeper().Focus()
-		return
-	}
-	c.ed.SetDoc(d.spec.restore)
-	c.lastVer = c.ed.Version()
-	c.Focus()
 }
 
 // snippetUpload is uploadSnippet's file: a Blob of the content, typed

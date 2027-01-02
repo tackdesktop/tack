@@ -154,6 +154,7 @@ func saveSlotThenPick(h Host, ch, ts string, d core.Draft) {
 	att := attachmentsFor(key, h)
 	args.FileIDs = att.draftFileIDs()
 	api := coreAPI{h.Core()}
+	args.Attachments = att.draftGifAttachments(gifPickerOn(api.a))
 	args.Blocks, args.Attachments = (&Composer{api: api}).withTable(att.draftTable(), args.Blocks, args.Attachments)
 	if len(args.Blocks) == 0 && len(args.FileIDs) == 0 && len(args.Attachments) == 0 {
 		laterFor(api.a, h, func() { h.Toast(draftsHangTight()) }) // only files still uploading
@@ -208,7 +209,7 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 	att := attachmentsFor(key, h)
 	att.replaceFiles(d.FileInfo)
 	att.mu.Lock()
-	att.table = table
+	att.table, att.gifs = table, gifsFromDraft(d.Attachments)
 	att.mu.Unlock()
 	if live == nil {
 		return

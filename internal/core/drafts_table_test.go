@@ -23,3 +23,18 @@ func TestDraftAttachments(t *testing.T) {
 		t.Errorf("a draft again without it: %v, %v", err, f.last("drafts.update"))
 	}
 }
+
+// A draft whose attachments are null has none: sent with its file, it is gone.
+func TestDraftNoAttachments(t *testing.T) {
+	a, f := testApp(t)
+	f.reply["drafts.list"] = `{"ok":true,"drafts":[{"id":"Dr1","blocks":[],"attachments":null,"destinations":[{"channel_id":"C1"}],"file_ids":["F1"],"files":[{"id":"F1","name":"a.txt","size":1}]}]}`
+	f.reply["files.share"] = `{"ok":true,"file_msg_ts":"1700000001.000100"}`
+	f.reply["drafts.update"] = `{"ok":true,"draft":{"id":"Dr1"}}`
+	f.reply["drafts.delete"] = `{"ok":true}`
+	if _, err := a.SendDraft(context.Background(), "Dr1"); err != nil {
+		t.Fatal(err)
+	}
+	if f.last("drafts.delete").Get("draft_id") != "Dr1" || f.last("drafts.update") != nil {
+		t.Errorf("an empty one is left: %v", f.last("drafts.update"))
+	}
+}

@@ -202,6 +202,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	} else {
 		c.Rewrite, c.OnPost, c.OnReact, c.Docs = b.rewrite, b.onPost, b.onReact, fixtureDocs
 	}
+	c.GIFs, c.GIFFiles = b.findGIFs, b.gifFiles
 	s, err := demo.StartCustom(ln, c, demo.Options{})
 	if err != nil {
 		return err

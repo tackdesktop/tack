@@ -146,3 +146,32 @@ func TestBoxesFromRight(t *testing.T) {
 		}
 	}
 }
+
+// A box that wraps is closed where its words start and where they end: on the right and on the
+// left, in a paragraph that runs from the right.
+func TestWrappedFromRight(t *testing.T) {
+	st := newTestStyle()
+	for what, c := range map[string]struct {
+		before, code string
+		fromRight    bool
+	}{
+		"Hebrew":             {"תגיד לכולם ", "קוד ארוך מאוד שלא נכנס בשורה אחת", true},
+		"Latin after Hebrew": {"תגיד לכולם ", "npm install that is long for one line", true},
+		"Hebrew after Latin": {"tell them all ", "קוד ארוך מאוד שלא נכנס בשורה אחת", false},
+		"Latin":              {"tell them all ", "npm install that is long for one line", false},
+	} {
+		v := layoutAt(st, doc(rt.Block{Kind: rt.Paragraph, Spans: []rt.Span{{Kind: rt.Text, Text: c.before}, {Kind: rt.Text, Text: c.code, Style: rt.Code}}}), Options{}, 250)
+		bs := v.d.boxes
+		if len(bs) < 2 {
+			t.Fatalf("%s: %d boxes", what, len(bs))
+		}
+		first, last := bs[0], bs[len(bs)-1]
+		if c.fromRight {
+			first, last = last, first
+		}
+		// first is the one closed at the left, last the one at the right
+		if first.corners[0] == 0 || first.corners[1] != 0 || first.cut != cutEnd || last.corners[0] != 0 || last.corners[1] == 0 || last.cut != cutStart {
+			t.Errorf("%s: closed at the left %+v, at the right %+v", what, first, last)
+		}
+	}
+}

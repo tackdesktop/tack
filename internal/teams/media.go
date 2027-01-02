@@ -293,7 +293,12 @@ func (b *Bridge) media(key string) ([]byte, string, bool) {
 		defer cancel()
 		return b.poster(ctx, in)
 	}
-	if src == "" || b.remote == nil {
+	if b.remote == nil {
+		at, _ := url.QueryUnescape(strings.TrimPrefix(src, pictureProxy))
+		data := drawnGIF(at)
+		return data, "image/gif", data != nil
+	}
+	if src == "" {
 		return nil, "", false
 	}
 	if strings.HasPrefix(src, "data:") {

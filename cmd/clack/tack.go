@@ -463,7 +463,7 @@ func (t *tackRun) session(cacheDir string) session {
 	t.bridge.OnRights(svc.ForgetGrants)
 	t.bridge.Session().World.SetQueue(func() (out []demo.Queued) {
 		for _, o := range svc.Queued() {
-			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Broadcast: o.Broadcast, Blocks: o.Blocks,
+			out = append(out, demo.Queued{Channel: o.Channel, Thread: o.ThreadTS, Text: o.Text, ID: o.ClientMsgID, Broadcast: o.Broadcast, Blocks: slack.WithGIFs(o.Blocks, o.Attachments),
 				At: o.At, Failed: o.Failed, Back: o.Back, Written: o.Written})
 		}
 		return out
@@ -473,6 +473,7 @@ func (t *tackRun) session(cacheDir string) session {
 		svc.Stand, svc.WorkFrom = t.bridge.Stand, t.bridge.WorkFrom
 		svc.TakesEmoji = true
 	}
+	svc.GIF = t.bridge.GIFAt
 	svc.LookAt = t.bridge.LookAt
 	svc.Awaits = core.Await{State: t.bridge.AwaitState, Ask: t.bridge.Await}
 	svc.Places = func() (out []core.ChannelPlace) {
@@ -549,6 +550,9 @@ func (t *tackRun) fetch(ctx context.Context, raw string) ([]byte, error) {
 	}
 	if teams.InStorage(raw) { // a picture attached as a document, whole
 		return t.bridge.Picture(ctx, raw)
+	}
+	if teams.IsGIF(raw) { // one in a message being written
+		return t.bridge.GIFAt(ctx, raw)
 	}
 	return t.bridge.Session().Fetch(ctx, raw)
 }

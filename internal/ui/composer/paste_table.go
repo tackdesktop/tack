@@ -303,14 +303,13 @@ func (c *Composer) pasteTable(text, page string) bool {
 	case big:
 		c.toast("This table is too big to send as an attachment.", "Send a snippet instead?", "", func() {
 			c := c.keeper()
-			spec := snippetSpec{text: text, typ: "tsv", ch: c.ch, ts: c.ts}
+			spec := snippetSpec{text: text, typ: "tsv", ch: c.ch, ts: c.ts, pasted: true}
 			// the table leaves the field, and what is written around it stays
 			if d := c.ed.Doc(); d != nil {
 				if at := strings.Index(string(d.Runes), text); at >= 0 {
 					from := utf8.RuneCountInString(string(d.Runes)[:at])
 					d = d.Clone()
 					d.Delete(from, from+utf8.RuneCountInString(text))
-					spec.restore = d.Clone()
 					c.ed.SetDoc(d)
 					c.kept()
 				}

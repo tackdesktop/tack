@@ -158,7 +158,12 @@ func tackWindow(t *testing.T, lang string, size image.Point, scale float32) (e *
 		t.Fatal(err)
 	}
 	e = &perfEnv{tb: t, fs: s.FS, home: home, size: size, scale: scale, now: time.Now(), start: time.Now()}
-	images := imgcache.New(s.Fetch, "", nil)
+	images := imgcache.New(func(ctx context.Context, raw string) ([]byte, error) {
+		if teams.IsGIF(raw) {
+			return b.GIFAt(ctx, raw)
+		}
+		return s.Fetch(ctx, raw)
+	}, "", nil)
 	e.a = New(Options{ConfigDir: home, Started: e.start, Service: shotService{b}, Agenda: b.MadeUpAgenda(time.Now())}, images)
 	c, err := s.NewClient()
 	if err != nil {
@@ -170,6 +175,7 @@ func tackWindow(t *testing.T, lang string, size image.Point, scale float32) (e *
 	svc.SetExperimentGroup("mpdm_naming", "on")
 	svc.SetExperimentGroup("session_channels", "off")
 	svc.NotSlack = true
+	svc.GIF = b.GIFAt
 	svc.TeamOf = b.TeamOf
 	svc.FixedSection, svc.HomeSection = b.FixedSection, b.HomeSection
 	svc.Folder = func(ctx context.Context, q core.FolderAsk) (out []core.FolderEntry, next, web string, err error) {

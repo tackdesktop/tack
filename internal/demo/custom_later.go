@@ -106,7 +106,10 @@ func (w *World) laterAPI(method string, f url.Values) (out any, handled bool) {
 		if ch == "" && w.custom.Start != nil {
 			ch, _ = w.custom.Start(to[0].Users)
 		}
-		if ch == "" || l.Schedule(id, ch, to[0].Thread, slack.Message{Blocks: d.Blocks}, ups, time.Unix(at, 0)) != nil {
+		if f.Has("attachments") {
+			d.Attachments = json.RawMessage(f.Get("attachments"))
+		}
+		if ch == "" || l.Schedule(id, ch, to[0].Thread, slack.Message{Blocks: w.withGIFs(d.Blocks, d.Attachments)}, ups, time.Unix(at, 0)) != nil {
 			return failMap("restricted_action"), true
 		}
 	case "drafts.delete":
