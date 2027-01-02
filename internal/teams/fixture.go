@@ -196,6 +196,14 @@ func Fixture(now time.Time) Tenant {
 	}
 	const connector, adaptive = "application/vnd.microsoft.teams.card.o365connector", "application/vnd.microsoft.card.adaptive"
 	c = thread("eng-alertas")
+	cell := func(s string) string { return `{"items":[{"type":"TextBlock","text":"` + s + `"}]}` }
+	row := func(name, errs, p95 string) string {
+		return `{"type":"TableRow","cells":[` + cell(name) + `,` + cell(errs) + `,` + cell(p95) + `]}`
+	}
+	raw(c, robo, 4*h, "RichText/Html", "", card(adaptive, `{"type":"AdaptiveCard","body":[{"type":"TextBlock","text":"Resumo da manhã","weight":"Bolder","size":"Medium"},
+		{"type":"Table","columns":[{"width":2},{"width":1,"horizontalCellContentAlignment":"right"},{"width":1,"horizontalCellContentAlignment":"right"}],"rows":[`+
+		row("Serviço", "Erros", "p95")+`,`+row("[busca-api](https://contoso.example/busca)", "**12**", "340 ms")+`,`+row("pedidos-api", "0", "120 ms")+`]},
+		{"type":"ColumnSet","columns":[{"type":"Column","items":[{"type":"TextBlock","text":"Plantão"},{"type":"TextBlock","text":"Próxima troca"}]},{"type":"Column","items":[{"type":"TextBlock","text":"Diego Fictício"},{"type":"TextBlock","text":"18:00"}]}]}]}`))
 	raw(c, robo, 3*h, "RichText/Html", "", card(connector, `{"themeColor":"E01E5A","title":"[CRÍTICO] Latência alta na API de busca","text":"p95 acima de **2s** por 5 minutos",
 		"sections":[{"facts":[{"name":"Serviço","value":"busca-api"},{"name":"Ambiente","value":"produção"},{"name":"p95","value":"2,8 s"},{"name":"Início","value":"14:02"}]}],
 		"potentialAction":[{"name":"Abrir painel","targets":[{"uri":"https://contoso.example/painel"}]},{"name":"Reconhecer","targets":[{"uri":"https://contoso.example/ack"}]}]}`))

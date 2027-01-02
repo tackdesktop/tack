@@ -8,6 +8,11 @@
 - Videos come before the other files, with a line between them.
 - Tab goes to each file and to the x over it: Enter opens a picture, and Delete takes the file out. So it is with GIFs and tables.
 
+**Apps' cards**
+
+- A table in an app's card is a table, with its links and its alignment, and can be copied and downloaded. It was a line of text for each row.
+- Texts that a card puts side by side stay so: names beside their values, and three columns or more as a table. They came one column after the other.
+
 ## 0.9.35
 
 **Tables**

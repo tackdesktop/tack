@@ -519,16 +519,10 @@ func (w *cardWriter) adaptive(o map[string]any) {
 			w.fact(str(f, "title"), str(f, "value"))
 		}
 	case "Table":
-		for _, r := range items(o["rows"]) {
-			var cells []string
-			for _, c := range items(r["cells"]) {
-				in := cardWriter{a: slack.Attachment{Title: "x"}}
-				for _, x := range items(c["items"]) {
-					in.adaptive(x)
-				}
-				cells = append(cells, strings.Join(in.lines, " "))
-			}
-			w.say(strings.Join(cells, "  |  "))
+		w.table(o)
+	case "ColumnSet":
+		if w.columns(items(o["columns"])) {
+			return
 		}
 	}
 	for _, k := range []string{"body", "items", "columns"} {
