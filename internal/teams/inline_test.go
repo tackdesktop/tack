@@ -22,6 +22,7 @@ type sharePoint struct {
 	asked []string
 	files map[string][]byte // a part of the address -> the file
 	shut  int               // that many answers are 403
+	busy  int               // and that many, 503
 }
 
 func (s *sharePoint) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -37,6 +38,11 @@ func (s *sharePoint) RoundTrip(r *http.Request) (*http.Response, error) {
 	if s.shut > 0 {
 		s.shut--
 		res.StatusCode = 403
+		return res, nil
+	}
+	if s.busy > 0 {
+		s.busy--
+		res.StatusCode = 503
 		return res, nil
 	}
 	for at, data := range s.files {
@@ -224,6 +230,87 @@ func TestInlineFilesOfTheSystem(t *testing.T) {
 	}
 	if _, err := b.Picture(context.Background(), docs+"planta.tif"); err == nil {
 		t.Error("it opens whole")
+	}
+}
+
+// A document has its first page in its card, as SharePoint draws it, and nothing of the document
+// itself is read for that. One SharePoint can't draw is a card as before, and stays so.
+func TestInlineFirstPage(t *testing.T) {
+	s := inSharePoint(t, map[string][]byte{"inputFormat=docx": aPNG})
+	b, p, dm, ts := withFiles(t, `[{"id":"1","fileName":"Plano.docx","fileType":"docx","fileInfo":{"fileUrl":"`+docs+`Plano.docx"}},`+
+		`{"id":"2","fileName":"Trancado.pdf","fileType":"pdf","fileInfo":{"fileUrl":"`+docs+`Trancado.pdf"}},`+
+		`{"id":"3","fileName":"Notas.txt","fileType":"txt","fileInfo":{"fileUrl":"`+docs+`Notas.txt"}}]`)
+	says := func(kind string) {
+		p.set("/driveItem", `{"size":900,"@content.downloadUrl":"`+content+`","thumbnails":[{"large":{"url":"`+strings.Replace(look, "mp4", kind, 1)+`"}}]}`)
+	}
+	fs := b.filesAt(t, dm, ts)
+	for i, want := range []bool{true, true, false} {
+		if f := fs[i]; (f.ThumbPDF != "") != want || slack.FileIsImage(&f) || slack.FileIsPlayableVideo(&f) || f.Mimetype != "" || f.Thumb360 != "" {
+			t.Errorf("before it is seen: %+v", f)
+		}
+	}
+	if p.count("/driveItem") != 0 {
+		t.Error("SharePoint was asked before any was on screen")
+	}
+
+	says("docx")
+	if data, kind, ok := b.media(keyOf(b, fs[0].ThumbPDF)); !ok || !bytes.Equal(data, aPNG) || kind != "image/png" {
+		t.Errorf("the first page is %q %s %v", data, kind, ok)
+	}
+	if s.count("width=1280&height=1280") != 1 || s.count("download.aspx") != 0 {
+		t.Errorf("asked: %q", s.asked)
+	}
+	if f := b.filesAt(t, dm, ts)[0]; f.ThumbPDF == "" || f.Size != 900 || f.OriginalW != 0 {
+		t.Errorf("once seen: %+v", f)
+	}
+
+	says("pdf")
+	s.busy = 2
+	key := keyOf(b, fs[1].ThumbPDF)
+	for range 2 {
+		if _, _, ok := b.media(key); ok || b.filesAt(t, dm, ts)[1].ThumbPDF == "" {
+			t.Fatal("SharePoint too busy for a moment took the page away")
+		}
+	}
+	if _, _, ok := b.media(key); ok {
+		t.Error("there is a page of a document that is locked")
+	}
+	if f := b.filesAt(t, dm, ts)[1]; f.ThumbPDF != "" || f.URLPrivate != docs+"Trancado.pdf" {
+		t.Errorf("it isn't a card: %+v", f)
+	}
+	again := b.inline(dm, ts, []slack.File{{ID: "F", Filetype: "pdf", ExternalType: "onedrive", URLPrivate: docs + "Trancado.pdf"},
+		{ID: "G", Filetype: "docx", ExternalType: "onedrive", URLPrivate: docs + "Plano.docx"}})
+	if again[0].ThumbPDF != "" || again[1].ThumbPDF == "" {
+		t.Errorf("read again: %+v", again)
+	}
+	if b.showAgain(docs+"Trancado.pdf", storedFile{At: content}); b.filesAt(t, dm, ts)[1].ThumbPDF != "" {
+		t.Error("with nothing new, its page is back")
+	}
+	if b.showAgain(docs+"Trancado.pdf", storedFile{At: content, Poster: look}); b.filesAt(t, dm, ts)[1].ThumbPDF == "" {
+		t.Error("once it can be seen, it isn't")
+	}
+}
+
+// A document the viewer can't open, or with no picture of it, is a card.
+func TestInlineFirstPageNone(t *testing.T) {
+	inSharePoint(t, nil)
+	b, p, dm, ts := withFiles(t, `[{"id":"1","fileName":"a.xlsx","fileType":"xlsx","fileInfo":{"fileUrl":"`+docs+`a.xlsx"}},`+
+		`{"id":"2","fileName":"b.pptx","fileType":"pptx","fileInfo":{"fileUrl":"`+docs+`b.pptx"}}]`)
+	fs := b.filesAt(t, dm, ts)
+	p.set("/driveItem", `{"size":500,"@content.downloadUrl":"`+content+`"}`)
+	if _, _, ok := b.media(keyOf(b, fs[0].ThumbPDF)); ok || b.filesAt(t, dm, ts)[0].ThumbPDF != "" {
+		t.Error("with no picture of it, it has a first page")
+	}
+	p.mu.Lock()
+	p.hook = func(_, url, _ string, _ bool) (int, string) {
+		if strings.Contains(url, "/driveItem") {
+			return 403, "null"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	if _, _, ok := b.media(keyOf(b, fs[1].ThumbPDF)); ok || b.filesAt(t, dm, ts)[1].ThumbPDF != "" {
+		t.Error("one the viewer has no access to has a first page")
 	}
 }
 

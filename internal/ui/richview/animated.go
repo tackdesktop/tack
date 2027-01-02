@@ -254,6 +254,10 @@ func (v *View) drawImg(ops *op.Ops, st *Style, i int, static bool) {
 		o.Pop()
 		return
 	}
+	if im.top {
+		drawImageTop(ops, img, im.r, im.radii)
+		return
+	}
 	drawImage(ops, img, im.r, im.radii, !im.fit)
 }
 

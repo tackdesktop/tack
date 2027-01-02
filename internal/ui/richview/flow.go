@@ -126,6 +126,7 @@ type imgPrim struct {
 	target int16
 	px     int         // requested decode size
 	fit    bool        // contain (letterbox) instead of cover
+	top    bool        // covers from its top down (background-position: top)
 	comp   int16       // component tag, 0 = static
 	hov    int16       // hover layer (index+1 into display.hovers), 0 = none
 	tint   color.NRGBA // an iconURL image: the icon's color

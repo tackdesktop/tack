@@ -65,6 +65,7 @@ type storedSlot struct {
 	refused int  // times in a row
 	bySite  bool // for its site, and not for itself
 	noCopy  bool // Teams has lost its own copy too
+	missed  int  // times the first page of a document didn't come
 	used    time.Time
 }
 
@@ -104,6 +105,8 @@ type inlineFile struct {
 var (
 	pictureKinds = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"}
 	videoKinds   = map[string]string{"mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/x-m4v"}
+	// paperKinds are of documents whose first page SharePoint makes a picture of.
+	paperKinds = []string{"pdf", "doc", "docx", "docm", "odt", "rtf", "ppt", "pptx", "pptm", "pps", "ppsx", "odp", "xls", "xlsx", "xlsm", "ods"}
 )
 
 // InStorage reports the address of a file kept in SharePoint or OneDrive.
@@ -113,7 +116,7 @@ func InStorage(link string) bool {
 }
 
 // inline makes the pictures and videos among files, those of ts in ch, ones the
-// message shows.
+// message shows, and gives documents their first page.
 func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 	for i := range files {
 		f := &files[i]
@@ -122,7 +125,9 @@ func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 		if f.ExternalType != "onedrive" || !InStorage(f.URLPrivate) {
 			continue
 		}
-		if !slices.Contains(pictureKinds, f.Filetype) && videoKinds[f.Filetype] == "" {
+		if paper := slices.Contains(paperKinds, f.Filetype); paper && b.remote != nil {
+			copied, w, h = "", 0, 0
+		} else if paper || !slices.Contains(pictureKinds, f.Filetype) && videoKinds[f.Filetype] == "" {
 			continue
 		}
 		key := slackID("", "stored:"+ch+ts+f.ID+f.URLPrivate)
@@ -161,7 +166,12 @@ func dropOldest[V any](m map[string]V, when func(V) time.Time) {
 }
 
 // still reports a picture that Teams' copy shows as well as the file does.
-func (in inlineFile) still() bool { return videoKinds[in.kind] == "" && in.kind != "gif" }
+func (in inlineFile) still() bool {
+	return videoKinds[in.kind] == "" && in.kind != "gif" && !in.paper()
+}
+
+// paper reports a document, which the message has as a card with its first page.
+func (in inlineFile) paper() bool { return slices.Contains(paperKinds, in.kind) }
 
 // foreign reports a picture that only the system opens: there is the one that SharePoint, or
 // Teams, makes of it to be seen in the conversation.
@@ -171,12 +181,14 @@ func (in inlineFile) foreign() bool {
 
 // unseen is whether there is nothing to be seen of it, as SharePoint said.
 func (in inlineFile) unseen(s storedFile) bool {
-	return in.foreign() && in.copied == "" && s.At != "" && s.Poster == ""
+	return (in.foreign() || in.paper()) && in.copied == "" && s.At != "" && s.Poster == ""
 }
 
 // show makes f one the message shows, as far as it is known.
 func (in inlineFile) show(f *slack.File, known storedFile) {
-	if videoKinds[in.kind] == "" {
+	if in.paper() {
+		f.ThumbPDF = in.at
+	} else if videoKinds[in.kind] == "" {
 		f.Mimetype = "image/" + cmp.Or(map[string]string{"jpg": "jpeg", "tif": "tiff"}[in.kind], in.kind)
 		f.Thumb360, f.Thumb720 = in.at, in.at
 		known.W, known.H = orSize(known.W, in.w, 480), orSize(known.H, in.h, 320)
@@ -238,7 +250,7 @@ func (b *Bridge) showAgain(link string, s storedFile) {
 	b.media1.Unlock()
 	for _, in := range all {
 		b.changeInline(in, func(f *slack.File) bool {
-			if f.Mimetype != "" {
+			if pictured(f) || in.unseen(s) {
 				return false
 			}
 			in.show(f, s)
@@ -268,7 +280,7 @@ func orSize(known ...int) int {
 // measure writes what SharePoint says of f, and reports whether it is news.
 func measure(f *slack.File, s storedFile) bool {
 	was := [4]int64{int64(f.OriginalW), int64(f.OriginalH), f.Size, int64(f.DurationMS)}
-	if s.W > 0 && s.H > 0 {
+	if s.W > 0 && s.H > 0 && f.ThumbPDF == "" {
 		f.OriginalW, f.OriginalH = s.W, s.H
 		if f.ThumbVideo != "" {
 			f.ThumbVideoW, f.ThumbVideoH = s.W, s.H
@@ -285,8 +297,12 @@ func measure(f *slack.File, s storedFile) bool {
 	return was != [4]int64{int64(f.OriginalW), int64(f.OriginalH), f.Size, int64(f.DurationMS)}
 }
 
+// pictured reports one that its message shows something of.
+func pictured(f *slack.File) bool { return f.Mimetype != "" || f.ThumbPDF != "" }
+
 // asCard leaves f as any other document: the viewer can't read it here.
 func asCard(f *slack.File) {
+	f.ThumbPDF = ""
 	f.Mimetype, f.MP4, f.Video, f.DurationMS = "", "", nil, 0
 	f.ThumbVideo, f.ThumbVideoW, f.ThumbVideoH, f.OriginalW, f.OriginalH = "", 0, 0, 0, 0
 	f.Thumb360, f.Thumb360W, f.Thumb360H, f.Thumb720, f.Thumb720W, f.Thumb720H = "", 0, 0, "", 0, 0
@@ -365,7 +381,7 @@ func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, boo
 		b.storedSlotLocked(in.link).noCopy = in.still()
 		b.media1.Unlock()
 		b.changeInline(in, func(f *slack.File) bool {
-			showed := f.Mimetype != ""
+			showed := pictured(f)
 			asCard(f)
 			return showed
 		})
@@ -381,12 +397,18 @@ func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, boo
 		}
 	}
 	if s.Poster != "" {
-		if data, err := b.remote.stored(ctx, s.Poster, posterMost); err == nil {
+		data, err := b.remote.stored(ctx, s.Poster, posterMost)
+		if err == nil {
 			return data, http.DetectContentType(data), true
 		}
-	} else if in.foreign() && lost { // there is nothing of it to be seen here
+		var said statusError
+		if !in.paper() || !errors.As(err, &said) || !b.noPage(in.link, said.status) {
+			return ofTeams()
+		}
+	}
+	if (in.foreign() || in.paper()) && lost { // there is nothing of it to be seen here
 		b.changeInline(in, func(f *slack.File) bool {
-			showed := f.Mimetype != ""
+			showed := pictured(f)
 			asCard(f)
 			return showed
 		})
@@ -482,6 +504,21 @@ func (b *Bridge) storedKnown(link string) (f storedFile, gone, noCopy bool) {
 	defer b.media1.Unlock()
 	s := b.storedSlotLocked(link)
 	return s.f, s.err != nil, s.noCopy
+}
+
+// noPage notes that the first page of link didn't come, and reports whether there is none: the
+// document is locked, or SharePoint can't open it either. What may be SharePoint too busy is
+// believed the third time.
+func (b *Bridge) noPage(link string, status int) bool {
+	b.media1.Lock()
+	defer b.media1.Unlock()
+	s := b.storedSlotLocked(link)
+	s.missed++
+	if busy := status/100 == 5 || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests; busy && s.missed < 3 {
+		return false
+	}
+	s.f.Poster = ""
+	return true
 }
 
 // learnSize keeps the shape of a picture SharePoint wasn't asked about.

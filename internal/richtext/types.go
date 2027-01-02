@@ -506,6 +506,7 @@ type File struct {
 	Size                                    int64
 	URL, Download, Permalink                string
 	Thumb                                   *Image // best thumb for images/videos/pdfs
+	Page                                    *Image // a document's first page, shown under its name (MessageFilePreview)
 	IsImage, IsVideo, IsAudio, IsSnippet    bool   // IsVideo: Slack's fileIsPlayableVideo
 	Preview                                 string
 	Lines                                   int

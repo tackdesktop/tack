@@ -278,6 +278,15 @@ func drawBox(ops *op.Ops, b *box) {
 // drawImage paints img into r. cover crops to fill; otherwise it fits
 // (contain) and centers.
 func drawImage(ops *op.Ops, img paint.ImageOp, r image.Rectangle, radii [4]int, cover bool) {
+	paintImage(ops, img, r, radii, cover, false)
+}
+
+// drawImageTop paints img covering r from the image's top down.
+func drawImageTop(ops *op.Ops, img paint.ImageOp, r image.Rectangle, radii [4]int) {
+	paintImage(ops, img, r, radii, true, true)
+}
+
+func paintImage(ops *op.Ops, img paint.ImageOp, r image.Rectangle, radii [4]int, cover, top bool) {
 	sz := img.Size()
 	if sz.X <= 0 || sz.Y <= 0 || r.Empty() {
 		return
@@ -301,6 +310,9 @@ func drawImage(ops *op.Ops, img paint.ImageOp, r image.Rectangle, radii [4]int, 
 	// on whole device pixels: a half-pixel offset resamples every pixel
 	off := f32.Pt(float32(math.Round(float64(float32(r.Min.X)+(float32(r.Dx())-w)/2))),
 		float32(math.Round(float64(float32(r.Min.Y)+(float32(r.Dy())-h)/2))))
+	if top {
+		off.Y = float32(r.Min.Y)
+	}
 	cs := clip.RRect{Rect: r, NW: radii[0], NE: radii[1], SE: radii[2], SW: radii[3]}.Push(ops)
 	t := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(s, s)).Offset(off)).Push(ops)
 	img.Add(ops)

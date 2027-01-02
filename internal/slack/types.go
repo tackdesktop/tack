@@ -310,6 +310,7 @@ type File struct {
 	ThumbPDF           string          `json:"thumb_pdf"`
 	ThumbPDFW          int             `json:"thumb_pdf_w"`
 	ThumbPDFH          int             `json:"thumb_pdf_h"`
+	HasRichPreview     bool            `json:"has_rich_preview,omitempty"`
 	OriginalW          int             `json:"original_w"`
 	OriginalH          int             `json:"original_h"`
 	Thumb360W          int             `json:"thumb_360_w"`

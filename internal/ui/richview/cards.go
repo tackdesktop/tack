@@ -1398,14 +1398,42 @@ func (l *lay) fileActionLine(f *richtext.File, r image.Rectangle, fs *flowStyle,
 	l.d.hovers[k-1].card, l.d.hovers[k-1].cardTo = tg, tg
 }
 
+// pageH is the height of a document's first page in its card, its top rule
+// with it (c-pillow_file__preview--document).
+const pageH = 200
+
+// firstPage is a document's first page under its name, in the card (x, y, w, h)
+// whose header is hh tall: from side to side, seen from its top down. Nothing is
+// drawn for it until it comes.
+func (l *lay) firstPage(f *richtext.File, x, y, w, hh, h int) {
+	bw := l.dp(1)
+	top := y + hh - bw
+	l.d.boxes = append(l.d.boxes, box{kind: bFill, r: image.Rect(x+bw, top, x+w-bw, top+bw), fill: l.st.Palette.Border, target: -1})
+	r := image.Rect(x+bw, top+bw, x+w-bw, y+h-bw)
+	px := max(r.Dx(), r.Dy())
+	if f.Page.W > 0 && f.Page.H > f.Page.W { // the decode size is the larger side's
+		px = max(px, (r.Dx()*f.Page.H+f.Page.W-1)/f.Page.W)
+	}
+	rad := l.dp(12) - bw
+	l.d.imgs = append(l.d.imgs, imgPrim{r: r, url: f.Page.URL, radii: [4]int{0, 0, rad, rad}, target: -1, px: px, top: true, bare: true})
+}
+
 func (l *lay) genericFile(f *richtext.File, x, y, w int) int {
 	p := &l.st.Palette
 	cw := min(w, l.dp(426))
 	pad := l.dp(12)
 	ic := l.dp(36)
-	h := ic + 2*pad + l.dp(2)
+	hh := ic + 2*pad + l.dp(2)
+	h := hh
+	paged := l.lone && f.Page != nil && f.Page.URL != ""
+	if paged { // the only file of its message (FileGallery's SINGLE_FILE)
+		h += l.dp(pageH)
+	}
 	tg := l.d.addTarget(target{kind: tFile, file: f})
 	l.cardFrame(x, y, cw, h, tg)
+	if paged {
+		l.firstPage(f, x, y, cw, hh, h)
+	}
 	l.fileIcon(f, x+pad, y+pad, ic)
 	tx := x + pad + ic + pad
 	fs := l.bodyStyle()
@@ -1426,7 +1454,7 @@ func (l *lay) genericFile(f *richtext.File, x, y, w int) int {
 			end -= l.dp(float32(bt.w)) + l.dp(float32(bt.mr))
 		}
 	}
-	l.fileActionLine(f, image.Rect(tx, y+pad+l.dp(20), end, y+h-pad), &ms, tg)
+	l.fileActionLine(f, image.Rect(tx, y+pad+l.dp(20), end, y+hh-pad), &ms, tg)
 	l.fileRemoveButton(f, tg, image.Rect(x, y, x+cw, y+h)) // FileRemoveButton (unfurl.go)
 	return h
 }

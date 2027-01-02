@@ -444,6 +444,7 @@ func convertFile(f *slack.File) *File {
 		transcript(out, f)
 	default:
 		out.Thumb = largestThumb(f)
+		out.Page = firstPage(f)
 	}
 	// FileSnippet draws a file whose mode is "snippet" (getFileType, e4n/:
 	// images, audio, video, posts, lists and canvases come first); an
@@ -663,6 +664,19 @@ func stillThumb(f *slack.File) *Image {
 		return image(c.u, f.Name, w, h)
 	}
 	return nil
+}
+
+// firstPage is the picture a document's card has under its name
+// (BaseFilePreview, gBui: for one with has_rich_preview or thumb_pdf, the
+// first of thumb_800, thumb_480 and thumb_pdf), or nil.
+func firstPage(f *slack.File) *Image {
+	if !f.HasRichPreview && f.ThumbPDF == "" {
+		return nil
+	}
+	if u := firstNonEmpty(f.Thumb800, f.Thumb480); u != "" {
+		return image(u, f.Name, 0, 0)
+	}
+	return image(f.ThumbPDF, f.Name, f.ThumbPDFW, f.ThumbPDFH)
 }
 
 // largestThumb returns any thumbnail (pdfs, docs) or nil.

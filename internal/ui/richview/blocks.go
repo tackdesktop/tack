@@ -503,6 +503,7 @@ func (l *lay) blocks(bs []richtext.Block, x, y, w int, top bool) int {
 				gal = append(gal, bs[j].File)
 				j++
 			}
+			l.lone = false
 			y += l.pillowGrid(gal, x, y, w)
 			i, prev = j-1, j-1
 			continue
