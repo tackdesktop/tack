@@ -394,6 +394,7 @@ func (e *perfEnv) frame() {
 	}
 	a.noteFullFrame(e.size, gtx.Metric, app.Insets{}, false) // what quietFrame shows again
 	e.r.Frame(&e.ops)
+	a.ringKeepsUp(gtx.Source)
 	e.raster = 0
 	if e.gpu != nil {
 		t0 := time.Now()

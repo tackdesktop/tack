@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/gesture"
+	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -26,6 +27,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uipref"
 )
@@ -394,10 +396,12 @@ func crMakePal(th *theme.Theme) crPal {
 
 // chrome is the composer's box and toolbars. The zero value is ready.
 type chrome struct {
-	btn   [crNumBtn]widget.Clickable
-	tip   [crNumBtn]popups.TipState
-	rect  [crNumBtn]image.Rectangle // last frame, composer-local
-	shown uint32                    // buttons the last Layout laid out
+	btn  [crNumBtn]widget.Clickable
+	tip  [crNumBtn]popups.TipState
+	rect [crNumBtn]image.Rectangle // last frame, composer-local
+	// what Tab takes for one stop each (stops)
+	fmtStop, footStop tabstops.Bar
+	shown             uint32 // buttons the last Layout laid out
 	// liveShown: the buttons this frame's live Layouts laid out
 	// (Composer.Layout zeroes it; endFrame resets the others)
 	liveShown uint32
@@ -722,6 +726,38 @@ func (c *chrome) endFrame() {
 			if c.btn[id].Hovered() || c.btn[id].Pressed() {
 				c.btn[id] = widget.Clickable{}
 			}
+		}
+	}
+}
+
+// crToolbar are the buttons of the footer's toolbar; those to send come after it.
+var crToolbar = [...]crBtn{crAttach, crAa, crEmoji, crMention, crVideo, crAudio, crShortcut, crFootMore}
+
+// stops has Tab take the formatting bar for one stop, before the field (ed), and the
+// footer's toolbar for another.
+func (c *chrome) stops(st *chromeState, ed event.Tag) {
+	on := func(id crBtn) bool { return c.liveShown&(1<<id) != 0 && !c.disabled(st, id) }
+	c.fmtStop.Name, c.footStop.Name, c.fmtStop.Before = "format", "tools", ed
+	c.fmtStop.Begin()
+	for _, id := range crFmtOrder {
+		if on(id) {
+			c.fmtStop.Add(&c.btn[id])
+		}
+	}
+	if on(crFmtMore) {
+		c.fmtStop.Add(&c.btn[crFmtMore])
+	}
+	c.fmtStop.End()
+	c.footStop.Begin()
+	for _, id := range crToolbar {
+		if on(id) {
+			c.footStop.Add(&c.btn[id])
+		}
+	}
+	c.footStop.End()
+	for id := crBtn(0); id < crNumBtn; id++ {
+		if c.liveShown&(1<<id) != 0 && c.disabled(st, id) {
+			tabstops.Skip(&c.btn[id])
 		}
 	}
 }

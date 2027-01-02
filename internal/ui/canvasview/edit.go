@@ -1151,7 +1151,7 @@ func (v *View) localBlocks(bs []canvas.Block) []*blk {
 // editor makes them (maxListIndentationLevel).
 func newEditor() *composer.Editor {
 	ed := composer.NewEditor()
-	ed.MaxIndent = quip.MaxListLevel
+	ed.MaxIndent, ed.KeepsTab = quip.MaxListLevel, true
 	return ed
 }
 

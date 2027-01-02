@@ -4,9 +4,9 @@ import (
 	"image"
 
 	"gioui.org/io/event"
+	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
@@ -102,27 +102,22 @@ func (a *App) ringFocus(gtx layout.Context, over bool) {
 		return
 	}
 	a.ringDone = false
-	c, ok := gtx.Source.FocusTag().(*widget.Clickable)
-	if !ok || !a.kbMode || !gtx.Source.AskedFocus(c) {
+	c := gtx.Source.FocusTag()
+	switch c.(type) {
+	case *widget.Clickable, *widget.Bool:
+	default:
+		c = nil
+	}
+	if c == nil || !a.kbMode || !gtx.Source.AskedFocus(c) {
 		return // it isn't a button, or wasn't laid out yet
 	}
 	a.ringDone = true
 	if ringed {
-		a.ringAt, a.ringMore = image.Rectangle{}, 0
+		a.ringAt = image.Rectangle{}
 		return
 	}
-	full, at, ok := gtx.Source.AreaBounds(c)
-	// where it is comes from the last frame, which a list scrolls after: two more follow one
-	// that something else asked for, or the ring would stay where the button was
-	switch {
-	case a.ringAt != at || a.ringMore == 0:
-		a.ringAt, a.ringMore = at, 2
-	default:
-		a.ringMore--
-	}
-	if a.ringMore > 0 {
-		gtx.Execute(op.InvalidateCmd{})
-	}
+	full, at, ok := gtx.Source.AreaBounds(c) // the last frame's (ringKeepsUp)
+	a.ringAt = at
 	win := gtx.Constraints.Max
 	if !ok || at.Empty() || at.Dx() > win.X*3/4 && at.Dy() > win.Y*3/4 { // what is behind a dialog, to close it
 		return
@@ -135,6 +130,17 @@ func (a *App) ringFocus(gtx layout.Context, over bool) {
 		popups.FocusRing(gtx, a.th, at, rad)
 	}
 	theme.TakeRinged()
+}
+
+// ringKeepsUp runs once the window has the frame: where the button is came from the one
+// before, and another is due if this one moved it, as a list that scrolls does.
+func (a *App) ringKeepsUp(s input.Source) {
+	if !a.ringDone || a.ringAt.Empty() {
+		return
+	}
+	if _, at, ok := s.AreaBounds(s.FocusTag()); ok && at != a.ringAt {
+		a.Invalidate()
+	}
 }
 
 // boxRing is the ring of a checkbox or a radio at p, which its label presses as well: the

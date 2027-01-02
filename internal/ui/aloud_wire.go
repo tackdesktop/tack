@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"slices"
 	"time"
 
 	"gioui.org/app"
@@ -52,6 +53,10 @@ func (b *backend) readOut(a *App, ev core.Event) {
 func (a *App) accessItems(q *input.Router, size image.Point) []app.AccessItem {
 	roles := map[aloud.Kind]app.AccessRole{aloud.Button: app.AccessButton, aloud.Field: app.AccessField, aloud.Check: app.AccessCheck, aloud.Choice: app.AccessRadio, aloud.Slide: app.AccessSlider}
 	items := aloud.Read(q, size)
+	var handles []string
+	if p := a.resizerNames.Load(); p != nil {
+		handles = *p
+	}
 	out := make([]app.AccessItem, len(items))
 	for i, it := range items {
 		out[i] = app.AccessItem{
@@ -59,7 +64,7 @@ func (a *App) accessItems(q *input.Router, size image.Point) []app.AccessItem {
 			On: it.On, Selected: it.Selected, Disabled: it.Off, Focused: it.Focused,
 			Along: it.Along, Key: it.ID, In: it.In,
 		}
-		out[i].Steps = it.Kind == aloud.Slide && a.resizer(it.Name) != nil // too thin for a click further on
+		out[i].Steps = it.Kind == aloud.Slide && slices.Contains(handles, it.Name) // too thin for a click further on
 	}
 	return out
 }

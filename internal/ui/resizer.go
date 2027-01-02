@@ -30,6 +30,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -285,6 +286,23 @@ func (a *App) resizer(name string) *colResizer {
 	return nil
 }
 
+// sayResizers keeps the names of the handles on screen where the reading of any window
+// has them (accessItems).
+func (a *App) sayResizers() {
+	if !aloud.On() {
+		return
+	}
+	var names []string
+	for _, r := range a.resizers() {
+		if r.shown {
+			names = append(names, i18n.L(r.name))
+		}
+	}
+	if was := a.resizerNames.Load(); was == nil || !slices.Equal(*was, names) {
+		a.resizerNames.Store(&names)
+	}
+}
+
 // stepResizer has the column of the handle called name a step wider, or narrower.
 func (a *App) stepResizer(name string, wider bool) {
 	r := a.resizer(name)
@@ -316,6 +334,7 @@ func (r *colResizer) live() bool {
 func (a *App) resizeOverlay(gtx layout.Context) {
 	sb, sec, sp := a.sidebar.rz.live(), a.secondary.rz.live(), a.split.rz.live()
 	wide, xwide := a.sbWide.rz.live(), a.sbXWide.rz.live()
+	a.sayResizers()
 	if !sb && !sec && !sp && !wide && !xwide {
 		return
 	}

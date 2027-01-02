@@ -12,8 +12,12 @@
 **Keyboard**
 
 - The sidebar, the lists beside a page, the thread's pane and the split view go wider and narrower with the arrows: Tab goes to their edge, which is lit with the focus and under the pointer, as in Slack. The page of shortcuts already said so, and nothing answered. An arrow past the narrowest closes the sidebar, and the other one opens it.
+- F6 goes from one part of the window to the next, and Shift+F6 to the one before: the top, the tabs at the left, the sidebar, the conversation, the thread beside it. On the Mac ⌃⌘→ and ⌃⌘← do the same. Each takes the focus where it was last. The page of shortcuts already said so, and nothing answered.
+- Tab stays in the part it is in and goes round it, as in Slack. Going round the same one a few times shows how to leave it.
+- A row of buttons is one stop for Tab, and the arrows go through it: the tabs at the left, those of a channel, the buttons over and under the message field. So is a list, and then come the buttons of the line it is on. From the message field to the conversation took more than twenty Tabs.
 - Tab leaves the message field for what comes after it, and Shift+Tab for what comes before, as in Slack: everything in the window can be reached without the pointer. In a list and in a block of code it goes on indenting, and with the suggestions open it picks one.
-- What has the focus shows it, everywhere: a ring around the button, or around the box of an option. Most buttons took the focus and looked the same.
+- What has the focus shows it, everywhere: a ring around the button, around the box of an option or around the line of a list. Most buttons took the focus and looked the same.
+- A list that takes the focus has a line picked at once: the last one you were at, or the first that shows.
 - In a dialog Tab goes through all there is in it, and the page scrolls along. In Preferences it stopped at the button that closes them.
 
 **Messages**

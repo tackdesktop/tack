@@ -14,6 +14,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 )
 
 // Keyboard focus in the message list, for Accessibility > "Press ↑ in the
@@ -347,6 +348,10 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 		}
 		switch e := ev.(type) {
 		case key.FocusEvent:
+			if e.Focus && !s.kb.on && !s.kbInView() {
+				s.kb.firstInView = true // determineInitialActiveItem: it was on none that shows
+				h.Invalidate()
+			}
 			s.kb.on = e.Focus
 		case key.EditEvent:
 			// a character typed with a message selected: the input's,
@@ -443,6 +448,32 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 		}
 	}
 	event.Op(gtx.Ops, &s.kb)
+	over := gtx.Dp(16) // its actions go past the row's top
+	tabstops.AddList(&s.kb, s.kbRowAt(over, func(r laidRow) bool { return r.key == s.kb.ts }), func(y int) image.Rectangle {
+		return s.kbRowAt(over, func(r laidRow) bool { return y < r.y+r.h })
+	})
+	tabstops.Skip(s) // a press in a text gives it the focus
+}
+
+// kbInView reports whether the message selected, or that was, is all in the list.
+func (s *listState) kbInView() bool {
+	for _, r := range s.laid {
+		if r.key == s.kb.ts {
+			return r.y >= 0 && r.y+r.h <= s.size.Y
+		}
+	}
+	return false
+}
+
+// kbRowAt is where the first message laid out that is asked for is, from the list's
+// corner, and over more above it.
+func (s *listState) kbRowAt(over int, is func(laidRow) bool) image.Rectangle {
+	for _, r := range s.laid {
+		if is(r) {
+			return image.Rect(0, r.y-over, s.size.X, r.y+r.h)
+		}
+	}
+	return image.Rectangle{}
 }
 
 // kbRun runs key id's action on the selected message, if it has one.

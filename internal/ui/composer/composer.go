@@ -675,6 +675,7 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	dims := c.layoutBoundary(gtx)
 	if live {
 		c.ui.endFrame()
+		c.ui.stops(&c.cs, c.ed)
 	}
 	c.boxSize = dims.Size
 

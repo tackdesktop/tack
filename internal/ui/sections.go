@@ -1,0 +1,419 @@
+package ui
+
+import (
+	"context"
+	"image"
+	"log"
+	"slices"
+	"time"
+
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+
+	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/richview"
+	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
+	"github.com/some-du6e/clack/internal/ui/theme"
+)
+
+// The window's sections (Slack's SectionNavigationManager over its
+// ManagedFocusContainers, client-boot-shared DNJ4's order):
+//
+//   - F6, and ⌃⌘→ on macOS, goes to the next section, Shift+F6 and ⌃⌘← to the
+//     previous one, from the last to the first. A section takes the focus where it
+//     was last in it, if that is still there, else where it begins: the sidebar's
+//     list, the tab shown of the rail, the message field of a conversation.
+//   - Tab stays in the section and goes round it (ManagedTabNavigationContainer's
+//     hidden tab stops). Going round the same one again and again tells how to leave
+//     it (ContextualHelpForSectionNavigationModal): at the fourth in a row, once,
+//     and at the first where the account's preference asks for it.
+//   - A toolbar and the tabs are one stop (Toolbar TnOB): the arrows go through
+//     their buttons, from end to end and no further, and Home and End to its ends.
+//   - A list is one stop too, and then the buttons of its active row.
+//
+// What covers the window (a dialog, a menu) has its own order and no sections.
+
+// sectionOrder is getFocusableSections' by index.
+var sectionOrder = []string{secTop, secBanner, secSwitcher, secRail, secSidebar, secPrimary, secSecondary, secSplit, secStrip, secDock}
+
+const (
+	secTop       = "top"
+	secBanner    = "banner"
+	secSwitcher  = "switcher"
+	secRail      = "rail"
+	secSidebar   = "sidebar"
+	secPrimary   = "primary"
+	secSecondary = "secondary"
+	secSplit     = "split"
+	secStrip     = "strip"
+	secDock      = "dock"
+)
+
+// tabRoundsToHelp is ManagedFocusContainer's tabCountToShowContextualHelp.
+const tabRoundsToHelp = 4
+
+// sectionNav is where the focus is among them.
+type sectionNav struct {
+	top, rail, strip, tabs tabstops.Bar
+	want                   int       // F6: 1 to the next section, -1 to the previous one
+	seen                   event.Tag // the focus last frame
+	at                     string    // the section that had it last
+	last                   map[string]event.Tag
+	rounds                 int // Tabs in a row that went round the section
+	told                   bool
+	order                  []event.Tag
+}
+
+// tabStop is somewhere Tab gets to.
+type tabStop struct {
+	tag event.Tag
+	sec string
+	mid image.Point
+}
+
+// stepSection is F6.
+func (a *App) stepSection(by int) { a.nav.want = by; a.Invalidate() }
+
+// sectionOf is the section t is in, drawn in at; r is where it is on the screen.
+func (a *App) sectionOf(gtx layout.Context, t event.Tag, r image.Rectangle) string {
+	switch {
+	case a.nav.top.Has(t):
+		return secTop
+	case a.nav.rail.Has(t):
+		return secRail
+	case a.nav.strip.Has(t):
+		return secStrip
+	case t == event.Tag(a.clicks.get("rail.team")):
+		return secSwitcher
+	case t == event.Tag(&a.sidebar.rz.drag), t == event.Tag(&a.sbWide.rz.drag), t == event.Tag(&a.sbXWide.rz.drag):
+		return secSidebar
+	case t == event.Tag(&a.secondary.rz.drag):
+		return secSecondary
+	case t == event.Tag(&a.split.rz.drag):
+		return secSplit
+	}
+	p := r.Min.Add(r.Max).Div(2)
+	sz := gtx.Constraints.Max
+	switch {
+	case p.Y < gtx.Dp(theme.TopNavH):
+		return secTop
+	case p.Y >= sz.Y-a.calling().DockHeight(gtx):
+		return secDock
+	case p.X < gtx.Dp(theme.RailW):
+		return secRail
+	case p.Y < a.primaryOrigin.Y:
+		return secBanner
+	case a.bbmOn():
+		return secPrimary
+	case p.X < a.primaryOrigin.X:
+		return secSidebar
+	case p.In(a.split.col):
+		return secSplit
+	case a.secondary.open() && p.X >= a.secondaryOrigin.X && p.Y >= a.secondaryOrigin.Y:
+		return secSecondary
+	}
+	return secPrimary
+}
+
+// tabStops are where Tab gets to, in order: as they were drawn, a bar at once and
+// before the field it is over, and of a list its focus and its active row's.
+func (a *App) tabStops(gtx layout.Context) []tabStop {
+	n := &a.nav
+	src := gtx.Source
+	n.order = src.AppendFocusOrder(n.order[:0])
+	focus := src.FocusTag()
+	var at image.Point // its middle
+	if full, _, ok := src.AreaBounds(focus); ok {
+		at = full.Min.Add(full.Max).Div(2)
+	}
+	can := func(t event.Tag) bool { return slices.Contains(n.order, t) }
+	type listAt struct {
+		tag     event.Tag
+		all, in image.Rectangle
+	}
+	var lists []listAt
+	for _, l := range tabstops.Lists() {
+		if full, _, ok := src.AreaBounds(l.Tag); ok && !full.Empty() {
+			la := listAt{tag: l.Tag, all: full}
+			switch { // of no row, while the focus isn't in one
+			case focus == l.Tag:
+				la.in = l.Row.Add(full.Min)
+			case l.At != nil && at.In(full):
+				la.in = l.At(at.Y - full.Min.Y).Add(full.Min)
+			}
+			lists = append(lists, la)
+		}
+	}
+	var out []tabStop
+	var done []*tabstops.Bar
+next:
+	for _, t := range n.order {
+		b := tabstops.BarOf(t)
+		if b != nil {
+			if slices.Contains(done, b) {
+				continue
+			}
+			done = append(done, b)
+			if t = b.Stop(can); t == nil {
+				continue
+			}
+		}
+		if _, text := t.(*richview.View); text || tabstops.Skipped(t) {
+			continue // what a press alone gives the focus to
+		}
+		full, shown, ok := src.AreaBounds(t)
+		if !ok || full.Empty() {
+			continue
+		}
+		mid := full.Min.Add(full.Max).Div(2)
+		for _, l := range lists {
+			if l.tag != t && (mid.In(l.all) || shown.Empty() && mid.X >= l.all.Min.X && mid.X < l.all.Max.X) && !mid.In(l.in) {
+				continue next
+			}
+		}
+		s := tabStop{t, a.sectionOf(gtx, t, onScreen(gtx, full, shown)), mid}
+		if b != nil && b.Before != nil {
+			if i := slices.IndexFunc(out, func(o tabStop) bool { return o.tag == b.Before }); i >= 0 {
+				out = slices.Insert(out, i, s)
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	for _, l := range lists { // some have theirs drawn over the rows: first the list, then its row
+		at := slices.IndexFunc(out, func(s tabStop) bool { return s.tag == l.tag })
+		row := slices.IndexFunc(out, func(s tabStop) bool { return s.tag != l.tag && s.mid.In(l.in) })
+		if row >= 0 && at > row {
+			s := out[at]
+			out = slices.Insert(slices.Delete(out, at, at+1), row, s)
+		}
+	}
+	return out
+}
+
+// onScreen is shown, or for what is scrolled away the column it is in.
+func onScreen(gtx layout.Context, full, shown image.Rectangle) image.Rectangle {
+	if !shown.Empty() {
+		return shown
+	}
+	y := gtx.Constraints.Max.Y / 2
+	return image.Rect(full.Min.X, y, full.Max.X, y+1)
+}
+
+// navKeys takes Tab, the arrows of a bar and what F6 asked for. It runs once the
+// window is laid out, for what nothing in it took.
+func (a *App) navKeys(gtx layout.Context) {
+	n := &a.nav
+	focus := gtx.Source.FocusTag()
+	if slackc.ModalOpen() || a.intro != nil || a.overlayOpen() {
+		n.want, n.seen, n.rounds = 0, focus, 0
+		return
+	}
+	bar := tabstops.BarOf(focus)
+	if focus != nil && (focus != n.seen || bar != nil) {
+		if full, shown, ok := gtx.Source.AreaBounds(focus); ok && !full.Empty() {
+			n.seen, n.at = focus, a.sectionOf(gtx, focus, onScreen(gtx, full, shown))
+			if n.last == nil {
+				n.last = map[string]event.Tag{}
+			}
+			n.last[n.at] = focus
+			if bar != nil {
+				bar.Note(focus)
+			}
+		}
+	}
+	if by := n.want; by != 0 {
+		n.want, n.rounds = 0, 0
+		a.goToSection(gtx, by)
+	}
+	for bar != nil {
+		ev, ok := gtx.Event(key.Filter{Focus: focus, Name: key.NameRightArrow}, key.Filter{Focus: focus, Name: key.NameDownArrow},
+			key.Filter{Focus: focus, Name: key.NameLeftArrow}, key.Filter{Focus: focus, Name: key.NameUpArrow},
+			key.Filter{Focus: focus, Name: key.NameHome}, key.Filter{Focus: focus, Name: key.NameEnd})
+		if !ok {
+			break
+		}
+		e, ok := ev.(key.Event)
+		if !ok || e.State != key.Press {
+			continue
+		}
+		n.order = gtx.Source.AppendFocusOrder(n.order[:0])
+		can := func(t event.Tag) bool { return slices.Contains(n.order, t) }
+		to := focus
+		switch e.Name {
+		case key.NameRightArrow, key.NameDownArrow:
+			to = bar.Step(focus, 1, can)
+		case key.NameLeftArrow, key.NameUpArrow:
+			to = bar.Step(focus, -1, can)
+		default:
+			to = bar.To(e.Name == key.NameEnd, can)
+		}
+		if to != nil && to != focus {
+			a.giveFocus(gtx, to)
+			focus = to
+		}
+	}
+	for {
+		ev, ok := gtx.Event(key.Filter{Name: key.NameTab, Optional: key.ModShift})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press {
+			a.tabInSection(gtx, e.Modifiers.Contain(key.ModShift))
+		}
+	}
+}
+
+// giveFocus has t take the focus, and come into view.
+func (a *App) giveFocus(gtx layout.Context, t event.Tag) {
+	gtx.Execute(key.FocusCmd{Tag: t})
+	gtx.Source.RevealFocus(image.Rectangle{Max: gtx.Constraints.Max})
+	a.Invalidate()
+}
+
+// tabInSection is Tab, or back is Shift+Tab: the next stop of the section, and
+// the first after its last.
+func (a *App) tabInSection(gtx layout.Context, back bool) {
+	n := &a.nav
+	stops := a.tabStops(gtx)
+	sec := n.at
+	in := func(s tabStop) bool { return s.sec == sec }
+	if !slices.ContainsFunc(stops, in) {
+		if sec = secPrimary; !slices.ContainsFunc(stops, in) {
+			if len(stops) == 0 {
+				return
+			}
+			sec = stops[0].sec
+		}
+	}
+	stops = slices.DeleteFunc(stops, func(s tabStop) bool { return s.sec != sec })
+	focus := gtx.Source.FocusTag()
+	by := 1
+	if back {
+		by, n.rounds = -1, 0
+	}
+	i := slices.IndexFunc(stops, func(s tabStop) bool { return s.tag == focus })
+	if i < 0 {
+		// it isn't a stop (a row's button the arrows left, a text): what is drawn
+		// next to it is
+		if i = a.stopBy(stops, focus, back); i < 0 {
+			i = 0
+			if back {
+				i = len(stops) - 1
+			}
+		}
+	} else {
+		i += by
+		switch {
+		case i >= len(stops):
+			i = 0
+			a.wentRound()
+		case i < 0:
+			i = len(stops) - 1
+		}
+	}
+	a.giveFocus(gtx, stops[i].tag)
+}
+
+// stopBy is the stop drawn after what has the focus, or back the one before it; -1:
+// there is none.
+func (a *App) stopBy(stops []tabStop, focus event.Tag, back bool) int {
+	order := a.nav.order
+	at := slices.Index(order, focus)
+	if at < 0 {
+		return -1
+	}
+	best := -1
+	for i, s := range stops {
+		switch p := slices.Index(order, s.tag); {
+		case !back && p > at && (best < 0 || p < slices.Index(order, stops[best].tag)):
+			best = i
+		case back && p < at && (best < 0 || p > slices.Index(order, stops[best].tag)):
+			best = i
+		}
+	}
+	return best
+}
+
+// goToSection gives the focus to the next section, or the previous one.
+func (a *App) goToSection(gtx layout.Context, by int) {
+	n := &a.nav
+	stops := a.tabStops(gtx)
+	has := func(sec string) bool {
+		return slices.ContainsFunc(stops, func(s tabStop) bool { return s.sec == sec })
+	}
+	at := slices.Index(sectionOrder, n.at)
+	if at < 0 && by < 0 {
+		at = 0
+	}
+	for range sectionOrder {
+		at = (at + by + len(sectionOrder)) % len(sectionOrder)
+		if sec := sectionOrder[at]; has(sec) {
+			if t := a.sectionStart(gtx, stops, sec); t != nil {
+				n.at = sec
+				a.giveFocus(gtx, t)
+			}
+			return
+		}
+	}
+}
+
+// sectionStart is where sec takes the focus.
+func (a *App) sectionStart(gtx layout.Context, stops []tabStop, sec string) event.Tag {
+	if t := a.nav.last[sec]; t != nil && slices.Contains(a.nav.order, t) {
+		if full, shown, ok := gtx.Source.AreaBounds(t); ok && !shown.Empty() && a.sectionOf(gtx, t, shown) == sec && !full.Empty() {
+			return t
+		}
+	}
+	var first event.Tag
+	for _, s := range stops {
+		if s.sec != sec {
+			continue
+		}
+		if first == nil {
+			first = s.tag
+		}
+		switch s.tag.(type) {
+		case *composer.Editor, *sbKbTag:
+			return s.tag
+		}
+	}
+	return first
+}
+
+// wentRound counts a Tab that came back to the section's first stop.
+func (a *App) wentRound() {
+	n := &a.nav
+	if n.told {
+		return
+	}
+	if n.rounds++; n.rounds < tabRoundsToHelp && !a.sectionHelpDue() {
+		return
+	}
+	n.rounds, n.told = 0, true
+	a.openSectionHelp()
+}
+
+// sectionHelpPref has the dialog come at the first round; seeing it clears it.
+const sectionHelpPref = "should_show_contextual_help_for_section_navigation"
+
+func (a *App) sectionHelpDue() bool {
+	c := a.Core()
+	return c != nil && c.PrefBool(sectionHelpPref, false)
+}
+
+func (a *App) openSectionHelp() {
+	if c := a.Core(); c != nil && c.PrefBool(sectionHelpPref, false) {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if err := c.SetPref(ctx, sectionHelpPref, false); err != nil {
+				log.Printf("sections: %v", err)
+			}
+		}()
+	}
+	a.ShowOverlay(popups.NewSectionHelp(a))
+}

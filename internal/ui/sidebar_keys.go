@@ -13,6 +13,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -350,6 +351,7 @@ func (a *App) sbListEvents(gtx layout.Context) {
 			}
 		}
 	}
+	tabstops.AddList(&a.sidebar.kb.tag, image.Rectangle{}, nil) // its rows are the arrows'
 	filters := a.sbFilters()
 	for {
 		ev, ok := gtx.Event(filters...)

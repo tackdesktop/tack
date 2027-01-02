@@ -30,6 +30,7 @@ package views
 //     radius 8, inset 4px; views move the inset as Slack's CSS does.
 
 import (
+	"cmp"
 	"image"
 
 	"gioui.org/io/event"
@@ -40,6 +41,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 )
 
 // vkItem is one row of the virtual list: a key, the widget.List element
@@ -583,6 +585,14 @@ func (k *vkList) area(gtx C, r image.Rectangle) {
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, k)
+	row := func(key string) image.Rectangle {
+		y, ok, _ := k.top(key)
+		if !ok {
+			return image.Rectangle{}
+		}
+		return image.Rect(0, y, r.Dx(), y+k.height(key))
+	}
+	tabstops.AddList(k, row(cmp.Or(k.active, k.initial)), func(y int) image.Rectangle { return row(k.at(y)) })
 }
 
 // after resolves a page scroll's focus once the list has moved.
@@ -603,6 +613,12 @@ func (k *vkList) after() {
 
 // vkRing draws Slack's list focus ring on r (the row's box after its
 // inset), radius rad.
+// byKeyboard is whether the focus goes around by the keys now, and not with the pointer.
+func (b *base) byKeyboard() bool {
+	km, ok := b.h.(interface{ KeyboardMode() bool })
+	return ok && km.KeyboardMode()
+}
+
 func (b *base) vkRing(gtx C, r image.Rectangle, rad int) {
 	popups.FocusRing(gtx, b.th, r, rad)
 }

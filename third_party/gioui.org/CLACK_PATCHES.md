@@ -1706,6 +1706,8 @@ the frame in progress:
   deferred draws its own op inside the macro.
 - `FocusOrder(tag)`: what Tab goes through after tag, from the last frame. A
   dialog that keeps Tab to itself finds in it what it has.
+- `AppendFocusOrder(dst)`: all that Tab goes through, in order. The window has
+  sections, and takes Tab itself.
 - `RevealFocus(viewport)`: what has the focus after this frame is scrolled
   into view, which the window only does for a Tab nobody took.
 

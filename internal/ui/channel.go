@@ -24,6 +24,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -523,6 +524,7 @@ func (a *App) layoutHeaderTopic(gtx layout.Context, ch string, conv *convInfo, r
 	}
 	hdrTopicTruncated, hdrTopicCardShown = truncated, false
 	hov := a.clicks.get("hdr.topicbox")
+	tabstops.Skip(hov) // it is there for the pointer alone
 	btn := a.clicks.get("hdr.topic")
 	card := a.clicks.get("hdr.topiccard")
 	showCard := truncated && (btn.Hovered() || card.Hovered())
@@ -945,6 +947,7 @@ func (a *App) layoutChannelTabs(gtx layout.Context, ch string) layout.Dimensions
 	}
 	// measureVisibleTabs: all of them, or those 80px clear of the bar's
 	// end, then the More tab (channel_tabs_more.go)
+	a.nav.tabs.Begin()
 	last := tabsLastVisible(ws, x, gtx.Dp(4), sz.X-gtx.Dp(48), gtx.Dp(tabsOverflowReserve))
 	for i, t := range all {
 		i, t := i, t
@@ -953,6 +956,7 @@ func (a *App) layoutChannelTabs(gtx layout.Context, ch string) layout.Dimensions
 		}
 		lw, w := lws[i], ws[i]
 		btn := a.clicks.get("tab." + ch + "." + t.key)
+		a.nav.tabs.Add(btn)
 		id := tabID(t)
 		rects = append(rects, tabRect{key: t.key, id: id, typ: t.typ, label: t.label, fileID: t.fileID, folder: t.folder, idx: i,
 			r: image.Rect(x, 0, x+w, sz.Y), drag: canEdit && t.key != "messages" && core.DraggableTab(id, t.typ)})
@@ -1002,6 +1006,8 @@ func (a *App) layoutChannelTabs(gtx layout.Context, ch string) layout.Dimensions
 	} else {
 		a.tabsMoreFor(ch).hidden = nil
 	}
+	a.nav.tabs.Add(a.clicks.get("tab." + ch + ".more"))
+	a.nav.tabs.End()
 	a.tabDragOverlay(gtx, sz)
 	if ci := a.model().conv(ch); ci != nil && ci.Preview || a.Core() != nil && a.Core().NotSlack {
 		return layout.Dimensions{Size: sz} // Slack: no "+" (add a tab) for a channel you aren't in; elsewhere what it adds isn't there

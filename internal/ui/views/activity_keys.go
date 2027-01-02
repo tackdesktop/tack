@@ -108,6 +108,11 @@ func (v *Activity) keys(gtx C) {
 		switch e := ev.(type) {
 		case key.FocusEvent:
 			v.kbFocused = e.Focus
+			if e.Focus && v.byKeyboard() {
+				v.kbMode = true
+				v.focusInView()
+				v.h.Invalidate()
+			}
 		case key.Event:
 			if e.State == key.Press {
 				v.key(gtx, e)
@@ -119,6 +124,57 @@ func (v *Activity) keys(gtx C) {
 // focusable are the list's rows the focus moves through: activity items
 // (v.vis without the day dividers), by key, in order.
 func (v *Activity) focusable() []string { return v.listKeys() }
+
+// eachRow goes through the rows the list shows, top to bottom, until f is done; y is
+// a row's top, and h how high it is.
+func (v *Activity) eachRow(f func(k string, y, h int) (more bool)) {
+	page, _, _ := v.data.get()
+	p := v.list.Position
+	y := -p.Offset
+	for i := p.First; i < p.First+p.Count && i < len(v.vis); i++ {
+		h := v.stk.h[i]
+		if j := v.vis[i]; j >= 0 && j < len(page.Items) && !f(actKey(&page.Items[j]), y, h) {
+			return
+		}
+		y += h
+	}
+}
+
+// focusInView has the focus at a row that shows: where it was, else the row opened,
+// else the first (determineInitialActiveItem).
+func (v *Activity) focusInView() {
+	first, opened := "", false
+	stays := false
+	v.eachRow(func(k string, y, h int) bool {
+		if y < 0 && h < v.list.Position.Length {
+			return true
+		}
+		if first == "" {
+			first = k
+		}
+		opened = opened || v.selOK && k == v.selKey
+		stays = stays || k == v.focusKey
+		return true
+	})
+	switch {
+	case stays || first == "":
+	case opened:
+		v.focusKey = v.selKey
+	default:
+		v.focusKey = first
+	}
+}
+
+// rowIn is where the first row asked for is in the list, w wide.
+func (v *Activity) rowIn(w int, is func(k string, y, h int) bool) (r image.Rectangle) {
+	v.eachRow(func(k string, y, h int) bool {
+		if is(k, y, h) {
+			r = image.Rect(0, y, w, y+h)
+		}
+		return r.Empty()
+	})
+	return r
+}
 
 // focusedItem is the focused row's item.
 func (v *Activity) focusedItem() (*core.ActivityItem, string) {

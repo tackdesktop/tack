@@ -2199,7 +2199,7 @@ func (v *Threads) kbMsgKey(gtx C, e key.Event, r thrKBRow) bool {
 	if (r.kind != "root" && r.kind != "reply") || r.ts == "" {
 		return false
 	}
-	if km, ok := v.h.(interface{ KeyboardMode() bool }); !ok || !km.KeyboardMode() {
+	if !v.byKeyboard() {
 		return false
 	}
 	id := thrKeyID(e)
@@ -2236,7 +2236,7 @@ func (v *Threads) kbMsgBinds(id string) bool {
 	if (r.kind != "root" && r.kind != "reply") || r.ts == "" {
 		return false
 	}
-	if km, ok := v.h.(interface{ KeyboardMode() bool }); !ok || !km.KeyboardMode() {
+	if !v.byKeyboard() {
 		return false
 	}
 	ph, ok := v.h.(popups.Host)

@@ -216,6 +216,20 @@ func TestTackResizerAloud(t *testing.T) {
 	if e.a.sidebar.width != was-10 {
 		t.Errorf("a step down: %d, from %d", e.a.sidebar.width, was)
 	}
+	for i := 0; i < 40 && !e.a.sidebar.hidden; i++ {
+		e.a.stepResizer(it.Name, false)
+		e.frame()
+	}
+	if !e.a.sidebar.hidden {
+		t.Fatal("steps down never close it")
+	}
+	e.frame()
+	it = find()
+	e.a.stepResizer(it.Name, true)
+	e.frame()
+	if e.a.sidebar.hidden {
+		t.Error("a step up doesn't open it again")
+	}
 	e.a.sidebar.intent, e.a.sidebar.mode = sbWidthMax, "manual"
 	if it = find(); !strings.HasSuffix(it.Value, ", largura máxima") || it.Along != 1 {
 		t.Errorf("at its widest it says %q, %v", it.Value, it.Along)

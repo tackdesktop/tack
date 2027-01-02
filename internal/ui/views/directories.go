@@ -1333,7 +1333,7 @@ func (d *Directories) filterBar(gtx C, t int) D {
 		if t == dirTabChannels && dd.sel == 0 && d.srch[t].text() != "" {
 			label = nsSearch.T("Most relevant")
 		}
-		sort := dd.layoutSort(&d.base, g, label).Size
+		sort := dd.layoutSortButton(&d.base, g, label).Size
 		call := m.Stop()
 		w := gtx.Constraints.Max.X
 		beside := w - sort.X - gtx.Dp(8)
@@ -1341,12 +1341,18 @@ func (d *Directories) filterBar(gtx C, t int) D {
 			left := wrapped(gtx, 8, pills).Size
 			defer op.Offset(image.Pt(0, left.Y+gtx.Dp(8))).Push(gtx.Ops).Pop()
 			call.Add(gtx.Ops)
+			if dd.open { // from the button's left: to its right there is room
+				dd.menu(&d.base, g, sort, false)
+			}
 			return D{Size: image.Pt(w, left.Y+gtx.Dp(8)+sort.Y)}
 		}
 		g.Constraints.Max.X = beside
 		left := wrapped(g, 8, pills).Size
 		defer op.Offset(image.Pt(w-sort.X, 0)).Push(gtx.Ops).Pop()
 		call.Add(gtx.Ops)
+		if dd.open {
+			dd.menu(&d.base, g, sort, true)
+		}
 		return D{Size: image.Pt(w, max(left.Y, sort.Y))}
 	})
 }
@@ -2562,20 +2568,9 @@ func (dd *dirDropdown) update(gtx C) bool {
 	return changed
 }
 
-// layoutSort is the directory sort select: h 28, padding 0 12, radius 4,
-// 1px #5e5d60@.45, 13px bold, a caret 4px after the label. The menu opens
-// right-aligned under it.
-func (dd *dirDropdown) layoutSort(b *base, gtx C, label string) D {
-	label = i18n.L(label)
-	dims := dd.layoutSortButton(b, gtx, label)
-	if dd.open {
-		dd.menu(b, gtx, dims.Size, true)
-	}
-	return dims
-}
-
-// layoutSortButton is layoutSort's button alone (the caller places the
-// menu).
+// layoutSortButton is the directory sort select: h 28, padding 0 12, radius 4,
+// 1px #5e5d60@.45, 13px bold, a caret 4px after the label. The caller places the
+// menu: right-aligned under it, where it is at the right.
 func (dd *dirDropdown) layoutSortButton(b *base, gtx C, label string) D {
 	label = i18n.L(label)
 	return dd.btn.Layout(gtx, func(gtx C) D {

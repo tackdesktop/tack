@@ -133,6 +133,9 @@ func TestFocusOrder(t *testing.T) {
 	if got := s.FocusOrder(dialog); len(got) != 2 || got[0] != one || got[1] != two {
 		t.Errorf("after the dialog: %v, want %v and %v", got, one, two)
 	}
+	if got := s.AppendFocusOrder(nil); len(got) < 2 || got[len(got)-2] != one || got[len(got)-1] != two {
+		t.Errorf("all of it is %v", got)
+	}
 	if got := s.FocusOrder(mute); got != nil {
 		t.Errorf("after what takes no focus: %v", got)
 	}

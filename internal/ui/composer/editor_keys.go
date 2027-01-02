@@ -85,7 +85,7 @@ func (e *Editor) takesTab() (tab, back bool) {
 	if e.textOnly {
 		return false, false
 	}
-	if e.Menu == nil || e.Menu() {
+	if e.KeepsTab || e.Menu != nil && e.Menu() {
 		return true, true
 	}
 	l0, l1 := e.selLines()

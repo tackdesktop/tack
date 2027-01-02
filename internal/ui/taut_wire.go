@@ -553,6 +553,7 @@ func (a *App) endSession(keepRoute bool) {
 // secondary pane go too unless keepRoute.
 func (a *App) resetSessionViews(keepRoute bool) {
 	a.failWaitingDetach() // a detach queued for the session that just ended
+	a.nav.last, a.nav.seen, a.nav.order = nil, nil, nil
 	a.views = map[Route]View{}
 	a.viewOrder = nil
 	a.convos, a.convoOrder = nil, nil

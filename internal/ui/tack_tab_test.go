@@ -8,9 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/widget"
+
+	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 )
 
 // tabKey is Tab as the window has it: what nobody takes moves the focus.
@@ -37,23 +42,42 @@ func TestTackFocusShows(t *testing.T) {
 	e.settle(500 * time.Millisecond)
 	dir := os.Getenv("TACK_RESIZER_SHOTS")
 	seen := map[*widget.Clickable]bool{}
-	for i := range 300 {
-		e.tabKey(0)
+	note := func() {
+		t.Helper()
 		c, ok := e.r.Source().FocusTag().(*widget.Clickable)
-		if !ok {
-			continue
-		}
-		if seen[c] {
-			break
+		if !ok || seen[c] {
+			return
 		}
 		seen[c] = true
 		at, _, _ := e.r.Source().AreaBounds(c)
 		if !e.a.ringDone {
 			t.Errorf("the button at %v has no ring", at)
 		}
-		if dir != "" && i%8 == 0 {
-			e.shotTo(t, dir, fmt.Sprintf("ring%03d", i))
+		if dir != "" && len(seen)%8 == 1 {
+			e.shotTo(t, dir, fmt.Sprintf("ring%03d", len(seen)))
 		}
+	}
+	for range 6 { // the sections, all that Tab gets to in each, and along every bar
+		first := e.r.Source().FocusTag()
+		for i := 0; i < 60; i++ {
+			e.tabKey(0)
+			at := e.r.Source().FocusTag()
+			note()
+			for range 20 {
+				was := e.r.Source().FocusTag()
+				if tabstops.BarOf(was) == nil {
+					break
+				}
+				e.goKey(key.NameRightArrow, 0)
+				if note(); e.r.Source().FocusTag() == was {
+					break
+				}
+			}
+			if at == first || e.a.overlayOpen() {
+				break
+			}
+		}
+		e.goKey(key.NameF6, 0)
 	}
 	if len(seen) < 25 {
 		t.Errorf("Tab got to %d buttons", len(seen))
@@ -127,5 +151,93 @@ func TestTackTabLeavesTheField(t *testing.T) {
 	e.tabKey(0)
 	if got := c.DocText(); !in() || !strings.Contains(got, "Ana Modelo") {
 		t.Errorf("Tab in the menu: in the field %v, which has %q", in(), got)
+	}
+}
+
+// Tab leaves the field where there is nothing to pick, whatever the text looks like, and
+// takes the row where there is.
+func TestTackTabWithNothingToPick(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	ch := ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ch) > 0 })
+	c := e.channelComposer(ch)
+	in := func() bool { return e.r.Source().Focused(c.FocusTag()) }
+	for _, tc := range []struct {
+		text  string
+		picks bool
+	}{{"corrigido no PR #4512", false}, {"falei com @fornecedor hoje de manha", false}, {"tudo certo", false}, {"oi @bru", true}} {
+		e.until("the field has the focus", 10*time.Second, func() bool { e.frame(); return in() })
+		e.typeText(tc.text)
+		e.settle(500 * time.Millisecond)
+		if c.PopupOpen() != tc.picks {
+			t.Fatalf("%q: suggestions open: %v", tc.text, c.PopupOpen())
+		}
+		e.goKey(key.NameTab, 0)
+		if in() != tc.picks {
+			t.Errorf("%q: after Tab in the field: %v", tc.text, in())
+		}
+		if !in() {
+			e.goKey(key.NameTab, key.ModShift)
+			if !in() {
+				t.Errorf("%q: Shift+Tab doesn't come back to the field", tc.text)
+			}
+			e.goKey(key.NameTab, key.ModShift)
+			if in() {
+				t.Errorf("%q: Shift+Tab stays in the field", tc.text)
+			}
+			e.goKey(key.NameTab, 0)
+		}
+		e.press("A", key.ModShortcut)
+		e.press(key.NameDeleteBackward, 0)
+		e.frame()
+	}
+}
+
+// A draft edited on its page lets Tab go as well.
+func TestTackTabLeavesADraft(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	ch := ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ch) > 0 })
+	e.typeText("um rascunho de teste")
+	e.settle(1500 * time.Millisecond)
+	e.openChannel(ids["deploys"])
+	e.settle(time.Second)
+	e.a.Navigate("drafts")
+	e.settle(time.Second)
+	var at image.Rectangle
+	for y := 130; y < 500 && at.Empty(); y += 20 {
+		e.move(f32.Pt(900, float32(y)))
+		e.settle(100 * time.Millisecond)
+		for _, it := range aloud.Read(&e.r, e.size) {
+			if strings.Contains(it.Name, "Editar rascunho") && it.Kind == aloud.Button {
+				at = it.At
+			}
+		}
+	}
+	if at.Empty() {
+		t.Fatal("no draft to edit")
+	}
+	e.click(at.Min.Add(at.Size().Div(2)))
+	e.settle(500 * time.Millisecond)
+	editor := func() bool { _, ok := e.r.Source().FocusTag().(*composer.Editor); return ok }
+	for i := 0; i < 60 && !editor(); i++ {
+		e.goKey(key.NameTab, 0)
+	}
+	if !editor() {
+		t.Fatal("Tab doesn't get to the draft's text")
+	}
+	for _, m := range []key.Modifiers{0, key.ModShift} {
+		e.goKey(key.NameTab, m)
+		if editor() {
+			t.Errorf("Tab stays in the draft (%v)", m)
+		}
+		e.goKey(key.NameTab, m^key.ModShift)
+		if !editor() {
+			t.Errorf("Tab doesn't come back to the draft (%v), but to %q", m, e.focusName())
+		}
 	}
 }

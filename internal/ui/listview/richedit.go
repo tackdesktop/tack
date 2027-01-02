@@ -47,7 +47,8 @@ func (k *ctl) startRich(d *core.ListDoc, rec *lists.Record, c *lists.Column, f *
 		return false
 	}
 	ed := composer.NewEditor()
-	ed.Kept() // opened tells of it
+	ed.Kept()          // opened tells of it
+	ed.KeepsTab = true // a table's cell
 	ed.SetDoc(doc)
 	n := doc.Len()
 	ed.SetSelection(n, n) // setCursorAtEnd

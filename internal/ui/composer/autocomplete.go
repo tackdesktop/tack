@@ -340,10 +340,15 @@ func (ac *Autocomplete) accept(i int) {
 	ac.pending = &acAccept{it: it, start: start, end: end}
 }
 
-// writes is whether what is written before caret is for the popup, open or not yet.
+// writes is whether the popup has rows for what is written before caret, which may be
+// newer than the last frame, or is to have them once the emoji are all in.
 func (ac *Autocomplete) writes(d *Doc, caret int) bool {
 	t, ok := detectTrigger(d, caret)
-	return ok && !(ac.hasDis && t == ac.dismissed)
+	if !ok || ac.hasDis && t == ac.dismissed {
+		return false
+	}
+	ac.Update(d, caret)
+	return ac.Open() || t.Kind == acEmoji && ac.coreEmoji() && !popups.EnsureEmojiIndex(ac.h, 0)
 }
 
 // Update re-detects the trigger before caret and refreshes the rows. It is

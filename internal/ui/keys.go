@@ -58,6 +58,12 @@ func (a *App) defaultShortcuts() *shortcuts {
 	over(overSearch)
 	add("Mod+T", "Jump to a conversation", func(a *App) { a.toggleSwitcher() })
 	over(overSearch)
+	add("F6", "Move focus to the next section", func(a *App) { a.stepSection(1) })
+	add("Shift+F6", "Move focus to the previous section", func(a *App) { a.stepSection(-1) })
+	if shortcut.GOOS == "darwin" {
+		add("Ctrl+Mod+Right", "Move focus to the next section", func(a *App) { a.stepSection(1) })
+		add("Ctrl+Mod+Left", "Move focus to the previous section", func(a *App) { a.stepSection(-1) })
+	}
 	add("Mod+G", "Search", func(a *App) { a.openSearch("") })
 	add("Mod+F", "Search in conversation", func(a *App) { a.findInConversation() })
 	add("Mod+J", "Jump to the first unread reply", func(a *App) { a.threadJumpUnread() })

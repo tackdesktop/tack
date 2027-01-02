@@ -1,14 +1,13 @@
 package theme
 
-// ringed is whether something drew its own focus ring since the last TakeRinged.
-var ringed bool
+import "sync/atomic"
+
+// ringed is whether something drew its own focus ring since the last TakeRinged; the
+// huddle's windows draw theirs too.
+var ringed atomic.Bool
 
 // Ringed says that what has the focus drew the ring of it.
-func Ringed() { ringed = true }
+func Ringed() { ringed.Store(true) }
 
 // TakeRinged reports whether something did since the last call.
-func TakeRinged() bool {
-	was := ringed
-	ringed = false
-	return was
-}
+func TakeRinged() bool { return ringed.Swap(false) }

@@ -303,7 +303,20 @@ func (a *App) layoutTopNav(gtx layout.Context, width int) {
 	end := width - gtx.Dp(8) - wco - d.Size.X - gtx.Dp(6)
 	end -= a.layoutTopNavUpdate(gtx, sorg.X+sw+gtx.Dp(8), end, h)
 	a.layoutVersion(gtx, sorg.X+sw+gtx.Dp(8), end, h) // version_label.go
+	top := &a.nav.top
+	top.Begin()
+	for _, k := range topNavKeys {
+		if k == "" {
+			top.Add(&a.update.version.btn)
+			continue
+		}
+		top.Add(a.clicks.get(k))
+	}
+	top.End()
 }
+
+// topNavKeys are the top bar's buttons, from its left; "" is the version.
+var topNavKeys = [...]string{"nav.appmenu", "nav.back", "nav.forward", "nav.history", "nav.search", "nav.search.clear", "", "nav.update", "nav.help"}
 
 // layoutTopNavUpdate draws a compact circular update icon button (like T3's)
 // in the top nav bar just left of the Help (?) button whenever an update is
@@ -830,9 +843,12 @@ func (a *App) layoutRail(gtx layout.Context, top, height int) {
 			active = "browse"
 		}
 	}
+	a.nav.rail.Begin()
+	defer a.nav.rail.End()
 	for _, id := range show {
 		t := a.railTabFor(id)
 		btn := a.clicks.get("rail." + t.key)
+		a.nav.rail.Add(btn)
 		lines := a.railLabelLines(gtx, t)
 		th := gtx.Dp(unit.Dp(railTabH(len(lines))))
 		org := image.Pt(gtx.Dp(9), y)
@@ -983,6 +999,12 @@ func (a *App) layoutRail(gtx layout.Context, top, height int) {
 	if clicked(a.clicks.get("rail.me")) {
 		a.openSelfMenu(image.Pt(x0+cs, by))
 	}
+	strip := &a.nav.strip
+	strip.Begin()
+	strip.Add(a.clicks.get("rail.new"))
+	strip.Add(&a.fm().btn)
+	strip.Add(a.clicks.get("rail.me"))
+	strip.End()
 }
 
 // chromeButton is an icon button on the chrome whose hover tile is

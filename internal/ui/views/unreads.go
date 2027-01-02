@@ -66,6 +66,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -137,13 +138,15 @@ type Unreads struct {
 	stale bool
 
 	focused bool
-	active  int       // the keyboard's row (index into rows), -1: none
-	kbMode  bool      // the last input was a key: the active row shows the ring
-	listH   int       // the list's height last frame
-	page    int       // a page scroll waiting for the layout: vkPageFirst / vkPageLast
-	top     *unrFrame // the frame whose header is topmost on screen
-	notes   actNotes
-	rng     *rand.Rand
+	active  int  // the keyboard's row (index into rows), -1: none
+	kbMode  bool // the last input was a key: the active row shows the ring
+	listH   int  // the list's height last frame
+	// activeAt is where the active row was in it; empty: out of it
+	activeAt image.Rectangle
+	page     int       // a page scroll waiting for the layout: vkPageFirst / vkPageLast
+	top      *unrFrame // the frame whose header is topmost on screen
+	notes    actNotes
+	rng      *rand.Rand
 
 	emptyLoc string // the locale empty was picked from
 }
@@ -887,8 +890,27 @@ func (v *Unreads) body(gtx C) D {
 		}
 	}
 	rows := v.rows // a click on one of them (Mark as Read) makes v.rows anew, shorter
-	d := v.scrollList(gtx, &v.list, len(rows), func(gtx C, i int) D { return v.rowAt(gtx, rows[i], i) })
+	hs := map[int]int{}
+	d := v.scrollList(gtx, &v.list, len(rows), func(gtx C, i int) D {
+		d := v.rowAt(gtx, rows[i], i)
+		hs[i] = d.Size.Y
+		return d
+	})
 	v.listH = d.Size.Y
+	rowIn := func(is func(i, bottom int) bool) image.Rectangle {
+		p := v.list.Position
+		y := -p.Offset
+		for i := p.First; i < p.First+p.Count; i++ {
+			if y += hs[i]; is(i, y) {
+				return image.Rect(0, y-hs[i], d.Size.X, y)
+			}
+		}
+		return image.Rectangle{}
+	}
+	v.activeAt = rowIn(func(i, _ int) bool { return i == v.active })
+	tabstops.AddList(v, v.activeAt, func(at int) image.Rectangle {
+		return rowIn(func(_, bottom int) bool { return at < bottom })
+	})
 	func() {
 		defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
 		defer pointer.PassOp{}.Push(gtx.Ops).Pop()
@@ -1555,6 +1577,13 @@ func (v *Unreads) keys(gtx C) {
 		switch e := ev.(type) {
 		case key.FocusEvent:
 			v.focused = e.Focus
+			if e.Focus && v.byKeyboard() {
+				v.kbMode = true
+				if r := v.activeAt; r.Empty() || r.Max.Y <= 0 || r.Min.Y >= v.listH {
+					v.page = vkPageFirst // on the first that shows
+				}
+				v.h.Invalidate()
+			}
 			if e.Focus && v.active < 0 {
 				for i, r := range v.rows {
 					if r.kind == unrHeader {

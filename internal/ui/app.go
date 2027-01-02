@@ -49,6 +49,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uiguard"
 	"github.com/some-du6e/clack/internal/ui/videoplayer"
@@ -513,8 +514,10 @@ type App struct {
 	kbRelated kbRelated
 	kbFocus   event.Tag
 	ringDone  bool            // the focused button was laid out, and has its ring (ringFocus)
-	ringAt    image.Rectangle // where it was, and how many more frames make sure of it
-	ringMore  int
+	ringAt    image.Rectangle // where it is drawn; empty: the button draws its own
+	nav       sectionNav      // F6's sections, and Tab in them (sections.go)
+
+	resizerNames atomic.Pointer[[]string] // the handles on screen, as a screen reader has them
 	// noMoveFocus: an open that keeps the focus where it is
 	// (PreventMoveFocus: Activity's option+up/down)
 	noMoveFocus bool
@@ -929,6 +932,7 @@ func (a *App) Run() error {
 				e.Frame(cg.Ops)
 			} else {
 				e.Frame(gtx.Ops)
+				a.ringKeepsUp(gtx.Source)
 				a.inspectAfterFrame(gtx.Ops, e.Size) // a pick's screenshot (inspect_wire.go)
 				if !a.realFramed {
 					// the client itself, not the boot placeholder: what a
@@ -1098,6 +1102,8 @@ func (a *App) frame(gtx layout.Context) {
 	gtx = a.inspectBegin(gtx)
 
 	// first: an ancestor of every other input area (popped at the end)
+	tabstops.Reset()
+	defer tabstops.Done()
 	navArea := a.navGestures(gtx)
 	defer navArea.Pop()
 	a.autoscroll.Begin(gtx.Source, gtx.Metric) // before any scroller, and before every key reader
@@ -1161,6 +1167,7 @@ func (a *App) frame(gtx layout.Context) {
 	a.wheelObserver(gtx)      // every wheel event, for the carousels' latch (wheel_latch.go)
 	a.resizeOverlay(gtx)      // over everything while a column resizer drags (resizer.go)
 	slackc.RouteEscape(gtx)   // an Escape no widget took goes to the overlay layers (slackc layers.go)
+	a.navKeys(gtx)            // F6, Tab and a bar's arrows, where nothing took them (sections.go)
 	a.keys.processGlobal(gtx) // last: only the keys no widget took
 	a.threadFocusUnmount()    // the side pane's thread unmounted: its pending reply-box focus goes (thread_focus_input.go)
 	a.releaseHidden(gtx)      // composers taken off the screen let go of the focus (composer_release.go)
@@ -1295,8 +1302,8 @@ func (a *App) layoutShell(gtx layout.Context) image.Rectangle {
 			atExact(gtx, primary.Min, primary.Size(), a.layoutPrimary)
 		}()
 	}
-	if sbW > 0 || a.sidebar.hidden && !pageOwnsWorkspace(a.router.Current()) && gtx.Focused(&a.sidebar.rz.drag) {
-		// closed with its handle's keys, it opens with them
+	if sbW > 0 || a.sidebar.hidden && !pageOwnsWorkspace(a.router.Current()) && (gtx.Focused(&a.sidebar.rz.drag) || aloud.On()) {
+		// closed with its handle's keys, or with a screen reader's steps, it opens with them
 		a.layoutSidebarResize(gtx, primary.Min.X, primary.Min.Y, primary.Dy())
 	}
 	tp.Leave()

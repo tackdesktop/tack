@@ -46,6 +46,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -2236,6 +2237,9 @@ func (v *Activity) items(gtx C) D {
 		v.stk.h[i] = d.Size.Y
 		return d
 	})
+	tabstops.AddList(&v.kbTag, v.rowIn(d.Size.X, func(k string, _, _ int) bool { return k == v.focusKey }), func(at int) image.Rectangle {
+		return v.rowIn(d.Size.X, func(_ string, y, h int) bool { return at < y+h })
+	})
 	// the VIP sort's sticky section header over the list (activity_rows.go)
 	v.stickyHeader(gtx, d.Size)
 	area.Pop()
@@ -2791,6 +2795,7 @@ func (r *actRow) drawItem(gtx C, p slackc.Props) D {
 
 func (r *actRow) itemBody(gtx C, st slackc.Styled, sel bool) D {
 	v := r.v
+	tabstops.Skip(&r.click) // the list's keys go to it
 	return r.click.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X

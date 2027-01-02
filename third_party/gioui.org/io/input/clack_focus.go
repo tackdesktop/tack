@@ -96,6 +96,19 @@ func (s Source) FocusOrder(tag event.Tag) []event.Tag {
 	return out
 }
 
+// AppendFocusOrder adds to dst all that Tab would go through, in order.
+func (s Source) AppendFocusOrder(dst []event.Tag) []event.Tag {
+	if !s.Enabled() {
+		return dst
+	}
+	for _, t := range s.r.key.queue.order {
+		if o, ok := s.r.handlers[t]; ok && o.filter.focusable && o.key.visible {
+			dst = append(dst, t)
+		}
+	}
+	return dst
+}
+
 // RevealFocus has what has the focus at the end of this frame scrolled into
 // viewport, as the window does when it moves the focus itself.
 func (s Source) RevealFocus(viewport image.Rectangle) {

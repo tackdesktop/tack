@@ -175,9 +175,11 @@ type Editor struct {
 	// modifiers) before the editor handles them; returning true consumes
 	// the key (used by the autocomplete popup).
 	Intercept func(name key.Name, mods key.Modifiers) bool
-	// Menu is whether what Intercept is for is open, or about to be with what is
-	// written: Tab is its own then. Without it Tab is always the editor's (a canvas's).
+	// Menu is whether what Intercept is for is open with what is written: Tab is
+	// its own then.
 	Menu func() bool
+	// KeepsTab: Tab is always the editor's (a canvas's).
+	KeepsTab bool
 	// OwnsEscape, if set, says plain Escape is the editor's while it
 	// holds (shortcut.OwnEscape: not the shell's "Close / mark as read"),
 	// as escapeClearsFormat does for a quote or code line
