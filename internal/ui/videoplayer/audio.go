@@ -351,7 +351,7 @@ func (r *Row) layoutAudio(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 		t.au = &audioState{}
 	}
 	t.au.mini = s.Mini
-	t.laid = c.frame
+	t.laid, t.hears = c.frame, false
 	if t.unmount != nil {
 		t.unmount.Stop()
 		t.unmount = nil
@@ -479,9 +479,7 @@ func (r *Row) audioMenu(gtx layout.Context, t *tile, s richview.MediaSlot, z aud
 			r.h.FileAction(richview.FileMore, s.File, view)
 		}
 	case azTranscript:
-		if to, ok := r.h.(TranscriptOpener); ok {
-			to.OpenTranscript(s.File, win, view)
-		}
+		r.transcriptClick(s.File, win, view)
 	}
 }
 
@@ -489,12 +487,6 @@ func (r *Row) audioMenu(gtx layout.Context, t *tile, s richview.MediaSlot, z aud
 // (AudioClipOverflowMenu) under its button.
 type AudioMenuOpener interface {
 	OpenAudioClipMenu(f *richtext.File, win, view image.Rectangle, onClose func()) bool
-}
-
-// TranscriptOpener is optional on a RowHost: MediaTranscriptPopoverButton's
-// popover, the file's transcript.
-type TranscriptOpener interface {
-	OpenTranscript(f *richtext.File, win, view image.Rectangle)
 }
 
 // audioPal are the player's colours from Slack's variables.
@@ -614,7 +606,7 @@ func (r *Row) drawAudio(gtx layout.Context, t *tile, s richview.MediaSlot, sz im
 		tc.Add(gtx.Ops)
 		off.Pop()
 		if showTr {
-			r.iconButton(gtx, z.transcript, "list-view", hot && ptr.In(z.transcript), pal)
+			r.transcriptButton(gtx, t, s.File, z.transcript, hot && ptr.In(z.transcript), pal)
 		}
 		if showSpeed {
 			r.speedButton(gtx, z.speed, speed, hot && ptr.In(z.speed), pal)
@@ -677,6 +669,10 @@ func (r *Row) drawAudio(gtx layout.Context, t *tile, s richview.MediaSlot, sz im
 		if c.transcribeUI() {
 			z.speed = image.Rect(right-dp(8)-dp(36), ry+(dp(18)-dp(28))/2, right-dp(8), ry+(dp(18)+dp(28))/2)
 			right = z.speed.Min.X - dp(8)
+			if showTr {
+				z.transcript = image.Rect(right-dp(32), ry+(dp(18)-dp(32))/2, right, ry+(dp(18)+dp(32))/2)
+				right = z.transcript.Min.X - dp(8)
+			}
 		}
 		tx := right - tsz.X
 		z.scrub = image.Rect(in.Min.X, ry, tx-dp(4), ry+dp(18))
@@ -687,6 +683,9 @@ func (r *Row) drawAudio(gtx layout.Context, t *tile, s richview.MediaSlot, sz im
 		toff.Pop()
 		if c.transcribeUI() {
 			r.speedButton(gtx, z.speed, speed, hot && ptr.In(z.speed), pal)
+			if showTr {
+				r.transcriptButton(gtx, t, s.File, z.transcript, hot && ptr.In(z.transcript), pal)
+			}
 		}
 	}
 	if hot && (ptr.In(z.play) || ptr.In(z.scrub) || ptr.In(z.speed) || ptr.In(z.more) || ptr.In(z.transcript)) {
@@ -703,23 +702,12 @@ func (r *Row) drawAudio(gtx layout.Context, t *tile, s richview.MediaSlot, sz im
 			c.env.Tooltip(gtx, &a.z.more, hot && ptr.In(z.more), z.more, false, 0, i18n.T("file", "More actions"))
 		}
 		if showTr {
-			c.env.Tooltip(gtx, &a.z.transcript, hot && ptr.In(z.transcript), z.transcript, false, 0, transcriptTip(s.File))
+			c.env.Tooltip(gtx, &a.z.transcript, hot && ptr.In(z.transcript), z.transcript, false, 0, c.transcriptTip(s.File))
 		}
 	}
 	c.mu.Lock()
 	a.z = z
 	c.mu.Unlock()
-}
-
-// transcriptTip is MediaTranscriptPopoverButton's label for the status.
-func transcriptTip(f *richtext.File) string {
-	switch f.Transcript {
-	case "processing":
-		return i18n.T("stories_av", "Processing transcript…")
-	case "complete":
-		return i18n.T("stories_av", "View transcript")
-	}
-	return i18n.T("stories_av", "Transcript isn’t available")
 }
 
 // audioName is AudioPlayerHeader's name: the title, else the file name.

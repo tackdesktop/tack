@@ -37,6 +37,9 @@ type Custom struct {
 	// doesn't look there.
 	Unsearched string
 
+	// Clips, when set, writes what is said in the clips of messages.
+	Clips Transcriber
+
 	// Rewrite, when set, replaces what the viewer sends before it is stored.
 	Rewrite func(ch string, m slack.Message) slack.Message
 	// OnPost gets each message the viewer sent, once it is stored.
@@ -383,7 +386,7 @@ func StartCustom(ln net.Listener, c Custom, opts Options) (*Session, error) {
 	}
 	fs.OnTyping, fs.OnTickle = c.OnTyping, c.OnTickle
 	if !c.ReadOnly {
-		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "allow_video_clips": true, "warn_before_at_channel": "always", "allow_native_gif_picker": c.GIFs != nil}
+		fs.TeamPrefs = map[string]any{"allow_audio_clips": true, "allow_video_clips": true, "allow_media_transcriptions": c.Clips != nil, "warn_before_at_channel": "always", "allow_native_gif_picker": c.GIFs != nil}
 	}
 	fs.SetPrefs(map[string]any{"dnd_enabled": false}) // no quiet hours until the viewer sets some
 	w := newWorldWith(fs, ws, opts, &c)
@@ -420,6 +423,9 @@ func (w *World) customAPI(method string, f url.Values) (out any, handled bool) {
 		return w.newEmoji(f), true
 	case "gif.featured", "gif.search":
 		return w.findGIFs(f.Get("query")), true
+	}
+	if out, ok := w.transcriptAPI(method, f); ok {
+		return out, true
 	}
 	local := w.custom.Local != nil && method == "chat.postMessage" && w.custom.Local(f.Get("channel"))
 	if writes(method) && !local && (w.custom.ReadOnly || w.custom.Remote != nil && !remoteDoes(method) && !(settingsDo(method) && w.settings() != nil) && !(channelsDo(method) && w.channels() != nil) && !(groupsDo(method) && w.groups() != nil)) {

@@ -111,6 +111,11 @@ func (v *View) partSaid(t int16, words string, at image.Rectangle) string {
 		}
 	case tExpandable:
 		return toggleSaid(1)
+	case tTranscript:
+		if tg.id == "" {
+			return i18n.T("stories_av", "View transcript")
+		}
+		return i18n.T("stories_av", "Remove transcript")
 	case tRemove, tRemoveFile:
 		for i := range v.d.removes {
 			if r := &v.d.removes[i]; r.del == t {

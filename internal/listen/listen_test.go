@@ -21,6 +21,25 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	case "stuck":
 		time.Sleep(time.Minute)
+	case "can":
+		fmt.Println(`{"can":true}`)
+		return
+	case "clip":
+		if len(os.Args) != 3 || os.Args[1] != "pt-BR" || os.Args[2] != "voz.m4a" {
+			fmt.Println(`{"error":"start"}`)
+			return
+		}
+		fmt.Println(`{"state":"ready","language":"pt-BR"}`)
+		fmt.Println(`{"words":[{"text":"Bom","start":0.1,"end":0.4},{"text":" dia.","start":0.4,"end":0.7}]}`)
+		fmt.Println(`{"words":[{"text":" Tudo","start":0.9,"end":1.2},{"text":" bem?","start":1.2,"end":1.5}]}`)
+		fmt.Println(`{"state":"done"}`)
+		return
+	case "cut":
+		fmt.Println(`{"words":[{"text":"Bom","start":0.1,"end":0.4}]}`)
+		return
+	case "silent":
+		fmt.Println(`{"error":"silent"}`)
+		os.Exit(1)
 	}
 	fmt.Println(`{"state":"ready"}`)
 	in, said := bufio.NewReader(os.Stdin), [2]bool{}

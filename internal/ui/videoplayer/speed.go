@@ -22,8 +22,6 @@ import (
 //     the speeds beside it, and Mute where the bar has no room for it (138px or less).
 //   - In the media viewer: first in More actions, and the keys J or < for slower, L or >
 //     for faster.
-//
-// Not drawn yet: captions and the transcript, which are beside them in Slack.
 
 // SpeedMenu is a list of the speeds: what each says, the one in force, and what picks one.
 type SpeedMenu struct {
@@ -93,25 +91,37 @@ func speedLabel(v float64) string {
 	return i18n.T("stories_av", "{speed}x", "speed", strconv.FormatFloat(v, 'f', -1, 64))
 }
 
-// speedMenu opens the speeds at the button z of a video's bar, or the gear's menu. The
-// bar stays while it is open.
-func (r *Row) speedMenu(gtx layout.Context, t *tile, s richview.MediaSlot, z zone) {
+// press is what the button z of a video's bar does: it opens the speeds, the gear's menu or
+// the transcript, or turns the captions on or off. The bar stays while a menu is open.
+func (r *Row) press(gtx layout.Context, t *tile, s richview.MediaSlot, z zone) {
 	c := r.c
 	c.mu.Lock()
 	btn, mute := t.z.speed, t.z.mute.Empty()
-	if z == zGear {
+	switch z {
+	case zGear:
 		btn = t.z.gear
+	case zTranscript:
+		btn = t.z.transcript
 	}
 	muted := c.muted
 	c.mu.Unlock()
-	at := btn.Add(s.At)
+	view := btn.Add(s.At)
+	at, win := view, image.Rectangle{}
 	if full, _, ok := gtx.Source.AreaBounds(t); ok {
-		at = btn.Add(full.Min.Sub(c.frameOrigin()))
+		win = btn.Add(full.Min.Sub(c.frameOrigin()))
+		at = win
 	}
-	r.menuAt(t, at, z == zGear, mute, muted)
+	switch z {
+	case zCaptions:
+		c.captionsClick(s.File)
+	case zTranscript:
+		r.transcriptClick(s.File, win, view)
+	default:
+		r.menuAt(t, at, z == zGear, r.settingsItems(s.File, func() { r.transcriptClick(s.File, win, view) }), mute, muted)
+	}
 }
 
-func (r *Row) menuAt(t *tile, at image.Rectangle, gear, mute, muted bool) {
+func (r *Row) menuAt(t *tile, at image.Rectangle, gear bool, items []SettingsItem, mute, muted bool) {
 	c := r.c
 	opened := func(on bool) {
 		c.mu.Lock()
@@ -134,7 +144,7 @@ func (r *Row) menuAt(t *tile, at image.Rectangle, gear, mute, muted bool) {
 				c.mu.Unlock()
 			}
 		}
-		c.env.SettingsMenu(at, c.Speeds(), flip, muted, closed)
+		c.env.SettingsMenu(at, c.Speeds(), items, flip, muted, closed)
 	case !gear && c.env.SpeedMenu != nil:
 		opened(true)
 		c.env.SpeedMenu(at, c.Speeds(), closed)

@@ -153,8 +153,11 @@ func (a *App) videos() *videoplayer.Controller {
 			a.ShowOverlay(popups.NewMenuOpts(a, items, popups.MenuOpts{Anchor: anchor, Width: 140, Popover: "bottom-left", TryOpposite: true, OnClose: closed}))
 		},
 		// VideoPlaybackSettingsButton's menu
-		SettingsMenu: func(anchor image.Rectangle, m videoplayer.SpeedMenu, mute func(), muted bool, closed func()) {
+		SettingsMenu: func(anchor image.Rectangle, m videoplayer.SpeedMenu, more []videoplayer.SettingsItem, mute func(), muted bool, closed func()) {
 			items := []popups.MenuItem{popups.SpeedItem(m)}
+			for _, it := range more {
+				items = append(items, popups.MenuItem{Label: it.Label, Disabled: it.Off, Do: it.Do})
+			}
 			if mute != nil {
 				label := "Mute"
 				if muted {
@@ -163,6 +166,25 @@ func (a *App) videos() *videoplayer.Controller {
 				items = append(items, popups.MenuItem{Label: i18n.T("stories_av", label), Do: mute})
 			}
 			a.ShowOverlay(popups.NewMenuOpts(a, items, popups.MenuOpts{Anchor: anchor, Width: 220, Popover: "top-left", TryOpposite: true, OnClose: closed}))
+		},
+		Lines: func(file string, got func([]videoplayer.Line, bool)) {
+			if c == nil {
+				got(nil, false)
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			t, err := c.Transcript(ctx, file)
+			var lines []videoplayer.Line
+			for _, l := range t.Lines {
+				lines = append(lines, videoplayer.Line{Start: time.Duration(l.StartMS) * time.Millisecond, End: time.Duration(l.EndMS) * time.Millisecond, Text: l.Contents})
+			}
+			got(lines, err == nil)
+		},
+		Transcribe: func(file, reason string) {
+			if c != nil {
+				c.Transcribe(file, "", reason)
+			}
 		},
 		ProgressUpdate: func(file string, offsetMS, durationMS int64) {
 			if c == nil {

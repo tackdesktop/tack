@@ -36,6 +36,8 @@ import (
 
 // MenuItem is one menu row.
 type MenuItem struct {
+	// AsIs has the label stay as it is written, as the name of a language does.
+	AsIs bool
 	// Key is the row's MenuTemplateItem key ("sign-out"); "" derives one
 	// from the label. Plugins find rows by it.
 	Key   string
@@ -1067,7 +1069,7 @@ func (m *Menu) itemRow(gtx layout.Context, th *theme.Theme, cl *Colors, st slack
 // itemText is a row's label in the interface's language. A conversation's or a
 // person's name stays as it is.
 func itemText(it *MenuItem, s string) string {
-	if it.IconURL != "" || strings.HasPrefix(it.Icon, "channel") || it.Icon == "hash" || it.Icon == "lock" || it.Icon == "user" {
+	if it.AsIs || it.IconURL != "" || strings.HasPrefix(it.Icon, "channel") || it.Icon == "hash" || it.Icon == "lock" || it.Icon == "user" {
 		return s
 	}
 	return i18n.L(s)

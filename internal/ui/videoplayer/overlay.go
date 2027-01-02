@@ -49,9 +49,8 @@ import (
 //     ellipsis-vertical-filled at 16px in content-inv-sec, content-inv-pry
 //     hovered).
 //
-//   - The playback speed at the end of the row, or the gear (speed.go).
-//
-// Not drawn yet: captions and the transcript.
+//   - The playback speed at the end of the row and the captions after it, or the gear
+//     (speed.go, captions.go); the transcript before Expand, in the corner.
 
 // zone is a part of the overlay a press can be on.
 type zone uint8
@@ -67,6 +66,8 @@ const (
 	zDock        // Dock to corner (PipButton)
 	zSpeed       // the playback speed
 	zGear        // Settings, in its place over a small player
+	zCaptions
+	zTranscript
 )
 
 // zones are the overlay's parts as the last layout drew them (tile
@@ -77,6 +78,7 @@ type zones struct {
 	vertical             bool
 	more, expand, dock   image.Rectangle
 	speed, gear          image.Rectangle
+	captions, transcript image.Rectangle
 	// pill and cont: the pill (its click is the overlay's), and the
 	// controls container, whose empty parts take no click
 	pill, cont image.Rectangle
@@ -96,6 +98,10 @@ func (z *zones) at(p image.Point, volOpen bool) zone {
 		return zSpeed
 	case p.In(z.gear):
 		return zGear
+	case p.In(z.captions):
+		return zCaptions
+	case p.In(z.transcript):
+		return zTranscript
 	case volOpen && p.In(z.slider):
 		return zSlider
 	case p.In(z.scrub):
@@ -159,7 +165,7 @@ func (r *Row) LayoutMedia(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 	}
 	c.mu.Lock()
 	t := r.tileLocked(s.File)
-	t.laid = c.frame
+	t.laid, t.hears = c.frame, false
 	if t.unmount != nil {
 		t.unmount.Stop()
 		t.unmount = nil
@@ -194,7 +200,7 @@ func (r *Row) LayoutMedia(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 		r.keyAction(gtx, t, s, more)
 	}
 	if menu != zNone {
-		r.speedMenu(gtx, t, s, menu)
+		r.press(gtx, t, s, menu)
 	}
 	return layout.Dimensions{Size: sz}
 }
@@ -310,7 +316,7 @@ func (r *Row) input(gtx layout.Context, t *tile, s richview.MediaSlot) {
 					c.applyLocked(t)
 				case zMore:
 					more = true
-				case zSpeed, zGear:
+				case zSpeed, zGear, zCaptions, zTranscript:
 					menu = z
 				case zDock: // useManualPipButton: the mini player from here, playing if this played
 					c.dockLocked(t, "manual", t.playing)
@@ -353,7 +359,7 @@ func (r *Row) input(gtx layout.Context, t *tile, s richview.MediaSlot) {
 			ex.ExpandVideo(s.File, at, playing)
 		}
 		if menu != zNone {
-			r.speedMenu(gtx, t, s, menu)
+			r.press(gtx, t, s, menu)
 		}
 	}
 }
@@ -576,7 +582,12 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 	rate, ratesz := r.label(gtx, speedLabel(speed), 13)
 	if small := w <= 250; !small && c.env.SpeedMenu != nil {
 		bw := max(ratesz.X+2*m8, rowH)
-		z.speed = image.Rect(row.Max.X-bw, row.Min.Y, row.Max.X, row.Max.Y)
+		end := row.Max.X
+		if c.hasCaptions(s.File) {
+			z.captions = image.Rect(end-rowH, row.Min.Y, end, row.Max.Y)
+			end -= rowH + p4
+		}
+		z.speed = image.Rect(end-bw, row.Min.Y, end, row.Max.Y)
 	} else if small && c.env.SettingsMenu != nil {
 		if g := image.Rect(row.Max.X-mb, row.Min.Y+(rowH-mb)/2, row.Max.X, row.Min.Y+(rowH-mb)/2+mb); g.Min.X >= max(pill.Max.X, z.mute.Max.X) {
 			z.gear = g
@@ -688,6 +699,9 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 		off.Pop()
 		c.tip(gtx, tipID{t.k, "speed"}, at.In(z.speed) && !menuOpen, z.speed, false, 60*time.Millisecond, i18n.T("stories_av", "Playback speed"))
 	}
+	if hot && !z.captions.Empty() {
+		r.captionsButton(gtx, t, s.File, z.captions, at)
+	}
 	if hot && !z.gear.Empty() {
 		if at.In(z.gear) {
 			paint.FillShape(gtx.Ops, btnHover, clip.UniformRRect(z.gear, dp(4)).Op(gtx.Ops))
@@ -712,6 +726,10 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 		}
 		if _, ok := r.h.(Expander); ok {
 			z.expand = next.Sub(image.Pt(bs+dp(2), 0))
+			next = z.expand
+		}
+		if _, ok := r.h.(TranscriptOpener); ok && w > 250 && c.hasCaptions(s.File) && c.capsOf(s.File) != capsNever { // GenerateTranscriptButton
+			z.transcript = next.Sub(image.Pt(bs+dp(2), 0))
 		}
 	}
 	ptr := at
@@ -722,7 +740,7 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 	for _, b := range []struct {
 		r         image.Rectangle
 		icon, tip string
-	}{{z.expand, "expand", "Expand"}, {z.dock, "surface", "Dock to corner"}, {z.more, "kebab", "More actions"}} {
+	}{{z.transcript, "transcript", c.transcriptTip(s.File)}, {z.expand, "expand", "Expand"}, {z.dock, "surface", "Dock to corner"}, {z.more, "kebab", "More actions"}} {
 		if !hot || b.r.Empty() {
 			continue
 		}
@@ -735,6 +753,11 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 		paint.FillShape(gtx.Ops, bg, clip.UniformRRect(b.r, dp(4)).Op(gtx.Ops))
 		ring(gtx.Ops, b.r, dp(4), max(1, dp(1)), border)
 		is := dp(16)
+		if b.icon == "transcript" && c.capsOf(s.File) == capsComing {
+			r.hearing(gtx, t, b.r, dp(16), white)
+			c.tip(gtx, tipID{t.k, b.icon}, on, b.r, false, 0, b.tip)
+			continue
+		}
 		off := op.Offset(image.Pt(b.r.Min.X+(bs-is)/2, b.r.Min.Y+(bs-is)/2)).Push(gtx.Ops)
 		icons.Get(b.icon)(gtx, unit.Dp(16), iconCol) // expand-diagonal, surface, ellipsis-vertical-filled
 		off.Pop()
@@ -746,6 +769,21 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 			tip = "Unmute"
 		}
 		c.tip(gtx, tipID{t.k, "mute"}, ptr.In(z.mute) && !(vertical && volOver), z.mute, vertical, 60*time.Millisecond, i18n.T("stories_av", tip))
+	}
+
+	// what is said, over the controls while they show
+	if h != nil && !inPip {
+		c.mu.Lock()
+		words := c.captionLocked(s.File, elapsed)
+		c.mu.Unlock()
+		up, sp := 0, float32(18)
+		if hot {
+			up = sz.Y - cont.Min.Y
+		}
+		if w <= 250 {
+			sp = 13
+		}
+		c.drawCaption(gtx, image.Rectangle{Max: sz}, up, sp, words)
 	}
 
 	if inPip { // nothing here acts

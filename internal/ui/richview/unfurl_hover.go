@@ -9,11 +9,13 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
 )
 
@@ -513,8 +515,9 @@ func (l *lay) removeRail(a *richtext.Attachment, r image.Rectangle, v1 bool) {
 }
 
 // railInput registers the rail columns' input areas: they sit left of
-// the View's own box, outside its clip (Slack's left -20px).
-func (v *View) railInput(gtx layout.Context) {
+// the View's own box, outside its clip (Slack's left -20px). With parts a screen reader finds
+// the buttons, shown or not.
+func (v *View) railInput(gtx layout.Context, parts bool) {
 	for i := range v.d.removes {
 		rm := &v.d.removes[i]
 		if !rm.rail {
@@ -528,6 +531,11 @@ func (v *View) railInput(gtx layout.Context) {
 		event.Op(gtx.Ops, v)
 		pointer.CursorPointer.Add(gtx.Ops)
 		s.Pop()
+		if parts {
+			off := op.Offset(rm.r.Min).Push(gtx.Ops)
+			aloud.Part(gtx.Ops, rm.r.Size(), v.partSaid(rm.del, "", rm.r))
+			off.Pop()
+		}
 	}
 }
 

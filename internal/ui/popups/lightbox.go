@@ -486,6 +486,7 @@ func (lb *Lightbox) clicks(gtx layout.Context) {
 	if lb.dlBtn.Clicked(gtx) {
 		lb.download()
 	}
+	lb.clipClicks(gtx)
 	if lb.vid.dockBtn.Clicked(gtx) {
 		lb.dock()
 		return

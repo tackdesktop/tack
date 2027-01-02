@@ -544,6 +544,12 @@ type File struct {
 	Transcript       string
 	TranscriptRegion bool
 	VTT              string
+	// TranscriptPreview is how the transcript begins, which the message shows
+	// (MediaTranscriptPreview), TranscriptMore whether there is more of it,
+	// and TranscriptLocale the language it was heard in.
+	TranscriptPreview string
+	TranscriptMore    bool
+	TranscriptLocale  string
 	// Salesforce is is_salesforce_file: its progress is never sent (9NKl)
 	Salesforce bool
 	// Pending: the viewer's own upload, not finished yet (drawn at .5

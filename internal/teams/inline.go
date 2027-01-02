@@ -228,6 +228,7 @@ func (b *Bridge) showAgain(link string, s storedFile) {
 				return false
 			}
 			in.show(f, s)
+			b.withText(f)
 			return true
 		})
 	}

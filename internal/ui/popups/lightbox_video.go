@@ -55,7 +55,9 @@ import (
 //   - The playback speed is in More actions, with J, L, < and > for it
 //     (videoplayer/speed.go).
 //
-// Not yet: captions, and one-click reactions on the video.
+//   - Captions, and the transcript, beside them (videoplayer/captions.go).
+//
+// Not yet: one-click reactions on the video.
 
 // lbHideAfter is how long the viewer's controls stay after the pointer
 // last moved while the video plays (LqYI).
@@ -98,6 +100,9 @@ type lbVideo struct {
 	dockBtn                  widget.Clickable // Dock to corner (MediaViewerPipButton)
 	dockTip                  TipState
 	dockR                    image.Rectangle
+	capsBtn, scriptBtn       widget.Clickable // captions, and the transcript (videoplayer/captions.go)
+	capsTip, scriptTip       TipState
+	scriptR                  image.Rectangle
 	wakeAt                   time.Time // the layout asked for (later)
 }
 
@@ -734,6 +739,47 @@ func (lb *Lightbox) videoFooter(gtx layout.Context, th *theme.Theme, panel image
 		lb.vid.dockR = btn(rx, &lb.vid.dockBtn, "surface", &lb.vid.dockTip, nsViewer.T("Dock to corner"))
 	} else {
 		lb.vid.dockR = image.Rectangle{}
+	}
+	f := lb.clipNow()
+	icon, tip, _ := lb.vid.p.Captions(f)
+	if icon == "" {
+		return
+	}
+	if f.Transcript == "complete" {
+		rx -= dp(gtx, 48)
+		lb.vid.scriptR = btn(rx, &lb.vid.scriptBtn, "transcript", &lb.vid.scriptTip, nsStories.T("View transcript"))
+	}
+	rx -= dp(gtx, 48)
+	btn(rx, &lb.vid.capsBtn, icon, &lb.vid.capsTip, tip)
+}
+
+// clipNow is the video shown, as its message has it now: its transcript comes meanwhile.
+func (lb *Lightbox) clipNow() *richtext.File {
+	f := lb.cur().file
+	if f == nil {
+		return nil
+	}
+	if c := lb.h.Core(); c != nil {
+		if t, ok := c.TranscriptState(lb.m.Channel, lb.m.TS, f.ID); ok && (t.Status != f.Transcript || t.Locale != f.TranscriptLocale) {
+			now := *f
+			now.Transcript, now.TranscriptLocale = t.Status, t.Locale
+			f = &now
+		}
+	}
+	lb.vid.p.SetFile(f)
+	return f
+}
+
+// clipClicks are the presses of the captions' button and the transcript's.
+func (lb *Lightbox) clipClicks(gtx layout.Context) {
+	if lb.vid.capsBtn.Clicked(gtx) {
+		lb.vid.p.ToggleCaptions(lb.clipNow())
+	}
+	if lb.vid.scriptBtn.Clicked(gtx) && lb.vid.p != nil {
+		p := lb.vid.p
+		NewTranscript(lb.h, lb.vid.scriptR, TranscriptOpts{File: lb.clipNow(), Author: ClipAuthor(lb.h.Core(), &lb.m), At: tsTime(lb.m.TS),
+			Elapsed: func() time.Duration { return p.State().Elapsed },
+			Seek:    func(at time.Duration) { p.Seek(at); p.Play() }, Place: "top-right"})
 	}
 }
 

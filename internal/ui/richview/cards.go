@@ -695,7 +695,11 @@ func (l *lay) file(f *richtext.File, x, y, w int) int {
 	case mediaFile(f):
 		return l.mediaGallery([]*richtext.File{f}, x, y, w)
 	case f.IsAudio:
-		return l.audio(f, x, y, w)
+		h := l.audio(f, x, y, w)
+		if l.lone {
+			h += l.transcriptPreview(f, x, y+h, w) // transcript.go
+		}
+		return h
 	case f.IsSnippet:
 		return l.snippet(f, x, y, w) // snippet.go
 	case richtext.IsCanvasFile(f):

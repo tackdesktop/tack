@@ -21,7 +21,7 @@ func TestVideoSpeed(t *testing.T) {
 	}
 	var menus []opened
 	c.env.SpeedMenu = func(_ image.Rectangle, m SpeedMenu, closed func()) { menus = append(menus, opened{m, nil, closed}) }
-	c.env.SettingsMenu = func(_ image.Rectangle, m SpeedMenu, mute func(), _ bool, closed func()) {
+	c.env.SettingsMenu = func(_ image.Rectangle, m SpeedMenu, _ []SettingsItem, mute func(), _ bool, closed func()) {
 		menus = append(menus, opened{m, mute, closed})
 	}
 	g := &tileRig{c: c, r: c.Row("channel", "C1", "1.0", &cornerHost{}), f: videoFile("F1"), size: image.Pt(480, 270), at: time.Second}

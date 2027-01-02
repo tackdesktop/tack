@@ -524,7 +524,7 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 	}
 	// the v1/v2 remove buttons' rail sits left of the View's box
 	v.drawRails(gtx, st)
-	v.railInput(gtx)
+	v.railInput(gtx, parts)
 	defer clip.Rect{Min: image.Pt(-v.d.overhang, 0), Max: size}.Push(gtx.Ops).Pop()
 	var opac paint.OpacityStack
 	if v.opts.Dim {
@@ -2246,6 +2246,8 @@ func (v *View) activateTarget(tg *target, text string, anchor image.Point, h Han
 		if rm, ok := h.(AttachmentRemover); ok && tg.id != "" {
 			rm.RemoveAttachment(tg.id)
 		}
+	case tTranscript:
+		v.transcriptClick(tg)
 	case tRemoveFile:
 		if rm, ok := h.(FileRemover); ok && tg.file != nil {
 			rm.RemoveFile(tg.file, tg.id == "delete")

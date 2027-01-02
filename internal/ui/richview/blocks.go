@@ -489,6 +489,9 @@ func (l *lay) blocks(bs []richtext.Block, x, y, w int, top bool) int {
 				j++
 			}
 			y += l.mediaGallery(gal, x, y, w)
+			if loneFile(bs, i) {
+				y += l.transcriptPreview(gal[0], x, y, w) // transcript.go
+			}
 			i, prev = j-1, j-1
 			continue
 		}
@@ -504,6 +507,7 @@ func (l *lay) blocks(bs []richtext.Block, x, y, w int, top bool) int {
 			i, prev = j-1, j-1
 			continue
 		}
+		l.lone = loneFile(bs, i)
 		y += l.block(b, x, y, w, i == edited)
 		if i == editedAfter {
 			// insertMessageLabelIntoBlocks' standalone label block (a

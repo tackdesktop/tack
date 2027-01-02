@@ -140,7 +140,7 @@ func (s *spinLive) Image() paint.ImageOp {
 // play: then the controller asks a quiet frame every spinTick.
 func (c *Controller) spinningLocked() bool {
 	for _, t := range c.tiles {
-		if t.loading && t.h != nil && !t.viewer {
+		if t.loading && t.h != nil && !t.viewer || t.hears {
 			return true
 		}
 	}

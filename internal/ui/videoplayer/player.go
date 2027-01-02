@@ -78,8 +78,12 @@ type Env struct {
 	// coordinates); closed, when set, runs once it closes.
 	SpeedMenu func(anchor image.Rectangle, m SpeedMenu, closed func())
 	// SettingsMenu opens VideoPlaybackSettingsButton's menu at anchor: the
-	// speeds, and Mute or Unmute when mute is set.
-	SettingsMenu func(anchor image.Rectangle, m SpeedMenu, mute func(), muted bool, closed func())
+	// speeds, the items, and Mute or Unmute when mute is set.
+	SettingsMenu func(anchor image.Rectangle, m SpeedMenu, items []SettingsItem, mute func(), muted bool, closed func())
+	// Lines reads what is said in a clip, for its captions, and Transcribe has it written; both
+	// off the caller's goroutine. ok is false for one that couldn't be read.
+	Lines      func(file string, got func(lines []Line, ok bool))
+	Transcribe func(file, reason string)
 }
 
 // RowHost is what a message gives its tiles: the file actions (the
@@ -159,7 +163,10 @@ type Controller struct {
 	picks       []float64 // the speeds just picked, until the pref has had each
 	speedAt     time.Time // and when the last was
 	viewers     uint64    // the media viewer's players so far (viewer.go)
-	spinOn      bool      // the spinner's quiet frames are coming (spinner.go)
+	capsOn      bool      // captions, as they were last turned here (captions.go)
+	capsAt      time.Time // and when
+	said        map[string]*said
+	spinOn      bool // the spinner's quiet frames are coming (spinner.go)
 	// the mini player (pip.go): what it shows, a closed one's time for an
 	// inline player not laid out, and its width as the viewer dragged it
 	pip       *pipState
@@ -309,6 +316,9 @@ type tile struct {
 	// time, as the inline overlay's do while hovered)
 	shown bool
 	spin  *spinLive // the pill's spinner while loading (spinner.go)
+	// hears: its transcript is being made, and the button spins (transcript.go)
+	hears   bool
+	hearing *spinLive
 	// gBWG's: the time last sent with media.progress.update, and whether
 	// it played since its last pause
 	sentMS    int64
@@ -660,7 +670,7 @@ func (c *Controller) EndFrame() {
 		// mount's skips its first callback (Jump to message opened the
 		// conversation with the tile under 10% for a frame, and the old
 		// observer's last "seen" docked it again: TestVideoPipJump)
-		t.visible = false
+		t.visible, t.hears = false, false
 		if c.docksLocked(t) {
 			c.dockLocked(t, "navigate", true) // useNavigateDockTrigger: it plays on in the corner
 		} else if t.playing {
@@ -695,6 +705,7 @@ func (c *Controller) CloseAll() {
 		delete(c.tiles, k)
 	}
 	c.progress = map[string]time.Duration{}
+	c.said = nil
 }
 
 // syncPrefsLocked reads media_muted and media_volume (?? 1) when they

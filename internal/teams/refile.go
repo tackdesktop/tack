@@ -61,7 +61,7 @@ func (b *Bridge) EditFiles(ch, ts string, text func() slack.Message, files []dem
 	if err != nil {
 		return nil, logged(err)
 	}
-	return append(b.pictures(to.id, now.Content), b.inline(ch, ts, filesOf(now))...), nil
+	return b.withTexts(append(b.pictures(to.id, now.Content), b.inline(ch, ts, filesOf(now))...)), nil
 }
 
 // place puts has in the order of the files, with the new ones among them. One that nobody

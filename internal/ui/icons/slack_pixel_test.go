@@ -734,6 +734,7 @@ var slackRef = map[string]string{
 	"heading-3":                   "heading-3",
 	"canvas-filled":               "canvas-filled",
 	"captions":                    "closed-caption",
+	"captions-filled":             "closed-caption-filled",
 	"caret-down":                  "caret-down-filled",
 	"caret-left":                  "caret-left",
 	"caret-right":                 "caret-right-filled",

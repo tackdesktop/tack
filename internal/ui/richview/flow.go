@@ -220,6 +220,7 @@ const (
 	tCollapse   // a hide / show toggle (img: an image block's image, else key: a call card, a container)
 	tRemove     // an unfurl's remove button (id: the attachment id)
 	tRemoveFile // a file card's x (file; id "delete" when it deletes the file)
+	tTranscript // a clip's "View transcript" (file), or the x beside it (id "remove"; transcript.go)
 	tBot        // "Added by <app>" under Block Kit blocks (id: the bot id): its profile card
 	tHuddleJoin // a huddle message's Join Huddle (id: the channel; huddle.go)
 	tWorkObject // a work object card or one of its buttons (id: the action; workobject.go)
@@ -669,6 +670,8 @@ type lay struct {
 	opts      Options
 	// noPlain is set while laying out non-selectable labels.
 	noPlain bool
+	// lone is set while laying out the only file of a message (transcript.go).
+	lone bool
 	// mode says which Slack components lay out as such (comps.go); cs is
 	// their state from the View, inAtt is set inside an attachment card.
 	mode      uint8

@@ -245,7 +245,7 @@ func (b *Bridge) shared(m Message, f forward, i int) slack.Attachment {
 		Properties: map[string]json.RawMessage{"files": f.Files, "cards": f.Cards}}
 	to, _ := b.idOf(convIn(m.ConversationLink))
 	at, _ := slackTS(m.ID)
-	a.Files = append(b.pictures(raw.ID, content), b.inline(to, at, filesOf(raw))...)
+	a.Files = b.withTexts(append(b.pictures(raw.ID, content), b.inline(to, at, filesOf(raw))...))
 	cards, _, pics := cardsAndActs(raw)
 	for k := range cards {
 		cards[k].Blocks = withoutAsks(cards[k].Blocks)

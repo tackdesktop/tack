@@ -98,6 +98,10 @@ func (v *Viewer) LayoutVideo(gtx layout.Context, area image.Rectangle) image.Rec
 	c.syncPrefsLocked()
 	c.applyLocked(t)
 	h := t.h
+	words, shown := "", t.shown
+	if t.f != nil {
+		words = c.captionLocked(t.f, t.elapsed)
+	}
 	nat := image.Point{}
 	if h != nil {
 		nat = h.State().Size
@@ -116,6 +120,11 @@ func (v *Viewer) LayoutVideo(gtx layout.Context, area image.Rectangle) image.Rec
 	if h == nil || r.Empty() {
 		return r
 	}
+	up := 0
+	if shown { // over the footer, when it is over the video
+		up = max(0, r.Max.Y-(area.Max.Y-gtx.Dp(68)))
+	}
+	defer c.drawCaption(gtx, r, up, 24, words)
 	im := h.Op(paint.ImageOp{}, r.Size())
 	defer op.Offset(r.Min).Push(gtx.Ops).Pop()
 	defer clip.Rect{Max: r.Size()}.Push(gtx.Ops).Pop()

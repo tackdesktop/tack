@@ -1,8 +1,10 @@
-// tack-listen turns a call's sound into text, on this Mac: Apple's on-device
-// transcription (macOS 26 or later), so no sound leaves it. Tack starts it when
-// a call's transcript is turned on and it ends with it.
+// tack-listen turns a call's sound, or a clip's, into text, on this Mac: Apple's
+// on-device transcription (macOS 26 or later), so no sound leaves it. Tack starts
+// it when a call's transcript is turned on and it ends with it.
 //
 //   tack-listen LANGUAGE        e.g. pt-BR
+//   tack-listen LANGUAGE FILE   what is said in a clip, and it ends
+//   tack-listen --can           whether this Mac does it at all
 //
 // stdin: frames of a channel (one byte: 0 the viewer, 1 the others), a length
 // in bytes (UInt32, little-endian) and 16-bit little-endian mono sound at
@@ -139,9 +141,83 @@ func run(_ language: String) async {
     }
 }
 
+/// A clip's sound, as the transcriber takes it, a piece at a time.
+@available(macOS 26.0, *)
+func sound(of path: String, in to: AVAudioFormat) async throws -> AsyncThrowingStream<AnalyzerInput, Error> {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+    guard let track = try await asset.loadTracks(withMediaType: .audio).first else { fail("silent") }
+    let reader = try AVAssetReader(asset: asset)
+    let floats = to.commonFormat == .pcmFormatFloat32
+    guard floats || to.commonFormat == .pcmFormatInt16 else { fail("format") }
+    let out = AVAssetReaderTrackOutput(track: track, outputSettings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: to.sampleRate, AVNumberOfChannelsKey: to.channelCount,
+        AVLinearPCMBitDepthKey: floats ? 32 : 16, AVLinearPCMIsFloatKey: floats, AVLinearPCMIsBigEndianKey: false,
+        AVLinearPCMIsNonInterleaved: !to.isInterleaved,
+    ])
+    reader.add(out)
+    guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+    return AsyncThrowingStream(unfolding: {  // read as it is asked for: an hour of sound isn't held
+        while let s = out.copyNextSampleBuffer() {
+            let n = CMSampleBufferGetNumSamples(s)
+            guard n > 0, let b = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(n)) else { continue }
+            b.frameLength = AVAudioFrameCount(n)
+            guard CMSampleBufferCopyPCMDataIntoAudioBufferList(s, at: 0, frameCount: Int32(n), into: b.mutableAudioBufferList) == noErr else { continue }
+            return AnalyzerInput(buffer: b)
+        }
+        if reader.status == .failed { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+        return nil
+    })
+}
+
+@available(macOS 26.0, *)
+func run(_ language: String, clip path: String) async {
+    guard SpeechTranscriber.isAvailable else { fail("unsupported") }
+    guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else {
+        fail("language", language)
+    }
+    do {
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [.audioTimeRange])
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+            tell(["state": "downloading"])
+            try await request.downloadAndInstall()
+        }
+        guard let to = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { fail("format") }
+        let input = try await sound(of: path, in: to)
+        tell(["state": "ready", "language": locale.identifier(.bcp47)])
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        let lines = Task {
+            for try await r in transcriber.results {
+                // a phrase can be the whole clip: each piece of it with its time, for whoever
+                // makes lines of them
+                let words = r.text.runs.map { run -> [String: Any] in
+                    let at = run.audioTimeRange ?? r.range
+                    let start = at.start.seconds, end = at.end.seconds
+                    return ["text": String(r.text[run.range].characters), "start": start.isFinite ? start : 0, "end": end.isFinite ? end : 0]
+                }
+                tell(["words": words])
+            }
+        }
+        if let last = try await analyzer.analyzeSequence(input) {
+            try await analyzer.finalizeAndFinish(through: last)
+        } else {
+            await analyzer.cancelAndFinishNow()
+        }
+        try await lines.value
+        tell(["state": "done"])
+    } catch {
+        fail("start", error.localizedDescription)
+    }
+}
+
 let language = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "en-US"
 if #available(macOS 26.0, *) {
-    await run(language)
+    if language == "--can" {
+        tell(["can": SpeechTranscriber.isAvailable])
+    } else if CommandLine.arguments.count > 2 {
+        await run(language, clip: CommandLine.arguments[2])
+    } else {
+        await run(language)
+    }
 } else {
     fail("system")
 }

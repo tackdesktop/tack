@@ -362,15 +362,13 @@ func (c *builder) fileBlock(f *slack.File) Block {
 	return Block{Kind: FileBlock, File: out}
 }
 
-// transcriptStatus is file.transcription.status.
-func transcriptStatus(raw json.RawMessage) string {
-	var t struct {
-		Status string `json:"status"`
+// transcript writes what f has of its transcript in out.
+func transcript(out *File, f *slack.File) {
+	t := slack.TranscriptionOf(f)
+	out.Transcript, out.TranscriptLocale, out.TranscriptRegion, out.VTT = t.Status, t.Locale, f.IsTranscriptionRegionSupported, SafeURL(f.VTT)
+	if t.Preview != nil {
+		out.TranscriptPreview, out.TranscriptMore = t.Preview.Content, t.Preview.HasMore
 	}
-	if len(raw) == 0 || json.Unmarshal(raw, &t) != nil {
-		return ""
-	}
-	return t.Status
 }
 
 // FileOf is a Slack file object as a message draws it (the composer's
@@ -427,7 +425,7 @@ func convertFile(f *slack.File) *File {
 		if p := f.MediaProgress; p != nil { // use_media_elapsed
 			out.MediaOffsetMS, out.MediaWatched = p.OffsetMS, p.MediaWatched
 		}
-		out.Transcript, out.TranscriptRegion, out.VTT = transcriptStatus(f.Transcription), f.IsTranscriptionRegionSupported, SafeURL(f.VTT)
+		transcript(out, f)
 	case slack.FileIsPlayableVideo(f):
 		// fileIsPlayableVideo; any other video/* is a plain file card
 		out.IsVideo = true
@@ -443,6 +441,7 @@ func convertFile(f *slack.File) *File {
 		if f.IsSalesforceFile {
 			out.Salesforce = true
 		}
+		transcript(out, f)
 	default:
 		out.Thumb = largestThumb(f)
 	}

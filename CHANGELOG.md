@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.38
+
+**What is said in a voice message or a video**
+
+- **Generate transcript**, in the player of a voice message, of an audio clip or of a video, writes what is said in it, as in Slack. The message shows how it begins, and **View transcript** opens the whole of it, line by line: a click in a line plays from there.
+- It is written on this computer, and only when you ask: the sound goes nowhere. Another language can be chosen in the transcript itself. It needs a Mac with Apple silicon and macOS 26.
+- A video has its captions over it, in the conversation and in the viewer. They are turned on once for every video.
+- The start of the transcript of what you recorded can be taken out of the message, with the x beside it.
+
+**Fixed**
+
+- VoiceOver finds the x beside the preview of a link, which takes the preview out.
+
 ## 0.9.37
 
 **GIFs**

@@ -28,6 +28,8 @@ const (
 	fMute
 	fSlider
 	fSpeed // or the gear in its place
+	fCaptions
+	fTranscript
 	fExpand
 	fDock
 	fMore
@@ -49,6 +51,10 @@ func (z *zones) focusRect(i int, volOpen bool) image.Rectangle {
 		}
 	case fSpeed:
 		return z.speed.Union(z.gear)
+	case fCaptions:
+		return z.captions
+	case fTranscript:
+		return z.transcript
 	case fExpand:
 		return z.expand
 	case fDock:
@@ -139,6 +145,10 @@ func (r *Row) keyInput(gtx layout.Context, t *tile) (more, expand bool, menu zon
 					if t.z.speed.Empty() {
 						menu = zGear
 					}
+				case fCaptions:
+					menu = zCaptions
+				case fTranscript:
+					menu = zTranscript
 				case fExpand:
 					expand = true
 				}

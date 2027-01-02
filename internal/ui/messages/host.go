@@ -23,6 +23,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
+	"github.com/some-du6e/clack/internal/ui/videoplayer"
 )
 
 // Host is what the messages package needs from the ui root: the shared
@@ -484,6 +485,42 @@ func (r *richHandler) OpenAudioClipMenu(f *richtext.File, win, view image.Rectan
 	}
 	ph.ShowOverlay(mn)
 	return true
+}
+
+// OpenTranscript is what is said in a clip (videoplayer.TranscriptOpener): under the player's
+// button, or beside the message's "View transcript".
+func (r *richHandler) OpenTranscript(f *richtext.File, win, view image.Rectangle, beside bool, p videoplayer.Playing) {
+	ph, ok := r.h.(popups.Host)
+	if !ok || r.m == nil || f == nil {
+		return
+	}
+	at := win
+	if at.Empty() {
+		at = view
+		if r.anchor != nil {
+			min := r.anchor(view.Min)
+			at = image.Rectangle{Min: min, Max: min.Add(view.Size())}
+		}
+	}
+	o := popups.TranscriptOpts{File: f, Author: popups.ClipAuthor(r.h.Core(), r.m), At: tsTime(r.m.TS), Elapsed: p.Elapsed, Seek: p.Seek, Place: "bottom-left"}
+	if beside {
+		o.Place, o.OffsetX = "right-top", 8
+	}
+	popups.NewTranscript(ph, at, o)
+}
+
+// Transcribe asks for a clip's transcript.
+func (r *richHandler) Transcribe(f *richtext.File) {
+	if c := r.h.Core(); c != nil && f != nil {
+		c.Transcribe(f.ID, "", "generate-transcript")
+	}
+}
+
+// RemoveTranscriptPreview is the x beside how a clip's transcript begins.
+func (r *richHandler) RemoveTranscriptPreview(f *richtext.File) {
+	if ph, ok := r.h.(popups.Host); ok && f != nil {
+		popups.ConfirmRemoveTranscript(ph, f.ID)
+	}
 }
 
 // OpenEmailLink is a link in an email's body (richview.EmailLinkHandler):

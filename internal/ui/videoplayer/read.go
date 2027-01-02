@@ -35,9 +35,10 @@ func (r *Row) readControls(gtx layout.Context, t *tile) {
 		mute, vol = "Unmute", 0
 	}
 	names := [fN]string{
-		fPill:   playName(playing, dur),
-		fMute:   i18n.T("stories_av", mute),
-		fSpeed:  i18n.T("stories_av", "Playback speed") + ", " + speedLabel(speed),
+		fPill:     playName(playing, dur),
+		fMute:     i18n.T("stories_av", mute),
+		fSpeed:    i18n.T("stories_av", "Playback speed") + ", " + speedLabel(speed),
+		fCaptions: r.c.captionsTip(t.f), fTranscript: r.c.transcriptTip(t.f),
 		fExpand: i18n.T("stories_av", "Expand"),
 		fDock:   i18n.T("stories_av", "Dock to corner"),
 		fMore:   i18n.T("stories_av", "More actions"),
@@ -94,7 +95,7 @@ func (r *Row) readAudio(gtx layout.Context, t *tile, s richview.MediaSlot) {
 				readSlider(gtx, at, i18n.T("audio_player", "Time scrubber"), SpokenTime(elapsed), share(elapsed, dur), on)
 			}
 		case azTranscript:
-			readPart(gtx, at, transcriptTip(s.File), on)
+			readPart(gtx, at, r.c.transcriptTip(s.File), on)
 		case azSpeed:
 			readPart(gtx, at, i18n.T("stories_av", "Playback speed")+", "+speedLabel(speed), on)
 		case azMore:

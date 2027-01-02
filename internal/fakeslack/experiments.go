@@ -102,6 +102,8 @@ var accountExperiments = map[string]string{
 	// popups/user_feedback.go): the account's groups
 	"slash_feedback_in_modal":      "on",
 	"slash_feedback_modal_warning": "on",
+	// a clip's transcript is made when it is asked for (videoplayer/transcript.go)
+	"transcribe_opt_in_ui_v2": "on",
 }
 
 // withAccountExperiments adds accountExperiments to an

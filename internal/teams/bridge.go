@@ -144,6 +144,7 @@ type Bridge struct {
 	ListenPath      string // the transcriber, when it isn't beside the app
 	records         records
 	callStore       *Archive // the transcripts; nil: they last until the app closes
+	texts           clipTexts
 	agent           agent
 	asked           map[string]bool      // names looked up in the directory
 	unborn          map[string][]string  // chats opened here that Teams doesn't have yet
@@ -203,7 +204,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	} else {
 		c.Rewrite, c.OnPost, c.OnReact, c.Docs = b.rewrite, b.onPost, b.onReact, fixtureDocs
 	}
-	c.GIFs, c.GIFFiles = b.findGIFs, b.gifFiles
+	c.GIFs, c.GIFFiles, c.Clips = b.findGIFs, b.gifFiles, b
 	s, err := demo.StartCustom(ln, c, demo.Options{})
 	if err != nil {
 		return err
@@ -595,7 +596,7 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 			out.Text, out.Blocks = toSlackWith(content, who, b.orgEmojiNamed)
 		}
 		ch, _ := b.idOf(convIn(m.ConversationLink))
-		out.Files = append(b.pictures(m.ID, content), b.inline(ch, out.TS, m.Files)...)
+		out.Files = b.withTexts(append(b.pictures(m.ID, content), b.inline(ch, out.TS, m.Files)...))
 		for i := range out.Files {
 			if out.Files[i].Mode == "email" {
 				b.knowSenders(&out.Files[i])
