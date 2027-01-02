@@ -343,7 +343,7 @@ func TestRailPeekAgentsRowMenu(t *testing.T) {
 	if m == nil {
 		t.Fatal("no menu from the session's ⋮")
 	}
-	want := []string{"Pin session", "Mute session", "Rename session", "---", "Open in split view", "Copy link", "---", "Close conversation"}
+	want := []string{"Pin session", "Mute session", "Rename session", "---", "Open in split view", "Open in new window", "Copy link", "---", "Close conversation"}
 	if got := m.Labels(); !slices.Equal(got, want) {
 		t.Errorf("menu %v, want %v", got, want)
 	}

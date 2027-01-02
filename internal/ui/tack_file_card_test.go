@@ -61,6 +61,13 @@ func TestTackFileCardAction(t *testing.T) {
 		}
 		e.videoHover(image.Pt(600, 60), 50*time.Millisecond)
 		e.settle(300 * time.Millisecond)
+		for was := (image.Rectangle{}); r.R != was; { // the list is done going up
+			was = r.R
+			e.settle(150 * time.Millisecond)
+			if rs := rectsOf(e.channelFiles(ch), ts); len(rs) == 1 {
+				r = rs[0]
+			}
+		}
 		idle, _ := e.pixels(t, nil)
 		e.videoHover(mid(r.R), 200*time.Millisecond)
 		e.settle(300 * time.Millisecond)
