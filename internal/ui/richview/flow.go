@@ -367,7 +367,8 @@ type hit struct {
 
 type lineInfo struct {
 	top, bot int
-	f0, f1   int // frag range
+	f0, f1   int  // frag range
+	bidi     bool // its words aren't all from left to right (bidi.go)
 }
 
 // display is the laid-out result of a Doc at one width.
@@ -634,6 +635,8 @@ type flowStyle struct {
 	// paraH is a c-mrkdwn__br's height (richtext.BrPara), 0 for its 8px:
 	// 22px straight inside a bordered quote.
 	paraH int
+	// auto: a paragraph that runs from the right goes against the right (bidi.go)
+	auto bool
 }
 
 // lay holds per-layout state.
@@ -1275,6 +1278,7 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 	baseOff := (float32(lineH)-(bm.asc+bm.desc))/2 + bm.asc
 
 	d := l.d
+	line0 := len(d.lines)
 	y := y0
 	lines := 0
 	x := float32(0)
@@ -1600,6 +1604,9 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 		last := len(d.lines) - 1
 		l.ellipsize(&d.lines[last], last, x0, maxWf, fs, items, kids, &slots, &atoms)
 	}
+	if !fs.pre {
+		l.bidiLines(line0, float32(x0), maxWf, fs.auto, decoRuns, slots, atoms)
+	}
 
 	// Each deco's first and last line, and whether it goes on past a
 	// truncation: a pill that wraps is a box per line, the start edge's
@@ -1634,7 +1641,7 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 		b := a + 1
 		x1 := r.x + r.w
 		for b < len(decoRuns) && decoRuns[b].decoI == r.decoI && decoRuns[b].line == r.line {
-			x1 = decoRuns[b].x + decoRuns[b].w
+			r.x, x1 = min(r.x, decoRuns[b].x), max(x1, decoRuns[b].x+decoRuns[b].w)
 			b++
 		}
 		if r.line < len(d.lines) {

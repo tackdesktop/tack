@@ -1348,6 +1348,18 @@ func (v *View) paintSelectionComp(gtx layout.Context, st *Style, comp int16) {
 				x1 = f.x + f.sh.caretX(runesIn(f.sh.str, int(b-f.p0)))
 			}
 		}
+		x0, x1 = min(x0, x1), max(x0, x1) // one that runs from the right
+		if v.d.lines[f.line].bidi {
+			if b > f.p1 && i+1 < len(fr) && fr[i+1].line == f.line { // the space between them
+				if n := &fr[i+1]; n.x+n.w < x0 && x0-n.x-n.w < float32(f.bot-f.top) {
+					x0 = n.x + n.w
+				} else if n.x > x1 && n.x-x1 < float32(f.bot-f.top) {
+					x1 = n.x
+				}
+			}
+			paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(int(x0+0.5), f.top, int(x1+0.5), f.bot)).Op())
+			continue
+		}
 		// Extend over the gap to the next selected frag on the same line.
 		if b >= f.p1 && i+1 < len(fr) && fr[i+1].line == f.line && fr[i+1].p0 < b && fr[i+1].x > x1 {
 			x1 = fr[i+1].x
@@ -1384,6 +1396,9 @@ func (v *View) offsetAt(p f32.Point) int32 {
 	ln := lines[best]
 	if y < ln.top && best == 0 {
 		return v.d.frags[ln.f0].p0
+	}
+	if ln.bidi {
+		return v.bidiOffsetAt(ln, x)
 	}
 	for fi := ln.f0; fi < ln.f1; fi++ {
 		f := &v.d.frags[fi]
@@ -1426,6 +1441,9 @@ func (v *View) lineAt(p f32.Point) int {
 		}
 		// Prefer lines whose horizontal span contains x (side-by-side fields).
 		f0, f1 := &v.d.frags[ln.f0], &v.d.frags[ln.f1-1]
+		if ln.bidi && f1.x < f0.x {
+			f0, f1 = f1, f0
+		}
 		dx := 0
 		if x < f0.x {
 			dx = int(f0.x - x)

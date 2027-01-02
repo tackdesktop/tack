@@ -17,6 +17,8 @@ import (
 type faceKey struct {
 	f    font.Font
 	size fixed.Int26_6
+	// fromRight: in a paragraph that runs from right to left (bidi.go)
+	fromRight bool
 }
 
 type wordKey struct {
@@ -33,6 +35,8 @@ type shaped struct {
 	asc, desc float32      // font ascent/descent in px
 	runes     int
 	str       string
+	key       faceKey
+	fromRight bool // it runs from right to left
 
 	pathDone bool
 	bmDone   bool
@@ -98,11 +102,14 @@ func (s *Style) shapeNow(k faceKey, str string, keepSpace bool) *shaped {
 		MaxWidth:         1 << 24,
 		WrapPolicy:       text.WrapGraphemes,
 		DisableSpaceTrim: keepSpace,
+		Locale:           k.locale(),
+		Alignment:        k.alignment(),
 	}, str)
-	w := &shaped{str: str, runes: utf8.RuneCountInString(str)}
+	w := &shaped{str: str, key: k, runes: utf8.RuneCountInString(str)}
 	var first = true
 	var x0 fixed.Int26_6
 	var adv fixed.Int26_6
+	var left fixed.Int26_6 // of the glyphs that run from the right: the first is the last of them
 	for g, ok := s.Shaper.NextGlyph(); ok; g, ok = s.Shaper.NextGlyph() {
 		theme.ScanGlyph(s.Shaper, g)
 		if first {
@@ -115,8 +122,17 @@ func (s *Style) shapeNow(k faceKey, str string, keepSpace bool) *shaped {
 		}
 		g.X -= x0
 		g.Y = 0
+		if g.Flags&text.FlagTowardOrigin != 0 && g.Advance > 0 {
+			w.fromRight = w.fromRight || adv == 0
+			left = min(left, g.X)
+		}
 		adv += g.Advance
 		w.glyphs = append(w.glyphs, g)
+	}
+	if left < 0 {
+		for i := range w.glyphs {
+			w.glyphs[i].X -= left
+		}
 	}
 	w.adv = f2f(adv)
 	w.bytes = cap(w.glyphs)*glyphSize + len(str) + int(unsafe.Sizeof(shaped{}))
@@ -166,14 +182,14 @@ func (s *Style) pathOf(w *shaped, needPath bool) (clip.PathSpec, op.CallOp) {
 	if !w.bmDone {
 		w.bmDone = true
 		if len(w.glyphs) > 0 && needsBitmaps(w.str) {
-			w.bitmaps = s.Shaper.Bitmaps(w.glyphs)
+			w.bitmaps = s.Shaper.Bitmaps(w.fromLeft())
 			w.color = w.bitmaps != (op.CallOp{})
 		}
 	}
 	if needPath && !w.pathDone {
 		w.pathDone = true
 		if len(w.glyphs) > 0 {
-			w.path = s.Shaper.Shape(w.glyphs)
+			w.path = s.Shaper.Shape(w.fromLeft())
 			n := theme.PathBytes(w.path, len(w.glyphs))
 			w.bytes += n
 			s.wordBytes += n
@@ -187,7 +203,7 @@ func (s *Style) pathOf(w *shaped, needPath bool) (clip.PathSpec, op.CallOp) {
 func (s *Style) emboldenedOf(w *shaped, emb float32) (clip.PathSpec, bool) {
 	if w.embW != emb {
 		w.embW = emb
-		w.embPath, w.embOK = theme.EmboldenedShape(s.Shaper, w.glyphs, emb)
+		w.embPath, w.embOK = theme.EmboldenedShape(s.Shaper, w.fromLeft(), emb)
 		if w.embOK {
 			n := theme.PathBytes(w.embPath, len(w.glyphs))
 			w.bytes += n
@@ -214,11 +230,13 @@ func (s *Style) split(k faceKey, w *shaped, maxW float32) (head, tail *shaped, h
 		return w, nil, len(w.str)
 	}
 	cut := -1 // glyph index after which we cut
+	var end fixed.Int26_6
 	for i, g := range w.glyphs {
+		end += g.Advance
 		if g.Runes == 0 {
 			continue
 		}
-		if f2f(g.X+g.Advance) > maxW && cut >= 0 {
+		if f2f(end) > maxW && cut >= 0 {
 			break
 		}
 		cut = i
@@ -244,28 +262,47 @@ func (s *Style) split(k faceKey, w *shaped, maxW float32) (head, tail *shaped, h
 
 // caretX returns the x offset (px) of the boundary before rune index r.
 func (w *shaped) caretX(r int) float32 {
-	if r <= 0 {
-		return 0
-	}
 	n := 0
-	for _, g := range w.glyphs {
+	for i := range w.glyphs {
+		g := &w.glyphs[i]
 		if n >= r {
-			return f2f(g.X)
+			return w.edge(g, false)
 		}
 		n += int(g.Runes)
 	}
-	return w.adv
+	if n == 0 {
+		return 0
+	}
+	return w.edge(&w.glyphs[len(w.glyphs)-1], true)
+}
+
+// edge is where g starts, or ends, as it is read.
+func (w *shaped) edge(g *text.Glyph, end bool) float32 {
+	if end == (g.Flags&text.FlagTowardOrigin == 0) {
+		return f2f(g.X + g.Advance)
+	}
+	return f2f(g.X)
 }
 
 // runeAt returns the rune boundary nearest to x.
 func (w *shaped) runeAt(x float32) int {
-	if x <= 0 {
-		return 0
+	if !w.fromRight {
+		if x <= 0 {
+			return 0
+		}
+		n := 0
+		for _, g := range w.glyphs {
+			mid := f2f(g.X) + f2f(g.Advance)/2
+			if x < mid {
+				return n
+			}
+			n += int(g.Runes)
+		}
+		return w.runes
 	}
 	n := 0
 	for _, g := range w.glyphs {
-		mid := f2f(g.X) + f2f(g.Advance)/2
-		if x < mid {
+		if x >= f2f(g.X)+f2f(g.Advance)/2 {
 			return n
 		}
 		n += int(g.Runes)

@@ -564,6 +564,7 @@ func (l *lay) block1(b *richtext.Block, x, y, w int, edited bool) int {
 		if edited {
 			l.addEdited()
 		}
+		fs.auto = !l.opts.Compact
 		h, _ := l.flow(x, y, w, &fs)
 		return h
 
@@ -669,6 +670,7 @@ func (l *lay) block1(b *richtext.Block, x, y, w int, edited bool) int {
 		if edited {
 			l.addEdited()
 		}
+		fs.auto = true
 		h, _ := l.flow(x, y, w, &fs)
 		return h
 
@@ -687,6 +689,7 @@ func (l *lay) block1(b *richtext.Block, x, y, w int, edited bool) int {
 		if edited {
 			l.addEdited()
 		}
+		fs.auto = true
 		h, _ := l.flow(x, y, w, &fs)
 		return h
 
