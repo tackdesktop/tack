@@ -158,8 +158,8 @@ func Read(w Window, size image.Point) []Item {
 	}
 	walk(tree[0])
 
-	small := slices.Clone(areas) // the smallest first
-	slices.SortStableFunc(small, func(a, b *area) int { return cmp.Compare(much(a.At), much(b.At)) })
+	small := slices.Clone(areas) // the smallest first, and of two the one on top: a submenu's row over its menu's
+	slices.SortFunc(small, func(a, b *area) int { return cmp.Or(cmp.Compare(much(a.At), much(b.At)), cmp.Compare(b.turn, a.turn)) })
 	for i, a := range small {
 		for _, b := range small[:i] {
 			if b.At.In(a.At) && b.Kind != Field {

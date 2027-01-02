@@ -531,3 +531,24 @@ func TestScheduleWhileItsFileGoes(t *testing.T) {
 		})
 	}
 }
+
+// An answer with a quote that was scheduled on the phone still answers it once its time is
+// changed here, twice.
+func TestScheduledAnswerElsewhere(t *testing.T) {
+	b, _, call, told := plannedThere(t, `<blockquote itemscope="" itemtype="http://schema.skype.com/Reply" itemid="1700000002000"><strong itemprop="mri" itemid="8:orgid:ana">Ana Modelo</strong><span itemprop="time" itemid="1700000002000"></span><p itemprop="preview">oi</p></blockquote><p>respondo amanhã</p>`)
+	d := b.sess.FS.KeptDrafts()[0]
+	for h := 2; h < 4; h++ {
+		if r := call("drafts.update", "draft_id", d.ID, "blocks", string(d.Blocks), "destinations", string(d.Destinations), "file_ids", "[]", "date_scheduled", strconv.FormatInt(time.Now().Add(time.Duration(h)*time.Hour).Unix(), 10)); r["ok"] != true {
+			t.Fatal(r)
+		}
+		var said struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		}
+		_ = json.Unmarshal([]byte(told()), &said)
+		if c := said.Message.Content; strings.Count(c, "<blockquote") != 1 || !strings.Contains(c, `itemtype="http://schema.skype.com/Reply" itemid="1700000002000"`) || !strings.Contains(c, "respondo amanhã") {
+			t.Errorf("Teams is told %s", c)
+		}
+	}
+}

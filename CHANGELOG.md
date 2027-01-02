@@ -17,6 +17,8 @@
 - In Hebrew and Arabic, code or a name that goes on to the next line had the ends of its box swapped.
 - Giving up a snippet that had failed to be sent took out what was written in the message field after it.
 - An answer with only a file, that the app closed before sending, was a draft with the quote as text of one's own.
+- A scheduled answer that came from another device is still an answer once its time or its text is changed here. The quote became plain text.
+- VoiceOver read a submenu that opens over its menu as part of the rows under it.
 
 ## 0.9.36
 

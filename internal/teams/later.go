@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/html"
+
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -59,6 +61,8 @@ type booked struct {
 
 	sum, pics, docs string // its files, and what the message says of them
 	content         string // what Teams has of it; "" until it is seen there
+
+	quotes []*html.Node // what it answers, when it came from there
 }
 
 // rebooking is held while the viewer changes what is scheduled: a list read before
@@ -131,6 +135,12 @@ type rawDraft struct {
 // says is all there is of it, to tell whether it changed.
 func (d rawDraft) says() string { return d.Content + string(d.Properties.Files) }
 
+// answers are the messages it quotes as what it answers.
+func (d rawDraft) answers() []*html.Node {
+	quotes, _ := partsOf(rawMessage{MessageType: "RichText/Html", Content: d.Content})
+	return quotes
+}
+
 func (d rawDraft) live() bool {
 	gone := string(d.Properties.DeleteTime)
 	return d.Type == "ScheduledDraft" && d.ID != "" && d.Content != "" && d.Details.SendAt > 0 && (gone == "" || gone == "null")
@@ -194,6 +204,9 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 	b.mu.Lock()
 	was, again := b.booked[draft]
 	b.mu.Unlock()
+	for _, q := range was.quotes { // here it is only words
+		content, _ = swapQuote(content, q)
+	}
 	pics, docs := was.pics, was.docs
 	if len(files) > 0 && (!again || was.sum != sum) { // changing the time doesn't send them again
 		if pics, docs, err = b.enclose(ctx, ch, conv, files); err != nil {
@@ -238,7 +251,7 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 		if err := b.remote.do(ctx, "agendar", "PUT", audIC3, base+"/"+url.PathEscape(was.id), body, nil); err != nil {
 			return logged(err)
 		}
-		b.book(draft, booked{id: was.id, client: client, at: at, sum: sum, pics: pics, docs: docs})
+		b.book(draft, booked{id: was.id, client: client, at: at, sum: sum, pics: pics, docs: docs, quotes: was.quotes})
 		return nil
 	}
 	for i := 0; ; i++ {
@@ -394,6 +407,7 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 				conv, _, _ := strings.Cut(d.Thread, ";messageid=")
 				b.mu.Lock()
 				k.sum, k.pics, k.docs = b.itsFiles(conv, m.Files)
+				k.quotes = d.answers()
 				b.booked[draft] = k
 				b.mu.Unlock()
 				b.sess.World.ChangeScheduled(draft, &m, k.at)
@@ -417,7 +431,7 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			thread, _ = slackTS(root)
 		}
 		at := time.UnixMilli(int64(d.Details.SendAt))
-		k := booked{id: d.ID, client: client, at: at, content: d.says()}
+		k := booked{id: d.ID, client: client, at: at, content: d.says(), quotes: d.answers()}
 		b.mu.Lock()
 		k.sum, k.pics, k.docs = b.itsFiles(conv, m.Files)
 		b.mu.Unlock()

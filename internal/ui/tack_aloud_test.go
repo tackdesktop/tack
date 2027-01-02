@@ -40,7 +40,7 @@ func TestTackReadAloud(t *testing.T) {
 	last := -1
 	for _, name := range []string{"Histórico", "Buscar em Contoso", "Ajuda", "DMs, 2", "Criar novo", "Alex Exemplo", "Nova mensagem",
 		"Threads, 1", "engenharia-geral", "Mover canal", "Buscar no canal", "Ana Modelo, ", "polegar para cima, 3", "Elisa Rascunho, ", "Bruno Amostra, ",
-		"Mensagem", "Negrito", "Anexar", "Emoji"} {
+		"Mensagem", "Negrito", "Anexar", "Adicionar emoji"} {
 		i := last + 1 + slices.IndexFunc(all[last+1:], func(i aloud.Item) bool { return strings.HasPrefix(i.Name, name) })
 		if i == last {
 			t.Fatalf("%q isn't there, or is before what it follows", name)
