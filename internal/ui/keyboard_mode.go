@@ -155,13 +155,9 @@ func (a *App) ringKeepsUp(s input.Source) {
 	}
 }
 
-// boxRing is the ring of a checkbox or a radio at p, which its label presses as well: the
-// box has it, and not the line. It goes past the line's edge, so draw it outside.
+// boxRing is popups.BoxRing.
 func (a *App) boxRing(gtx layout.Context, b *widget.Clickable, p image.Point) {
-	if a.kbShows && gtx.Focused(b) {
-		s := gtx.Dp(theme.NativeCheckSize)
-		popups.FocusRing(gtx, a.th, image.Rectangle{Min: p, Max: p.Add(image.Pt(s, s))}, s/2)
-	}
+	popups.BoxRing(gtx, a, b, p)
 }
 
 // isTextInput is isInputElement for a focus tag: an editor's.

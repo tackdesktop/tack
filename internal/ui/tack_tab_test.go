@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/widget"
@@ -115,6 +116,51 @@ func TestTackFocusShows(t *testing.T) {
 	if len(seen) < 10 {
 		t.Errorf("Tab got to %d buttons in the dialog", len(seen))
 	}
+}
+
+// A box that is ticked has the ring itself, and not the line of its label, on every page
+// of Preferences.
+func TestTackFocusOnBoxes(t *testing.T) {
+	e, _, _ := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	dir := os.Getenv("TACK_RESIZER_SHOTS")
+	p := &prefsModal{a: e.a}
+	boxes := 0
+	lines := map[string]int{}
+	for _, tab := range p.pages() {
+		e.a.openPrefsSection(tab.id)
+		e.settle(400 * time.Millisecond)
+		seen := map[event.Tag]bool{}
+		for i := 0; i < 80; i++ {
+			e.tabKey(0)
+			c, ok := e.r.Source().FocusTag().(*widget.Clickable)
+			if ok && seen[c] {
+				break
+			}
+			if seen[c] = true; !ok {
+				continue
+			}
+			at, shown, _ := e.r.Source().AreaBounds(c)
+			for _, it := range aloud.Read(&e.r, e.size) {
+				if (it.Kind != aloud.Check && it.Kind != aloud.Choice) || shown.Empty() || !it.At.Overlaps(shown) || it.At.Dx() > at.Dx()+2 || it.At.Dy() > at.Dy()+2 {
+					continue
+				}
+				if at.Dx() > 60 {
+					lines[tab.id]++
+				}
+				if boxes++; at.Dx() > 60 && !e.a.ringAt.Empty() {
+					t.Errorf("%s: the ring of %q is its line's, %v", tab.id, it.Name, at)
+					e.shotTo(t, dir, fmt.Sprintf("box-%s-%d", tab.id, i))
+				}
+				break
+			}
+		}
+	}
+	if boxes < 20 {
+		t.Errorf("Tab got to %d boxes", boxes)
+	}
+	t.Logf("%d boxes, with a line: %v", boxes, lines)
 }
 
 // Tab in the message field goes on to the buttons, and back with Shift, as in Slack. It

@@ -621,6 +621,7 @@ func (pp *pluginsPage) row(gtx layout.Context, w int, u unifiedPlugin) layout.Di
 	// the checkbox, vertically centred like the row's align-items: center
 	at(gtx, image.Pt(cx, (h-chk)/2), image.Pt(chk, chk), func(gtx layout.Context) layout.Dimensions {
 		cb := tp.btn("en." + u.key())
+		tp.a.boxRing(gtx, cb, image.Point{})
 		d := clickArea(gtx, cb, nil, func(gtx layout.Context) layout.Dimensions {
 			return theme.NativeCheck(gtx, tp.a.th.Dark, theme.NativeCheckState{On: u.Enabled, Hover: cb.Hovered()})
 		})

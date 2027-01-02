@@ -260,6 +260,8 @@ func (p *tautPage) linkButtonW(gtx layout.Context, k, label, icon string, weight
 func (p *tautPage) checkbox(gtx layout.Context, k string, on bool) (layout.Dimensions, bool) {
 	b := p.btn(k)
 	s := gtx.Dp(16)
+	in := (s - gtx.Dp(theme.NativeCheckSize)) / 2
+	p.a.boxRing(gtx, b, image.Pt(in, in))
 	d := clickArea(gtx, b, nil, func(gtx layout.Context) layout.Dimensions {
 		// the browser's checkbox, as on Slack's own pages, centred in the
 		// 16px slot the rows lay out around
@@ -1264,6 +1266,7 @@ func (p *tautPage) checkRow(f *flow, k, label, subtext string, on, enabled bool,
 	f.put(0, func(gtx layout.Context) layout.Dimensions {
 		w := f.w
 		lx := gtx.Dp(theme.NativeCheckSize + 12)
+		p.a.boxRing(gtx, b, image.Pt(0, gtx.Dp(4)))
 		d := clickArea(gtx, b, nil, func(gtx layout.Context) layout.Dimensions {
 			fg, sub := cl.fg, cl.fg2
 			st := theme.NativeCheckState{On: on, Hover: enabled && b.Hovered()}

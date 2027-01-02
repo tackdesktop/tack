@@ -502,6 +502,7 @@ func (p *avPrefs) page(gtx layout.Context, org image.Point, cx, bw int) int {
 			if !p.loaded {
 				return draw(gtx)
 			}
+			BoxRing(gtx, p.h, &p.checks[i], image.Pt(0, (rh-dp(gtx, theme.NativeCheckSize))/2))
 			return clickBox(gtx, &p.checks[i], nil, draw)
 		})
 	}
@@ -534,6 +535,7 @@ func (p *avPrefs) focusBlock(gtx layout.Context, th *theme.Theme, pl prefsLook, 
 	avText(gtx, th, cx, y, 15, cw, "Turn on focus mode when:", true)
 	rh, cy := dp(gtx, 26), y+dp(gtx, 29)
 	at(gtx, image.Pt(cx, cy-rh/2), func(gtx layout.Context) layout.Dimensions {
+		BoxRing(gtx, p.h, &p.block, image.Pt(0, (rh-dp(gtx, theme.NativeCheckSize))/2))
 		return clickBox(gtx, &p.block, nil, func(gtx layout.Context) layout.Dimensions {
 			at(gtx, image.Pt(0, (rh-dp(gtx, theme.NativeCheckSize))/2), func(gtx layout.Context) layout.Dimensions {
 				return theme.NativeCheck(gtx, pl.dark, theme.NativeCheckState{On: on, Hover: p.block.Hovered()})

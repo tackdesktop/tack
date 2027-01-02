@@ -751,6 +751,15 @@ func FocusRing(gtx layout.Context, th *theme.Theme, r image.Rectangle, rad int) 
 	focusRing(gtx, colorsOf(th), r, rad)
 }
 
+// BoxRing is the ring of a checkbox or a radio at p, which its label presses as well: the
+// box has it, and not the line. It goes past the line's edge, so draw it outside.
+func BoxRing(gtx layout.Context, h Host, b *widget.Clickable, p image.Point) {
+	if fv, ok := h.(interface{ FocusVisible() bool }); ok && fv.FocusVisible() && gtx.Focused(b) {
+		s := dp(gtx, theme.NativeCheckSize)
+		FocusRing(gtx, h.Theme(), image.Rectangle{Min: p, Max: p.Add(image.Pt(s, s))}, s/2)
+	}
+}
+
 // FocusRingColors draws the ring with a given solid (1px) and halo (5px)
 // color.
 // Both are drawn outside r only (box-shadows), so a transparent icon
