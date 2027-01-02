@@ -11,6 +11,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -409,6 +410,9 @@ func (h hdrStack) layout(gtx layout.Context, p slackc.Props) layout.Dimensions {
 					return a.th.Label(gtx, fs, theme.Bold, fg, cnt)
 				})
 			})
+			if cnt == itoa(h.conv.NumMembers) { // what the number is of
+				aloud.Part(gtx.Ops, image.Pt(pw, btn), i18n.F("{count, plural, =1 {# member} other {# members}}", "count", h.conv.NumMembers))
+			}
 			return layout.Dimensions{Size: image.Pt(pw, btn)}
 		})
 	})

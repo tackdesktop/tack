@@ -427,6 +427,7 @@ func (s *Style) Invalidate() {
 
 // Options are per-message rendering flags.
 type Options struct {
+	Parts  bool // a screen reader finds its links, files and buttons one by one (read.go)
 	Edited bool // append "(edited)" after the last text block
 	// Stopped appends StoppedLabel's "(stopped)" where "(edited)" would go
 	// (insertMessageLabelIntoBlocks: only when the message shows no

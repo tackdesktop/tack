@@ -354,6 +354,8 @@ type target struct {
 	event *richtext.Event
 	// files are a tDownloadAll's
 	files []*richtext.File
+	// says is its name for a screen reader where no words are its own (read.go)
+	says string
 	// on is what a tExpandable sets its key to
 	on bool
 }

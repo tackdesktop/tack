@@ -7,6 +7,7 @@
 - The windows of a huddle are read: each button of the bar, the people with whether they are muted, the screens and their pages, the invitation, and the window before you join. Most of them were buttons with no name.
 - So are the players: play and pause with how long it lasts, where it is and the volume, which VoiceOver moves with its own up and down. A voice message answers the keyboard as a video does: Tab goes to it, Space plays it, the arrows move it.
 - The zoom of a photo or of a shared screen moves the same way.
+- A link, a mention, a file, a photo or a button in a message is there by itself, to be opened. Before, it was only read with the rest of the message.
 
 **Files**
 

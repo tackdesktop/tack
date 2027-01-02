@@ -215,6 +215,7 @@ func (l *lay) fileMetaWith(files []*richtext.File, wos, x, y, w int) (int, bool)
 	} else {
 		tg = l.d.addTarget(target{kind: tCollapse, key: filesLocalKey(files)}) // the View's toggle
 	}
+	l.d.targets[tg].says = toggleSaid(len(files) + wos)
 	cx := endX + l.dp(11.5) + l.dp(4)
 	cy := y + lineH/2 + l.dp(1)
 	kind, cr := bCaret, image.Rect(cx-l.dp(4), cy-l.dp(3), cx+l.dp(4), cy+l.dp(4))

@@ -100,6 +100,7 @@ func Read(w Window, size image.Point) []Item {
 		all   []words
 		at    = map[image.Rectangle]*area{}
 		owner = map[input.SemanticID]*area{}
+		said  = map[image.Rectangle]bool{} // where there is a Prose
 		turn  int
 	)
 	var walk func(n input.SemanticNode)
@@ -145,6 +146,9 @@ func Read(w Window, size image.Point) []Item {
 						a.words, a.part = []string{part}, true
 					}
 				}
+				if strings.HasPrefix(d.Label, prose) {
+					said[d.Bounds] = true
+				}
 				if (d.Label != "" && !isRow && !isOff && !isPart || d.Description != "") && !d.Bounds.Empty() {
 					all = append(all, words{d, over, turn})
 				}
@@ -165,7 +169,7 @@ func Read(w Window, size image.Point) []Item {
 		}
 	}
 	for _, a := range areas { // a person of a list, with what can be done with them at its end
-		if !a.holds || !a.clicks || a.scrolls || a.row || a.Kind == Field {
+		if !a.holds || !a.clicks || a.scrolls || a.row || a.Kind == Field || said[a.At] {
 			continue
 		}
 		tallest, widest := 0, 0

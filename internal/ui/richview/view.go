@@ -518,7 +518,8 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 	if gtx.Constraints.Min.X > size.X {
 		size.X = gtx.Constraints.Min.X
 	}
-	if aloud.On() {
+	parts := v.opts.Parts && aloud.On()
+	if aloud.On() && !parts {
 		aloud.Prose(gtx.Ops, size, string(v.d.plain))
 	}
 	// the v1/v2 remove buttons' rail sits left of the View's box
@@ -678,6 +679,10 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 		opac.Pop()
 	}
 	v.barCursors(gtx, true)
+	if parts { // over the area that takes the text's clicks, which now has others in it
+		aloud.Prose(gtx.Ops, size, string(v.d.plain))
+		v.readParts(gtx.Ops)
+	}
 	d := layout.Dimensions{Size: size}
 	if b := v.d.firstBaseline(); b >= 0 && b <= size.Y {
 		d.Baseline = size.Y - b

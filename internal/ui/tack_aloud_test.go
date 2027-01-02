@@ -68,6 +68,14 @@ func TestTackReadAloud(t *testing.T) {
 	if tab < 0 || !all[tab].Selected || !how("engenharia-geral").Selected || how("DMs, 2").Selected || !how("Início").Selected {
 		t.Error("what is open isn't told from the rest")
 	}
+	if got := how("7 membros"); got.Kind != aloud.Button {
+		t.Errorf("who is in the channel: %+v", got)
+	}
+	// a link in a message is a button of its own, and the message is still read whole
+	link := how("contoso.example/guia")
+	if said := how("Elisa Rascunho, "); link.Kind != aloud.Button || link.In != said.ID || !strings.Contains(said.Name, "Subi a nova versão do guia de componentes: contoso.example/guia") {
+		t.Errorf("the link is %+v, in %+v", link, said)
+	}
 	if got := how("vendas-geral").Name; got != "vendas-geral, Não lida" {
 		t.Errorf("a conversation with something new reads %q", got)
 	}
