@@ -13,6 +13,9 @@ import (
 	"gioui.org/gesture"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
@@ -328,7 +331,6 @@ func TestTackTabOverThePane(t *testing.T) {
 	}
 	e.frame()
 	e.frame()
-	e.a.nav.told = true
 	pane, _, _ := e.r.Source().AreaBounds(&e.a.nav.inSecondary)
 	over := map[event.Tag]bool{}
 	for _, tag := range e.r.Source().AppendFocusOrder(nil) {
@@ -339,12 +341,10 @@ func TestTackTabOverThePane(t *testing.T) {
 	if len(over) < 3 {
 		t.Fatalf("%d things are over the pane", len(over))
 	}
-	for range sectionOrder {
-		e.goKey(key.NameF6, 0)
-		tags, _ := e.tabRound(t)
-		for _, tag := range tags {
-			delete(over, tag)
-		}
+	// at once: it goes by itself before a slow machine is round
+	gtx := layout.Context{Ops: new(op.Ops), Source: e.r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(e.size)}
+	for _, s := range e.a.tabStops(gtx) {
+		delete(over, s.tag)
 	}
 	for tag := range over {
 		at, _, _ := e.r.Source().AreaBounds(tag)
