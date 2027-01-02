@@ -903,7 +903,7 @@ func (r *row) huddleInfo(rc *rowCtx) (huddleMsg, bool) {
 // layout draws the row at full width and returns its size.
 func (r *row) layout(gtx layout.Context, rc *rowCtx) layout.Dimensions {
 	d := r.layoutWhole(gtx, rc)
-	aloud.Row(gtx.Ops, d.Size)
+	aloud.RowOf(gtx.Ops, d.Size, r.ts)
 	return d
 }
 

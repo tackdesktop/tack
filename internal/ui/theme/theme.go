@@ -408,7 +408,7 @@ func (t *Theme) Editor(gtx layout.Context, e *widget.Editor, size unit.Sp, col, 
 		if e.Mask != 0 { // a password
 			text = ""
 		}
-		aloud.Written(gtx.Ops, d.Size, text, gtx.Focused(e))
+		aloud.Written(gtx.Ops, d.Size, e, text, gtx.Focused(e))
 	}
 	return d
 }

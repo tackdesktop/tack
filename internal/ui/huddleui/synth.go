@@ -27,6 +27,7 @@ var synths = map[string][]note{
 	"item_pickup":                {{hz: 700, long: .1, bend: 2}, {hz: 1400, at: .09, long: .2}},
 	"hummus":                     {{hz: 330, long: .5}, {hz: 415.3, at: .08, long: .45}},
 	"boop":                       {{hz: 392, long: .16, bend: 1.3}},
+	"bop_soft":                   {{hz: 523.3, long: .12, bend: 1.2}},
 	"boop_remix":                 {{hz: 392, long: .14, bend: 1.3}, {hz: 523.3, at: .16, long: .2, bend: 1.3}},
 	// who comes goes up, who leaves goes down
 	"you_joined_call_v2":  {{hz: 523.3, long: .2}, {hz: 784, at: .12, long: .6}},

@@ -303,6 +303,7 @@ func drawButton(gtx C, th *theme.Theme, sz image.Point, style, text string, radi
 	}
 	r := image.Rectangle{Max: sz}
 	rad := dp(gtx, radius)
+	aloud.Unusable(gtx.Ops, sz, disabled)
 	if border.A > 0 {
 		outline(gtx, r, rad, max(1, dp(gtx, 1)), border, bg)
 	} else {

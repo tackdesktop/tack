@@ -163,8 +163,8 @@ func gio_onAccessPress(h C.uintptr_t, id, second C.int) C.int {
 		return 0
 	}
 	i := slices.Index(v.ids, int(id))
-	if i < 0 || v.items[i].Disabled {
-		return 0
+	if i < 0 || v.items[i].Disabled || v.items[i].Role == AccessText && second == 0 {
+		return 0 // a text has nothing to press: a link in its middle is there by itself
 	}
 	at := v.items[i].Bounds
 	e := pointer.Event{

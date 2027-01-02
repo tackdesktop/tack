@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"time"
 
 	"gioui.org/app"
 	"gioui.org/io/input"
@@ -29,8 +30,14 @@ func (b *backend) readOut(a *App, ev core.Event) {
 		b.core.UserHidden(m.User) || !b.core.PrefBool("a11y_dm_read_out", true) {
 		return
 	}
-	at := a.router.Current()
-	if _, other := a.selectedTab(ev.Channel); other || at.Channel() != ev.Channel || noteHiddenReply(m) && at.Thread() != m.ThreadTS {
+	if time.Since(tsTime(m.TS)) > 10*time.Minute {
+		return // from while the computer slept: they would be read one after the other
+	}
+	if noteHiddenReply(m) {
+		if !noteThreadOnScreen(a, ev.Channel, m.ThreadTS, nil) {
+			return
+		}
+	} else if _, other := a.selectedTab(ev.Channel); other || a.router.Current().Channel() != ev.Channel {
 		return
 	}
 	text := notifyText(noteNames{b.core.S, b}, m, b.noteSpanText)
@@ -49,6 +56,7 @@ func accessItems(q *input.Router, size image.Point) []app.AccessItem {
 		out[i] = app.AccessItem{
 			Role: roles[it.Kind], Name: it.Name, Help: it.Help, Value: it.Value, Bounds: it.At,
 			On: it.On, Selected: it.Selected, Disabled: it.Off, Focused: it.Focused,
+			Key: it.ID, In: it.In,
 		}
 	}
 	return out

@@ -298,10 +298,8 @@ func (a *App) focusButton(gtx layout.Context, org image.Point, cs int) {
 				star(6, 1, .2)
 				ost.Pop()
 			}
-			if active {
-				aloud.Hint(gtx.Ops, image.Pt(cs, cs), i18n.L("Focus mode"))
-				aloud.Current(gtx.Ops, image.Pt(cs, cs), true)
-			}
+			aloud.Hint(gtx.Ops, image.Pt(cs, cs), i18n.L("Focus mode"))
+			aloud.Current(gtx.Ops, image.Pt(cs, cs), active)
 			return layout.Dimensions{Size: image.Pt(cs, cs)}
 		})
 		ts.Pop()

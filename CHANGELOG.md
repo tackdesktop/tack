@@ -5,6 +5,7 @@
 **Screen readers**
 
 - VoiceOver reads Tack on the Mac. It found one empty window. Each message is read whole, with who wrote it, when, and the reactions by name; each button says what it does, also those that are only an icon, and if it is ticked or open; a conversation says if it is unread; the message field says what is written in it. What a dialog covers isn't read.
+- It goes where the keys go: the message, the conversation in the sidebar, the result of a search, the suggestion or the line of a menu that the arrows are on. A person or a file in a list can be pressed, and so can the buttons beside it.
 - A message that arrives in the conversation on the screen is read by itself, and so are the short notices at the bottom of the window. Preferences > Accessibility turns the first off.
 - All this is new, and was checked with what the Mac is told for VoiceOver, not yet by somebody who uses it: tell us how it goes.
 

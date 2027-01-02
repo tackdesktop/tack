@@ -40,6 +40,12 @@ static int pressAccess(GioAccessItem *it, int second) {
 	}
 	return [view.window convertRectToScreen:[view convertRect:r toView:nil]];
 }
+- (BOOL)isAccessibilitySelectorAllowed:(SEL)what {
+	if (what == @selector(accessibilityPerformPress) && [self.accessibilityRole isEqualToString:NSAccessibilityStaticTextRole]) {
+		return NO;
+	}
+	return [super isAccessibilitySelectorAllowed:what];
+}
 - (BOOL)accessibilityPerformPress {
 	return pressAccess(self, 0) != 0;
 }
@@ -107,7 +113,7 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 		NSMutableDictionary *had = accessItems(view);
 		NSMutableDictionary *now = [NSMutableDictionary dictionaryWithCapacity:n];
 		NSMutableArray *list = [NSMutableArray arrayWithCapacity:n];
-		GioAccessItem *written = nil;
+		GioAccessItem *written = nil, *renamed = nil;
 		id before = gio_accessFocused(view);
 		BOOL same = had != nil && had.count == (NSUInteger)n;
 		for (int i = 0; i < n; i++) {
@@ -141,6 +147,9 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 			if (s->role == 0) { // a text is what it says
 				it.accessibilityValue = name;
 			} else {
+				if (it.accessibilityLabel != nil && ![it.accessibilityLabel isEqualToString:name ?: @""]) {
+					renamed = it;
+				}
 				it.accessibilityLabel = name;
 				id says = nil; // a button has none
 				if (s->role == 2) {
@@ -165,6 +174,9 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 		objc_setAssociatedObject(view, &accessListKey, list, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 		if (!same) {
 			NSAccessibilityPostNotification(view, NSAccessibilityLayoutChangedNotification);
+		}
+		if (renamed != nil) { // "Mute" that is now "Unmute"
+			NSAccessibilityPostNotification(renamed, NSAccessibilityTitleChangedNotification);
 		}
 		if (written != nil) {
 			NSAccessibilityPostNotification(written, NSAccessibilityValueChangedNotification);

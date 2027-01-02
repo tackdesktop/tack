@@ -3636,8 +3636,10 @@ one view with nothing in it. After each frame, while VoiceOver is at work
 (`NSWorkspace.voiceOverEnabled`, followed), the program says what is in the
 window, and each thing is an `NSAccessibilityElement` under the view. It keeps
 its element from frame to frame (`accessIDs`), which is where the reader's
-cursor is. A press clicks the middle of it, through the same pointer events as
-the mouse's.
+cursor is: by its `Key`, else by its name among what is `In` the same row, so that
+a button of one message never becomes the next one's as the list goes up. A press
+clicks the middle of it, through the same pointer events as the mouse's; a text
+takes none. Of what is focused, a row or a suggestion goes before the field.
 
 `SemanticHit` is for what the tree doesn't say: how much of an area shows, and
 whether something drawn after it, as a dialog, takes its presses.

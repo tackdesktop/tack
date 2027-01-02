@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -32,7 +33,13 @@ func TestOwnSounds(t *testing.T) {
 		}
 		seen[k] = pref
 	}
-	if n := len(synth("anything-else.mp3")); n < 2*48000 {
+	ring := synth("anything-else.mp3")
+	for _, f := range []string{reactedSound, youJoinedSound, youLeftSound, theyJoinedSound, theyLeftSound} {
+		if slices.Equal(synth(f), ring) {
+			t.Errorf("%s rings as a call", f)
+		}
+	}
+	if n := len(ring); n < 2*48000 {
 		t.Errorf("a ring of %d samples", n)
 	}
 }

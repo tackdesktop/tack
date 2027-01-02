@@ -1296,6 +1296,7 @@ func (s *actStatus) inputNative(gtx layout.Context, th *theme.Theme, cl *Colors)
 	s.emojiRect = image.Rectangle{Min: bp, Max: bp.Add(image.Pt(bs, bs))}
 	at(gtx, bp, func(gtx layout.Context) layout.Dimensions {
 		return clickBox(gtx, &s.emojiBtn, func(gtx layout.Context, sz image.Point, hovered bool) {
+			aloud.Stands(gtx.Ops, sz, i18n.L("Emoji"))
 			if hovered {
 				rrect(gtx, image.Rectangle{Max: sz}, dp(gtx, 4), cl.BgHover)
 			}

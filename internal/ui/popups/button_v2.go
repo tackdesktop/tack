@@ -9,6 +9,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 
 	"github.com/some-du6e/clack/internal/i18n"
@@ -111,6 +112,7 @@ func buttonV2Grp(gtx layout.Context, th *theme.Theme, c *widget.Clickable, kind 
 		st := clip.Rect(r).Push(gtx.Ops)
 		cur.Add(gtx.Ops)
 		st.Pop()
+		aloud.Unusable(gtx.Ops, sz, kind == BtnDisabled)
 		return layout.Dimensions{Size: sz}
 	}
 	if kind == BtnDisabled {

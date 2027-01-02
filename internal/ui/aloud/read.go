@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"image"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gioui.org/io/input"
@@ -17,10 +18,12 @@ type Item struct {
 	Help     string // what its hint adds to that
 	Value    string // what is written in a field
 	At       image.Rectangle
-	On       bool // a Check or a Choice: it is ticked
-	Selected bool // it is of what is open
-	Off      bool // it can't be used now
-	Focused  bool // it is the field being typed in, or what the keys are on
+	On       bool   // a Check or a Choice: it is ticked
+	Selected bool   // it is of what is open
+	Off      bool   // it can't be used now
+	Focused  bool   // it is the field being typed in, or what the keys are on
+	ID       string // a RowOf's
+	In       string // the Row it is in: its ID, or its name
 }
 
 // Kind is what an Item is.
@@ -37,6 +40,7 @@ const (
 type turned struct {
 	Item
 	turn int
+	of   *area // what it is of a row, if it is
 }
 
 // Window is what Read asks of Gio's router.
@@ -62,6 +66,7 @@ type area struct {
 	icon            string
 	lines           []word // a row's
 	turn            int    // when it was drawn
+	field           int    // its number, where things are written
 }
 
 type word struct {
@@ -98,26 +103,29 @@ func Read(w Window, size image.Point) []Item {
 		for _, c := range n.Children {
 			turn++
 			d := c.Desc
+			id, isRow := strings.CutPrefix(d.Label, row)
+			isOff := d.Label == off
 			if d.Gestures != 0 || d.Label != "" || d.Description != "" {
 				var over []input.SemanticID
 				d.Bounds, over = w.SemanticHit(c, window)
-				if (d.Gestures != 0 || d.Label == row) && !d.Bounds.Empty() && len(over) == 0 {
+				if (d.Gestures != 0 || isRow || isOff) && !d.Bounds.Empty() && len(over) == 0 {
 					a := at[d.Bounds]
 					if a == nil {
 						a = &area{Item: Item{Kind: Button, At: d.Bounds}, turn: turn}
 						at[d.Bounds], areas = a, append(areas, a)
 					}
 					owner[c.ID] = a
-					a.row = a.row || d.Label == row
-					a.clicks = a.clicks || d.Gestures&input.ClickGesture != 0
+					a.row = a.row || isRow
+					a.ID = cmp.Or(a.ID, id)
+					a.clicks = a.clicks || isOff || d.Gestures&input.ClickGesture != 0
 					a.scrolls = a.scrolls || d.Gestures&input.ScrollGesture != 0
 					if d.Class == semantic.Editor {
 						a.Kind = Field
 					}
 					a.Selected = a.Selected || d.Selected
-					a.Off = a.Off || d.Disabled
+					a.Off = a.Off || isOff || d.Disabled
 				}
-				if (d.Label != "" && d.Label != row || d.Description != "") && !d.Bounds.Empty() {
+				if (d.Label != "" && !isRow && !isOff || d.Description != "") && !d.Bounds.Empty() {
 					all = append(all, words{d, over, turn})
 				}
 			}
@@ -126,32 +134,37 @@ func Read(w Window, size image.Point) []Item {
 	}
 	walk(tree[0])
 
-	for _, a := range areas {
-		a.holds = slices.ContainsFunc(areas, func(b *area) bool {
-			return b != a && b.At.In(a.At) && b.Kind != Field
-		})
+	small := slices.Clone(areas) // the smallest first
+	slices.SortStableFunc(small, func(a, b *area) int { return cmp.Compare(much(a.At), much(b.At)) })
+	for i, a := range small {
+		for _, b := range small[:i] {
+			if b.At.In(a.At) && b.Kind != Field {
+				a.holds = true
+				break
+			}
+		}
 	}
 	for _, a := range areas { // a person of a list, with what can be done with them at its end
 		if !a.holds || !a.clicks || a.scrolls || a.row || a.Kind == Field {
 			continue
 		}
-		tallest := 0
+		tallest, widest := 0, 0
 		for _, b := range areas {
-			if b != a && b.clicks && b.At.In(a.At) {
-				tallest = max(tallest, b.At.Dy())
+			if b != a && b.At.In(a.At) {
+				tallest, widest = max(tallest, b.At.Dy()), max(widest, b.At.Dx())
 			}
 		}
-		if a.At.Dy() < 3*tallest {
+		if a.At.Dy() < 3*tallest && 2*widest < a.At.Dx() { // a list has rows as wide as it is
 			a.row, a.line = true, true
 		}
 	}
-	smallest := func(p image.Point, ok func(*area) bool) (best *area) {
-		for _, a := range areas {
-			if p.In(a.At) && ok(a) && (best == nil || much(a.At) < much(best.At)) {
-				best = a
+	smallest := func(p image.Point, ok func(*area) bool) *area {
+		for _, a := range small {
+			if p.In(a.At) && ok(a) {
+				return a
 			}
 		}
-		return best
+		return nil
 	}
 	var out []turned
 	var texts []image.Rectangle
@@ -161,7 +174,10 @@ func Read(w Window, size image.Point) []Item {
 	for _, n := range all {
 		if text, is := strings.CutPrefix(n.Label, field); is {
 			if f := smallest(middle(n.Bounds), func(a *area) bool { return a.Kind == Field }); f != nil && len(n.over) == 0 {
-				f.Focused, f.Value = text[0] == '1', text[1:]
+				f.Focused = text[0] == '1'
+				var n string
+				n, f.Value, _ = strings.Cut(text[1:], field)
+				f.field, _ = strconv.Atoi(n)
 			}
 			continue
 		}
@@ -225,7 +241,7 @@ func Read(w Window, size image.Point) []Item {
 		switch {
 		case of == nil && n.Label != "" && r != nil:
 		case of == nil && n.Label != "":
-			out = append(out, turned{Item{Kind: Text, Name: n.Label, At: n.Bounds}, n.turn})
+			out = append(out, turned{Item{Kind: Text, Name: n.Label, At: n.Bounds}, n.turn, nil})
 		case of == nil:
 		case n.Label == "":
 			of.Help = n.Description
@@ -251,6 +267,9 @@ func Read(w Window, size image.Point) []Item {
 		default:
 			slices.SortStableFunc(a.words, func(x, y string) int { return cmp.Compare(count(x), count(y)) })
 		}
+		if a.Kind == Field && a.Help != "" { // what it is for, not what is offered in it
+			a.words = nil
+		}
 		if a.Kind == Field { // its placeholder, whole and in the pieces it is drawn in
 			long := slices.MaxFunc(append(a.words, ""), func(x, y string) int { return cmp.Compare(len(x), len(y)) })
 			a.words = slices.DeleteFunc(a.words, func(s string) bool { return s != long && strings.Contains(long, s) })
@@ -267,11 +286,20 @@ func Read(w Window, size image.Point) []Item {
 		if a.Name != "" {
 			a.Name = strings.Join(append([]string{a.Name}, a.also...), ", ")
 		}
-		if a.Kind == Field && a.Name == "" {
-			a.Name, out = beside(a.At, out)
+		if a.Kind == Field {
+			if a.Name == "" {
+				a.Name, out = beside(a.At, out)
+			}
+			a.Name = fields.called(a.field, a.Name, a.Value == "")
 		}
 		if a.Name != "" || a.Kind == Field || Nameless && !a.row && !inText(a.At) && min(a.At.Dx(), a.At.Dy()) >= slimmest {
-			out = append(out, turned{a.Item, a.turn})
+			r := smallest(middle(a.At), func(r *area) bool { return r.row && r != a && a.At.In(r.At) })
+			out = append(out, turned{a.Item, a.turn, r})
+		}
+	}
+	for i, it := range out {
+		if it.of != nil {
+			out[i].In = cmp.Or(it.of.ID, it.of.Name)
 		}
 	}
 	slices.SortStableFunc(out, func(a, b turned) int {

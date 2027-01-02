@@ -9,6 +9,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 )
@@ -53,6 +54,11 @@ func button(ops *op.Ops, w, h int, f func()) {
 	if f != nil {
 		f()
 	}
+}
+
+// editor is a field to write in.
+func editor(ops *op.Ops, w, h int) {
+	button(ops, w, h, func() { semantic.Editor.Add(ops) })
 }
 
 // cover takes the clicks of an area and has no words, as the card of a menu does.
@@ -168,6 +174,37 @@ func TestRead(t *testing.T) {
 			})
 		})
 	})
+	// a field is called what its placeholder said, also when there is something in it
+	var search, other struct{ text string }
+	field := func(text string) string {
+		for _, it := range window(t, func(ops *op.Ops) {
+			if text == "" {
+				Say(ops, image.Pt(80, 18), "Buscar pessoas")
+			}
+			editor(ops, 200, 18)
+			Written(ops, image.Pt(200, 18), &search, text, true)
+			at(ops, 0, 50, func() {
+				editor(ops, 200, 18)
+				Written(ops, image.Pt(200, 18), &other, "x", false)
+			})
+		}) {
+			if it.Kind == Field && it.Focused {
+				return it.Name + "=" + it.Value
+			}
+		}
+		return ""
+	}
+	if a, b := field(""), field("ana"); a != "Buscar pessoas=" || b != "Buscar pessoas=ana" {
+		t.Errorf("the field is %q, and then %q", a, b)
+	}
+	// one that can't be used now
+	dim := window(t, func(ops *op.Ops) {
+		Say(ops, image.Pt(80, 18), "Compartilhar")
+		Unusable(ops, image.Pt(100, 36), true)
+	})
+	if len(dim) != 1 || dim[0].Name != "Compartilhar" || dim[0].Kind != Button || !dim[0].Off {
+		t.Errorf("a button that is off: %+v", dim)
+	}
 	// a row that is a button, with buttons in it
 	list := window(t, func(ops *op.Ops) {
 		button(ops, 400, 40, func() {
@@ -180,6 +217,16 @@ func TestRead(t *testing.T) {
 	})
 	if len(list) != 2 || list[0].Name != "Ana Modelo" || list[0].Kind != Button || !list[0].Focused || list[1].Name != "Perfil" || list[1].Focused {
 		t.Errorf("a row with a button: %+v", list)
+	}
+	// and a card with a list of one in it isn't a row
+	card := window(t, func(ops *op.Ops) {
+		button(ops, 400, 80, func() {
+			at(ops, 5, 5, func() { button(ops, 390, 32, func() { Say(ops, image.Pt(80, 18), "Ana Modelo") }) })
+			at(ops, 5, 50, func() { Say(ops, image.Pt(80, 18), "esc para fechar") })
+		})
+	})
+	if len(card) != 2 || card[0].Name != "Ana Modelo" || card[0].Kind != Button || card[1].Kind != Text {
+		t.Errorf("a card with a list: %+v", card)
 	}
 	if len(all) != 3 || !all[0].Focused || all[1].Focused || !all[2].Focused {
 		t.Errorf("where the keys are: %+v", all)

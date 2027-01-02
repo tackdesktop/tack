@@ -1938,6 +1938,7 @@ func (p *SearchPopover) layoutEditor(gtx layout.Context, th *theme.Theme, cl *Co
 	p.pillPointer(gtx)
 	p.ed.SetSpans(p.tokenSpans(gtx)) // the pills' space and bold values
 	d := th.Editor(gtx, &p.ed, unit.Sp(15), cl.Fg, sel)
+	aloud.Hint(gtx.Ops, d.Size, searchHint(p.h))
 	if len(p.tokens) > 0 {
 		p.drawPills(gtx, th, cl) // after the layout: this frame's regions
 	}

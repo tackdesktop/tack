@@ -30,6 +30,7 @@ import (
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -922,6 +923,7 @@ func (lb *Lightbox) zoomControls(gtx layout.Context, btn func(int, *widget.Click
 	func() {
 		defer op.Offset(sr.Min).Push(gtx.Ops).Pop()
 		lbArea(gtx, image.Rectangle{Max: sr.Size()}, &lb.sliderTag, pointer.CursorPointer)
+		aloud.Stands(gtx.Ops, sr.Size(), i18n.L("Zoom"))
 	}()
 	x += sw
 	btn(x, &lb.inBtn, "plus", &lb.tips[2], nsViewer.T("Zoom in"), "+")

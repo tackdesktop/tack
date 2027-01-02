@@ -1588,6 +1588,7 @@ func (d *Directories) personCard(gtx C, u core.User, w, h int) D {
 			)
 		})
 		border(gtx, card, rad, max(1, gtx.Dp(1)), dirRing(&d.base, d.p.ReadFill))
+		aloud.Stands(gtx.Ops, card.Max, displayName(u)) // its name is cut where the page ends
 		return D{Size: card.Max}
 	})
 }
@@ -2020,6 +2021,7 @@ func dirSplitBtn(b *base, gtx C, main, caret *widget.Clickable, label string, me
 		return b.label(gtx, 15, wBold, b.p.Text, label)
 	})
 	part(caret, mw, cw, clip.RRect{Rect: image.Rect(0, 0, cw, h), NE: rad, SE: rad}, func(gtx C) D {
+		aloud.Stands(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), i18n.L("More options"))
 		return b.icon(gtx, "caret-down", 16, b.p.Sec)
 	})
 	if menu != nil {

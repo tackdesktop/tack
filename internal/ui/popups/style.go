@@ -864,6 +864,7 @@ func buttonNative(gtx layout.Context, th *theme.Theme, st slackc.Styled, c *widg
 		if kind != BtnDisabled {
 			pointerCursor(gtx, sz)
 		}
+		aloud.Unusable(gtx.Ops, sz, kind == BtnDisabled)
 		return layout.Dimensions{Size: sz}
 	}
 	if kind == BtnDisabled {

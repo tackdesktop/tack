@@ -31,6 +31,8 @@ type AccessItem struct {
 	Selected bool
 	Disabled bool
 	Focused  bool
+	Key      string // what it is, wherever it goes and whatever it says; "" if its name tells
+	In       string // the row it is in: what is of one row never becomes what is of another
 }
 
 // Access reads what is in a window of size from its router, in the order it is
@@ -66,31 +68,41 @@ var announce func(text string)
 var accessFrame func(w *Window, size image.Point)
 
 // accessIDs gives each of now's items the number it had in before: the one of
-// the same name, in order, else the one in its place. A reader stays where it is
-// when something else in the window changes.
+// its key, else of the same name in the same row, in order, else the one in its
+// place. A reader stays where it is when something else in the window changes, and
+// never finds itself on another row's button of the same name.
 func accessIDs(before []AccessItem, ids []int, now []AccessItem, next *int) []int {
 	type name struct {
-		role AccessRole
-		name string
+		role    AccessRole
+		in, key string
+		name    string
 	}
 	type place struct {
-		role AccessRole
-		at   image.Rectangle
+		role    AccessRole
+		in, key string
+		at      image.Rectangle
 	}
+	nameOf := func(it AccessItem) name {
+		if it.Key != "" {
+			return name{it.Role, it.In, it.Key, ""}
+		}
+		return name{it.Role, it.In, "", it.Name}
+	}
+	placeOf := func(it AccessItem) place { return place{it.Role, it.In, it.Key, it.Bounds} }
 	named, placed := map[name][]int{}, map[place]int{}
 	for i, it := range before {
-		named[name{it.Role, it.Name}] = append(named[name{it.Role, it.Name}], i)
-		placed[place{it.Role, it.Bounds}] = i
+		named[nameOf(it)] = append(named[nameOf(it)], i)
+		placed[placeOf(it)] = i
 	}
 	out, used := make([]int, len(now)), make([]bool, len(before))
 	take := func(i, old int) { out[i], used[old] = ids[old], true }
 	for i, it := range now {
-		if old, ok := placed[place{it.Role, it.Bounds}]; ok && before[old].Name == it.Name && !used[old] {
+		if old, ok := placed[placeOf(it)]; ok && before[old].Name == it.Name && !used[old] {
 			take(i, old)
 		}
 	}
 	for i, it := range now {
-		k := name{it.Role, it.Name}
+		k := nameOf(it)
 		for out[i] == 0 && len(named[k]) > 0 {
 			old := named[k][0]
 			named[k] = named[k][1:]
@@ -103,7 +115,7 @@ func accessIDs(before []AccessItem, ids []int, now []AccessItem, next *int) []in
 		if out[i] != 0 {
 			continue
 		}
-		if old, ok := placed[place{it.Role, it.Bounds}]; ok && !used[old] {
+		if old, ok := placed[placeOf(it)]; ok && !used[old] {
 			take(i, old)
 			continue
 		}

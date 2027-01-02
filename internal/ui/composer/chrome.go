@@ -1557,9 +1557,11 @@ func (c *chrome) layoutSend(gtx layout.Context, p *crPal, st *chromeState) layou
 		c.hit(gtx, crSchedule, rc, en)
 	}
 	if aloud.On() {
+		aloud.Unusable(gtx.Ops, rs.Size(), !en)
 		aloud.Stands(gtx.Ops, rs.Size(), draftsNS.T("Send now"))
 		if sched {
 			t := op.Offset(rc.Min).Push(gtx.Ops)
+			aloud.Unusable(gtx.Ops, rc.Size(), !en)
 			aloud.Stands(gtx.Ops, rc.Size(), draftsNS.T("Schedule for later"))
 			t.Pop()
 		}

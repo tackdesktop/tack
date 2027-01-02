@@ -99,6 +99,15 @@ func TestMacReadAloud(t *testing.T) {
 	field := find("the message field", func(it cocoatest.Access) bool {
 		return it.Role == "AXTextArea" && strings.HasPrefix(it.Label, "Message ")
 	})
+	text := find("a text", func(it cocoatest.Access) bool { return it.Role == "AXStaticText" })
+	took := false
+	onMain(func() { took = cocoatest.PressAccess(view, text) })
+	if took {
+		t.Errorf("a text was pressed: %+v", read()[text])
+	}
+	field = find("the message field", func(it cocoatest.Access) bool {
+		return it.Role == "AXTextArea" && strings.HasPrefix(it.Label, "Message ")
+	})
 	press(field)
 	find("the message field, being typed in", func(it cocoatest.Access) bool {
 		return it.Role == "AXTextArea" && it.Focused && strings.HasPrefix(it.Label, "Message ")

@@ -29,6 +29,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
+	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
 )
 
 // Somebody who clicks, types and scrolls anywhere, for as long as it is told to, looking for
@@ -352,6 +353,12 @@ func (m *monkey) turns() {
 	case 0:
 		m.e.size = monkeySizes[m.rnd.IntN(len(monkeySizes))]
 		m.did("the window is %v", m.e.size)
+		if m.e.gpu != nil { // what it is drawn in has a size too
+			if w, err := pixeltest.NewWindow(m.e.size.X, m.e.size.Y); err == nil {
+				m.e.gpu.Release()
+				m.e.gpu = w
+			}
+		}
 	case 1:
 		m.did("dark: %v", !a.th.Dark)
 		a.ToggleDark()
@@ -472,7 +479,6 @@ func (m *monkey) switching() bool {
 	})
 }
 
-// looks reads what was drawn.
 // hearing looks at what a screen reader is told of the window.
 func (m *monkey) hearing() {
 	since := time.Now()
@@ -493,7 +499,8 @@ func (m *monkey) hearing() {
 	}
 	seen := map[aloud.Item]bool{}
 	for _, it := range all {
-		if it.Name == "" {
+		holds := func(f aloud.Item) bool { return f.Kind == aloud.Field && f.At.In(it.At) && f.At != it.At }
+		if it.Name == "" && it.At.Dx() > 14 && !slices.ContainsFunc(all, holds) { // not a scrollbar, nor the box of a field
 			m.find(fmt.Sprintf("aloud: no words for %dx%d, in %s", it.At.Dx(), it.At.Dy(), where), fmt.Sprint(it.At), 0)
 		}
 		if seen[it] {
@@ -503,6 +510,7 @@ func (m *monkey) hearing() {
 	}
 }
 
+// looks reads what was drawn.
 func (m *monkey) looks() {
 	if aloud.On() {
 		m.hearing()

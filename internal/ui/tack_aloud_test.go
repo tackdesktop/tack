@@ -106,6 +106,17 @@ func TestTackReadAloud(t *testing.T) {
 	e.a.Toast("Link copied")
 	hears(i18n.L("Link copied"))
 
+	send := func() (it aloud.Item) {
+		all = read()
+		if i := slices.IndexFunc(all, func(it aloud.Item) bool { return it.Name == i18n.L("Send now") }); i >= 0 {
+			it = all[i]
+		}
+		return it
+	}
+	if it := send(); !it.Off || it.Kind != aloud.Button {
+		t.Errorf("with nothing written, the button that sends is %+v", it)
+	}
+
 	// the keys: the message they are on, a suggestion, a choice of a menu
 	reached := func() string {
 		all = read()
@@ -167,12 +178,18 @@ func TestTackReadAloud(t *testing.T) {
 	if got := reached(); got == "" {
 		t.Errorf("no result of the search is where the keys are: %+v", all)
 	}
+	if i := slices.IndexFunc(all, func(it aloud.Item) bool { return it.Kind == aloud.Field }); i < 0 || !strings.HasPrefix(all[i].Name, "Busque ") {
+		t.Errorf("the search field isn't called what it is: %+v", all)
+	}
 	e.press(key.NameEscape, 0)
 	e.press(key.NameEscape, 0)
 	e.a.convos[ids["engenharia-geral"]+"/"].comp.Focus()
 	e.settle(300 * time.Millisecond)
 
 	e.typeText("quase lá")
+	if it := send(); it.Off || it.Kind != aloud.Button {
+		t.Errorf("with something written, the button that sends is %+v", it)
+	}
 	all = read()
 	i := slices.IndexFunc(all, func(i aloud.Item) bool { return i.Focused })
 	if i < 0 || all[i].Value != "quase lá" || !strings.Contains(all[i].Name, "engenharia-geral") {

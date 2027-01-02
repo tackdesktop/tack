@@ -19,6 +19,7 @@ import (
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -280,6 +281,7 @@ func (f *actForward) drawCaret(gtx layout.Context, th *theme.Theme, c *widget.Cl
 		if kind != BtnDisabled {
 			pointerCursor(gtx, sz)
 		}
+		aloud.Unusable(gtx.Ops, sz, kind == BtnDisabled)
 		return layout.Dimensions{Size: sz}
 	}
 	if kind == BtnDisabled {

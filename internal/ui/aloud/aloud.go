@@ -8,8 +8,10 @@ package aloud
 
 import (
 	"image"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"weak"
 
 	"gioui.org/io/semantic"
 	"gioui.org/op"
@@ -50,10 +52,7 @@ func Say(ops *op.Ops, sz image.Point, what string) {
 	if !On() {
 		return
 	}
-	if what != row {
-		what = strings.TrimSpace(what)
-	}
-	if what != "" {
+	if what = strings.TrimSpace(what); what != "" {
 		defer clip.Rect{Max: sz}.Push(ops).Pop()
 		semantic.LabelOp(what).Add(ops)
 	}
@@ -65,15 +64,17 @@ const row = "\x1e"
 // field is before what is written in a field, "1" first in the one being typed in.
 const field = "\x1d"
 
-// Written tells what is written in the field of size sz at the current origin.
-func Written(ops *op.Ops, sz image.Point, text string, focused bool) {
+// Written tells what is written in the field of size sz at the current origin. of is
+// the editor: the name that its placeholder gives it is still its name once the
+// placeholder is gone.
+func Written[T any](ops *op.Ops, sz image.Point, of *T, text string, focused bool) {
 	if On() {
 		at := "0"
 		if focused {
 			at = "1"
 		}
 		defer clip.Rect{Max: sz}.Push(ops).Pop()
-		semantic.LabelOp(field + at + text).Add(ops)
+		semantic.LabelOp(field + at + strconv.Itoa(fields.number(weak.Make(of))) + field + text).Add(ops)
 	}
 }
 
@@ -83,6 +84,9 @@ const prose = "\x1f"
 
 // Prose is Say for such a text.
 func Prose(ops *op.Ops, sz image.Point, what string) {
+	if !On() {
+		return
+	}
 	if what = strings.TrimSpace(what); what != "" {
 		Say(ops, sz, prose+what)
 	}
@@ -91,13 +95,26 @@ func Prose(ops *op.Ops, sz image.Point, what string) {
 // Row has all that was drawn in the area of size sz at the current origin read
 // together: a message, with who wrote it and when. What can be clicked in it is
 // there on its own too.
-func Row(ops *op.Ops, sz image.Point) { Say(ops, sz, row) }
+func Row(ops *op.Ops, sz image.Point) { RowOf(ops, sz, "") }
+
+// RowOf is Row for what has an id of its own: the reader knows it by that when the
+// list goes up and its words change.
+func RowOf(ops *op.Ops, sz image.Point, id string) {
+	if On() {
+		defer clip.Rect{Max: sz}.Push(ops).Pop()
+		semantic.LabelOp(row + id).Add(ops)
+	}
+}
 
 // also is before words that are read after the button's own.
 const also = "\x1a"
 
 // Also is Say for what there is to tell about a button besides its name.
-func Also(ops *op.Ops, sz image.Point, what string) { Say(ops, sz, also+what) }
+func Also(ops *op.Ops, sz image.Point, what string) {
+	if On() {
+		Say(ops, sz, also+what)
+	}
+}
 
 // state is before how a button is: what kind it is, then "1" where it is on.
 const state = "\x1b"
@@ -125,10 +142,24 @@ func Reached(ops *op.Ops, sz image.Point, on bool) {
 }
 
 func tell(ops *op.Ops, sz image.Point, what string, on bool) {
+	if !On() {
+		return
+	}
 	if on {
 		what += "1"
 	}
 	Say(ops, sz, state+what)
+}
+
+// off is the label of a button that can't be used now.
+const off = "\x19"
+
+// Unusable has what is drawn in the area read as a button that can't be used now,
+// which is why it takes no clicks.
+func Unusable(ops *op.Ops, sz image.Point, now bool) {
+	if now {
+		Say(ops, sz, off)
+	}
 }
 
 // Hint is Say for what an area does, read where it has no words of its own.
