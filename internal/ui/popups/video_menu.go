@@ -6,7 +6,9 @@ import (
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/videoplayer"
 )
 
 // NewVideoActionsMenu is a message video's More actions: Slack's
@@ -33,6 +35,28 @@ func NewVideoActionsMenu(h Host, btn image.Rectangle, m core.Message, f *richtex
 // the menu closes (frPc's onPopoverClose: the player's overlay stays
 // active while it's open).
 func NewVideoActionsMenuClosing(h Host, btn image.Rectangle, m core.Message, f *richtext.File, inThread bool, onClose func()) *Menu {
+	return videoActionsMenu(h, btn, m, f, inThread, onClose)
+}
+
+// SpeedItems are a player's speeds as menu rows, the one in force marked.
+func SpeedItems(m videoplayer.SpeedMenu, radio bool) []MenuItem {
+	items := make([]MenuItem, len(m.Labels))
+	for i, l := range m.Labels {
+		items[i] = MenuItem{Label: l, Checked: i == m.Selected, Radio: radio, Do: func() { m.Pick(i) }}
+	}
+	return items
+}
+
+// SpeedItem is "Playback speed", with the one in force and the others beside it.
+func SpeedItem(m videoplayer.SpeedMenu) MenuItem {
+	it := MenuItem{Key: "playback-speed", Label: i18n.T("stories_av", "Playback speed"), Sub: SpeedItems(m, true)}
+	if m.Selected < len(m.Labels) {
+		it.Right = m.Labels[m.Selected]
+	}
+	return it
+}
+
+func videoActionsMenu(h Host, btn image.Rectangle, m core.Message, f *richtext.File, inThread bool, onClose func(), first ...MenuItem) *Menu {
 	var items []MenuItem
 	group := func(g ...MenuItem) {
 		var keep []MenuItem
@@ -49,6 +73,7 @@ func NewVideoActionsMenuClosing(h Host, btn image.Rectangle, m core.Message, f *
 		}
 		items = append(items, keep...)
 	}
+	group(first...)
 	var download, share, copyLink MenuItem
 	if f.URL != "" || f.Download != "" {
 		download = MenuItem{Label: "Download", Do: func() { DownloadFile(h, videoDownload(f)) }}.In(nsFile)

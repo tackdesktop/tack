@@ -74,10 +74,12 @@ type Env struct {
 	// TeamPref is a team pref as Slack sent it (the audio player's
 	// transcript button reads allow_media_transcriptions).
 	TeamPref func(name string) (json.RawMessage, bool)
-	// SpeedMenu opens MediaPlaybackSpeedControl's options (labels, the
-	// selected one) at anchor (window coordinates); pick gets the one
-	// chosen.
-	SpeedMenu func(anchor image.Rectangle, labels []string, selected int, pick func(i int))
+	// SpeedMenu opens MediaPlaybackSpeedControl's options at anchor (window
+	// coordinates); closed, when set, runs once it closes.
+	SpeedMenu func(anchor image.Rectangle, m SpeedMenu, closed func())
+	// SettingsMenu opens VideoPlaybackSettingsButton's menu at anchor: the
+	// speeds, and Mute or Unmute when mute is set.
+	SettingsMenu func(anchor image.Rectangle, m SpeedMenu, mute func(), muted bool, closed func())
 }
 
 // RowHost is what a message gives its tiles: the file actions (the
@@ -294,6 +296,7 @@ type tile struct {
 	applied bool
 	appMute bool
 	appVol  float64
+	appRate float64
 	// viewer: the media viewer's player (viewer.go), which never loops;
 	// startAt is the caller's time for it (Expand's), 0 for the file's
 	viewer  bool
@@ -777,6 +780,13 @@ func (c *Controller) applyLocked(t *tile) {
 		t.h.SetVolume(c.vol)
 		t.appVol = c.vol
 	}
+	if !t.applied {
+		t.appRate = 1
+	}
+	if v := c.prefSpeedLocked(); t.appRate != v {
+		t.h.SetRate(v)
+		t.appRate = v
+	}
 	t.applied = true
 }
 
@@ -858,7 +868,10 @@ type State struct {
 	// the pointer is on the volume control).
 	Mute, Slider, Scrub, More image.Rectangle
 	Expand                    image.Rectangle
-	Hover                     bool
+	// Speed is the playback speed's button, and Gear the one that has it
+	// over a small player.
+	Speed, Gear image.Rectangle
+	Hover       bool
 	// Active is whether the overlay shows its controls: hovered, a drag on
 	// it, or its menu open
 	Active bool
@@ -916,8 +929,9 @@ func (c *Controller) TileState(pane, ch, ts, file string) (State, bool) {
 	st := State{Mounted: t.h != nil, Playing: t.playing, Loading: t.loading, Played: t.played, Err: t.errCode,
 		Elapsed: t.elapsed, Duration: t.durLocked(), Mute: t.z.mute, Slider: t.z.slider, Scrub: t.z.scrub, More: t.z.more,
 		Expand: t.z.expand, Hover: t.hover, Active: t.hover || t.scrub || t.vol || t.menuOpen || t.focus >= 0, VolumeOpen: t.volOver || t.vol || t.volFocused(), Pill: t.pillShownLocked(), Still: t.stillOK, InPip: t.inPip}
+	st.Speed, st.Gear = t.z.speed, t.z.gear
 	if t.h != nil {
-		st.Player = t.h
+		st.Player, st.Rate = t.h, t.appRate
 	}
 	if a := t.au; a != nil {
 		st.AudioPlay, st.AudioScrub, st.Rate, st.Alt = a.z.play, a.z.scrub, a.rate, a.alt

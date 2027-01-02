@@ -39,6 +39,7 @@
 | Take a file out of a message of yours, in Teams too; the file stays in your OneDrive | 🧪 |
 | Pictures and videos attached as documents, in the conversation as Slack's: a video plays as it comes, without downloading it first | 🧪 reading a part of a real one is checked; not WebM or HEIC |
 | Recorded meetings play in the conversation | 🧪 those the organization lets you download |
+| The speed of a video or of a voice message, from a quarter to twice | 🧪 checked here with the Mac's own player |
 | Download a file, with its progress, pause and resume | 🧪 |
 | Video clips recorded in the message field (macOS): the camera, a screen or a window, or both; paused, looked at before they go, shown with the picture you choose, and played in Teams | 🧪 checked here with a made-up camera, not yet in Teams' own app |
 | Audio clips recorded in the message field, and audio files that play in the conversation | 🧪 checked here, not yet in Teams' own app |

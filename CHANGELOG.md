@@ -14,6 +14,10 @@
 - Your channel keywords (Preferences > Notifications) work with Teams as in Slack: a message with one of them counts in the channel's number and is in Activity, also one that came while Tack was closed. The number used to go away by itself after a while, and Activity never had it.
 - A message to a group of yours, as `@finance-team`, goes on counting in the channel until you read it. Its number went away the same way.
 
+**Videos**
+
+- A video plays at another speed, from a quarter to twice, a recorded meeting too: **1x** at the end of its bar, the gear of a small one, or **Playback speed** in the menu of the large player, where `<` and `>` change it as well. It is one speed for everything, voice messages included, and Tack remembers it.
+
 **Preferences**
 
 - "Show previews when hovering over tabs" (Accessibility) does what it says: off, resting on a tab of the sidebar shows nothing. It is kept on this computer, as in Slack.

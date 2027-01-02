@@ -482,6 +482,25 @@ func TestAVFPlaysFixture(t *testing.T) {
 	}
 }
 
+// At 2x it is through in half the time, with each second's frames as they should be: the
+// speed control of a video.
+func TestAVFVideoAtSpeed(t *testing.T) {
+	r := newRig(t, mediatest.GreyGreyRed, false, image.Pt(320, 180), image.Pt(320, 180))
+	r.p.SetRate(2)
+	samples, _ := r.playThrough()
+	if len(samples) < 8 {
+		t.Fatalf("%d frames drawn", len(samples))
+	}
+	from, to := samples[0], samples[len(samples)-1]
+	if at, took := to.at-from.at, to.wall.Sub(from.wall); at < 2*time.Second || float64(at)/float64(took) < 1.7 || float64(at)/float64(took) > 2.3 {
+		t.Errorf("%v of the video took %v", at, took)
+	}
+	errs, _ := colorReport(samples)
+	for _, e := range errs {
+		t.Log(e) // how many frames a second has is another test's
+	}
+}
+
 // Paused, the frame it shows reads back (media.FrameCopier: a tile keeps
 // it when its idle player lets go, Chromium's idle suspend): light grey
 // at 1.5 s, at the pixel buffer's size.

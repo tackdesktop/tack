@@ -391,11 +391,15 @@ func (lb *Lightbox) videoInput(gtx layout.Context, now time.Time) {
 	}
 }
 
-// videoKeys are DBSG's: Space plays or pauses, m mutes.
+// videoKeys are DBSG's: Space plays or pauses, m mutes, j and < play slower,
+// l and > faster.
 func (lb *Lightbox) videoKeys(gtx layout.Context) {
 	p := lb.vid.p
 	for {
-		e, ok := gtx.Event(key.Filter{Focus: lb, Name: key.NameSpace}, key.Filter{Focus: lb, Name: "M"})
+		e, ok := gtx.Event(key.Filter{Focus: lb, Name: key.NameSpace}, key.Filter{Focus: lb, Name: "M"},
+			key.Filter{Focus: lb, Name: "J"}, key.Filter{Focus: lb, Name: "L"},
+			key.Filter{Focus: lb, Name: "<", Optional: key.ModShift}, key.Filter{Focus: lb, Name: ">", Optional: key.ModShift},
+			key.Filter{Focus: lb, Name: ",", Required: key.ModShift}, key.Filter{Focus: lb, Name: ".", Required: key.ModShift})
 		if !ok {
 			break
 		}
@@ -408,6 +412,10 @@ func (lb *Lightbox) videoKeys(gtx layout.Context) {
 			p.TogglePlay()
 		case "M":
 			p.ToggleMute()
+		case "J", "<", ",":
+			p.StepSpeed(false)
+		case "L", ">", ".":
+			p.StepSpeed(true)
 		}
 	}
 }
@@ -724,6 +732,9 @@ func (lb *Lightbox) videoFooter(gtx layout.Context, th *theme.Theme, panel image
 
 // DockRect is the footer's Dock to corner as the last frame drew it (tests).
 func (lb *Lightbox) DockRect() image.Rectangle { return lb.vid.dockR }
+
+// MoreRect is the footer's More actions as the last frame drew it (tests).
+func (lb *Lightbox) MoreRect() image.Rectangle { return lb.moreRect }
 
 // VideoDocker is optional on the Host: the media viewer's Dock to corner
 // (the viewer's popToSidebar, tG) docks the video item into the mini

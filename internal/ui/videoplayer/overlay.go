@@ -49,9 +49,9 @@ import (
 //     ellipsis-vertical-filled at 16px in content-inv-sec, content-inv-pry
 //     hovered).
 //
-// Not drawn yet: playback speed, captions and the transcript (milestone
-// 2; at 250px or less their gear menu), Expand (with the media viewer),
-// Dock to corner (the mini player), and the controls' tooltips.
+//   - The playback speed at the end of the row, or the gear (speed.go).
+//
+// Not drawn yet: captions and the transcript.
 
 // zone is a part of the overlay a press can be on.
 type zone uint8
@@ -65,6 +65,8 @@ const (
 	zMore        // More actions
 	zExpand      // Expand (FullscreenButton, QC+B)
 	zDock        // Dock to corner (PipButton)
+	zSpeed       // the playback speed
+	zGear        // Settings, in its place over a small player
 )
 
 // zones are the overlay's parts as the last layout drew them (tile
@@ -74,6 +76,7 @@ type zones struct {
 	mute, volume, slider image.Rectangle // volume: the control, its slider included, as :hover sees it
 	vertical             bool
 	more, expand, dock   image.Rectangle
+	speed, gear          image.Rectangle
 	// pill and cont: the pill (its click is the overlay's), and the
 	// controls container, whose empty parts take no click
 	pill, cont image.Rectangle
@@ -89,6 +92,10 @@ func (z *zones) at(p image.Point, volOpen bool) zone {
 		return zDock
 	case p.In(z.mute):
 		return zMute
+	case p.In(z.speed):
+		return zSpeed
+	case p.In(z.gear):
+		return zGear
 	case volOpen && p.In(z.slider):
 		return zSlider
 	case p.In(z.scrub):
@@ -173,7 +180,7 @@ func (r *Row) LayoutMedia(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 		r.MediaVisible(s.File, float64(shown.Dx()*shown.Dy())/float64(full.Dx()*full.Dy()))
 	}
 	r.input(gtx, t, s)
-	more, expand := r.keyInput(gtx, t)
+	more, expand, menu := r.keyInput(gtx, t)
 	r.draw(gtx, t, s, sz, poster)
 	// the input area: the overlay's button covers the tile, above the
 	// doc's own areas (richview skips presses on it: inSlot)
@@ -184,6 +191,9 @@ func (r *Row) LayoutMedia(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 	r.focusAreas(gtx, t) // the controls' focus, over it
 	if more || expand {
 		r.keyAction(gtx, t, s, more)
+	}
+	if menu != zNone {
+		r.speedMenu(gtx, t, s, menu)
 	}
 	return layout.Dimensions{Size: sz}
 }
@@ -241,7 +251,7 @@ func (r *Row) input(gtx layout.Context, t *tile, s richview.MediaSlot) {
 			continue
 		}
 		p := image.Pt(int(e.Position.X), int(e.Position.Y))
-		more, expand := false, false
+		more, expand, menu := false, false, zNone
 		var at time.Duration
 		var playing bool
 		c.mu.Lock()
@@ -299,6 +309,8 @@ func (r *Row) input(gtx layout.Context, t *tile, s richview.MediaSlot) {
 					c.applyLocked(t)
 				case zMore:
 					more = true
+				case zSpeed, zGear:
+					menu = z
 				case zDock: // useManualPipButton: the mini player from here, playing if this played
 					c.dockLocked(t, "manual", t.playing)
 				case zExpand: // tR: pause, then the viewer at the time, playing if this played
@@ -338,6 +350,9 @@ func (r *Row) input(gtx layout.Context, t *tile, s richview.MediaSlot) {
 		}
 		if ex, ok := r.h.(Expander); expand && ok {
 			ex.ExpandVideo(s.File, at, playing)
+		}
+		if menu != zNone {
+			r.speedMenu(gtx, t, s, menu)
 		}
 	}
 }
@@ -455,7 +470,7 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 	// the player's width in CSS px, for its size classes (fIJO, in gallery
 	// contexts, which are all Clack's): x-small at 154 or less (the 64x28
 	// pill, a 16px icon, 13px time; the 28px mute), no mute or volume at
-	// 138 or less (Slack moves it into the settings gear, not drawn here)
+	// 138 or less (it is in the gear's menu then)
 	w := float32(sz.X) / max(gtx.Metric.PxPerDp, 0.01)
 	xs, noVol := w <= 154, w <= 138
 	c.mu.Lock()
@@ -482,6 +497,7 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 	sliderHot := t.vol || volOver && image.Pt(int(t.ptr.X), int(t.ptr.Y)).In(t.z.slider)
 	ptrF := t.ptr
 	muted, vol := c.muted, c.vol
+	speed, menuOpen := c.prefSpeedLocked(), t.menuOpen
 	c.mu.Unlock()
 
 	if h != nil || stillOK {
@@ -556,6 +572,15 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 		z.mute, z.slider, z.volume = image.Rectangle{}, image.Rectangle{}, image.Rectangle{}
 	}
 	z.pill, z.cont = pill, cont
+	rate, ratesz := r.label(gtx, speedLabel(speed), 13)
+	if small := w <= 250; !small && c.env.SpeedMenu != nil {
+		bw := max(ratesz.X+2*m8, rowH)
+		z.speed = image.Rect(row.Max.X-bw, row.Min.Y, row.Max.X, row.Max.Y)
+	} else if small && c.env.SettingsMenu != nil {
+		if g := image.Rect(row.Max.X-mb, row.Min.Y+(rowH-mb)/2, row.Max.X, row.Min.Y+(rowH-mb)/2+mb); g.Min.X >= max(pill.Max.X, z.mute.Max.X) {
+			z.gear = g
+		}
+	}
 
 	// the scrubber, hidden while the vertical volume shows
 	if hot && !(vertical && volOver) {
@@ -651,6 +676,28 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 		off.Pop()
 	}
 
+	// the playback speed, or the gear that has it
+	at := image.Pt(int(ptrF.X), int(ptrF.Y))
+	if hot && !z.speed.Empty() {
+		if at.In(z.speed) {
+			paint.FillShape(gtx.Ops, btnHover, clip.UniformRRect(z.speed, dp(4)).Op(gtx.Ops))
+		}
+		off := op.Offset(image.Pt(z.speed.Min.X+(z.speed.Dx()-ratesz.X)/2, z.speed.Min.Y+(z.speed.Dy()-ratesz.Y)/2)).Push(gtx.Ops)
+		rate.Add(gtx.Ops)
+		off.Pop()
+		c.tip(gtx, tipID{t.k, "speed"}, at.In(z.speed) && !menuOpen, z.speed, false, 60*time.Millisecond, i18n.T("stories_av", "Playback speed"))
+	}
+	if hot && !z.gear.Empty() {
+		if at.In(z.gear) {
+			paint.FillShape(gtx.Ops, btnHover, clip.UniformRRect(z.gear, dp(4)).Op(gtx.Ops))
+		}
+		gi := dp(20)
+		off := op.Offset(image.Pt(z.gear.Min.X+(z.gear.Dx()-gi)/2, z.gear.Min.Y+(z.gear.Dy()-gi)/2)).Push(gtx.Ops)
+		icons.Get("settings")(gtx, unit.Dp(20), white)
+		off.Pop()
+		c.tip(gtx, tipID{t.k, "settings"}, at.In(z.gear) && !menuOpen, z.gear, false, 60*time.Millisecond, i18n.T("stories_av", "Settings"))
+	}
+
 	// the corner, right to left: More actions, Dock to corner (PipButton:
 	// clips_pip, a lone video wider than 154px), Expand; 2px apart
 	// (gallery_v3's small buttons)
@@ -666,7 +713,7 @@ func (r *Row) draw(gtx layout.Context, t *tile, s richview.MediaSlot, sz image.P
 			z.expand = next.Sub(image.Pt(bs+dp(2), 0))
 		}
 	}
-	ptr := image.Pt(int(ptrF.X), int(ptrF.Y))
+	ptr := at
 	dark := false
 	if th := r.c.theme(); th != nil {
 		dark = th.Dark

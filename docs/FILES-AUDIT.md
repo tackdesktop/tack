@@ -125,7 +125,7 @@ What TestRealWindowVideoFrames measured in those runs, playing the 320×180 fixt
 | The process's CPU in 3 s paused | 0 to 94 ms | 62 to 96 ms |
 
 **Divergences.**
-- No playback speed, captions, transcript or settings gear (round 4 step 6, left out), and no one-click reactions on the video.
+- No captions or transcript on a video (the playback speed, its gear and its keys are in since 2027-01-02, videoplayer/speed.go), and no one-click reactions on the video.
 - The mini player announces nothing to screen readers (Slack's "Docked player moved to … corner", "Video playing in docked player"), and it has no audio-only variant (clips' audio docks in Slack).
 - More actions leaves out Open in new window, Edit thumbnail…, Add to folder, Add to section and Report to Slack. View details opens the file's page.
 - Clack plays the file's `mp4` (else `url_private`) as a progressive download through ranged GETs. When there's an `hls_embed`, Slack can stream that instead.

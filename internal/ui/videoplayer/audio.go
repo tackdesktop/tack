@@ -451,31 +451,11 @@ func (r *Row) audioMenu(gtx layout.Context, t *tile, s richview.MediaSlot, z aud
 		if c.env.SpeedMenu == nil {
 			return
 		}
-		c.mu.Lock()
-		cur := c.prefSpeedLocked()
-		c.mu.Unlock()
-		sel := 3
-		for i, v := range speeds {
-			if v == cur {
-				sel = i
-			}
-		}
-		labels := make([]string, len(speeds))
-		for i, v := range speeds {
-			labels[i] = i18n.T("stories_av", "{speed}x", "speed", strconv.FormatFloat(v, 'f', -1, 64))
-		}
 		at := win
 		if at.Empty() {
 			at = view
 		}
-		c.env.SpeedMenu(at, labels, sel, func(i int) {
-			// MediaPlaybackSpeedControl's onSelectionChange: the pref, which
-			// the players' rate follows
-			c.setPref("media_playback_speed", speeds[i])
-			if c.env.Repaint != nil {
-				c.env.Repaint()
-			}
-		})
+		c.env.SpeedMenu(at, c.Speeds(), nil)
 	case azMore:
 		if mo, ok := r.h.(AudioMenuOpener); ok && mo.OpenAudioClipMenu(s.File, win, view, nil) {
 			return
@@ -737,11 +717,6 @@ func audioName(f *richtext.File) string {
 
 // audioClock is secondsToAudioTime (7foM): m:ss, or h:mm:ss.
 func audioClock(d time.Duration) string { return clock(d) }
-
-// speedLabel is the speed control's "{speed}x".
-func speedLabel(v float64) string {
-	return i18n.T("stories_av", "{speed}x", "speed", strconv.FormatFloat(v, 'f', -1, 64))
-}
 
 // sizeText is R9ib's file size: B, KB, MB, GB in 1024s, one decimal past
 // KB.

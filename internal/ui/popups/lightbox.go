@@ -509,7 +509,11 @@ func (lb *Lightbox) clicks(gtx layout.Context) {
 		if lb.cur().video {
 			// a video's: the file's actions, Download among them (the
 			// viewer's FileViewerActions with showDownloadMenuItem)
-			h.ShowOverlay(NewVideoActionsMenu(h, lb.moreRect, lb.m, lb.cur().file, false))
+			var speed MenuItem // showPlaybackSettings
+			if p := lb.vid.p; p != nil {
+				speed = SpeedItem(p.Speeds())
+			}
+			h.ShowOverlay(videoActionsMenu(h, lb.moreRect, lb.m, lb.cur().file, false, nil, speed))
 			return
 		}
 		it := lb.cur()

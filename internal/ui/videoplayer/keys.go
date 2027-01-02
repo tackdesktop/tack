@@ -27,6 +27,7 @@ const (
 	fScrub
 	fMute
 	fSlider
+	fSpeed // or the gear in its place
 	fExpand
 	fDock
 	fMore
@@ -46,6 +47,8 @@ func (z *zones) focusRect(i int, volOpen bool) image.Rectangle {
 		if volOpen {
 			return z.slider
 		}
+	case fSpeed:
+		return z.speed.Union(z.gear)
 	case fExpand:
 		return z.expand
 	case fDock:
@@ -86,8 +89,9 @@ func (r *Row) focusAreas(gtx layout.Context, t *tile) {
 var sliderKeys = []gkey.Name{gkey.NameRightArrow, gkey.NameUpArrow, gkey.NameLeftArrow, gkey.NameDownArrow, gkey.NamePageUp, gkey.NamePageDown, gkey.NameHome, gkey.NameEnd}
 
 // keyInput reads the controls' focus and keys; it reports what it pressed
-// that the caller acts on outside the lock (More actions, Expand).
-func (r *Row) keyInput(gtx layout.Context, t *tile) (more, expand bool) {
+// that the caller acts on outside the lock (More actions, Expand, and the
+// speed's or the gear's menu).
+func (r *Row) keyInput(gtx layout.Context, t *tile) (more, expand bool, menu zone) {
 	c := r.c
 	for i := 0; i < fN; i++ {
 		filters := []event.Filter{gkey.FocusFilter{Target: &t.ftags[i]}}
@@ -130,6 +134,11 @@ func (r *Row) keyInput(gtx layout.Context, t *tile) (more, expand bool) {
 					c.dockLocked(t, "manual", t.playing)
 				case fMore:
 					more = true
+				case fSpeed:
+					menu = zSpeed
+					if t.z.speed.Empty() {
+						menu = zGear
+					}
 				case fExpand:
 					expand = true
 				}
@@ -137,7 +146,7 @@ func (r *Row) keyInput(gtx layout.Context, t *tile) (more, expand bool) {
 			c.mu.Unlock()
 		}
 	}
-	return more, expand
+	return more, expand, menu
 }
 
 // sliderStep is X7vT's change for key k on a value in [0, max]: tick and

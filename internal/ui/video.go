@@ -144,13 +144,21 @@ func (a *App) videos() *videoplayer.Controller {
 		},
 		// MediaPlaybackSpeedControl's Select: "Playback speed" over the
 		// options, the current one checked (minOptionsListWidth 140)
-		SpeedMenu: func(anchor image.Rectangle, labels []string, sel int, pick func(int)) {
-			items := []popups.MenuItem{{Header: i18n.T("stories_av", "Playback speed")}}
-			for i, l := range labels {
-				i := i
-				items = append(items, popups.MenuItem{Label: l, Checked: i == sel, Do: func() { pick(i) }})
+		SpeedMenu: func(anchor image.Rectangle, m videoplayer.SpeedMenu, closed func()) {
+			items := append([]popups.MenuItem{{Header: i18n.T("stories_av", "Playback speed")}}, popups.SpeedItems(m, false)...)
+			a.ShowOverlay(popups.NewMenuOpts(a, items, popups.MenuOpts{Anchor: anchor, Width: 140, Popover: "bottom-left", TryOpposite: true, OnClose: closed}))
+		},
+		// VideoPlaybackSettingsButton's menu
+		SettingsMenu: func(anchor image.Rectangle, m videoplayer.SpeedMenu, mute func(), muted bool, closed func()) {
+			items := []popups.MenuItem{popups.SpeedItem(m)}
+			if mute != nil {
+				label := "Mute"
+				if muted {
+					label = "Unmute"
+				}
+				items = append(items, popups.MenuItem{Label: i18n.T("stories_av", label), Do: mute})
 			}
-			a.ShowOverlay(popups.NewMenuOpts(a, items, popups.MenuOpts{Anchor: anchor, Width: 140, Popover: "bottom-left", TryOpposite: true}))
+			a.ShowOverlay(popups.NewMenuOpts(a, items, popups.MenuOpts{Anchor: anchor, Width: 220, Popover: "top-left", TryOpposite: true, OnClose: closed}))
 		},
 		ProgressUpdate: func(file string, offsetMS, durationMS int64) {
 			if c == nil {

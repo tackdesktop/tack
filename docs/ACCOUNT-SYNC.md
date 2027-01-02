@@ -82,7 +82,7 @@ did what Slack does. *Open* means it's a work package below.
 | Formatting toolbar (`msg_input_sticky_composer`) | `ComposerButton` | account | matches, written (`composer/composer.go`) |
 | `msg_input_formatting_bar_state` | the same toggle under the floating toolbar (`getFormattingBarState`, `tQ`) | account | open (WP 9): read only in that layout, which Clack doesn't ship |
 | Up-arrow behaviour | `composerUpArrowShortcutBehavior` | device | matches (ui.json) |
-| Media player (`media_playback_speed`, `media_muted`, `media_volume`) | the inline and fullscreen players (`setPlaybackRate`, `setMuted`) | account | open (WP 2): Clack's player has no speed or mute control to keep |
+| Media player (`media_playback_speed`, `media_muted`, `media_volume`) | the inline and fullscreen players (`setPlaybackRate`, `setMuted`) | account | done: the volume and mute of a video, and the speed of videos and voice messages (videoplayer/speed.go) |
 | `huddles_video_off_by_default` | `useJoinPreviewCameraUI`, `HuddleJoinSettingsPref` | account | open (WP 10): the live dialog has the row gated off (PREFS-AUDIT Audio & video) |
 | `lists_template_sidebar_collapsed`, `lists_default_view` | Lists | account | open (WP 11) |
 | `search_results_card_density`, `result_count_toggle`, `search_minimize_sources` | search, behind `srp_card_explore` | account | open (WP 12): under an experiment |
