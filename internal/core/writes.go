@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -107,11 +108,49 @@ func (a *App) EndStale(ch string) bool {
 // saveMessageEditWithFiles): chat.update with file_ids, the files the
 // message keeps after the edit followed by those added while editing.
 func (a *App) EditWithFiles(ctx context.Context, ch, ts, text string, blocks json.RawMessage, fileIDs []string) error {
-	err := a.C.UpdateWithFiles(ctx, ch, ts, text, blocks, fileIDs)
+	undo := func() {}
+	if a.NotSlack { // where the new files still have to get there: what changes here shows meanwhile
+		undo = a.showEdit(ch, ts, text, blocks, fileIDs)
+	}
+	err := a.C.UpdateWithFiles(a.sharing(ctx), ch, ts, text, blocks, fileIDs)
 	if err == nil {
 		a.ownMutation(ch, false) // history_changed.go
+	} else {
+		undo()
 	}
 	return err
+}
+
+// showEdit has a message as an edit that is on its way leaves it: its text, and those of its
+// files that stay, in their order. undo puts it back, unless it changed meanwhile.
+func (a *App) showEdit(ch, ts, text string, blocks json.RawMessage, fileIDs []string) (undo func()) {
+	var was, is slack.Message
+	upd, ok := a.S.MutateNoted(ch, ts, func(m *slack.Message) {
+		was = *m
+		var files []slack.File
+		for _, id := range fileIDs {
+			if i := slices.IndexFunc(m.Files, func(f slack.File) bool { return f.ID == id }); i >= 0 {
+				files = append(files, m.Files[i])
+			}
+		}
+		m.Text, m.Blocks, m.Files = text, blocks, files
+		is = *m
+	})
+	if !ok {
+		return func() {}
+	}
+	a.emitUpdate(ch, &upd)
+	same := func(x, y slack.File) bool { return x.ID == y.ID }
+	return func() {
+		back := false
+		if upd, ok := a.S.MutateNoted(ch, ts, func(m *slack.Message) {
+			if m.Text == is.Text && bytes.Equal(m.Blocks, is.Blocks) && slices.EqualFunc(m.Files, is.Files, same) {
+				m.Text, m.Blocks, m.Files, back = was.Text, was.Blocks, was.Files, true
+			}
+		}); ok && back {
+			a.emitUpdate(ch, &upd)
+		}
+	}
 }
 
 // Delete deletes a message.

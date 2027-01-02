@@ -19,6 +19,7 @@
 | Files and text from other apps (macOS): the Dock's icon and the Services menu | 🧪 |
 | Accents typed before their letter (`'` then `e`), on keyboards that have them | ✅ |
 | Edit a message that has a file, a picture, a title or an answered message | ✅ they stay; one with an app's card is refused |
+| Take out, add or reorder the files of a message while editing it | 🧪 |
 | Translate a message, with Teams' own translation | ✅ |
 | GIFs: find one with `/giphy`, see it before sending; the ones that arrive move | ✅ |
 | A message forwarded in Teams, as a card with who wrote it, its pictures and files, and the way to it | 🧪 |

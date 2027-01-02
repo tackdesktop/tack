@@ -35,6 +35,11 @@ var errNotThatOne = errors.New("teams: a mensagem a editar não veio")
 // edited is what to send so that old reads as content, with the parts of old
 // the editor doesn't show. was is what it showed.
 func edited(old rawMessage, was, content string) (string, obj, error) {
+	return editedWith(old, was, content, nil)
+}
+
+// editedWith is edited with the pictures and the documents that files leaves it.
+func editedWith(old rawMessage, was, content string, files *refiling) (string, obj, error) {
 	props := obj{}
 	switch old.MessageType {
 	case "RichText/Html", "RichText", "Text", "":
@@ -89,6 +94,17 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 		props["qtdMsgs"] = asText(raw)
 	}
 	content = missing + content
+	if files != nil {
+		left, docs := files.pictures(pictures), files.documents(old)
+		if content == "" && len(left) == 0 && (docs == "" || docs == "[]") {
+			return "", nil, errNoSuchFile // all that was to stay has gone since
+		}
+		content += strings.Join(left, "")
+		if docs != "" {
+			props["files"] = docs
+		}
+		pictures = nil
+	}
 	for _, p := range pictures {
 		content += "<p>" + outer(p) + "</p>"
 	}

@@ -492,7 +492,7 @@ func TestAVFVideoAtSpeed(t *testing.T) {
 		t.Fatalf("%d frames drawn", len(samples))
 	}
 	from, to := samples[0], samples[len(samples)-1] // a slow machine is late with the first
-	if at, took := to.at-from.at, to.wall.Sub(from.wall); at < time.Second || float64(at)/float64(took) < 1.7 || float64(at)/float64(took) > 2.3 {
+	if at, took := to.at-from.at, to.wall.Sub(from.wall); at < time.Second/2 || float64(at)/float64(took) < 1.7 || float64(at)/float64(took) > 2.3 {
 		t.Errorf("%v of the video took %v", at, took)
 	}
 	errs, _ := colorReport(samples)

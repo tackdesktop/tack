@@ -169,6 +169,19 @@ type FileTaker interface {
 }
 
 // remote is the service to ask before a write, nil when there is none.
+// FilesEditor is a Remote that can change a message of the viewer's with its files.
+type FilesEditor interface {
+	// EditFiles leaves the message with m's text and these files, in this order, and
+	// returns them as they are then.
+	EditFiles(ch, ts string, m slack.Message, files []EditedFile) ([]slack.File, error)
+}
+
+// EditedFile is a file of a changed message: one it had, or a new one.
+type EditedFile struct {
+	Own slack.File
+	New *Upload
+}
+
 func (w *World) remote() Remote {
 	if w.custom == nil {
 		return nil
@@ -194,6 +207,57 @@ func (w *World) unpreview(l Linker, f url.Values) any {
 	}
 	w.change(ch, ts, func(m *slack.Message) { m.Attachments = slices.DeleteFunc(slices.Clone(m.Attachments), preview) })
 	return okMap()
+}
+
+// updateFiles is chat.update with file_ids: old, a message of the viewer's, with these files
+// in its place, some of them just uploaded.
+func (w *World) updateFiles(ch string, old slack.Message, m slack.Message, ids string) any {
+	r := w.remote()
+	e, ok := r.(FilesEditor)
+	if !ok && r != nil {
+		return failMap("cant_update_message")
+	}
+	var files []EditedFile
+	var fresh []string
+	for _, id := range strings.Split(ids, ",") {
+		if id == "" {
+			continue
+		}
+		if i := slices.IndexFunc(old.Files, func(x slack.File) bool { return x.ID == id }); i >= 0 {
+			files = append(files, EditedFile{Own: old.Files[i]})
+			continue
+		}
+		if r == nil { // nobody to take it: it stays where it is
+			f, ok := w.fs.FileObject(id)
+			if !ok {
+				return failMap("file_not_found")
+			}
+			files = append(files, EditedFile{Own: f})
+			continue
+		}
+		up, ok := w.uploads([]string{id})
+		if !ok {
+			return failMap("file_not_found")
+		}
+		files, fresh = append(files, EditedFile{New: &up[0]}), append(fresh, id)
+	}
+	if len(files) == 0 && strings.TrimSpace(m.Text) == "" && len(m.Blocks) == 0 {
+		return failMap("no_text")
+	}
+	var stored []slack.File
+	if r == nil {
+		for _, f := range files {
+			stored = append(stored, f.Own)
+		}
+	} else if s, err := e.EditFiles(ch, old.TS, m, files); err == nil {
+		stored = s
+	} else {
+		return failMap("cant_update_message")
+	}
+	for _, id := range fresh {
+		w.fs.Forget(id)
+	}
+	return w.updated(ch, old.TS, m, func(x *slack.Message) { x.Files = stored })
 }
 
 // takeFile is chat.removeFile: a file leaves the viewer's message, and stays

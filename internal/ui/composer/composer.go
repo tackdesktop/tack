@@ -345,6 +345,7 @@ func NewEdit(h Host, m core.Message, onDone func()) *Composer {
 	// editComposerFiles: the message's files (the edit's initialFileIds)
 	// sit in the edit's attachments row, removable like new ones
 	c.editFiles0 = editFileIDs(&mm)
+	c.att.had = len(c.editFiles0)
 	c.att.restoreFiles(editDraftFiles(&mm))
 	c.goesOn()
 	return c
@@ -1576,7 +1577,7 @@ func (c *Composer) moreThanTwo() bool {
 // (charlimit.go), counted once per document change.
 // tooManyFiles is isComposerDraftSendable's tooManyFiles: the draft holds
 // more than 10 files (a clip attaches past the limit), and can't be sent.
-func (c *Composer) tooManyFiles() bool { return c.att.Len() > attMaxFiles }
+func (c *Composer) tooManyFiles() bool { return c.att.Len() > max(attMaxFiles, c.att.had) }
 
 func (c *Composer) overLimit() int {
 	if v := c.ed.Version(); !c.limitOK || v != c.limitVer {
@@ -2454,7 +2455,11 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 	files := c.att.takeForEdit()
 	save, api := c.SaveEdit, c.api
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		limit := 10 * time.Minute
+		if api.a != nil {
+			limit = api.a.ShareLimit()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		ids, err := editUploads(ctx, api, files)
 		if err == nil {
@@ -2477,7 +2482,7 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 func editFileIDs(m *core.Message) []string {
 	var ids []string
 	for _, b := range m.Doc.Blocks {
-		if b.Kind == richtext.FileBlock && b.File != nil && b.File.ID != "" {
+		if b.Kind == richtext.FileBlock && b.File != nil && b.File.ID != "" && !slices.Contains(ids, b.File.ID) {
 			ids = append(ids, b.File.ID)
 		}
 	}

@@ -8,6 +8,11 @@
 - Videos come before the other files, with a line between them.
 - Tab goes to each file and to the x over it: Enter opens a picture, and Delete takes the file out. So it is with GIFs and tables.
 
+**Editing a message**
+
+- The files of a message can be changed while it is edited: take one out, add others, or drag them into another order. The field offered it and Teams never got it: saving was refused.
+- The text of a message with files can be taken out, and the files stay.
+
 **Apps' cards**
 
 - A table in an app's card is a table, with its links and its alignment, and can be copied and downloaded. It was a line of text for each row.

@@ -1398,7 +1398,10 @@ func (w *World) update(f url.Values) any {
 	if b := f.Get("blocks"); b != "" && json.Valid([]byte(b)) {
 		blocks = json.RawMessage(b)
 	}
-	if w.custom != nil && (f.Has("reply_broadcast") || f.Has("file_ids") || strings.TrimSpace(text) == "" && len(blocks) == 0) {
+	if f.Has("file_ids") {
+		return w.updateFiles(ch, old, slack.Message{Text: text, Blocks: blocks}, f.Get("file_ids"))
+	}
+	if w.custom != nil && (f.Has("reply_broadcast") || strings.TrimSpace(text) == "" && len(blocks) == 0 && len(old.Files) == 0) {
 		return failMap("cant_update_message") // no new text in it: saving that would blank the message
 	}
 	if r := w.remote(); r != nil {
@@ -1406,16 +1409,22 @@ func (w *World) update(f url.Values) any {
 			return failMap("cant_update_message")
 		}
 	}
-	blocks = w.inText(blocks)
+	return w.updated(ch, ts, slack.Message{Text: text, Blocks: blocks}, func(*slack.Message) {})
+}
+
+// updated stores what a message of the viewer's was changed to, and is chat.update's answer.
+func (w *World) updated(ch, ts string, to slack.Message, more func(*slack.Message)) any {
+	blocks := w.inText(to.Blocks)
 	w.mu.Lock()
 	edTS := w.nextTSLocked()
 	w.mu.Unlock()
 	m, _ := w.change(ch, ts, func(m *slack.Message) {
-		m.Text = text
+		m.Text = to.Text
 		m.Blocks = blocks
 		m.Edited = &slack.Edited{User: SelfID, TS: edTS}
+		more(m)
 	})
-	return okMap("channel", ch, "ts", ts, "text", text, "message", m)
+	return okMap("channel", ch, "ts", ts, "text", to.Text, "message", m)
 }
 
 func (w *World) pinsList(ch string) any {

@@ -238,6 +238,10 @@ type attachments struct {
 
 	onChange func() // guarded by mu: the owning composer's attChanged (draft_files.go)
 
+	// had is how many files the message that is edited had: another service's may have more
+	// than are attached here, and none of them leaves because of that
+	had int
+
 	mu    sync.Mutex
 	chips []*attChip
 	total int64

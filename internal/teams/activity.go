@@ -434,6 +434,13 @@ func joinFiles(a, b string) string {
 	return strings.TrimSuffix(a, "]") + "," + strings.TrimPrefix(b, "[")
 }
 
+// sending is for size bytes of files: ten minutes, and what they take on a slow connection,
+// but less than the client waits (core.App.ShareLimit), which would take it for one that
+// failed.
+func (b *Bridge) sending(size int) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(b.ctx, min(55*time.Minute, 10*time.Minute+time.Duration(size>>16)*time.Second))
+}
+
 // Share sends pictures, with what was written along.
 func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string, []slack.File, error) {
 	conv, ok := b.convOf(ch)
@@ -444,9 +451,7 @@ func (b *Bridge) Share(ch string, m slack.Message, files []demo.Upload) (string,
 	for _, f := range files {
 		size += len(f.Data)
 	}
-	// ten minutes, and what the files take on a slow connection: but less than the client
-	// waits (core.App.ShareLimit), which would take it for one that failed
-	ctx, cancel := context.WithTimeout(b.ctx, min(55*time.Minute, 10*time.Minute+time.Duration(size>>16)*time.Second))
+	ctx, cancel := b.sending(size)
 	defer cancel()
 	conv, err := b.born(ctx, ch, conv)
 	if err != nil {

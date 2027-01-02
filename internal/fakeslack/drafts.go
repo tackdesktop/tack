@@ -652,6 +652,19 @@ func (s *Server) File(id string) (UploadedFile, bool) {
 	return UploadedFile{}, false
 }
 
+// FileObject is an uploaded file as a message has it.
+func (s *Server) FileObject(id string) (f slack.File, ok bool) {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	up := s.files[id]
+	if up == nil || up.Deleted || !up.Completed {
+		return f, false
+	}
+	up.Shared = true
+	raw, err := json.Marshal(up.object(s.URL))
+	return f, err == nil && json.Unmarshal(raw, &f) == nil
+}
+
 // Shared returns the files.share calls so far.
 func (s *Server) Shared() []SharedFiles {
 	s.draftMu.Lock()

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -126,6 +127,34 @@ func TestEditAttachesFiles(t *testing.T) {
 		t.Errorf("blocks %s (%v), want the message's rich_text", u.Get("blocks"), err)
 	}
 
+	// one of another service with more files than are attached here: a new text leaves them
+	// all, and one that is taken out leaves alone
+	var many []string
+	for i := range 12 {
+		many = append(many, "F0MANY"+strconv.Itoa(i))
+	}
+	for i, out := range []string{"", "F0MANY3"} {
+		c := NewEdit(h, msg("1762700000.00030"+strconv.Itoa(i), append(many, "F0MANY1")...), func() {})
+		t.Cleanup(c.Close)
+		frame(c)
+		if c.att.Len() != 12 {
+			t.Fatalf("the edit has %d of its 12 files", c.att.Len())
+		}
+		if out != "" {
+			c.att.remove(c.att.chips[3])
+		} else {
+			c.ed.InsertText("!")
+		}
+		frame(c)
+		c.submit()
+		if !c.Done() {
+			t.Fatal("a message with 12 files can't be edited")
+		}
+		if got := update(i + 2).Get("file_ids"); out == "" && got != "" || out != "" && (strings.Count(got, ",") != 10 || strings.Contains(got, out)) {
+			t.Errorf("without %q the files are %q", out, got)
+		}
+	}
+
 	// a message that already has a file keeps it, first; the edit shows
 	// it in its attachments row (editComposerFiles)
 	c2 := NewEdit(h, msg("1762700000.000200", "F0KEEP"), func() {})
@@ -137,7 +166,7 @@ func TestEditAttachesFiles(t *testing.T) {
 	c2.att.Add("second.png", imgSynthPNG(t, 64, 64))
 	frame(c2)
 	c2.submit()
-	u = update(2)
+	u = update(4)
 	if got := strings.Split(u.Get("file_ids"), ","); len(got) != 2 || got[0] != "F0KEEP" || got[1] == "" {
 		t.Errorf("file_ids %q, want F0KEEP then the new file", u.Get("file_ids"))
 	}
@@ -147,7 +176,7 @@ func TestEditAttachesFiles(t *testing.T) {
 	t.Cleanup(c3.Close)
 	frame(c3)
 	c3.submit()
-	u = update(3)
+	u = update(5)
 	if _, has := u["file_ids"]; has {
 		t.Errorf("a text-only edit sent file_ids %q", u.Get("file_ids"))
 	}
@@ -162,7 +191,7 @@ func TestEditAttachesFiles(t *testing.T) {
 	}
 	c5.att.remove(c5.att.chips[0])
 	c5.submit()
-	if u = update(4); u.Get("file_ids") != "F0TWO" {
+	if u = update(6); u.Get("file_ids") != "F0TWO" {
 		t.Errorf("file_ids %q after removing F0ONE, want F0TWO", u.Get("file_ids"))
 	}
 	c6 := NewEdit(h, msg("1762700000.000600", "F0ONE"), func() {})
@@ -170,7 +199,7 @@ func TestEditAttachesFiles(t *testing.T) {
 	frame(c6)
 	c6.att.remove(c6.att.chips[0])
 	c6.submit()
-	if u = update(5); u.Get("file_ids") != "" {
+	if u = update(7); u.Get("file_ids") != "" {
 		t.Errorf("file_ids %q after removing the only file, want empty", u.Get("file_ids"))
 	} else if _, has := u["file_ids"]; !has {
 		t.Error("no file_ids after removing the only file (the file would stay)")

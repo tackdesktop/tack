@@ -149,7 +149,7 @@ func (a *attachments) restoreFiles(fs []core.DraftFile) {
 	added := false
 	var load []*attChip
 	for i, f := range fs {
-		if f.ID == "" || have[f.ID] || len(a.chips) >= attMaxFiles {
+		if f.ID == "" || have[f.ID] || len(a.chips) >= max(attMaxFiles, a.had) {
 			continue
 		}
 		name := attCleanName(firstNonEmpty(f.Name, f.Title, f.ID))

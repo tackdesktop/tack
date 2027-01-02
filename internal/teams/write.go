@@ -9,6 +9,7 @@ import (
 	"errors"
 	"html"
 	"log"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -414,27 +415,44 @@ func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	if !ok {
 		return logged(errNotHere)
 	}
-	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
 	ctx, cancel := b.writing()
 	defer cancel()
+	_, err := b.sendAgain(ctx, ch, conv, ts, m, nil)
+	return logged(err)
+}
+
+// sendAgain sends a message of the viewer's again with m's text, and with the files that
+// files leaves it (nil: all it has). It returns the message as it is then.
+func (b *Bridge) sendAgain(ctx context.Context, ch, conv, ts string, m slack.Message, files *refiling) (rawMessage, error) {
+	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+	if content == "<p></p>" { // only its files are left
+		content = ""
+	}
 	defer b.rewriting(conv, ts)()
 	// as it is there now: what this can't show would be lost otherwise
 	old, err := b.remote.one(ctx, conv, teamsID(ts))
 	if err != nil {
-		return logged(err)
+		return old, err
 	}
 	was := ""
 	if shown, ok := b.sess.World.Message(ch, ts); ok {
 		was, _ = toTeams(shown.Blocks, shown.Text, b.whoIn(ch), b.emojiHTML)
 	}
-	content, props, err := edited(old, was, content)
+	content, props, err := editedWith(old, was, content, files)
 	if err != nil {
-		return logged(err)
+		return old, err
 	}
 	if links := b.linksAfter(ctx, old, content); links != "" {
 		props["links"] = links
 	}
-	return logged(b.remote.edit(ctx, conv, teamsID(ts), content, ms, props))
+	if err := b.remote.edit(ctx, conv, teamsID(ts), content, ms, props); err != nil {
+		return old, err
+	}
+	old.Content, old.Properties = content, maps.Clone(old.Properties)
+	if docs, ok := props["files"]; ok {
+		old.Properties["files"], _ = json.Marshal(docs)
+	}
+	return old, nil
 }
 
 func (b *Bridge) Delete(ch, ts string) error {
