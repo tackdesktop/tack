@@ -581,7 +581,7 @@ func (c *Composer) editLast(cmd editLastCmd, doc *Doc) {
 		})
 		if err != nil {
 			c.restore(doc)
-			c.later(func() { popups.EditMessageError(c.h, err) }) // saveMessageEdit: EditMessageErrorDialog
+			c.later(func() { popups.EditMessageError(c.h, err, nil) }) // saveMessageEdit: EditMessageErrorDialog
 		}
 	}()
 }

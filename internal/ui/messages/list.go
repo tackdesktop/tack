@@ -2900,6 +2900,7 @@ func (s *listState) openEdit(h Host, m core.Message) {
 		return
 	}
 	s.closeEdits() // one inline editor at a time, like Slack
+	s.editBack = ""
 	if t := tautOf(); t != nil {
 		t.SetEditing("main", m.Channel, m.TS, true) // patchMessageText leaves it alone
 	}
@@ -2914,6 +2915,9 @@ func (s *listState) openEdit(h Host, m core.Message) {
 	})
 	ed.EditInThread = s.thread // IHC0's inThread: this list's view context
 	r.edit, s.edit, s.editCh, s.editTS = ed, ed, m.Channel, m.TS
+	if !ed.WantsFocus() { // under a dialog
+		r.editFrames = editFocusFrames
+	}
 	app := h.Core()
 	r.edit.SaveEditThen = func(ctx context.Context, ch, ts, text string, blocks json.RawMessage, fileIDs []string, done func(error)) {
 		commitEditThen(ctx, app, ch, ts, text, blocks, fileIDs, done)

@@ -466,6 +466,9 @@ func (c *Composer) init() {
 // Focus asks for keyboard focus on the next frame.
 func (c *Composer) Focus() { c.focusReq = true; c.h.Invalidate() }
 
+// WantsFocus is whether it asks for the keyboard as it opens.
+func (c *Composer) WantsFocus() bool { return c.focusReq }
+
 // Done reports whether an edit composer was saved or cancelled.
 func (c *Composer) Done() bool { return c.done }
 
@@ -1650,13 +1653,14 @@ func (c *Composer) submit() {
 	if c.edit != nil {
 		m := c.edit
 		blocks := withKeptBlocks(blocks, m.Blocks) // saveMessageEdit keeps the message's other blocks (edit_blocks.go)
+		was := c.ed.Doc().Clone()
 		if then := c.SaveEditThen; then != nil {
 			// the edit's thunks and transforms are the user's: queued now,
 			// on the UI goroutine (taut.UserAction, DispatchThen), so a
 			// plugin click after Enter comes after them
 			then(taut.UserAction(context.Background()), m.Channel, m.TS, text, blocks, nil, func(err error) {
 				if err != nil {
-					c.later(func() { popups.EditMessageError(c.h, err) }) // saveMessageEdit: EditMessageErrorDialog
+					c.editRefused(was, nil, err)
 				}
 			})
 			c.finishEdit()
@@ -1675,7 +1679,7 @@ func (c *Composer) submit() {
 				err = api.edit(ctx, m.Channel, m.TS, text, blocks)
 			}
 			if err != nil {
-				c.later(func() { popups.EditMessageError(c.h, err) }) // saveMessageEdit: EditMessageErrorDialog
+				c.editRefused(was, nil, err)
 			}
 		}()
 		c.finishEdit()
@@ -2463,12 +2467,13 @@ func (c *Composer) editFilesChanged() bool {
 // composer closes at once, the eager uploads (attachUploadToMessage's
 // uploadPromise) finish, then chat.update goes out with file_ids, the
 // files left in the edit in their order: the message's own that weren't
-// removed, then the new ones. A failed upload or save toasts and leaves
-// the message as it was (Slack restores the edit).
+// removed, then the new ones. After a failed upload or save the message is
+// as it was, and the edit is there again (editRefused).
 func (c *Composer) saveEditWithFiles(doc *Doc) {
 	m := c.edit
 	text, blocks := doc.Mrkdwn(), withKeptBlocks(doc.RichTextBlocks(), m.Blocks)
-	files := c.att.takeForEdit()
+	files, chips := c.att.takeForEdit()
+	was := c.ed.Doc().Clone()
 	save, api := c.SaveEdit, c.api
 	go func() {
 		limit := 10 * time.Minute
@@ -2487,7 +2492,7 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 			}
 		}
 		if err != nil {
-			c.later(func() { popups.EditMessageError(c.h, err) }) // saveMessageEdit: EditMessageErrorDialog
+			c.editRefused(was, chips, err)
 		}
 	}()
 	c.finishEdit()
@@ -2514,9 +2519,8 @@ type editFile struct {
 }
 
 // takeForEdit takes every chip, in order, for an edit's save.
-func (a *attachments) takeForEdit() []editFile {
+func (a *attachments) takeForEdit() (out []editFile, chips []*attChip) {
 	a.mu.Lock()
-	var out []editFile
 	for _, c := range a.chips {
 		switch {
 		case c.prepared != nil:
@@ -2528,11 +2532,11 @@ func (a *attachments) takeForEdit() []editFile {
 			out = append(out, editFile{raw: &core.UploadFile{Name: c.name, Title: c.title, Data: c.data, Subtype: c.subtype(), Type: c.mime()}})
 		}
 	}
-	a.chips, a.total = nil, 0
+	chips, a.chips, a.total = a.chips, nil, 0
 	a.mu.Unlock()
 	a.h.Invalidate()
 	pendingChanged()
-	return out
+	return out, chips
 }
 
 // editUploads resolves an edit's files to their ids, in order: known ids

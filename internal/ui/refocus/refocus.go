@@ -113,6 +113,14 @@ func Take(gtx layout.Context, tag event.Tag) bool {
 	return false
 }
 
+// Cancel drops what Restore asked for: the one that closed gives the focus to another widget
+// than the one that had it.
+func Cancel() {
+	st.Lock()
+	defer st.Unlock()
+	st.pending = nil
+}
+
 // Pending reports whether tag has a Restore waiting (tests).
 func Pending(tag event.Tag) bool {
 	st.Lock()

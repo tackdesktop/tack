@@ -15,7 +15,7 @@ import (
 // failure opens Slack's EditMessageErrorDialog (the message I18n) by the
 // error's code, a failure with no code being unknown_error, the default.
 // The composer puts the edit back first, as saveMessageEdit does.
-func EditMessageError(h Host, err error) {
+func EditMessageError(h Host, err error, closed func()) {
 	code := APICode(err)
 	if code == "message_not_found" {
 		log.Printf("popups: chat.update: %v", err)
@@ -31,7 +31,7 @@ func EditMessageError(h Host, err error) {
 	}
 	title, body, more := editErrorText(code, mins, admin)
 	th := h.Theme()
-	m := NewModal(h, ModalOpts{Title: title, EnterSubmits: true, NoClose: code != "edit_window_closed",
+	m := NewModal(h, ModalOpts{Title: title, EnterSubmits: true, OnClose: closed, NoClose: code != "edit_window_closed",
 		Body: func(gtx layout.Context) layout.Dimensions {
 			fg := colorsOf(th).Fg
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

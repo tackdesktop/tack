@@ -16,6 +16,7 @@
 
 - The files of a message can be changed while it is edited: take one out, add others, or drag them into another order. The field offered it and Teams never got it: saving was refused.
 - The text of a message with files can be taken out, and the files stay.
+- A change that Teams or Slack refuses is no longer lost: the message opens for editing again, with what was written and its files, as in Slack.
 
 **Windows**
 

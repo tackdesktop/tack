@@ -7,11 +7,13 @@ import (
 	"weak"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/refocus"
 )
 
 // A message being changed in its place is its workspace's, as Slack's is (messageEditWindow,
 // which is kept): another one that comes in front closes the list it is in, and it is there
-// again, as it was, when the message is.
+// again, as it was, when the message is. So is a change that was refused.
 
 type leftEdit struct {
 	ch, ts        string
@@ -19,6 +21,7 @@ type leftEdit struct {
 	doc           *Doc
 	anchor, caret int
 	files         *attachments
+	under         *bool // true while the dialog that says it was refused is there, which has the keyboard
 }
 
 var edits struct {
@@ -52,6 +55,7 @@ func (c *Composer) goesOn() {
 	c.ed.SetSelection(l.anchor, l.caret)
 	c.lastVer = c.ed.Version()
 	c.att, c.wAtt = l.files, l.files.Layout
+	c.focusReq = l.under == nil || !*l.under
 }
 
 // editing is the open field where a's message ts of ch is being changed.
@@ -75,20 +79,51 @@ func leaveEdits(a *core.App) {
 		if c == nil || c.done || c.closed || c.api.a != a {
 			continue
 		}
-		l := &leftEdit{ch: c.edit.Channel, ts: c.edit.TS, doc: c.ed.Doc().Clone(), files: c.att}
-		l.anchor, l.caret = c.ed.Selection()
-		if c.EditInThread {
-			if l.thread = c.edit.ThreadTS; l.thread == "" {
-				l.thread = l.ts
-			}
-		}
-		if edits.left == nil {
-			edits.left = map[weak.Pointer[core.App]][]*leftEdit{}
-		}
-		edits.left[weak.Make(a)] = append(edits.left[weak.Make(a)], l)
-		edits.any.Store(true)
+		leaveEdit(c, c.ed.Doc().Clone(), nil)
 		c.closed = true // the list that has it is gone
 	}
+}
+
+// leaveEdit keeps doc for c's message (edits is locked).
+func leaveEdit(c *Composer, doc *Doc, under *bool) {
+	l := &leftEdit{ch: c.edit.Channel, ts: c.edit.TS, doc: doc, files: c.att, under: under}
+	l.anchor, l.caret = c.ed.Selection()
+	if c.EditInThread {
+		if l.thread = c.edit.ThreadTS; l.thread == "" {
+			l.thread = l.ts
+		}
+	}
+	if edits.left == nil {
+		edits.left = map[weak.Pointer[core.App]][]*leftEdit{}
+	}
+	a := weak.Make(c.api.a)
+	edits.left[a] = append(slices.DeleteFunc(edits.left[a], func(o *leftEdit) bool { return o.ch == l.ch && o.ts == l.ts }), l)
+	edits.any.Store(true)
+}
+
+// editRefused is the end of a change that wasn't saved (saveMessageEdit's catch): it is in
+// its message's place again as it was written, was and its files, and a dialog says why. One
+// whose message is gone has no place. One that was begun meanwhile goes on: it started from
+// what this one said. On any goroutine.
+func (c *Composer) editRefused(was *Doc, chips []*attChip, err error) {
+	c.later(func() {
+		under := true
+		a, ch, ts := c.api.a, c.edit.Channel, c.edit.TS
+		if a != nil && popups.APICode(err) != "message_not_found" && editing(a, ch, ts) == nil {
+			c.att.putBack(chips)
+			edits.Lock()
+			leaveEdit(c, was, &under)
+			edits.Unlock()
+			c.h.Invalidate()
+		}
+		popups.EditMessageError(c.h, err, func() { // EditMessageErrorDialog
+			under = false
+			if c := editing(a, ch, ts); c != nil {
+				refocus.Cancel() // whatever had it since the edit was saved
+				c.Focus()
+			}
+		})
+	})
 }
 
 // editsLeft is whether a workspace that is behind has a message being changed.
