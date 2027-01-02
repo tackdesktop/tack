@@ -8,7 +8,9 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/spell"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -164,7 +166,9 @@ func (f *prefsForm) langPicker(enabled bool) {
 			at(gtx, image.Pt(x+gtx.Dp(4), y), image.Pt(f.w-pad-x-gtx.Dp(4), th), func(gtx layout.Context) layout.Dimensions {
 				return vcenter(gtx, th, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return a.th.Editor(gtx, &pk.ed, 15, c.Fg, c.Link)
+					d := a.th.Editor(gtx, &pk.ed, 15, c.Fg, c.Link)
+					aloud.Hint(gtx.Ops, d.Size, i18n.L("Spellcheck"))
+					return d
 				})
 			})
 		}

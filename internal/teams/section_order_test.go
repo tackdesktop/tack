@@ -59,7 +59,8 @@ func TestSectionsArePlaced(t *testing.T) {
 	}
 	is := func(what string, want ...string) {
 		t.Helper()
-		if got := sectionNames(call); !slices.Equal(got, want) {
+		got := slices.DeleteFunc(sectionNames(call), func(s string) bool { return s == "temporary_channels" }) // it shows only with something in it
+		if !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", what, got, want)
 		}
 	}

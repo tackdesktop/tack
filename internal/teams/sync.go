@@ -493,8 +493,10 @@ func (b *Bridge) Follow(ctx context.Context) {
 		}
 		focused := b.focused
 		b.mu.Unlock()
-		if left := time.Until(b.sess.World.NextStatus()); left > 0 { // one Teams refused waits for its turn
-			wait = min(wait, left)
+		for _, at := range []time.Time{b.sess.World.NextStatus(), b.sess.World.NextVisitEnd()} {
+			if left := time.Until(at); left > 0 { // what Teams refused waits for its turn
+				wait = min(wait, left)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -521,7 +523,7 @@ func (b *Bridge) Follow(ctx context.Context) {
 		}
 		if reached == nil {
 			changed, refused := b.sess.World.StartStatus(now)
-			if changed {
+			if b.sess.World.EndVisits(now) || changed {
 				b.save()
 			}
 			if now.Sub(unsentAt) > time.Minute {

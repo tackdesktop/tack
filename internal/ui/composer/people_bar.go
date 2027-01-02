@@ -2,6 +2,7 @@ package composer
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	"gioui.org/font"
@@ -157,7 +158,13 @@ func nextMinute(gtx layout.Context, now time.Time) {
 // (13/18). Its 6px filler runs under the composer's top edge. rest are names
 // shown over the link.
 func (c *Composer) bar(gtx layout.Context, icon string, parts []i18n.Part, link *widget.Clickable, rest []string) layout.Dimensions {
+	return c.barOn(gtx, withAlpha(c.h.Theme().C.Fg, 0x0f), icon, parts, link, rest) // --sk_foreground_soft_solid over the base
+}
+
+// barOn is bar with another fill.
+func (c *Composer) barOn(gtx layout.Context, fill color.NRGBA, icon string, parts []i18n.Part, link *widget.Clickable, rest []string) layout.Dimensions {
 	th := c.h.Theme()
+	fill = th.OnBg(fill) // as a browser blends it
 	w := gtx.Constraints.Max.X
 	pad := gtx.Dp(12)
 	st := textStyle{Size: 13, LineHeight: 18, Color: th.C.Fg}
@@ -214,7 +221,7 @@ func (c *Composer) bar(gtx layout.Context, icon string, parts []i18n.Part, link 
 	H := y + lh + 2*pad
 
 	rr := clip.RRect{Rect: image.Rect(0, 0, w, H+gtx.Dp(6)), NW: gtx.Dp(8), NE: gtx.Dp(8)}
-	paint.FillShape(gtx.Ops, withAlpha(th.C.Fg, 0x0f), rr.Op(gtx.Ops)) // --sk_foreground_soft_solid over the base
+	paint.FillShape(gtx.Ops, fill, rr.Op(gtx.Ops))
 	off := op.Offset(image.Pt(pad, pad+gtx.Dp(1))).Push(gtx.Ops)
 	icons.Get(icon)(gtx, unit.Dp(16), th.C.FgMuted)
 	off.Pop()

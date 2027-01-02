@@ -52,7 +52,8 @@ type Custom struct {
 	// OnTickle their signs of life. Neither may block.
 	OnTyping func(ch, threadTS string)
 	OnTickle func()
-	// Planned is told that the statuses to be set later changed.
+	// Planned is told that what is to be done at a time changed: the statuses to be set
+	// later, or the channels joined for a while.
 	Planned func()
 
 	// ReadOnly refuses everything the viewer would write.
@@ -1318,6 +1319,7 @@ type state struct {
 	Cleared  map[string]int64     `json:"cleared,omitempty"`
 	Statuses []plannedStatus      `json:"statuses,omitempty"`
 	Awaited  []string             `json:"awaited,omitempty"`
+	Visits   map[string]int64     `json:"visits,omitempty"`
 }
 
 type savedState struct {
@@ -1341,7 +1343,7 @@ func (w *World) State(owner string) ([]byte, error) {
 		}
 	}
 	st.Threads, st.Activity, st.Cleared = w.keptSubsLocked(), latest(w.actDone), latest(w.cleared)
-	st.Statuses, st.Awaited = slices.Clone(w.planned), slices.Sorted(maps.Keys(w.awaited))
+	st.Statuses, st.Awaited, st.Visits = slices.Clone(w.planned), slices.Sorted(maps.Keys(w.awaited)), maps.Clone(w.visits)
 	w.mu.Unlock()
 	sort.Slice(st.Saved, func(i, j int) bool { return st.Saved[i].TS < st.Saved[j].TS })
 	return json.Marshal(st)
@@ -1359,7 +1361,7 @@ func (w *World) Restore(raw []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.planned, w.awaited = st.Statuses, map[string]bool{}
+	w.planned, w.awaited, w.visits = st.Statuses, map[string]bool{}, st.Visits
 	for _, id := range st.Awaited {
 		w.awaited[id] = true
 	}

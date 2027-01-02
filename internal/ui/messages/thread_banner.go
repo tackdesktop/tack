@@ -12,6 +12,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -132,6 +133,7 @@ func (v *ThreadView) layoutBanner(gtx layout.Context, size image.Point) {
 		at(gtx, (cw-dp(gtx, 2)-cs)/2, (bh-cs)/2+dp(gtx, 1), func(gtx layout.Context) layout.Dimensions {
 			return icons.Get("times-small")(gtx, unit.Dp(20), rgb(0xffffff))
 		})
+		aloud.Hint(gtx.Ops, image.Pt(cw, bh), i18n.L("Dismiss"))
 	})
 }
 

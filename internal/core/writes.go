@@ -762,6 +762,7 @@ func (a *App) Leave(ctx context.Context, ch string) error {
 		a.markDMClosed(ch) // still known (search, switcher); back on a new message
 	} else {
 		a.dropMembership(ch, false)
+		a.setTemp(ch, 0)
 	}
 	a.emit(Event{Type: "conv_removed", Channel: ch})
 	return nil

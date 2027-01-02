@@ -142,7 +142,7 @@ func (b *Bridge) StatusSince(t time.Time, text, icon string) (bool, error) {
 	return note != "" && all[me].Noted.After(t) && note != strings.Join(strings.Fields(noteWith(text, icon)), " "), nil
 }
 
-// planned wakes Follow, which may sleep past a status planned now, and keeps it.
+// planned wakes Follow, which may sleep past what is to be done at a time, and keeps that.
 func (b *Bridge) planned() {
 	b.hurry()
 	go b.save()

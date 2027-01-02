@@ -435,6 +435,9 @@ func (a *App) layoutChannelHeader(gtx layout.Context, ch string, conv *convInfo)
 					return a.th.Label(gtx, 18, theme.Black, c.Fg, name)
 				})
 			})
+			if nw == 0 { // the picture alone
+				aloud.Hint(gtx.Ops, image.Pt(titleW, th), name)
+			}
 			return layout.Dimensions{Size: image.Pt(titleW, th)}
 		})
 	})

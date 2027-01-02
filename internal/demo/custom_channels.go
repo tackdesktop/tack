@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/some-du6e/clack/internal/slack"
@@ -154,6 +155,8 @@ func (w *World) channelAPI(method string, f url.Values) (out any, handled bool) 
 			w.JoinConv(ch)
 			w.welcome(ch)
 		}
+		until, _ := strconv.ParseInt(f.Get("expiration_ts"), 10, 64)
+		w.visit(ch, until)
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		conv, _ = w.convLocked(ch)
@@ -279,6 +282,7 @@ func (w *World) DropConv(ch string) {
 	n := len(w.convs)
 	w.convs = slices.DeleteFunc(w.convs, func(c slack.Conversation) bool { return c.ID == ch })
 	gone := len(w.convs) < n
+	delete(w.visits, ch)
 	w.mu.Unlock()
 	if gone {
 		w.fs.Push(map[string]any{"type": "channel_deleted", "channel": ch})

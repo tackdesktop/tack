@@ -196,14 +196,15 @@ type Composer struct {
 	barDrawn      bool          // a context bar was drawn over the box
 	sbar          scheduledBar  // the scheduled-send context bar (schedule_bar.go)
 	pbar          peopleBar     // and the ones about who reads it (people_bar.go)
-	cmdPick       core.Command  // the command last picked from the / list
-	fbar          floatBar      // the floating formatting bar (floatbar.go)
-	drewInput     bool          // the editor was laid out (no roadblock)
-	drewRoadblock bool          // a roadblock notice was drawn in its place
-	cssHidden     bool          // CSS hid the pane or the input (display: none, visibility: hidden)
-	vanish        vanishGuard   // frames the boundary drew no box (vanish.go)
-	roadblock     string        // SetRoadblock: Slack's notice instead of the editor
-	rbLink, rbURL string        // SetRoadblockLink: a link after it ("Learn more")
+	visit         visit
+	cmdPick       core.Command // the command last picked from the / list
+	fbar          floatBar     // the floating formatting bar (floatbar.go)
+	drewInput     bool         // the editor was laid out (no roadblock)
+	drewRoadblock bool         // a roadblock notice was drawn in its place
+	cssHidden     bool         // CSS hid the pane or the input (display: none, visibility: hidden)
+	vanish        vanishGuard  // frames the boundary drew no box (vanish.go)
+	roadblock     string       // SetRoadblock: Slack's notice instead of the editor
+	rbLink, rbURL string       // SetRoadblockLink: a link after it ("Learn more")
 	rbClick       widget.Clickable
 	wPane, wInput layout.Widget
 	wEditor, wAtt layout.Widget

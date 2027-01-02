@@ -1010,6 +1010,7 @@ func (w *World) leave(ch string) any {
 		return failMap("cant_leave_general")
 	}
 	c.IsMember = false
+	delete(w.visits, ch)
 	w.mu.Unlock()
 	w.fs.Push(map[string]any{"type": "channel_left", "channel": ch})
 	return okMap()

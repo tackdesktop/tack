@@ -168,9 +168,18 @@ func (a *App) JoinFor(ctx context.Context, ch string, d TempJoin) (Conv, error) 
 	return a.join(ctx, ch, exp)
 }
 
+// tempFile keeps the temporary memberships next to the account's cache, as Slack's web
+// client keeps its temporaryChannelStore (persistenceEnabled): nothing else says at the next
+// start that a membership is one.
+const tempFile = "temp_channels.json"
+
 // setTemp records (exp > 0) or clears (exp == 0) a temporary membership.
 func (a *App) setTemp(ch string, exp int64) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.temp[ch] == exp {
+		return
+	}
 	if exp > 0 {
 		if a.temp == nil {
 			a.temp = map[string]int64{}
@@ -179,7 +188,23 @@ func (a *App) setTemp(ch string, exp int64) {
 	} else {
 		delete(a.temp, ch)
 	}
-	a.mu.Unlock()
+	a.saveCodeStateLocked(tempFile, a.temp)
+}
+
+// loadTemp reads what setTemp kept, but for what is over (Boot, before the first sidebar).
+func (a *App) loadTemp() {
+	now := time.Now().Unix()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for ch, exp := range a.readCodeState(tempFile) {
+		if _, ok := a.temp[ch]; ok || exp <= now { // what this session heard already wins
+			continue
+		}
+		if a.temp == nil {
+			a.temp = map[string]int64{}
+		}
+		a.temp[ch] = exp
+	}
 }
 
 // tempChannels returns the temporary memberships that haven't expired.

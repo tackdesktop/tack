@@ -171,7 +171,7 @@ func TestSidebar(t *testing.T) {
 		}
 		got = append(got, n)
 	}
-	if want := []string{"recent_apps", "Minha seção", "direct_messages", "Time", "Reuniões", "channels"}; !slices.Equal(got, want) {
+	if want := []string{"recent_apps", "Minha seção", "temporary_channels", "direct_messages", "Time", "Reuniões", "channels"}; !slices.Equal(got, want) {
 		t.Errorf("sections %q, want %q", got, want)
 	}
 	if len(b.tenant.Folders) != 1 {

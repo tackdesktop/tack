@@ -300,6 +300,7 @@ func (a *App) handle(ev slack.Event) {
 		}
 		a.dropMembership(ch, ev.Type == "channel_archive" || ev.Type == "group_archive")
 		a.forgetCodeChannelClosed(ch) // no membership, no is_open to keep (codechannel_close.go)
+		a.setTemp(ch, 0)              // nor a time it ends at
 		a.emit(Event{Type: "conv_removed", Channel: ch})
 	case "pin_added", "pin_removed":
 		var e struct {

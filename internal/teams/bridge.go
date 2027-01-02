@@ -383,7 +383,8 @@ func (b *Bridge) everySection() []demo.Section {
 		}
 		first = append(first, sec)
 	}
-	first = append(first, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
+	// shown while the viewer is in a channel for a while
+	first = append(first, demo.Section{ID: "L0TEAMSTEMP0", Type: "temporary_channels"}, demo.Section{ID: "L0TEAMSDMS00", Type: "direct_messages"})
 	if b.remote != nil { // over the others: under a long list nobody finds the calendar
 		first = append([]demo.Section{{ID: "L0TEAMSAPPS00", Type: "recent_apps", Channels: apps}}, first...)
 	}

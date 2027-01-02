@@ -758,6 +758,8 @@ func defaultSectionName(t string) string {
 		return "Apps"
 	case "slack_connect":
 		return "External connections" // p4Ef's static name
+	case "temporary_channels":
+		return "Temporary channels"
 	}
 	return "Section"
 }

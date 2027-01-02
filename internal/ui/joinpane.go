@@ -21,6 +21,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/logtag"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -518,11 +519,12 @@ func (a *App) splitJoinButton(gtx layout.Context, jp *joinPane) (layout.Dimensio
 	bg := th.C.Send
 	hover := theme.Mix(bg, color.NRGBA{A: 0xff}, .1)
 	whole := image.Rect(0, 0, mainW+caretW, h)
-	part := func(c *widget.Clickable, r image.Rectangle) {
+	part := func(c *widget.Clickable, r image.Rectangle, name string) {
 		t := op.Offset(r.Min).Push(gtx.Ops)
 		g := gtx
 		g.Constraints = layout.Constraints{Min: r.Size(), Max: r.Size()}
 		clickArea(g, c, nil, func(gtx layout.Context) layout.Dimensions {
+			aloud.Hint(gtx.Ops, r.Size(), name)
 			return layout.Dimensions{Size: r.Size()}
 		})
 		t.Pop()
@@ -545,8 +547,8 @@ func (a *App) splitJoinButton(gtx layout.Context, jp *joinPane) (layout.Dimensio
 	it := op.Offset(image.Pt(mainW+(caretW-is)/2, (h-is)/2)).Push(gtx.Ops)
 	icons.Get("chevron-down")(gtx, unit.Dp(16), th.C.SendText) // Slack draws a chevron, not a filled caret
 	it.Pop()
-	part(&jp.join, image.Rect(0, 0, mainW, h))
-	part(&jp.caret, image.Rect(mainW, 0, mainW+caretW, h))
+	part(&jp.join, image.Rect(0, 0, mainW, h), label)
+	part(&jp.caret, image.Rect(mainW, 0, mainW+caretW, h), nsArchives.T("Join channel temporarily"))
 	return layout.Dimensions{Size: whole.Size()}, mainW
 }
 

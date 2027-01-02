@@ -33,6 +33,9 @@ type World struct {
 	planTries int       // refusals in a row
 	planRest  time.Time // none is tried before this
 	planTold  bool      // that it is refused
+	// visits are the channels joined for a while, until when (custom_visits.go)
+	visits    map[string]int64
+	visitRest time.Time // none is ended before this
 	// noting is held while the service is given a status: the last to be chosen is
 	// the last it gets. Before mu.
 	noting sync.Mutex

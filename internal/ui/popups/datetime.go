@@ -701,6 +701,7 @@ func (c *dtCalendar) drawBody(gtx layout.Context, th *theme.Theme, cl *Colors, s
 				} else {
 					at(gtx, image.Pt(o, o), func(gtx layout.Context) layout.Dimensions { return icon(gtx, name, gs, cl.Fg2) })
 				}
+				aloud.Hint(gtx.Ops, image.Pt(bs, bs), i18n.L([...]string{"Previous year", "Previous month", "Next month", "Next year"}[i]))
 				return layout.Dimensions{Size: image.Pt(bs, bs)}
 			})
 		})

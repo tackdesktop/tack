@@ -874,6 +874,7 @@ func (a *App) boot(ctx context.Context) error {
 		a.installCachedEnterprisePrefs() // Slack's persisted enterprisePrefs store (enterprise_prefs.go)
 		a.installCachedFeatures()        // Slack's persisted featureAccess store, then its blocking boot read (chposting.go)
 		a.startFeatures()
+		a.loadTemp()
 		a.loadCodeChannelState() // the closed code channels, before the first sidebar (codechannel_close.go)
 		tCache = time.Since(s)
 		close(cacheBase)

@@ -540,7 +540,7 @@ func (c *Composer) layoutContextBar(gtx layout.Context, p slackc.Props) layout.D
 		}
 	}
 	// gGCe's order
-	for _, bar := range []func(layout.Context) layout.Dimensions{c.pausedBar, c.layoutScheduledBar, c.awayBar, c.clockBar} {
+	for _, bar := range []func(layout.Context) layout.Dimensions{c.pausedBar, c.layoutScheduledBar, c.awayBar, c.clockBar, c.visitBar} {
 		if d := bar(gtx); d.Size.Y > 0 {
 			return d
 		}
