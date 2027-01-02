@@ -500,7 +500,7 @@ func (a *App) ScheduleMessage(ctx context.Context, o SendOpts, postAt int64) (Sc
 	if postAt <= time.Now().Unix() {
 		return ScheduledMessage{}, errors.New("core: postAt must be in the future")
 	}
-	d, err := a.saveDraft(ctx, DraftOpts{Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast, Text: o.Text, Blocks: o.Blocks, Attachments: o.Attachments}, postAt)
+	d, err := a.saveDraft(ctx, DraftOpts{Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast, Text: o.Text, Blocks: o.Blocks, Attachments: o.Attachments, FileIDs: o.FileIDs}, postAt)
 	if err != nil {
 		return ScheduledMessage{}, err
 	}

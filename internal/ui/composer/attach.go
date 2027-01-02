@@ -323,9 +323,41 @@ type sendBatch struct {
 	prepared []core.PreparedUpload // uploaded and processed
 	pending  []*core.PendingFile   // eager uploads still running
 	raw      []core.UploadFile     // no eager upload (it failed): uploaded at send
+	order    []int                 // which of the three each chip's is in
 }
 
+const (
+	fromPrepared = iota
+	fromPending
+	fromRaw
+)
+
 func (b sendBatch) empty() bool { return len(b.chips) == 0 }
+
+// uploaded is the ids of its files, as they were in the composer, once they are all up.
+func (b sendBatch) uploaded(ctx context.Context, api coreAPI) ([]string, error) {
+	ids := make([]string, 0, len(b.order))
+	prepared, pending, raw := b.prepared, b.pending, b.raw
+	for _, from := range b.order {
+		var p core.PreparedUpload
+		var err error
+		switch from {
+		case fromPrepared:
+			p, prepared = prepared[0], prepared[1:]
+		case fromPending:
+			p, err = pending[0].Wait(ctx)
+			pending = pending[1:]
+		case fromRaw:
+			p, err = prepareFile(ctx, api, raw[0], nil)
+			raw = raw[1:]
+		}
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, p.ID)
+	}
+	return ids, nil
+}
 
 // takeForSend removes every attached file from the composer for a send:
 // Slack's composer empties at once (the draft goes, the pending files are
@@ -341,12 +373,13 @@ func (a *attachments) takeForSend() (b sendBatch) {
 		case c.prepared != nil:
 			p := *c.prepared
 			p.Title = c.title // shared under the chip's name
-			b.prepared = append(b.prepared, p)
+			b.prepared, b.order = append(b.prepared, p), append(b.order, fromPrepared)
 		case c.pf != nil && c.prepErr == nil && a.h.Core() != nil:
 			c.pf.Title = c.title
-			b.pending = append(b.pending, c.pf)
+			b.pending, b.order = append(b.pending, c.pf), append(b.order, fromPending)
 		default:
 			b.raw = append(b.raw, core.UploadFile{Name: c.name, Title: c.title, Data: c.data, Subtype: c.subtype(), Type: c.mime()})
+			b.order = append(b.order, fromRaw)
 		}
 	}
 	a.chips, a.total = nil, 0

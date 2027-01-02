@@ -1456,35 +1456,39 @@ func (c *Composer) scheduleMember() *schedMemberInfo {
 const scheduleFailedText = "We’re not sure what happened, but your message couldn’t be scheduled. It’s been saved in your Drafts so you can try again."
 
 // schedule posts the current message at time t via core (chat scheduling
-// goes through drafts in core). Files aren't scheduled (Slack schedules
-// text/blocks only); a scheduled message clears the composer like a send.
+// goes through drafts in core). As in Slack (scheduleSendMessage hands the
+// draft's fileIds, pendingFileIds and unfurls on) its files, its GIFs, its
+// table and what it answers go with it, and it clears the composer like a
+// send.
 func (c *Composer) schedule(t time.Time) {
 	if c.edit != nil {
 		return
 	}
 	c = c.keeper() // the dialog may be older than the field: its workspace went behind, and is back
-	table := c.att.draftTable()
-	if c.ed.Empty() && table == nil || !t.After(time.Now()) {
+	if c.ed.Empty() && c.att.Len() == 0 && c.att.extras() == 0 || c.tooManyFiles() || !t.After(time.Now()) {
 		return // the menu's times are ahead; the dialog only takes 5 min to 120 days out
 	}
 	// a refused or failed schedule puts back what was typed (orig), as a
 	// send's restore does, not the processed document's chips
-	orig := c.ed.Doc().Clone()
-	back := func() {
-		c.restoreWith(orig, func(c *Composer) {
-			if table != nil && c.att.draftTable() == nil {
-				c.att.setTable(table)
-			}
-		})
-	}
+	o := &outgoing{orig: c.ed.Doc().Clone(), quoting: c.one.quote}
 	doc := c.prepareMessage(c.ed.Doc()) // prepareAndSendMessage with dateScheduled: the processor too
-	text, blocks := doc.Mrkdwn(), doc.RichTextBlocks()
+	var text string
+	var blocks json.RawMessage
+	if !doc.Empty() {
+		text, blocks = doc.Mrkdwn(), doc.RichTextBlocks()
+	}
 	api, ch, ts := c.api, c.ch, c.ts
 	broadcast := c.broadcast && ts != ""
-	c.att.takeTable()
+	o.quote, o.gifs, o.table = c.takeQuote(), c.att.takeGifs(), c.att.takeTable()
+	files := c.att.takeForSend()
+	back := func() {
+		c.restoreSend(o)
+		c.later(func() { c.keeper().att.putBack(files.chips) })
+	}
 	c.clearAfterSend()
 	go func() {
-		ctx := context.Background()
+		ctx, cancel := context.WithTimeout(context.Background(), api.a.ShareLimit())
+		defer cancel()
 		// Slack's scheduleMessage goes through prepareAndSendMessage with
 		// includeBroadcastKeywordWarning and dateScheduled: the warning
 		// (its scheduled wording, "Schedule Message"), then the keyword
@@ -1502,10 +1506,21 @@ func (c *Composer) schedule(t time.Time) {
 				return
 			}
 		}
-		text, blocks := transformBlocks(ctx, text, blocks)
-		blocks, atts := c.withTable(table, blocks, nil)
-		_, err := api.scheduleMessage(ctx, ch, ts, text, blocks, atts, broadcast, t.Unix())
-		if err != nil {
+		text, blocks := text, blocks
+		if text != "" {
+			text, blocks = transformBlocks(ctx, text, blocks)
+		}
+		if o.quote != nil {
+			blocks = slack.WithQuote(o.quote, blocks)
+		}
+		blocks, atts := c.withTable(o.table, blocks, gifAttachments(o.gifs, gifPickerOn(api.a)))
+		ids, err := files.uploaded(ctx, api)
+		if err == nil {
+			_, err = api.scheduleMessage(ctx, ch, ts, text, blocks, atts, ids, broadcast, t.Unix())
+		}
+		if err == nil {
+			c.later(func() { c.att.dropPreviews(files.chips...) })
+		} else {
 			// scheduleSendMessage's failure: a local ephemeral
 			// (scheduleSendError); the message stays a draft
 			api.localEphemeral(ch, ts, scheduleFailedText)

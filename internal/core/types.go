@@ -500,6 +500,9 @@ type SendOpts struct {
 	// AgentMessageSourceType goes out as agent_message_source_type (a
 	// shared prompt sent to its agent).
 	AgentMessageSourceType string
+	// FileIDs are uploaded files a scheduled message goes with (ScheduleMessage only: one
+	// that goes now is Upload's).
+	FileIDs []string
 }
 
 // UploadOpts share one or more files (held in memory, never spooled to disk).

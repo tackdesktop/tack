@@ -8,6 +8,10 @@
 - Videos come before the other files, with a line between them.
 - Tab goes to each file and to the x over it: Enter opens a picture, and Delete takes the file out. So it is with GIFs and tables.
 
+**Scheduling**
+
+- A scheduled message goes with its files, its GIFs and the message it answers, as in Slack. The files stayed in the field, and the quote was lost.
+
 **Editing a message**
 
 - The files of a message can be changed while it is edited: take one out, add others, or drag them into another order. The field offered it and Teams never got it: saving was refused.

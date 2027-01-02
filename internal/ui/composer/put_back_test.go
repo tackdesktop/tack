@@ -1,9 +1,13 @@
 package composer
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // refuses has the workspace refuse messages, or take them.
@@ -72,6 +76,61 @@ func TestPutBackAndScheduled(t *testing.T) {
 	}
 	p.c.schedule(time.Now().Add(time.Hour))
 	p.e.until(15*time.Second, "nothing in the queue", p.frame, func() bool { return len(p.c.api.a.Queued()) == 0 })
+}
+
+// A message goes with its files at the time it is scheduled for, and with what it answers, its
+// words or none; refused, all of it is in the field again.
+func TestScheduleWithFiles(t *testing.T) {
+	for _, words := range []string{"at nine", ""} {
+		p := newPaneSend(t)
+		a := p.c
+		a.api.a.NotSlack = true // where a message can be answered with a quote
+		a.Quote(core.Message{TS: "1700000000.000100", Username: "Ana", Text: "what"})
+		if words != "" {
+			a.ed.InsertText(words)
+		}
+		for _, name := range []string{"one.txt", "two.txt"} {
+			if !a.att.add(name, []byte(name)) {
+				t.Fatal("no file")
+			}
+		}
+		f := p.e.slack
+		f.mu.Lock()
+		if f.reply == nil {
+			f.reply = map[string]any{}
+		}
+		f.reply["drafts.create"] = map[string]any{"ok": false, "error": "restricted_action"}
+		f.mu.Unlock()
+		a.schedule(time.Now().Add(time.Hour))
+		if a.att.Len() != 0 || a.one.quote != nil || !a.ed.Empty() {
+			t.Fatalf("the field still has %d files and %q", a.att.Len(), wrote(a))
+		}
+		p.e.until(15*time.Second, "it back", p.frame, func() bool { return a.att.Len() == 2 })
+		if a.one.quote == nil || wrote(a) != words {
+			t.Errorf("refused, the field has %q, answering %v", wrote(a), a.one.quote)
+		}
+
+		f.mu.Lock()
+		delete(f.reply, "drafts.create")
+		f.mu.Unlock()
+		n := len(f.called("drafts.update"))
+		a.schedule(time.Now().Add(time.Hour))
+		p.e.until(15*time.Second, "it scheduled", p.frame, func() bool { return len(f.called("drafts.update")) > n })
+		sent := f.called("drafts.update")[n]
+		var ids []string
+		_ = json.Unmarshal([]byte(sent.Get("file_ids")), &ids)
+		if len(ids) != 2 || sent.Get("date_scheduled") == "" {
+			t.Errorf("scheduled with the files %v: %v", ids, sent)
+		}
+		ts, rest := slack.CutQuote([]byte(sent.Get("blocks")))
+		if ts != "1700000000.000100" || strings.Contains(string(rest), "at nine") != (words != "") || words == "" && len(rest) != 0 {
+			t.Errorf("scheduled with the blocks %s", sent.Get("blocks"))
+		}
+		p.turns(20)
+		if a.att.Len() != 0 {
+			t.Errorf("scheduled, and the field has %d files", a.att.Len())
+		}
+	}
 }
 
 // The GIFs of a message that failed go with it when the list's Retry sends it, and not before.
