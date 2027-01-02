@@ -71,7 +71,7 @@ var iconWords = map[string]string{
 // what an emoji is called.
 func Stands(ops *op.Ops, sz image.Point, what string) {
 	if On() && what != "" {
-		Say(ops, sz, icon+what)
+		mark(ops, sz, icon+plain(what))
 	}
 }
 
@@ -81,6 +81,6 @@ func Icon(ops *op.Ops, sz image.Point, name string) {
 		return
 	}
 	if words := iconWords[name]; words != "" {
-		Say(ops, sz, icon+i18n.L(words))
+		mark(ops, sz, icon+i18n.L(words))
 	}
 }

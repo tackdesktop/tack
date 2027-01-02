@@ -1730,8 +1730,7 @@ func (e *Editor) Layout(gtx layout.Context, st EditorStyle) layout.Dimensions {
 	}
 	t.Pop()
 	if aloud.On() {
-		aloud.Say(gtx.Ops, size, e.spoken)
-		aloud.Written(gtx.Ops, size, e, e.doc.Text(), focused)
+		aloud.Written(gtx.Ops, size, e, e.spoken, e.doc.Text(), focused)
 	}
 	return layout.Dimensions{Size: size}
 }

@@ -258,7 +258,7 @@ func (m *monkey) point() (image.Point, string) {
 }
 
 var (
-	monkeyWords = []string{"olá, tudo bem?", "ação é já", ":tada:", "@", "@an", "#", "#eng", "/", "/st", "`código`", "*forte*", "- item", "> citação", "https://example.com/a", "```", "1. um", "👍", "x", " ", "\n", "uma frase bem mais comprida, que passa da largura do campo e precisa de outra linha para caber inteira na tela de quem escreve", ":", ":fes"}
+	monkeyWords = []string{"olá, tudo bem?", "ação é já", ":tada:", "@", "@an", "#", "#eng", "/", "/st", "`código`", "*forte*", "- item", "> citação", "https://example.com/a", "```", "1. um", "👍", "x", " ", "\n", "\x1b", "\x1b[31merro\x1b[0m", "\x1f\x1d", "uma frase bem mais comprida, que passa da largura do campo e precisa de outra linha para caber inteira na tela de quem escreve", ":", ":fes"}
 	monkeyKeys  = []key.Name{key.NameReturn, key.NameReturn, key.NameEscape, key.NameEscape, key.NameTab, key.NameTab, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow, key.NameDeleteBackward, key.NameDeleteForward, key.NameHome, key.NameEnd, key.NamePageUp, key.NamePageDown, key.NameSpace}
 	monkeyMods  = "KGFBIUNTASJLEDZXCV1234567890,./[]"
 	monkeySizes = []image.Point{{1440, 900}, {1200, 800}, {1000, 680}, {820, 600}}

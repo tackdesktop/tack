@@ -33,10 +33,10 @@ func (b *backend) readOut(a *App, ev core.Event) {
 	if time.Since(tsTime(m.TS)) > 10*time.Minute {
 		return // from while the computer slept: they would be read one after the other
 	}
-	if noteHiddenReply(m) {
-		if !noteThreadOnScreen(a, ev.Channel, m.ThreadTS, nil) {
-			return
-		}
+	if m.ThreadTS != "" && m.ThreadTS != m.TS && noteThreadOnScreen(a, ev.Channel, m.ThreadTS, nil) {
+		// in the thread, whatever is beside it
+	} else if noteHiddenReply(m) {
+		return
 	} else if _, other := a.selectedTab(ev.Channel); other || a.router.Current().Channel() != ev.Channel {
 		return
 	}

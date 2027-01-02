@@ -67,6 +67,7 @@ type area struct {
 	lines           []word // a row's
 	turn            int    // when it was drawn
 	field           int    // its number, where things are written
+	called          string // and the name it gives itself
 }
 
 type word struct {
@@ -173,11 +174,11 @@ func Read(w Window, size image.Point) []Item {
 	}
 	for _, n := range all {
 		if text, is := strings.CutPrefix(n.Label, field); is {
-			if f := smallest(middle(n.Bounds), func(a *area) bool { return a.Kind == Field }); f != nil && len(n.over) == 0 {
-				f.Focused = text[0] == '1'
-				var n string
-				n, f.Value, _ = strings.Cut(text[1:], field)
-				f.field, _ = strconv.Atoi(n)
+			of := strings.SplitN(text, field, 3)
+			if f := smallest(middle(n.Bounds), func(a *area) bool { return a.Kind == Field }); f != nil && len(n.over) == 0 && len(of) == 3 && of[0] != "" {
+				f.Focused = of[0][0] == '1'
+				f.field, _ = strconv.Atoi(of[0][1:])
+				f.called, f.Value = of[1], of[2]
 			}
 			continue
 		}
@@ -209,7 +210,7 @@ func Read(w Window, size image.Point) []Item {
 			}
 			continue
 		}
-		if how, is := strings.CutPrefix(n.Label, state); is {
+		if how, is := strings.CutPrefix(n.Label, state); is && how != "" {
 			if how[0] == 'f' {
 				to := at[n.Bounds]
 				if to == nil {
@@ -234,6 +235,7 @@ func Read(w Window, size image.Point) []Item {
 			}
 			continue
 		}
+		n.Label = plain(n.Label) // what Gio itself labels has whatever was written in it
 		r := smallest(middle(n.Bounds), func(a *area) bool { return a.row })
 		if r != nil && n.Label != "" && (!r.line || of == nil || of == r) {
 			r.lines = append(r.lines, word{n.Label, n.Bounds})
@@ -290,7 +292,7 @@ func Read(w Window, size image.Point) []Item {
 			if a.Name == "" {
 				a.Name, out = beside(a.At, out)
 			}
-			a.Name = fields.called(a.field, a.Name, a.Value == "")
+			a.Name = fields.called(a.field, cmp.Or(a.called, a.Name), a.Value == "" || a.called != "")
 		}
 		if a.Name != "" || a.Kind == Field || Nameless && !a.row && !inText(a.At) && min(a.At.Dx(), a.At.Dy()) >= slimmest {
 			r := smallest(middle(a.At), func(r *area) bool { return r.row && r != a && a.At.In(r.At) })

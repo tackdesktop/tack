@@ -659,6 +659,9 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	// an edit. Unpatched each is a direct call.
 	c.cs = c.chromeState(gtx)
 	c.ed.spoken = c.cs.Placeholder
+	if c.edit != nil { // it has none
+		c.ed.spoken = i18n.L("Edit message")
+	}
 	c.barDrawn = false
 	c.ui.prime(&c.cs)
 	// The chrome's buttons no live draw laid out are reset once per frame,

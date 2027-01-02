@@ -3,6 +3,7 @@ package aloud
 import (
 	"image"
 	"slices"
+	"strings"
 	"testing"
 
 	"gioui.org/gesture"
@@ -73,6 +74,55 @@ func named(items []Item) (out []string) {
 		out = append(out, it.Name)
 	}
 	return out
+}
+
+// What somebody wrote is read whatever characters are in it: some are the marks that the
+// labels here begin with.
+func TestReadOddCharacters(t *testing.T) {
+	ways := map[string]func(*op.Ops, image.Point, string){
+		"Say": Say, "Prose": Prose,
+		"Gio's own": func(ops *op.Ops, sz image.Point, s string) {
+			defer clip.Rect{Max: sz}.Push(ops).Pop()
+			semantic.LabelOp(s).Add(ops)
+		},
+		"Stands": func(ops *op.Ops, sz image.Point, s string) { button(ops, 200, 18, func() { Stands(ops, sz, s) }) },
+		"Hint":   func(ops *op.Ops, sz image.Point, s string) { button(ops, 200, 18, func() { Hint(ops, sz, s) }) },
+		"Also": func(ops *op.Ops, sz image.Point, s string) {
+			button(ops, 200, 18, func() { Say(ops, sz, "erro"); Also(ops, sz, s) })
+		},
+		"Written": func(ops *op.Ops, sz image.Point, s string) {
+			editor(ops, 200, 18)
+			Written(ops, sz, new(struct{ text string }), s, s, true)
+		},
+	}
+	for way, draw := range ways {
+		for c := rune(0); c < 0x20; c++ {
+			for _, text := range []string{string(c), string(c) + "erro", string(c) + "1erro", "erro" + string(c)} {
+				got := strings.Join(named(window(t, func(ops *op.Ops) { draw(ops, image.Pt(200, 18), text) })), "|")
+				if way != "Gio's own" && len(text) > 1 && !strings.Contains(got, "erro") {
+					t.Errorf("%s of %q reads %q", way, text, got)
+				}
+				if strings.ContainsFunc(got, func(r rune) bool { return r < ' ' && r != '\n' && r != '\t' }) {
+					t.Errorf("%s of %q reads %q, with a control character", way, text, got)
+				}
+			}
+		}
+	}
+}
+
+// A field that says what it is called is called that, also once something is written in
+// it and its name changes: a conversation that was renamed.
+func TestReadFieldRenamed(t *testing.T) {
+	var ed struct{ text string }
+	for _, c := range [][2]string{{"Mensagem para Ana", ""}, {"Mensagem para Ana", "oi"}, {"Mensagem para Bruno", "oi"}, {"Mensagem para Bruno", ""}} {
+		all := window(t, func(ops *op.Ops) {
+			editor(ops, 200, 18)
+			Written(ops, image.Pt(200, 18), &ed, c[0], c[1], true)
+		})
+		if len(all) != 1 || all[0].Name != c[0] || all[0].Value != c[1] {
+			t.Errorf("%q with %q in it: %+v", c[0], c[1], all)
+		}
+	}
 }
 
 func TestRead(t *testing.T) {
@@ -182,10 +232,10 @@ func TestRead(t *testing.T) {
 				Say(ops, image.Pt(80, 18), "Buscar pessoas")
 			}
 			editor(ops, 200, 18)
-			Written(ops, image.Pt(200, 18), &search, text, true)
+			Written(ops, image.Pt(200, 18), &search, "", text, true)
 			at(ops, 0, 50, func() {
 				editor(ops, 200, 18)
-				Written(ops, image.Pt(200, 18), &other, "x", false)
+				Written(ops, image.Pt(200, 18), &other, "", "x", false)
 			})
 		}) {
 			if it.Kind == Field && it.Focused {

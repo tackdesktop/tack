@@ -32,12 +32,12 @@ func (f *fieldNames) number(of any) int {
 	return n
 }
 
-// called is the name of field n, which shows name now: with something written in it
-// that is what it was called while it was empty.
-func (f *fieldNames) called(n int, name string, empty bool) string {
+// called is the name of field n, which shows name now. Unless it is sure to be its own,
+// as the placeholder of an empty field is, it is what the field was called before.
+func (f *fieldNames) called(n int, name string, sure bool) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if empty && name != "" {
+	if sure && name != "" {
 		f.names[n] = name
 	} else if was := f.names[n]; was != "" {
 		return was

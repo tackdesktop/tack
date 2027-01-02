@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode"
 	"weak"
 
 	"gioui.org/io/semantic"
@@ -52,10 +53,30 @@ func Say(ops *op.Ops, sz image.Point, what string) {
 	if !On() {
 		return
 	}
-	if what = strings.TrimSpace(what); what != "" {
-		defer clip.Rect{Max: sz}.Push(ops).Pop()
-		semantic.LabelOp(what).Add(ops)
+	if what = strings.TrimSpace(plain(what)); what != "" {
+		mark(ops, sz, what)
 	}
+}
+
+// mark labels the area of size sz at the current origin. What a label is for is told by
+// the control character it begins with, so words get in one through plain.
+func mark(ops *op.Ops, sz image.Point, label string) {
+	defer clip.Rect{Max: sz}.Push(ops).Pop()
+	semantic.LabelOp(label).Add(ops)
+}
+
+// plain is text without control characters: somebody may have sent one in a message.
+func plain(text string) string {
+	control := func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }
+	if strings.IndexFunc(text, control) < 0 {
+		return text
+	}
+	return strings.Map(func(r rune) rune {
+		if control(r) {
+			return -1
+		}
+		return r
+	}, text)
 }
 
 // row is the label of an area that is read as one thing.
@@ -65,16 +86,15 @@ const row = "\x1e"
 const field = "\x1d"
 
 // Written tells what is written in the field of size sz at the current origin. of is
-// the editor: the name that its placeholder gives it is still its name once the
-// placeholder is gone.
-func Written[T any](ops *op.Ops, sz image.Point, of *T, text string, focused bool) {
+// the editor and name is what it is called, "" where only its placeholder says it: that
+// is still its name once the placeholder is gone.
+func Written[T any](ops *op.Ops, sz image.Point, of *T, name, text string, focused bool) {
 	if On() {
 		at := "0"
 		if focused {
 			at = "1"
 		}
-		defer clip.Rect{Max: sz}.Push(ops).Pop()
-		semantic.LabelOp(field + at + strconv.Itoa(fields.number(weak.Make(of))) + field + text).Add(ops)
+		mark(ops, sz, field+at+strconv.Itoa(fields.number(weak.Make(of)))+field+plain(name)+field+plain(text))
 	}
 }
 
@@ -87,8 +107,8 @@ func Prose(ops *op.Ops, sz image.Point, what string) {
 	if !On() {
 		return
 	}
-	if what = strings.TrimSpace(what); what != "" {
-		Say(ops, sz, prose+what)
+	if what = strings.TrimSpace(plain(what)); what != "" {
+		mark(ops, sz, prose+what)
 	}
 }
 
@@ -101,8 +121,7 @@ func Row(ops *op.Ops, sz image.Point) { RowOf(ops, sz, "") }
 // list goes up and its words change.
 func RowOf(ops *op.Ops, sz image.Point, id string) {
 	if On() {
-		defer clip.Rect{Max: sz}.Push(ops).Pop()
-		semantic.LabelOp(row + id).Add(ops)
+		mark(ops, sz, row+id)
 	}
 }
 
@@ -112,7 +131,7 @@ const also = "\x1a"
 // Also is Say for what there is to tell about a button besides its name.
 func Also(ops *op.Ops, sz image.Point, what string) {
 	if On() {
-		Say(ops, sz, also+what)
+		mark(ops, sz, also+plain(what))
 	}
 }
 
@@ -148,7 +167,7 @@ func tell(ops *op.Ops, sz image.Point, what string, on bool) {
 	if on {
 		what += "1"
 	}
-	Say(ops, sz, state+what)
+	mark(ops, sz, state+what)
 }
 
 // off is the label of a button that can't be used now.
@@ -157,8 +176,8 @@ const off = "\x19"
 // Unusable has what is drawn in the area read as a button that can't be used now,
 // which is why it takes no clicks.
 func Unusable(ops *op.Ops, sz image.Point, now bool) {
-	if now {
-		Say(ops, sz, off)
+	if now && On() {
+		mark(ops, sz, off)
 	}
 }
 
@@ -167,7 +186,7 @@ func Hint(ops *op.Ops, sz image.Point, what string) {
 	if !On() {
 		return
 	}
-	if what = strings.TrimSpace(what); what != "" {
+	if what = strings.TrimSpace(plain(what)); what != "" {
 		defer clip.Rect{Max: sz}.Push(ops).Pop()
 		semantic.DescriptionOp(what).Add(ops)
 	}
