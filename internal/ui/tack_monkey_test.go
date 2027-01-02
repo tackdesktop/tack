@@ -26,6 +26,7 @@ import (
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -37,6 +38,7 @@ import (
 //
 //	TACK_MONKEY=20m TACK_MONKEY_SEED=7 TACK_MONKEY_DIR=/tmp/monkey go test ./internal/ui -run '^TestTackMonkey$' -timeout 0
 //
+// With TACK_MONKEY_ALOUD=1 a screen reader is at work: what it is told is looked at too.
 // With TACK_MONKEY_TWO=1 a Slack workspace is beside Teams, and they trade places at any moment.
 //
 // A round has its own window and seed: TACK_MONKEY_SEED=<the round's> TACK_MONKEY=1s does it
@@ -154,6 +156,11 @@ func (m *monkey) round() {
 			m.found.write(t)
 		}
 	}()
+	if os.Getenv("TACK_MONKEY_ALOUD") != "" {
+		aloud.Set(true)
+		aloud.Nameless = true
+		defer func() { aloud.Set(false); aloud.Nameless = false }()
+	}
 	e.openChannel(m.chans[m.rnd.IntN(len(m.chans))])
 	e.settle(time.Second)
 	before := runtime.NumGoroutine()
@@ -466,7 +473,40 @@ func (m *monkey) switching() bool {
 }
 
 // looks reads what was drawn.
+// hearing looks at what a screen reader is told of the window.
+func (m *monkey) hearing() {
+	since := time.Now()
+	all := aloud.Read(&m.e.r, m.e.size)
+	took := time.Since(since)
+	if took > 30*time.Millisecond {
+		m.find("aloud: slow", fmt.Sprintf("%d things in %v", len(all), took), took.Milliseconds())
+	}
+	where := "a dialog or a menu"
+	if len(m.e.a.overlays) == 0 {
+		where = string(m.e.a.router.Current())
+		if strings.HasPrefix(where, "c/") {
+			where = "a conversation"
+		}
+	}
+	if len(all) == 0 {
+		m.find("aloud: nothing, in "+where, "", 0)
+	}
+	seen := map[aloud.Item]bool{}
+	for _, it := range all {
+		if it.Name == "" {
+			m.find(fmt.Sprintf("aloud: no words for %dx%d, in %s", it.At.Dx(), it.At.Dy(), where), fmt.Sprint(it.At), 0)
+		}
+		if seen[it] {
+			m.find(fmt.Sprintf("aloud: twice %q, in %s", it.Name, where), fmt.Sprint(it.At), 0)
+		}
+		seen[it] = true
+	}
+}
+
 func (m *monkey) looks() {
+	if aloud.On() {
+		m.hearing()
+	}
 	listed := m.listed // also while it closes
 	m.listed = m.two != nil && m.switching()
 	if m.turned() {
