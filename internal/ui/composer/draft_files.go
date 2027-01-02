@@ -66,6 +66,7 @@ func ForgetCore(c *core.App) {
 		}
 	}
 	attStore.Unlock()
+	forgetEdits(c) // the message that was being changed in it
 	forgetLive(c)  // its open composers (openFields)
 	forgetLater(c) // what it queued for the UI (restoreQ)
 	// what is being written in another workspace stays (behind.go)

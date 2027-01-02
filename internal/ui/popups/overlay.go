@@ -185,6 +185,26 @@ func post(h Host, f func()) {
 	}
 }
 
+// homeHost is a window of several workspaces.
+type homeHost interface {
+	// WhenInFront runs f with c's workspace in the window: now, or once it is again.
+	WhenInFront(c *core.App, f func())
+}
+
+// postTo is post of what was asked of c, which is answered in its workspace. Another may have
+// come in front meanwhile, where it would open what isn't there.
+func postTo(h Host, c *core.App, f func()) {
+	post(h, func() { inFront(h, c, f) })
+}
+
+func inFront(h Host, c *core.App, f func()) {
+	if w, ok := h.(homeHost); ok && c != nil {
+		w.WhenInFront(c, f)
+		return
+	}
+	f()
+}
+
 // drain runs queued UI callbacks. Called from every Layout in this package.
 func drain() {
 	asyncMu.Lock()
@@ -220,6 +240,10 @@ func writeTimeout(a *core.App) time.Duration {
 
 // runFor is run with work's context timing out after d.
 func runFor[T any](h Host, d time.Duration, work func(ctx context.Context) (T, error), done func(T, error)) {
+	var c *core.App
+	if h != nil {
+		c = h.Core()
+	}
 	asyncMu.Lock()
 	inflight++
 	p := pumpLive[h]
@@ -241,7 +265,7 @@ func runFor[T any](h Host, d time.Duration, work func(ctx context.Context) (T, e
 			inflight--
 			asyncMu.Unlock()
 			if done != nil {
-				done(v, err)
+				inFront(h, c, func() { done(v, err) })
 			}
 		})
 	}()

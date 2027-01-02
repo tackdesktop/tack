@@ -576,7 +576,7 @@ func (a *App) joinPreview(c *convo, d core.TempJoin) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		_, err := svc.JoinFor(ctx, ch, d)
-		a.Post(func() {
+		a.postTo(svc, func() {
 			c.jp.joining = false
 			if err != nil {
 				// ChannelPreviewJoinPane's joinAndFocusInput catches the join and

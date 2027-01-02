@@ -493,7 +493,7 @@ func (a *App) dropTabInFolder(ch string, src, tgt tabRect) {
 		if name == "" {
 			name = ns.T("Tab")
 		}
-		a.Post(func() {
+		a.postTo(c, func() {
 			switch {
 			case err != nil:
 				a.ToastParts([]i18n.Part{{Text: ns.T("Unable to add item to folder")}}, "", color.NRGBA{}, 5*time.Second)

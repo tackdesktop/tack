@@ -538,6 +538,7 @@ func (a *App) endSession(keepRoute bool) {
 	a.CloseSplit()          // its conversations are the account's views
 	if a.data != nil {
 		c := a.data.core
+		composer.Quit(700 * time.Millisecond) // the last words, which a pause in typing was to save
 		a.huddlesOf(c).Moved()
 		_ = a.data.stop()
 		a.data = nil

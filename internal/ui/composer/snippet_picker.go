@@ -63,6 +63,7 @@ type convPicker struct {
 }
 
 func (p *convPicker) Dismissed() bool { return p.done }
+func (p *convPicker) Passing() bool   { return true }
 
 func newConvPicker(d *snippetDialog, anchor image.Rectangle) *convPicker {
 	p := &convPicker{d: d, anchor: anchor, cur: 0}

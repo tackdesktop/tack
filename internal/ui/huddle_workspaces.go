@@ -196,6 +196,16 @@ func (h *workspaceHuddles) Invalidate() {
 
 func (h *workspaceHuddles) Core() *core.App { return h.core.Load() }
 
+// WhenInFront runs what came of something asked of the huddle's workspace at once: its window
+// is open whichever is in front.
+func (h *workspaceHuddles) WhenInFront(c *core.App, f func()) {
+	if c == h.Core() {
+		f()
+		return
+	}
+	h.App.WhenInFront(c, f)
+}
+
 // inFront reports whether the window shows the workspace. Any goroutine.
 func (h *workspaceHuddles) inFront() bool { return h.App.Core() == h.Core() }
 

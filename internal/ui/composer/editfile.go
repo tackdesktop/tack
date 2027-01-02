@@ -173,7 +173,10 @@ func (a *attachments) openEditFile(chips []*attChip, start int, o editFileOpts) 
 		Body:       d.body,
 		Buttons:    []*popups.ModalButton{extra, next, done},
 		CloseGuard: d.closeGuard,
-		OnClose:    d.dropPreviews,
+		OnClose: func() {
+			d.dropPreviews()
+			a.dialogs.Add(-1)
+		},
 		OnCmdEnter: func() { // onKeyDownCapture: ⌘Enter / Ctrl+Enter goes on or submits
 			if !last() {
 				d.cur++
@@ -188,6 +191,7 @@ func (a *attachments) openEditFile(chips []*attChip, start int, o editFileOpts) 
 		mo.Subtitle = nsFileDetails.T("Your organization requests that you add image descriptions (alt text) to help people with visual disabilities understand what you’re sharing.")
 	}
 	d.m = popups.NewModal(a.h, mo)
+	a.dialogs.Add(1)
 	a.h.ShowOverlay(d.m)
 	lastEditFile = d
 	return d

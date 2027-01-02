@@ -323,8 +323,9 @@ func (c *CreateChannelModal) onEdit() {
 		c.edited = true
 		time.AfterFunc(ccRevealErr, func() { post(c.h, func() { c.showErr = true }) })
 	}
+	app := c.h.Core()
 	time.AfterFunc(ccDebounce, func() {
-		post(c.h, func() {
+		postTo(c.h, app, func() {
 			if gen != c.gen || c.modal.Dismissed() {
 				return
 			}

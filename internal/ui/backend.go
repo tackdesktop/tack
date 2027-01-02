@@ -350,6 +350,7 @@ func (b *backend) start(a *App) {
 			if a.data != b {
 				return
 			}
+			a.runLater(b.core)
 			if !a.consumePendingBGNav(b) {
 				if a.router.Current() == "" {
 					a.openDefault()

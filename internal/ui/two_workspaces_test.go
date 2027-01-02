@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"net/url"
 	"os"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/core"
@@ -18,6 +21,7 @@ import (
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
@@ -511,4 +515,215 @@ func TestToldOfWhileChanging(t *testing.T) {
 	}
 	a.setBGPluginReady(nil, nil)
 	w.until("the other conversation's message", 5*time.Second, func() bool { return slices.Equal(shown(), []string{"message 2", "message 4"}) })
+
+	// a reply in a thread that isn't open is not what is being read
+	a.setBGPluginPending()
+	reply := toast("5", in)
+	reply.Activation.ThreadTS = "1.0"
+	if err := w.sink.Show(reply); err != nil {
+		t.Fatal(err)
+	}
+	a.setBGPluginReady(nil, nil)
+	w.until("the reply", 5*time.Second, func() bool { return slices.Contains(shown(), "message 5") })
+}
+
+// bring has side i in front.
+func (w *tradingPlaces) bring(i int) {
+	if w.front() != w.sides[i] {
+		w.swap()
+	}
+}
+
+// dialogs are the types of what is open over the window.
+func (w *tradingPlaces) dialogs() (out []string) {
+	for _, o := range w.a.overlays {
+		if !o.Dismissed() && !invisible(o) {
+			out = append(out, fmt.Sprintf("%T", unwrapOverlay(o)))
+		}
+	}
+	return out
+}
+
+// What was asked of a workspace and is answered with another in front is for when it is back:
+// a channel made in Slack isn't looked for in Teams, nor are its people.
+func TestAnsweredInItsWorkspace(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	w.bring(1)
+	arrived, let := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	w.sides[1].fs.SetHook(func(m string, _ url.Values) (any, bool) {
+		if m == "conversations.create" {
+			once.Do(func() { close(arrived) })
+			<-let
+		}
+		return nil, false
+	})
+	m := popups.NewCreateChannelModal(a, popups.CreateChannelOpts{Name: "projeto-novo"})
+	a.ShowOverlay(m)
+	w.settle(300 * time.Millisecond)
+	for range 3 {
+		m.Next()
+		w.settle(500 * time.Millisecond)
+	}
+	m.Create()
+	select {
+	case <-arrived:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it wasn't asked for")
+	}
+	w.swap()
+	w.settle(300 * time.Millisecond)
+	was := a.router.Current()
+	close(let)
+	w.until("the answer", 10*time.Second, func() bool { return len(a.bgs.later[w.sides[1].core]) > 0 })
+	w.settle(300 * time.Millisecond)
+	if a.router.Current() != was || len(w.dialogs()) > 0 {
+		t.Errorf("in Teams: at %q, which was at %q, with %v open", a.router.Current(), was, w.dialogs())
+	}
+	w.swap()
+	w.until("the channel, and who to add to it", 10*time.Second, func() bool {
+		c, ok := a.Core().Conv(a.router.Current().Channel())
+		return ok && c.Name == "projeto-novo" && len(w.dialogs()) == 1
+	})
+	if len(a.bgs.later) != 0 {
+		t.Error("it is kept still")
+	}
+
+	// of one that was signed out nothing comes
+	c := w.sides[0].core
+	ran := false
+	a.WhenInFront(c, func() { ran = true })
+	c.Release()
+	a.runLater(a.Core())
+	a.WhenInFront(c, func() { ran = true })
+	if ran || len(a.bgs.later) != 0 {
+		t.Error("it is for a session that ended")
+	}
+}
+
+// A switch to a workspace that isn't connected ends the session in front: what was being
+// written in it is saved first.
+func TestPlainSwitchKeepsTheLastWords(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	w.bring(1)
+	s, ch := w.sides[1], ""
+	for _, id := range s.chans() {
+		if c, _ := s.core.Conv(id); c.Kind == "channel" {
+			ch = id
+			break
+		}
+	}
+	w.openChannel(ch)
+	w.until("the field", 20*time.Second, func() bool {
+		cv := a.convos[ch+"/"]
+		return cv != nil && cv.comp != nil && !cv.compRect.Empty()
+	})
+	f := w.channelComposer(ch)
+	w.settle(300 * time.Millisecond)
+	w.typeText("as ultimas palavras")
+	w.until("it", 5*time.Second, func() bool { return strings.Contains(f.DocText(), "as ultimas palavras") })
+	a.SetSwitchHandoff(func(string, *core.App) (SwitchOutcome, error) { return SwitchOutcome{}, nil })
+	a.SetSwitchAccount(func(slack.Creds) {})
+	a.switchAccount(w.sides[0].creds)
+	if !slices.ContainsFunc(s.fs.LiveDrafts(), func(d fakeslack.Draft) bool {
+		return strings.Contains(string(d.Blocks), "as ultimas palavras")
+	}) {
+		t.Error("it isn't in the workspace's drafts")
+	}
+}
+
+// The filter asks for the closed DMs again after the answer came with another workspace in front.
+func TestFilterAsksAgain(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	w.a.sidebar.filter.fetching = true
+	w.swap()
+	w.swap()
+	if w.a.sidebar.filter.fetching {
+		t.Error("it waits for it still")
+	}
+}
+
+// Menus go with a switch, whoever opened them.
+func TestMenusGoWithASwitch(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	a.ShowOverlay(newShellMenu(a, image.Pt(20, 20), []MenuItem{{Label: "x"}}))
+	a.ShowOverlay(newColorPopover(a, image.Pt(20, 20), "#FF0000", func(string) {}))
+	w.settle(200 * time.Millisecond)
+	if n := len(w.dialogs()); n != 2 {
+		t.Fatalf("%d open", n)
+	}
+	w.swap()
+	w.swap()
+	if up := w.dialogs(); len(up) != 0 {
+		t.Errorf("%v came back", up)
+	}
+}
+
+// A message that is being changed as another workspace comes in front is being changed still
+// when its own is back, with what was written.
+func TestEditGoesOnAfterASwitch(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	for i := range w.sides {
+		w.bring(i)
+		s, ch := w.sides[i], ""
+		for _, id := range s.chans() {
+			if c, _ := s.core.Conv(id); c.Kind == "channel" {
+				ch = id
+				break
+			}
+		}
+		w.openChannel(ch)
+		var ts string
+		if i == 0 {
+			m, err := s.core.Send(t.Context(), core.SendOpts{Channel: ch, Text: "a pauta"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ts = m.TS
+		} else { // it keeps nothing of what is sent
+			var ev map[string]any
+			ts, ev = s.fs.PostQuiet(ch, fakeslack.SelfID, "a pauta")
+			s.fs.Push(ev)
+		}
+		w.until("the message", 20*time.Second, func() bool { return s.core.S.Holds(ch, ts, "") })
+		w.settle(300 * time.Millisecond)
+		editor := func() *composer.Composer {
+			cv := a.convos[ch+"/"]
+			if cv == nil {
+				return nil
+			}
+			e, _ := cv.list.(interface{ EditingMessage() *composer.Composer })
+			if e == nil {
+				return nil
+			}
+			return e.EditingMessage()
+		}
+		a.convos[ch+"/"].list.(interface{ Edit(string) }).Edit(ts)
+		w.until("its editor", 5*time.Second, func() bool { return editor() != nil && editor().Focused() })
+		w.typeText(" de hoje")
+		w.until("what was written", 5*time.Second, func() bool { return editor().DocText() == "a pauta de hoje" })
+		was := editor()
+		w.swap()
+		w.settle(300 * time.Millisecond)
+		w.swap()
+		w.openChannel(ch)
+		w.until("the editor again", 20*time.Second, func() bool { return editor() != nil })
+		if got := editor(); got == was || got.DocText() != "a pauta de hoje" {
+			t.Errorf("side %d: it has %q", i, got.DocText())
+		}
+		w.until("it to be drawn, with the keyboard", 5*time.Second, func() bool { return editor().Focused() })
+		w.press(key.NameEscape, 0)
+		w.until("it to close", 5*time.Second, func() bool { return editor() == nil })
+		w.swap()
+		w.swap()
+		w.openChannel(ch)
+		w.settle(500 * time.Millisecond)
+		if editor() != nil {
+			t.Errorf("side %d: it was let go of, and it is open", i)
+		}
+	}
 }

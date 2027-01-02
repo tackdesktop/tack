@@ -343,6 +343,7 @@ func NewEdit(h Host, m core.Message, onDone func()) *Composer {
 	// sit in the edit's attachments row, removable like new ones
 	c.editFiles0 = editFileIDs(&mm)
 	c.att.restoreFiles(editDraftFiles(&mm))
+	c.goesOn()
 	return c
 }
 
@@ -1340,20 +1341,24 @@ func (c *Composer) openLinkForm(f linkForm) {
 	}
 	openLinkDialog(c.h, f, func(res linkResult) {
 		lo, hi, ok := c.ed.resolve(r) // the range as it is now
+		k := c.keeper()               // another field has the draft if its workspace went behind meanwhile
 		if !ok {
-			c.Focus()
+			k.Focus()
 			return
+		}
+		if k != c && docKey(k.ed.Doc()) != docKey(c.ed.Doc()) { // written on since, elsewhere
+			lo, hi = k.ed.Doc().find(c.ed.Doc().Slice(lo, hi), lo)
 		}
 		switch res.kind {
 		case linkSaved:
-			c.ed.saveLink(lo, hi, res.text, res.url, res.didTextChange, f.editingSlug)
+			k.ed.saveLink(lo, hi, res.text, res.url, res.didTextChange, f.editingSlug)
 		case linkPlain:
-			c.ed.insertPlainLinkText(lo, hi, res.text)
+			k.ed.insertPlainLinkText(lo, hi, res.text)
 		case linkRemoved:
-			c.ed.removeFormLink(lo, hi, f.editingSlug)
+			k.ed.removeFormLink(lo, hi, f.editingSlug)
 		}
-		c.Focus()
-	}, c.Focus)
+		k.Focus()
+	}, func() { c.keeper().Focus() })
 }
 
 func (c *Composer) paragraphMenu(anchor image.Rectangle) {
@@ -1440,7 +1445,11 @@ const scheduleFailedText = "We’re not sure what happened, but your message cou
 // goes through drafts in core). Files aren't scheduled (Slack schedules
 // text/blocks only); a scheduled message clears the composer like a send.
 func (c *Composer) schedule(t time.Time) {
-	if c.edit != nil || c.ed.Empty() || !t.After(time.Now()) {
+	if c.edit != nil {
+		return
+	}
+	c = c.keeper() // the dialog may be older than the field: its workspace went behind, and is back
+	if c.ed.Empty() || !t.After(time.Now()) {
 		return // the menu's times are ahead; the dialog only takes 5 min to 120 days out
 	}
 	// a refused or failed schedule puts back what was typed (orig), as a
@@ -2246,6 +2255,21 @@ func (c *Composer) holds() string { return docKey(c.ed.Doc()) }
 func docKey(d *Doc) string {
 	b, _ := json.Marshal(d.Delta())
 	return string(b)
+}
+
+// find is where what is, which was at near, is now: the nearest place with its text, or else
+// the end.
+func (d *Doc) find(what *Doc, near int) (lo, hi int) {
+	n, best := what.Len(), -1
+	for i := 0; n > 0 && i+n <= d.Len(); i++ {
+		if slices.Equal(d.Runes[i:i+n], what.Runes) && (best < 0 || max(i-near, near-i) < max(best-near, near-best)) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return d.Len(), d.Len()
+	}
+	return best, best + n
 }
 
 // takeBack empties the field of o, which failed, was put back in it and arrived after all,

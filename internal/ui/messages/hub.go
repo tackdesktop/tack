@@ -635,12 +635,12 @@ func (hb *hub) loadOlder(m *model) bool {
 		return hb.loadWindowPage(m, true)
 	}
 	m.mu.Lock()
-	if m.older || !m.hasMore || len(m.msgs) == 0 || m.threadTS != "" || m.dropped || time.Now().Before(m.olderRetryAt) {
+	before := m.oldest()
+	if m.older || !m.hasMore || before == "" || m.threadTS != "" || m.dropped || time.Now().Before(m.olderRetryAt) {
 		m.mu.Unlock()
 		return false
 	}
 	m.older = true
-	before := m.msgs[0].m.TS
 	m.rev++
 	m.mu.Unlock()
 	hb.invalidate()
@@ -656,7 +656,7 @@ func (hb *hub) loadOlder(m *model) bool {
 		m.loadSeq = seq
 		m.older = false
 		switch {
-		case err == nil && (m.dropped || len(m.msgs) == 0 || m.msgs[0].m.TS != before):
+		case err == nil && (m.dropped || m.oldest() != before):
 			// the window it was read for is gone: dropped, reset or trimmed
 			// (core's "evicted") meanwhile. In front of what's there now it
 			// leaves a gap; the list asks again from its oldest. (msg-latency
@@ -1108,6 +1108,8 @@ func (m *model) prepend(page []core.Message, hasMore bool) {
 		seen[x.TS] = true
 		out = append(out, x)
 	}
+	// one of the viewer's that wasn't sent may be among the page's: it was the first
+	sort.SliceStable(out, func(i, j int) bool { return tsLess(out[i].TS, out[j].TS) })
 	m.setAll(out)
 	m.hasMore = hasMore
 }
@@ -1335,12 +1337,19 @@ func (m *model) covers(ts string) bool {
 	if !m.hasMore {
 		return true
 	}
+	from := m.oldest()
+	return from != "" && !tsLess(ts, from)
+}
+
+// oldest is the first message from Slack that the list holds, which is where what is before
+// it is asked for from ("" for none; callers hold m.mu).
+func (m *model) oldest() string {
 	for i := range m.msgs {
 		if x := &m.msgs[i].m; !x.Pending && !x.Failed && !x.Ephemeral {
-			return !tsLess(ts, x.TS)
+			return x.TS
 		}
 	}
-	return false
+	return ""
 }
 
 func (m *model) remove(ts string) {

@@ -140,6 +140,7 @@ func newShellMenu(a *App, anchor image.Point, items []MenuItem) *shellMenu {
 
 func (m *shellMenu) Dismissed() bool { return m.done }
 func (m *shellMenu) Dismiss()        { m.done = true }
+func (m *shellMenu) Passing() bool   { return true }
 
 // Rect is the menu as last drawn (window coords).
 func (m *shellMenu) Rect() image.Rectangle { return m.rect }

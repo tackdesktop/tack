@@ -48,6 +48,7 @@ func newColorPopover(a *App, anchor image.Point, hex string, set func(string)) *
 }
 
 func (p *colorPopover) Dismissed() bool { return p.done }
+func (p *colorPopover) Passing() bool   { return true }
 
 // Rect is the card as last laid out (window coords).
 func (p *colorPopover) Rect() image.Rectangle { return p.card }

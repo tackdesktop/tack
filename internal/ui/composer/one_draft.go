@@ -153,7 +153,7 @@ func (c *Composer) share() {
 // keeper is the field to change the draft in: this one, or when it was closed another that
 // is open, or else this one again, with what the conversation keeps.
 func (c *Composer) keeper() *Composer {
-	if !c.closed {
+	if !c.closed || c.edit != nil || c.field != nil {
 		return c
 	}
 	if o := liveComposer(c.key()); o != nil && o.api.a == c.api.a {

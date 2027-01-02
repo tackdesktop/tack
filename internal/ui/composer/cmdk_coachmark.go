@@ -58,6 +58,7 @@ type cmdKCoachmark struct {
 }
 
 func (m *cmdKCoachmark) Dismissed() bool { return m.done }
+func (m *cmdKCoachmark) Passing() bool   { return true }
 
 // Dismiss is closeCmdKCoachmark.
 func (m *cmdKCoachmark) Dismiss() {

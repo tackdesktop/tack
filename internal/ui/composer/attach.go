@@ -237,6 +237,7 @@ type attachments struct {
 
 	picking atomic.Bool
 	pasting atomic.Bool
+	dialogs atomic.Int32 // open ones, which change these files
 	browser *attBrowser  // UI goroutine only
 	plus    *popups.Menu // the + menu last opened (UI goroutine only)
 	// plusOpen is ShortcutsMenuTriggerButton's S, the + drawn open: set
@@ -1752,7 +1753,9 @@ func (a *attachments) openBrowser() {
 		Body:    b.layout,
 		Border:  true,
 		Buttons: []*popups.ModalButton{{Label: "Cancel", Kind: popups.BtnOutline}, attach},
+		OnClose: func() { a.dialogs.Add(-1) },
 	})
+	a.dialogs.Add(1)
 	a.browser = b
 	a.h.ShowOverlay(b.m)
 }

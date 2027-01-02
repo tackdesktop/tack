@@ -10,19 +10,24 @@
 - A message to your other workspace is told also when it comes right as you change workspaces, or as Tack opens. In those seconds its notification was dropped.
 - Your menu says that notifications are paused, and lets you resume them, also when they were paused on the phone, in Teams or by your schedule. It only knew of a pause made in it, and said so in your other workspaces as well. **Resume notifications** ends one the schedule makes, too. It did nothing.
 - A conversation that you unmute in Teams isn't muted in the menus here any more.
+- An answer from a notification that the workspace doesn't take, as in a channel where only some may write, comes back in a notification with what you wrote. It went without a word.
 
 **Messages**
 
 - A message that fails in a conversation you haven't opened yet, as one answered from a notification, is there when you open it. It was nowhere.
 - What you type right before you change workspaces, or close Tack, is kept. The last second and a half of it was lost.
+- A message that you were changing when another workspace came in front is being changed still when you come back, with what you had written, as in Slack. It was lost.
+- What came after a message that failed is all there when you go back in the conversation. Past fifty messages, those between were never read.
 - A channel that two of your workspaces share has a draft in each. One could take the other's place.
 
 **Workspaces**
 
 - A dialog left open stays with its workspace when another one comes in front, as on a click on a notification, and is there again with it. It went along, and what you did in it was done in the other.
+- What you ask of a workspace and comes after you have gone to another waits for you there. A channel you had just created in Slack was looked for in Teams.
 - The icon at the top left is the one of the workspace you're in. With a slow connection it was still the other's.
 - The suggestions for your status, the calendars it can follow, and how long the focus mode lasts are those of the workspace you're in. The first one you opened gave its suggestions to all.
 - What you filter the sidebar by, and the conversations you picked to organize, stay with their workspace, and are there when you come back.
+- A group you begin in Tack is in the sidebar once. Now and then it was there twice, until you opened Tack again.
 - Messages at the bottom of the window, and the question the Mac asks before it opens a download, say Tack. Some said Clack, the project it comes from.
 
 **Search**

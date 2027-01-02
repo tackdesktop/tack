@@ -292,6 +292,7 @@ type picker struct {
 }
 
 func (p *picker) Dismissed() bool { return p.done }
+func (p *picker) Passing() bool   { return true }
 func (p *picker) Dismiss()        { p.done = true; p.h.Invalidate() }
 
 func (p *picker) filter() {

@@ -274,6 +274,10 @@ var neverResent = map[string]bool{"6": true, "7": true, "8": true, "restricted_a
 // canResend reports whether a send that failed with err may work another time.
 func canResend(err error) bool { return !neverResent[ErrCode(err)] }
 
+// CanResend is whether the viewer is told of a send that failed with err, which can be tried
+// again ("send_failed"). One that can't is for who sent it to tell of.
+func CanResend(err error) bool { return canResend(err) }
+
 // confirmPending swaps a pending copy for the confirmed message. It reports
 // false when there was nothing pending for its client_msg_id (already
 // confirmed, or not ours).

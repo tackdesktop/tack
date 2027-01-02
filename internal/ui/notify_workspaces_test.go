@@ -129,4 +129,9 @@ func TestToldOfAMessageNotSent(t *testing.T) {
 	if n := len(w.center.shown); n != 2 {
 		t.Errorf("%d notifications; the last: %+v", n, w.center.shown[n-1])
 	}
+	// but an answer written in a notification, which is in no conversation to be seen
+	a.toastActivated(&desktopNote{Account: WorkspaceKey(c), Channel: ch, Msg: "1.1"}, toastActivation{Type: "reply", Channel: ch, Reply: "nem daqui", Index: -1})
+	if u := w.center.waitShown(t, a, 3); u.Title != nsGrowl.T("Couldn’t send message") || u.Body != "nem daqui" || u.HasReply {
+		t.Errorf("of an answer that can't go: %+v", u)
+	}
 }

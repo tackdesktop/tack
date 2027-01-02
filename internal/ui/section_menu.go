@@ -578,7 +578,7 @@ func (a *App) sectionRun(fail func(error), work func(ctx context.Context, c *cor
 		ctx, cancel := sectionWrite(c)
 		defer cancel()
 		err := work(ctx, c)
-		a.Post(func() {
+		a.postTo(c, func() {
 			if err != nil {
 				fail(err)
 				return

@@ -424,7 +424,7 @@ func (a *App) openAppTab(uid, tab string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		cv, err := c.OpenDM(ctx, uid)
-		a.Post(func() {
+		a.postTo(c, func() {
 			if err != nil || cv.ID == "" {
 				a.Toast("Couldn't open the app")
 				return

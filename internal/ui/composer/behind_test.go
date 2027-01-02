@@ -196,3 +196,62 @@ func TestQuitSavesTheLastWords(t *testing.T) {
 		t.Errorf("it took %v to close", d)
 	}
 }
+
+// What a dialog of the field does is done to the field there is, when its workspace went
+// behind and came back with it open: Custom time sends what is there, and a link goes in it.
+func TestDialogOfAClosedField(t *testing.T) {
+	syncsAfter(t, 20*time.Millisecond)
+	away := func(e *behindEnv) *Composer {
+		was := e.c
+		Behind(e.app)
+		e.until("it to go from here", func() bool { return loadDraft(tChGen, "") == nil })
+		e.open()
+		return was
+	}
+	t.Run("custom time", func(t *testing.T) {
+		e := newBehindEnv(t)
+		e.open()
+		e.write("reunião às dez")
+		e.until("it", func() bool { return e.saved() == "reunião às dez" })
+		away(e).schedule(time.Now().Add(time.Hour))
+		if e.has() != "" {
+			t.Errorf("scheduled, and it is in the field still: %q", e.has())
+		}
+	})
+	for _, c := range []struct{ name, since, want string }{
+		{"a link", "", "veja a pauta hoje"},
+		{"a link in what was written on since", "ah, ", "ah, veja a pauta hoje"},
+		{"a link to what isn't there", "-", "outra coisa a pauta"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newBehindEnv(t)
+			e.open()
+			e.write("veja isto hoje")
+			e.until("it", func() bool { return e.saved() != "" })
+			was := away(e)
+			switch c.since {
+			case "":
+			case "-":
+				e.c.ed.SetDoc(NewDoc())
+				e.write("outra coisa ")
+			default:
+				e.c.ed.SetSelection(0, 0)
+				e.write(c.since)
+			}
+			var d *crLinkDlg
+			linkDialogTap = func(x *crLinkDlg) { d = x }
+			defer func() { linkDialogTap = nil }()
+			was.openLinkForm(linkForm{lo: 5, hi: 9, text: "isto", editable: true})
+			d.text.SetText("a pauta")
+			d.link.SetText("https://example.com/pauta")
+			d.save()
+			if e.has() != c.want {
+				t.Errorf("the field has %q, want %q", e.has(), c.want)
+			}
+			at := strings.Index(c.want, "a pauta")
+			if at = len([]rune(c.want[:at])); e.c.ed.Doc().rangeLink(at, at+7) != "https://example.com/pauta" {
+				t.Error("the link isn't on its text")
+			}
+		})
+	}
+}

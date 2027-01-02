@@ -119,6 +119,9 @@ func (v *ChannelView) EditLast() bool { return v.s.editLast(v.h) }
 // Edit starts inline editing of message ts (message menu "Edit message").
 func (v *ChannelView) Edit(ts string) { v.s.startEdit(v.h, ts) }
 
+// EditingMessage is the editor of the message being changed in its place, nil for none.
+func (v *ChannelView) EditingMessage() *composer.Composer { return v.s.edit }
+
 // Typing returns the "X is typing" text for this channel ("" if nobody).
 func (v *ChannelView) Typing() string { return typingText(v.s.snap.typing) }
 

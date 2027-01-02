@@ -630,7 +630,7 @@ func (a *App) moveMany(ids []string, insert, remove []core.SectionItems, run fun
 		} else {
 			mv, err = c.MoveMany(ctx, insert, remove)
 		}
-		a.Post(func() {
+		a.postTo(c, func() {
 			if err != nil {
 				a.sectionErrorToast(core.ErrCode(err))
 				return

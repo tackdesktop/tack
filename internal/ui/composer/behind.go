@@ -59,6 +59,7 @@ func isOf(key string, a *core.App) bool {
 
 // Behind closes the fields of a session that goes behind another, its drafts saved.
 func Behind(a *core.App) {
+	leaveEdit(a)
 	openFields.Lock()
 	var all []*Composer
 	for _, o := range openFields.m {
@@ -126,7 +127,7 @@ func leaves(key string) {
 	attStore.Lock()
 	att := attStore.m[key]
 	attStore.Unlock()
-	if att == nil || att.Len() == len(att.draftFileIDs()) { // none of its files is going up still
+	if att == nil || att.Len() == len(att.draftFileIDs()) && !att.picking.Load() && att.dialogs.Load() == 0 { // nothing is to come to it still
 		dropDraft(key)
 	}
 }

@@ -302,8 +302,9 @@ func (c *SCAcceptModal) check() {
 	c.gen++
 	gen := c.gen
 	c.checking = true
+	app := c.h.Core()
 	time.AfterFunc(ccDebounce, func() {
-		post(c.h, func() {
+		postTo(c.h, app, func() {
 			if gen != c.gen || c.modal.Dismissed() {
 				return
 			}

@@ -711,6 +711,9 @@ func (a *App) replyFromNotification(account string, act toastActivation) {
 		defer cancel()
 		if err := composer.SendText(ctx, c, ch, thread, text); err != nil {
 			log.Printf("notify: the reply typed into a notification wasn't sent: %v", err)
+			if !core.CanResend(err) {
+				a.Post(func() { a.notifyShow(nsGrowl.T("Couldn’t send message"), text, nil) })
+			}
 		}
 	}()
 }

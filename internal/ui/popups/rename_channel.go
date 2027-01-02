@@ -187,8 +187,9 @@ func (m *RenameChannelModal) onEdit() {
 	m.name, m.changed, m.last = norm, true, norm
 	m.gen++
 	gen := m.gen
+	app := m.h.Core()
 	time.AfterFunc(rnDebounce, func() {
-		post(m.h, func() {
+		postTo(m.h, app, func() {
 			if gen != m.gen || m.modal.Dismissed() {
 				return
 			}

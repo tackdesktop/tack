@@ -36,12 +36,12 @@ func (a *App) setAside(c *core.App) {
 		}
 		switch {
 		case o.Dismissed():
-		case invisible(o) || a.update.dialog.open() && o == Overlay(a.update.dialog.modal):
-			stay, panes = append(stay, o), append(panes, pane)
-		case passing(o):
+		case passing(o): // before the ones that draw nothing, as a list that is loading
 			if x, ok := o.(dismisser); ok {
 				x.Dismiss()
 			}
+		case invisible(o) || a.update.dialog.open() && o == Overlay(a.update.dialog.modal):
+			stay, panes = append(stay, o), append(panes, pane)
 		default:
 			d.open, d.panes = append(d.open, o), append(d.panes, pane)
 		}
@@ -97,11 +97,49 @@ func (a *App) takeBack(c *core.App) {
 	a.Invalidate()
 }
 
+// WhenInFront runs f, which is what came of something asked of c, with c's workspace in the
+// window: at once when it is, else when it is back. Where another is in front it would open a
+// conversation of c's there, or ask the other for it. Nothing comes of a session that ended.
+// UI goroutine.
+func (a *App) WhenInFront(c *core.App, f func()) {
+	switch {
+	case c == nil || c == a.Core():
+		f()
+	case !c.Released():
+		if a.bgs.later == nil {
+			a.bgs.later = map[*core.App][]func(){}
+		}
+		a.bgs.later[c] = append(a.bgs.later[c], f)
+	}
+}
+
+// postTo is Post of what came of something asked of c (any goroutine).
+func (a *App) postTo(c *core.App, f func()) {
+	a.Post(func() { a.WhenInFront(c, f) })
+}
+
+// runLater runs what waited for c, which is in front and has its conversations.
+func (a *App) runLater(c *core.App) {
+	maps.DeleteFunc(a.bgs.later, func(c *core.App, _ []func()) bool { return c.Released() })
+	fs := a.bgs.later[c]
+	if len(fs) == 0 {
+		return
+	}
+	delete(a.bgs.later, c)
+	if a.router.Current() == "" {
+		a.openDefault()
+	}
+	for _, f := range fs {
+		f()
+	}
+}
+
 // forget lets go of what the rows were made from, which is made again.
 func (s *sidebarState) forget() {
 	s.builtFor, s.rows, s.propRows, s.shown, s.shownFrom = -1, nil, nil, nil, nil
 	s.hudOf, s.drafts, s.drag = nil, nil, sbDrag{}
 	s.kb.rowOff, s.kb.order = nil, nil
+	s.filter.fetching = false // what it asks for ends with another in front
 }
 
 // in is s in the window that now is, whose width and place aren't the workspace's.

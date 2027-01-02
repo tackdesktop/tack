@@ -152,6 +152,7 @@ func containsObj(s string) bool {
 }
 
 func (p *linkPopover) Dismissed() bool { return p.done }
+func (p *linkPopover) Passing() bool   { return true }
 
 // Dismiss is closeCoachmark: closeModal, the editor focused, the
 // selection the click left put back.

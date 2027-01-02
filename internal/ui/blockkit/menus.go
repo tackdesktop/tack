@@ -101,6 +101,12 @@ type watch struct {
 // Unwrap is the overlay watched (the inspect tool names the layer by it).
 func (x *watch) Unwrap() popups.Overlay { return x.Overlay }
 
+// Passing is the watched overlay's (popups/passing.go).
+func (x *watch) Passing() bool {
+	p, ok := x.Overlay.(interface{ Passing() bool })
+	return ok && p.Passing()
+}
+
 // Rect is the watched overlay's (its card, window coords): the inspect
 // tool boxes the layer with it.
 func (x *watch) Rect() image.Rectangle {
@@ -265,6 +271,7 @@ func openSelect(w *ew, anchor image.Rectangle) {
 }
 
 func (m *selectMenu) Dismissed() bool { return m.done }
+func (m *selectMenu) Passing() bool   { return true }
 
 // Rect is the options card as last laid out (window coords).
 func (m *selectMenu) Rect() image.Rectangle { return m.card }

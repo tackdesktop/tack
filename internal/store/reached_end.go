@@ -272,13 +272,8 @@ func (s *Store) PrependOlderAt(ch, before string, msgs []slack.Message, hasMore 
 	if t == nil {
 		return msgs
 	}
-	for i := range t.Msgs {
-		if !t.Msgs[i].IsEphemeral {
-			if TSLess(before, t.Msgs[i].TS) {
-				return msgs // the window starts after the page ends
-			}
-			break
-		}
+	if from := t.oldest(); from != "" && TSLess(before, from) {
+		return msgs // the window starts after the page ends
 	}
 	t.Msgs = dedupe(append(append([]slack.Message(nil), msgs...), t.Msgs...))
 	t.HasMore = hasMore

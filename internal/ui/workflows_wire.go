@@ -113,7 +113,7 @@ func (a *App) addWorkflowBookmark(ch string, t core.WorkflowTrigger, link string
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		_, err := c.AddWorkflowBookmark(ctx, ch, t, link)
-		a.Post(func() {
+		a.postTo(c, func() {
 			if err != nil {
 				log.Printf("workflows: add %s to %s: %v", t.ID, logtag.ID(ch), err)
 				return

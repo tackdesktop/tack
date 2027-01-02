@@ -612,9 +612,9 @@ func (a *App) editLast(c *convo) {
 		switch {
 		case !ok:
 		case found:
-			a.Post(func() { a.startEdit(c, m) })
+			a.postTo(svc, func() { a.startEdit(c, m) })
 		default:
-			a.Post(func() { a.Toast("You haven't sent anything here yet") })
+			a.postTo(svc, func() { a.Toast("You haven't sent anything here yet") })
 		}
 	}()
 }

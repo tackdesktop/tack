@@ -227,6 +227,18 @@ func TestHuddleGoesOnBehind(t *testing.T) {
 	if in := a.huddles(); in == out || in.Active() {
 		t.Error("Teams says it has the huddle")
 	}
+	// what its window asks for comes there, and what the window in front asked of it waits
+	for _, h := range a.hud.list {
+		if h.Core() != slackCore {
+			continue
+		}
+		there, here := false, false
+		h.WhenInFront(slackCore, func() { there = true })
+		a.WhenInFront(slackCore, func() { here = true })
+		if !there || here {
+			t.Errorf("answered in the huddle's window: %t, and in the one of Teams: %t", there, here)
+		}
+	}
 	// a call from there doesn't ring over the one you're in, it only shows
 	in := w.quiet(a.huddles())
 	w.push.PushHuddleInvite(w.dm, "R0BEHIND03", w.who)

@@ -100,7 +100,7 @@ func (a *App) jumpAfterLookup(c *core.App, ch, ts string, openRoot bool, via str
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		t, found := c.ReplyThread(ctx, ch, ts, openRoot)
-		a.Post(func() {
+		a.postTo(c, func() {
 			if !found {
 				log.Printf("ui: jumpToMessage: %s's thread_ts wasn't found; navigating without it (%s)", logTag(ts), via)
 			}
@@ -243,7 +243,7 @@ func (a *App) jumpLatest(ch, thread string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		latest := c.LatestReply(ctx, ch, thread)
-		a.Post(func() {
+		a.postTo(c, func() {
 			a.withVia(via, func() {
 				switch {
 				case fromSplit && a.splitOpen():
@@ -313,7 +313,7 @@ func (a *App) openLinkIn(u string, p *url.URL, ch string, jump func()) bool {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			_, found := c.ResolveConv(ctx, ch)
-			a.Post(func() {
+			a.postTo(c, func() {
 				if !found {
 					openURL(u) // jumpToMessage's "Could not find suitable target workspace": a new tab
 					return

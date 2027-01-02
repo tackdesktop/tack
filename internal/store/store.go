@@ -1846,14 +1846,7 @@ func (s *Store) UpsertInRange(ch string, m slack.Message) {
 		return
 	}
 	if t.HasMore {
-		oldest := ""
-		for i := range t.Msgs {
-			if !t.Msgs[i].IsEphemeral {
-				oldest = t.Msgs[i].TS
-				break
-			}
-		}
-		if oldest == "" || TSLess(m.TS, oldest) {
+		if oldest := t.oldest(); oldest == "" || TSLess(m.TS, oldest) {
 			return
 		}
 	}

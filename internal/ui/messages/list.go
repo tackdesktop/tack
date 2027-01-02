@@ -204,6 +204,7 @@ type listState struct {
 	// takes it back, with what was typed (keepEdit)
 	edit           *composer.Composer
 	editCh, editTS string
+	editBack       string // the message editAgain opened the editor on
 
 	noMark      bool
 	unreadSeen  bool         // the "New" line has been visible (unreadLineVisible)
@@ -660,7 +661,7 @@ func (s *listState) newestHold(ts string) bool {
 	m := s.chm
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.loaded && len(m.msgs) > 0 && (!m.hasMore || !tsLess(ts, m.msgs[0].m.TS))
+	return m.loaded && len(m.msgs) > 0 && m.covers(ts)
 }
 
 // prepare is layoutList's load and sync, earlier in the frame at frame
@@ -844,6 +845,7 @@ func (s *listState) sync(h Host, now time.Time) {
 	if m := s.pend.take(); m != nil {
 		s.openEdit(h, *m)
 	}
+	s.editAgain(h)
 	if changed {
 		s.lastTyping = now
 		if s.snap.refresh {
@@ -3516,6 +3518,23 @@ func (s *listState) placeSendJump(gtx layout.Context, now time.Time) {
 			s.sendCID = ""
 			return
 		}
+	}
+}
+
+// editAgain goes on with the message that was being changed here when the workspace went
+// behind another, once the list has it.
+func (s *listState) editAgain(h Host) {
+	thread := ""
+	if s.thread {
+		thread = s.ts
+	}
+	ts := composer.EditLeft(h.Core(), s.ch, thread)
+	if ts == "" || ts == s.editBack || s.edit != nil || s.win != nil {
+		return
+	}
+	if slices.ContainsFunc(s.snap.msgs, func(e entry) bool { return e.m.TS == ts }) {
+		s.editBack = ts // asked once: a plugin may take a while to say what it edits
+		s.startEdit(h, ts)
 	}
 }
 

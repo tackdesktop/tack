@@ -163,6 +163,7 @@ func (c *Composer) openSnippetFromPaste(pasted string) {
 	if c.edit != nil {
 		return
 	}
+	c = c.keeper()
 	openSnippetDialog(c, snippetSpec{text: pasted, ch: c.ch, ts: c.ts, restore: c.ed.Doc().Clone()})
 }
 
@@ -257,9 +258,14 @@ func (d *snippetDialog) cancel() {
 	if d.submitted || d.spec.restore == nil {
 		return
 	}
-	d.c.ed.SetDoc(d.spec.restore)
-	d.c.lastVer = d.c.ed.Version()
-	d.c.Focus()
+	c := d.c
+	if c.closed { // its workspace went behind meanwhile: what it held is the draft's
+		c.keeper().Focus()
+		return
+	}
+	c.ed.SetDoc(d.spec.restore)
+	c.lastVer = c.ed.Version()
+	c.Focus()
 }
 
 // snippetUpload is uploadSnippet's file: a Blob of the content, typed

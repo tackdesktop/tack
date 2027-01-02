@@ -61,7 +61,8 @@ type BackgroundEvent struct {
 // bgSessions is the App's background registry and its opt-in callbacks.
 type bgSessions struct {
 	cores   map[string]*core.App
-	aside   map[*core.App]*aside // what those behind left (aside.go)
+	aside   map[*core.App]*aside   // what those behind left (aside.go)
+	later   map[*core.App][]func() // what came meanwhile of what was asked of them (WhenInFront)
 	detach  func(key string, c *core.App) error
 	handoff SwitchHandoff
 	rtAllow func(*core.App) bool
@@ -184,13 +185,21 @@ func (h heldToast) old() bool { return time.Since(h.at) > heldFor }
 // workspace is the one that came in front. UI goroutine.
 func (a *App) showHeld(held []heldToast) {
 	held = slices.DeleteFunc(held, func(h heldToast) bool {
-		return h.old() || a.focused && a.noteForOpenWorkspace(h.t.Account) && h.t.Activation.SavedKey == "" && a.router.Current().Channel() == h.t.Activation.Channel
+		return h.old() || a.noteForOpenWorkspace(h.t.Account) && h.t.Activation.SavedKey == "" && a.reading(h.t.Activation)
 	})
 	go func() {
 		for _, h := range held {
 			h.show()
 		}
 	}()
+}
+
+// reading is whether what act opens is in front of the viewer: the thread, for a reply in one.
+func (a *App) reading(act BGActivation) bool {
+	if act.ThreadTS != "" && act.ThreadTS != act.TS {
+		return noteThreadOnScreen(a, act.Channel, act.ThreadTS, nil)
+	}
+	return a.focused && a.router.Current().Channel() == act.Channel
 }
 
 // bgNotificationFiltersBlocked reports whether active, starting, or switching

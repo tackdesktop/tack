@@ -118,10 +118,23 @@ func (s *Store) TimelineHolds(ch, ts string) bool {
 // first message on (every message after it is the timeline's, the newest
 // window), the whole history when it has nothing older.
 func timelineMeets(t *Timeline, ts string) bool {
-	if !t.HasMore || len(t.Msgs) == 0 {
-		return !t.HasMore
+	if !t.HasMore {
+		return true
 	}
-	return !TSLess(ts, t.Msgs[0].TS)
+	from := t.oldest()
+	return from != "" && !TSLess(ts, from)
+}
+
+// oldest is the first message from Slack in the timeline, "" for none. One that only this
+// client has (an ephemeral one, one of the viewer's that wasn't sent) is no boundary: what is
+// between it and the page after it was never read.
+func (t *Timeline) oldest() string {
+	for i := range t.Msgs {
+		if m := &t.Msgs[i]; !m.IsEphemeral && !m.IsPending {
+			return m.TS
+		}
+	}
+	return ""
 }
 
 // rangesMeet reports two inclusive ranges that share a timestamp.
@@ -154,7 +167,8 @@ func (s *Store) joinTimelineLocked(ch string, w *Window) {
 		s.timelines[ch] = &Timeline{Msgs: w.Msgs, HasMore: w.HasOlder, Loaded: true, EndGen: s.endGen, Epoch: s.newEpochLocked()}
 		return
 	}
-	earlier := len(t.Msgs) == 0 || len(w.Msgs) > 0 && TSLess(w.Msgs[0].TS, t.Msgs[0].TS)
+	from := t.oldest()
+	earlier := from == "" || len(w.Msgs) > 0 && TSLess(w.Msgs[0].TS, from)
 	t.Msgs = dedupe(append(append([]slack.Message(nil), w.Msgs...), t.Msgs...))
 	if earlier {
 		t.HasMore = w.HasOlder
