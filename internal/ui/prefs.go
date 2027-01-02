@@ -98,6 +98,10 @@ type prefs struct {
 	// field to:" (Slack's localStorage composerUpArrowShortcutBehavior):
 	// 0 unset, 1 focus the message list, 2 only when empty, 3 edit.
 	ComposerUpArrow int `json:"composer_up_arrow_shortcut,omitempty"`
+	// TabPreviews is Accessibility > "Show previews when hovering over tabs"
+	// (Slack's client-side peeksEnabledOnMouseEnter); nil follows the layout: on,
+	// and off in the simplified one.
+	TabPreviews *bool `json:"tab_previews,omitempty"`
 	// HuddleAGC and HuddleNS are Audio & video's "Enable automatic gain
 	// control" (nil: on) and "Enable noise suppression" (Slack's
 	// localStorage prefs.audio; huddle_av.go).
@@ -476,6 +480,13 @@ func (a *App) toggleNotify() {
 // device (ui.json) and read by every composer.
 func (a *App) setComposerUpArrow(v int) {
 	a.prefs.ComposerUpArrow = v
+	a.savePrefs()
+	a.Invalidate()
+}
+
+// setTabPreviews is setPeeksEnabledOnMouseEnter: on this device.
+func (a *App) setTabPreviews(on bool) {
+	a.prefs.TabPreviews = &on
 	a.savePrefs()
 	a.Invalidate()
 }

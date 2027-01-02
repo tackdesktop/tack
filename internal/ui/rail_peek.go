@@ -69,9 +69,14 @@ func (a *App) railPeekOpen() bool {
 // client-side setting (the prefs dialog's AccessibilityTabPreviews "Show
 // previews when hovering over tabs" logs "Changed client-side pref for
 // peeks enabled"; nothing goes to users.prefs). It starts on; the
-// simplified layout turns it off (BBM's setPeeksEnabledOnMouseEnter).
-// Clack's Preferences don't offer the toggle yet, so it's on outside BBM.
-func (a *App) peeksOnHover() bool { return !a.prefs.BBM }
+// simplified layout turns it off (BBM's setPeeksEnabledOnMouseEnter), and its
+// end on.
+func (a *App) peeksOnHover() bool {
+	if on := a.prefs.TabPreviews; on != nil {
+		return *on
+	}
+	return !a.prefs.BBM
+}
 
 // railMoreFrame runs the More button's peek logic for this frame: trig is
 // the button's window rectangle, hov whether the pointer is on it.

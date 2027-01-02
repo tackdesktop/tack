@@ -666,7 +666,6 @@ func testPrefsFormerlyGreyedWrite(t *testing.T) {
 	}{
 		{"navigation", "pref.show_ai_apps", "show_ai_apps", false},
 		{"advanced", "pref.hide_sc_files_sharing_speed_bump", "hide_sc_files_sharing_speed_bump", true},
-		{"accessibility", "pref.a11y_peeks_enabled_on_mouse_enter", "a11y_peeks_enabled_on_mouse_enter", false},
 	} {
 		pageRows(t, a, p, c.page)
 		b, ok := p.clicks[c.key]

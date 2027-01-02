@@ -1,10 +1,14 @@
 package ui
 
 import (
+	"encoding/json"
 	"image"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
@@ -182,6 +186,46 @@ func TestRailPeekDMs(t *testing.T) {
 // The Activity peek: "Activity", the page's Unreads toggle and its list;
 // a row closes it and opens the item in the Activity tab. With Activity in
 // Home (activity_in_home_prototype) Home has the peek.
+// Preferences > Accessibility > "Show previews when hovering over tabs" is kept on this
+// device: off, resting on a tab shows nothing. The simplified layout has its own say.
+func TestRailPeeksTurnedOff(t *testing.T) {
+	e := pagePeekEnv(t)
+	a := e.a
+	pm := &prefsModal{a: a, clicks: map[string]*widget.Clickable{}}
+	defer pm.close()
+	away := image.Pt(e.size.X-20, e.size.Y-20)
+	rest := func() bool {
+		tr := tabTrigger(e, "dms").trig
+		e.movePtr(away)
+		e.settle(200 * time.Millisecond)
+		e.movePtr(tr.Min.Add(tr.Size().Div(2)))
+		e.settle(tabPeekDelay + 700*time.Millisecond)
+		return a.tabPeekOpen("dms")
+	}
+	press := func() {
+		pageRows(t, a, pm, "accessibility")
+		b, ok := pm.clicks["tabPreviews"]
+		if !ok {
+			t.Fatal("the page has no such row")
+		}
+		b.Click()
+		pageRows(t, a, pm, "accessibility")
+	}
+	press()
+	if a.peeksOnHover() || rest() {
+		t.Error("it is off, and a tab shows its preview")
+	}
+	e.until("it is kept", 5*time.Second, func() bool {
+		raw, _ := os.ReadFile(filepath.Join(a.opts.ConfigDir, "ui.json"))
+		var kept prefs
+		return json.Unmarshal(raw, &kept) == nil && kept.TabPreviews != nil && !*kept.TabPreviews
+	})
+	press()
+	if !rest() {
+		t.Error("it is on again, and a tab shows nothing")
+	}
+}
+
 func TestRailPeekActivity(t *testing.T) {
 	e := pagePeekEnv(t)
 	a := e.a

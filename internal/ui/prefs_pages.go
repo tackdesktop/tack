@@ -605,8 +605,9 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 	// Clack's uploads have no image description field yet
 	f.check("a11y_show_alt_text_reminders", "Remind me to add an image description on image uploads", "", false, false)
 	f.subheading("Other display options")
-	// only the prefs-dialog chunks name it; Clack's rail has no hover peeks
-	f.check("a11y_peeks_enabled_on_mouse_enter", "Show previews when hovering over tabs", "", true, false)
+	// this device's, as in Slack (rail_peek.go)
+	peeks := p.a.peeksOnHover()
+	f.option("tabPreviews", "Show previews when hovering over tabs", "", peeks, false, func() { p.a.setTabPreviews(!peeks) })
 	f.check("underline_links", "Underline links to websites", "", false, false)
 	f.check("a11y_animations", "Allow animations", "Applies to emoji animation, GIFs, and reactions & effects in huddles and across Slack", true, false)
 	f.hr()
@@ -743,8 +744,10 @@ func (p *prefsModal) audioVideoPage(f *prefsForm) {
 	// HuddleLockPref: leave when the screen locks (screenlock)
 	f.subheading("When your screen saver starts or computer locks…")
 	f.check("huddles_disconnect_on_lock", "Automatically leave huddles", "", false, false)
-	f.subheading("Huddle motion")
-	p.huddleMotionRow(f)
+	if c := p.a.Core(); c == nil || !c.NotSlack { // it is for Slack's other clients
+		f.subheading("Huddle motion")
+		p.huddleMotionRow(f)
+	}
 	// HuddleLoungeMusicPref: the select shows while Play music is on
 	f.subheading("When alone in a huddle…")
 	music := p.prefBool("huddles_play_music_when_last", false)

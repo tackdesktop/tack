@@ -82,7 +82,7 @@ func (a *App) startBBM(step string) {
 	if step != "" && !a.prefs.BBMOnboarded {
 		a.openBBMNux() // maybeOpenBBMNUXModal (bbm_nux.go)
 	}
-	a.prefs.BBM = true
+	a.prefs.BBM, a.prefs.TabPreviews = true, nil
 	// setZoomBBM: the mode's zoom (slack-zoom-bbm-setting), when one was set
 	if z := a.prefs.BBMZoom; z != nil {
 		a.setZoomLevel(*z)
@@ -108,7 +108,7 @@ func (a *App) stopBBM() {
 	if !a.bbmOn() {
 		return
 	}
-	a.prefs.BBM = false
+	a.prefs.BBM, a.prefs.TabPreviews = false, nil
 	z := 0
 	if a.prefs.NonBBMZoom != nil { // resetZoomBBM: nonBBMSettings.zoom ?? 0
 		z = *a.prefs.NonBBMZoom
