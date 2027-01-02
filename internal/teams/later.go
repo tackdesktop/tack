@@ -497,9 +497,13 @@ func moved(at time.Time, d rawDraft) bool {
 
 // worded is what d says, as the message it will be, with its files.
 func (b *Bridge) worded(d rawDraft) (slack.Message, bool) {
-	m, ok, err := b.message(Message{ID: strconv.FormatInt(time.Now().UnixMilli(), 10), From: b.tenant.Self, MessageType: "RichText/Html", Content: d.Content, Properties: Properties{Mentions: d.Properties.Mentions}})
+	answers, who, text, content := answerOf(d.Content)
+	m, ok, err := b.message(Message{ID: strconv.FormatInt(time.Now().UnixMilli(), 10), From: b.tenant.Self, MessageType: "RichText/Html", Content: content, Properties: Properties{Mentions: d.Properties.Mentions}})
 	if !ok || err != nil {
 		return m, false
+	}
+	if answers != "" {
+		m.Blocks = slack.WithQuote(slack.QuoteBlock(answers, who, text), m.Blocks)
 	}
 	id, own := "later"+string(d.Client), map[string]sentFile{}
 	m.Files = nil

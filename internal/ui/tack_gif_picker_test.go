@@ -62,4 +62,22 @@ func TestTackGIFPicker(t *testing.T) {
 	if !ok || m.User != demo.SelfID || len(m.Files) != 1 || m.Files[0].Filetype != "gif" || m.Files[0].Title != "Funcionou" {
 		t.Errorf("sent, it is %+v", m)
 	}
+
+	// a message's change has no place for one
+	e.typeText("segue")
+	e.settle(200 * time.Millisecond)
+	e.press(key.NameReturn, 0)
+	e.until("it sent too", 10*time.Second, func() bool { return c.DocText() == "" })
+	e.settle(1500 * time.Millisecond)
+	e.press(key.NameUpArrow, 0)
+	e.settle(800 * time.Millisecond)
+	press("Emoji")
+	e.until("the picker", 5*time.Second, open)
+	e.settle(300 * time.Millisecond)
+	for _, it := range aloud.Read(&e.r, e.size) {
+		if it.Name == "GIFs" {
+			t.Error("a message being changed is offered GIFs")
+		}
+	}
+	e.shotTo(t, os.Getenv("TACK_SHOTS"), "gif-picker-5")
 }

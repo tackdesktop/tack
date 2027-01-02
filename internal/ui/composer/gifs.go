@@ -354,11 +354,17 @@ type gifHost interface {
 	OpenEmojiGifPicker(anchor image.Rectangle, onPick func(name string), onGif func(popups.Gif), gifs bool)
 }
 
+// takesGifs reports whether the composer sends GIFs: a message's edit, and
+// the field of a dialog, take only what they have of their own.
+func (c *Composer) takesGifs() bool {
+	return c.edit == nil && c.field == nil && gifPickerOn(c.api.a)
+}
+
 // openEmojiPicker is the composer's emoji button (EmojiButton, "Add emoji
 // and GIFs" with the GIF picker): picked GIFs go into the draft.
 func (c *Composer) openEmojiPicker(anchor image.Rectangle) {
 	onPick := func(name string) { c.InsertEmoji(name) }
-	if gh, ok := c.h.(gifHost); ok && gifPickerOn(c.api.a) {
+	if gh, ok := c.h.(gifHost); ok && c.takesGifs() {
 		gh.OpenEmojiGifPicker(image.Rectangle{Min: anchor.Min, Max: anchor.Min}, onPick, c.pickGif, false)
 		return
 	}

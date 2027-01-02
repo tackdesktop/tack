@@ -134,7 +134,7 @@ func (c *Composer) saveThenPick(d core.Draft) {
 func slotUnsaved(h Host, ch, ts string) bool {
 	key := draftKey(ch, ts)
 	doc := loadDraft(ch, ts)
-	if att := attachmentsFor(key, h); (doc == nil || doc.Empty()) && att.Len() == 0 && att.draftTable() == nil {
+	if att := attachmentsFor(key, h); (doc == nil || doc.Empty()) && att.Len() == 0 && att.gifCount() == 0 && att.draftTable() == nil {
 		return false
 	}
 	saves, dirty := draftKeyBusy(key)

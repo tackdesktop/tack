@@ -256,7 +256,7 @@ func NewReactionPicker(h Host, anchor image.Point, ch, ts, threadTS string, onPi
 		if onPick != nil {
 			onPick(name)
 		}
-	})
+	}).WithoutGifs()
 	p.SetMessage(ch, ts, threadTS)
 	return p
 }

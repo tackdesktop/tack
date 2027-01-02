@@ -231,10 +231,10 @@ func (s *Server) DropFiles(lost func(f UploadedFile) bool) {
 	}
 }
 
-// Written reports whether the draft says something, besides its files.
+// Written reports whether the draft says something, besides its files: a GIF does.
 func (d Draft) Written() bool {
 	var blocks []any
-	return json.Unmarshal(d.Blocks, &blocks) == nil && says(blocks)
+	return json.Unmarshal(d.Blocks, &blocks) == nil && says(blocks) || slack.Holds(d.Attachments)
 }
 
 // says reports whether rich text has anything in it: a link, a person and an emoji say

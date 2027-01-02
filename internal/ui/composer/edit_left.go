@@ -141,9 +141,13 @@ func leaveEdit(c *Composer, doc *Doc, under *bool) {
 	edits.any.Store(true)
 }
 
-// owe keeps the files among chips that the message didn't have (had) for its last change.
-func owe(of editOf, chips []*attChip, had []string) {
-	added := slices.DeleteFunc(slices.Clone(chips), func(c *attChip) bool { return c.prepared != nil && slices.Contains(had, c.prepared.ID) })
+// newTo are the files among chips that the message didn't have (had).
+func newTo(had []string, chips []*attChip) []*attChip {
+	return slices.DeleteFunc(slices.Clone(chips), func(c *attChip) bool { return c.prepared != nil && slices.Contains(had, c.prepared.ID) })
+}
+
+// owe keeps added, files that weren't saved, for the last change of the message.
+func owe(of editOf, added []*attChip) {
 	if len(added) == 0 {
 		return
 	}
@@ -175,17 +179,24 @@ func owed(of editOf) []*attChip {
 // editRefused is the end of a change that wasn't saved (saveMessageEdit's catch): it is in
 // its message's place again as it was written, was and its files, and a dialog says why. One
 // whose message is gone has no place. One that was begun meanwhile goes on: it started from
-// what this one said. One that was saved again since isn't opened over what it says now: still
-// is savesEdit's. On any goroutine.
+// what this one said, and gets the files that this one was to add. One that was saved again
+// since isn't opened over what it says now: still is savesEdit's. On any goroutine.
 func (c *Composer) editRefused(was *Doc, chips []*attChip, still func() bool, err error) {
 	c.later(func() {
 		under := true
 		a, ch, ts := c.api.a, c.edit.Channel, c.edit.TS
 		last := still()
-		if a != nil && !last {
-			owe(c.editOf(), chips, c.editFiles0)
+		var next *Composer
+		if a != nil {
+			next = editing(a, ch, ts)
 		}
-		if a != nil && popups.APICode(err) != "message_not_found" && editing(a, ch, ts) == nil && last {
+		switch {
+		case a == nil:
+		case !last:
+			owe(c.editOf(), newTo(c.editFiles0, chips))
+		case next != nil:
+			next.att.putAfter(newTo(c.editFiles0, chips))
+		case popups.APICode(err) != "message_not_found":
 			c.att.putBack(chips)
 			c.att.putAfter(owed(c.editOf()))
 			edits.Lock()

@@ -124,11 +124,12 @@ type Bridge struct {
 	pressed         map[string]bool    // clicks on their way
 	forms           map[string]openedForm
 	focused, polled bool
-	behind          bool              // the last poll left something out
-	polledAt        time.Time         // the last one that didn't, by the wall clock
-	doubt           map[string]string // the client's id of the sends that may have arrived, or are on their way, by the try
-	retry           map[string]string // and those the client doesn't name, by what they say
-	bornAt          string            // when this started, as a message id
+	behind          bool                     // the last poll left something out
+	polledAt        time.Time                // the last one that didn't, by the wall clock
+	doubt           map[string]string        // the client's id of the sends that may have arrived, or are on their way, by the try
+	retry           map[string]string        // and those the client doesn't name, by what they say
+	cited           map[string]slack.Message // those a draft answers that this run didn't read, none of it for one that is gone
+	bornAt          string                   // when this started, as a message id
 	wake            chan struct{}
 	rosters         map[string]time.Time // channel -> when its people were read
 	readTo          map[string]string    // how far Teams was told the viewer read

@@ -146,7 +146,7 @@ func init() {
 	mkSearch = func(a *App, q string) Overlay { return popups.NewSearchPopover(a, q, a.searchPill) }
 	mkEmojiPicker = func(a *App, anchor image.Point, onPick func(string)) Overlay {
 		anchor = a.anchor(anchor)
-		p := popups.NewEmojiPickerAt(a, anchor, onPick)
+		p := popups.NewEmojiPickerAt(a, anchor, onPick).WithoutGifs() // SetGifHandler has them back
 		// From a composer: Slack opens the picker above the composer box.
 		for _, c := range a.convos {
 			if !c.compRect.Empty() && anchor.In(c.compRect) {

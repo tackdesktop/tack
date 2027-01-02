@@ -498,8 +498,10 @@ func TestFieldClosedAfterARefusal(t *testing.T) {
 				b.dsync.synced = b.ed.Version()
 			}
 			no.Store(false)
-			a.Close()
-			Quit(e.app, 2*time.Second)
+			a.Close() // not Quit, which closes the other too
+			for end := time.Now().Add(3 * time.Second); len(e.fs.LiveDrafts()) == 0 && time.Now().Before(end); {
+				time.Sleep(5 * time.Millisecond)
+			}
 			if ds := e.fs.LiveDrafts(); len(ds) != 1 {
 				t.Errorf("there are %d drafts", len(ds))
 			}

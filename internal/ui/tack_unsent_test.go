@@ -13,6 +13,7 @@ import (
 
 	"gioui.org/io/key"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -565,4 +566,37 @@ func TestTackOneDraftBeside(t *testing.T) {
 	}
 	r.e.settle(2 * time.Second)
 	both("sent with Retry", "", 0)
+}
+
+// An answer that failed is one message with the draft it is again, though a name in it is as it
+// was typed: the next run asks Teams whether it arrived.
+func TestAnswerThatFailedIsOne(t *testing.T) {
+	for _, quoted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("an answer %v", quoted), func(t *testing.T) {
+			r := refuses(t)
+			if quoted {
+				r.e.channelComposer(r.ch).Quote(core.Message{TS: "1700000000.000100", Username: "Ana", Text: "quando sobe?"})
+				r.e.settle(300 * time.Millisecond)
+			}
+			r.refuse.Store(true)
+			r.e.typeText("veja no #engenharia-geral hoje")
+			r.e.settle(600 * time.Millisecond)
+			r.e.press(key.NameReturn, 0)
+			r.e.until("it back in the field", 10*time.Second, func() bool { return r.text() != "" && len(r.e.a.Core().Queued()) == 1 })
+			r.refuse.Store(false)
+			r.kept() // the app has its queue
+			r.e.until("its draft saved", 15*time.Second, func() bool { return len(r.s.FS.KeptDrafts()) == 1 })
+			r.e.until("one draft, which Teams may have", 5*time.Second, func() bool {
+				raw, err := r.s.World.State("")
+				if err != nil {
+					t.Fatal(err)
+				}
+				var st struct{ Drafts []struct{ Going string } }
+				if err := json.Unmarshal(raw, &st); err != nil {
+					t.Fatal(err)
+				}
+				return len(st.Drafts) == 1 && st.Drafts[0].Going != ""
+			})
+		})
+	}
 }

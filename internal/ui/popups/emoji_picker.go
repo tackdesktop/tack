@@ -246,6 +246,8 @@ type EmojiPicker struct {
 	// embedded: the bare EmojiPicker inside another card with hideTabs
 	// (HuddleQuickEmojiPicker's Reactions tab; LayoutEmbedded)
 	embedded bool
+	// plain: EmojiPicker in a popover of its own, without the Emoji | GIFs row (WithoutGifs)
+	plain bool
 
 	// EmojiPickerPopover (the message reacted to) and slackc state
 	msgCh, msgTS, msgThread string
@@ -289,6 +291,22 @@ func NewEmbeddedEmojiPicker(h Host, onPick func(name string)) *EmojiPicker {
 	p := NewEmojiPicker(h, onPick)
 	p.embedded = true
 	return p
+}
+
+// WithoutGifs makes it Slack's EmojiPicker, which is what opens where there is no place for a
+// GIF: to react, for a status, in a field that takes none. The Emoji | GIFs row is
+// EmojiAndGIFPicker's, a composer's with enableGifPicker.
+func (p *EmojiPicker) WithoutGifs() *EmojiPicker {
+	p.plain = true
+	return p
+}
+
+// topH is the Emoji | GIFs row's height, which everything else is under.
+func (p *EmojiPicker) topH() float32 {
+	if p.plain {
+		return 0
+	}
+	return epTopH
 }
 
 // Only leaves out the emoji ok turns down. It goes before the first Layout.
@@ -345,14 +363,14 @@ func (p *EmojiPicker) inputY() float32 {
 	if p.embedded {
 		return epEmbInputY
 	}
-	return epInputY
+	return epInputY - epTopH + p.topH()
 }
 
 func (p *EmojiPicker) listY() float32 {
 	if p.embedded {
 		return epEmbInputY + epInputH + 7
 	}
-	return epListY
+	return epListY - epTopH + p.topH()
 }
 
 // SetSide sets the preferred side of the anchor (Above by default; Below
@@ -888,9 +906,9 @@ func (p *EmojiPicker) layoutCard(gtx layout.Context, _ slackc.Props) layout.Dime
 	th := p.h.Theme()
 	cl := colorsOf(th)
 	win := p.win
-	sz := image.Pt(dp(gtx, epW), dp(gtx, epH))
+	sz := image.Pt(dp(gtx, epW), dp(gtx, epH-epTopH+p.topH()))
 	if mh := win.Y - 2*dp(gtx, 8); sz.Y > mh {
-		sz.Y = maxInt(mh, dp(gtx, epListY+epFootH+epRowH*2))
+		sz.Y = maxInt(mh, dp(gtx, p.listY()+epFootH+epRowH*2))
 	}
 	pos := p.position(gtx, sz, win)
 	p.rect = image.Rectangle{Min: pos, Max: pos.Add(sz)}
@@ -954,7 +972,9 @@ func (p *EmojiPicker) layoutBody(gtx layout.Context, th *theme.Theme, cl *Colors
 
 	cs := clipRRect(gtx, local, rad)
 	if !p.embedded {
-		p.layoutTop(gtx, th, cl, sz.X)
+		if !p.plain {
+			p.layoutTop(gtx, th, cl, sz.X)
+		}
 		p.layoutCats(gtx, th, cl)
 	}
 	at(gtx, image.Pt(dp(gtx, epInputX), dp(gtx, p.inputY())), func(gtx layout.Context) layout.Dimensions {
@@ -1051,7 +1071,7 @@ func (p *EmojiPicker) layoutCats(gtx layout.Context, th *theme.Theme, cl *Colors
 	ig := dp(gtx, 20)
 	for i := 0; i < epNumGroups; i++ {
 		x := dp(gtx, epCatX) + i*dp(gtx, epCatStep)
-		at(gtx, image.Pt(x, dp(gtx, epCatY)), func(gtx layout.Context) layout.Dimensions {
+		at(gtx, image.Pt(x, dp(gtx, epCatY-epTopH+p.topH())), func(gtx layout.Context) layout.Dimensions {
 			// .p-emoji_picker__group_tab: the active tile is
 			// sk_foreground_low_solid (radius 4); hover only darkens the
 			// icon to sk_primary_foreground (no tile)
@@ -1300,9 +1320,9 @@ func (p *EmojiPicker) layoutRow(gtx layout.Context, i int) layout.Dimensions {
 func (p *EmojiPicker) layoutEmpty(gtx layout.Context, th *theme.Theme, cl *Colors, w, h int) {
 	// EmojiListNoResults (Zu56): searchGifsInstead is passed inside the
 	// Emoji | GIFs tabs (Y5Hl's noResultsSearchForGifWithQuery), so the
-	// button shows unless the picker is embedded without them
+	// button shows unless the picker is without them
 	var btn *widget.Clickable
-	if !p.embedded {
+	if !p.embedded && !p.plain {
 		btn = &p.gifsBtn
 		if btn.Clicked(gtx) {
 			p.searchGifsInstead(gtx)

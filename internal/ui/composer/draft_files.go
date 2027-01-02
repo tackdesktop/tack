@@ -278,7 +278,8 @@ func (c *Composer) applyServerDraft(d core.Draft) {
 	if c.serverDraftID() == "" {
 		c.setServerDraftID(d.ID)
 	}
-	if q := answersOf(d); q != nil {
+	// one that answers nobody takes off what was left to be answered before it came
+	if q := answersOf(d); q != nil || !c.quoted {
 		c.att.mu.Lock()
 		c.att.quote = q
 		c.att.mu.Unlock()

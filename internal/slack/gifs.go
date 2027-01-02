@@ -14,6 +14,22 @@ func isGIF(raw json.RawMessage) bool {
 	return json.Unmarshal(raw, &b) == nil && b.Type == "image" && b.Animated && b.URL != ""
 }
 
+// GIFTitles are what the GIFs of a message's attachments are called, "GIF" for one with no name.
+func GIFTitles(attachments json.RawMessage) (out []string) {
+	var gifs []json.RawMessage
+	_ = json.Unmarshal(WithGIFs(nil, attachments), &gifs)
+	for _, g := range gifs {
+		var of struct {
+			Alt string `json:"alt_text"`
+		}
+		if _ = json.Unmarshal(g, &of); of.Alt == "" {
+			of.Alt = "GIF"
+		}
+		out = append(out, of.Alt)
+	}
+	return out
+}
+
 // Holds is whether a list of blocks or attachments has any.
 func Holds(list json.RawMessage) bool {
 	var all []json.RawMessage

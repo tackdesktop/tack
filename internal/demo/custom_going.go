@@ -271,10 +271,20 @@ func (g goingOut) inside(d fakeslack.Draft) bool {
 	return slack.Within(slack.Said("", g.draft.Blocks), has) || slack.Within(slack.Said("", g.field), has)
 }
 
-// says reports whether d has g's words.
+// says reports whether d has g's words and GIFs, and answers the same message.
 func (g goingOut) says(d fakeslack.Draft) bool {
-	has := slack.Unnamed(d.Blocks)
-	return has == slack.Unnamed(g.draft.Blocks) || len(g.field) > 0 && has == slack.Unnamed(g.field)
+	has := allOf(d.Blocks, d.Attachments)
+	return has == allOf(g.draft.Blocks, g.draft.Attachments) || len(g.field) > 0 && has == allOf(g.field, g.draft.Attachments)
+}
+
+// allOf is what a draft with these has, to compare.
+func allOf(blocks, attachments json.RawMessage) [3]string {
+	answers, rest := slack.CutQuote(blocks)
+	words, gifs := slack.Unnamed(rest), slack.Unnamed(slack.WithGIFs(nil, attachments))
+	if words == "[]" || words == "null" {
+		words = ""
+	}
+	return [3]string{answers, words, gifs}
 }
 
 func destOf(d fakeslack.Draft) (to struct{ Channel, Thread string }) {

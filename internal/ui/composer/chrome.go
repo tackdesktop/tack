@@ -113,6 +113,8 @@ type chromeState struct {
 	// UploadBlocked is the + button's N (core.SlackConnectFileSharingBlocked):
 	// no "Tip: double click to upload" under its tooltip
 	UploadBlocked bool
+	// Gifs is whether the emoji picker has GIFs here (takesGifs)
+	Gifs bool
 	// PlusOpen is the + button's open state (ShortcutsMenuTriggerButton's
 	// S, attachments.plusOpen): p-shortcuts_menu_trigger_button--composer_ia-open
 	PlusOpen bool
@@ -1111,7 +1113,7 @@ func (c *chrome) tooltip(gtx layout.Context, th *theme.Theme, st *chromeState, i
 	if id == crAttach {
 		label = plusTip(st.UploadBlocked)
 	}
-	if id == crEmoji && c.f.h != nil && gifPickerOn(c.f.h.Core()) {
+	if id == crEmoji && st.Gifs {
 		// EmojiToolbarButton: emoji_button "Add emoji and GIFs" when the
 		// GIF picker is on (XC3J BH && enableGifPicker), else "Emoji"
 		label = emojiButtonNS.T("Add emoji and GIFs")

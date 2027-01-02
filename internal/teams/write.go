@@ -357,8 +357,11 @@ func (b *Bridge) doubting(try, id string, may bool) {
 // quoted is Teams' reply in a chat, which has no threads: the message being
 // answered goes along as a quote.
 func (b *Bridge) quoted(ch, ts string) string {
-	m, ok := b.sess.World.Message(ch, ts)
-	if !ok || b.isHuddleRow(ch, ts) { // nothing to quote on the other side
+	if b.isHuddleRow(ch, ts) { // nothing to quote on the other side
+		return ""
+	}
+	m, ok := b.answered(ch, ts)
+	if !ok {
 		return ""
 	}
 	u, _ := b.person(m.User)

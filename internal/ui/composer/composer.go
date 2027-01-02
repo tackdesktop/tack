@@ -42,8 +42,9 @@ type Composer struct {
 	edit   *core.Message // edit mode: the message being edited
 	// unsendBy is when the message just sent stops being unsendable
 	// (Slack's messageEligibleForUnsending, expiryTs = send + 15 s).
-	unsendBy    time.Time
-	unsendTable *draftTable // and the table it went with
+	unsendBy time.Time
+	unsent   *outgoing // and that message, for what it had besides its text
+	quoted   bool      // what the field answers was chosen since it opened (Quote)
 	// jobs counts this composer's send jobs still running (jobsDone;
 	// TestSlashRoutingLikeSlack waits for them before it cleans up)
 	jobs     atomic.Int32
@@ -906,6 +907,7 @@ func (c *Composer) chromeState(gtx layout.Context) chromeState {
 		// Slack Connect conversation's list prefs load as Slack's do when
 		// the button renders)
 		st.UploadBlocked = c.api.a.SlackConnectFileSharingBlocked(c.ch)
+		st.Gifs = c.takesGifs()
 	}
 	st.PlusOpen = c.att.plusOpen
 	if st.Mode == modeChannel && c.api.a != nil && !c.InThreadsView {
@@ -1227,7 +1229,7 @@ func (c *Composer) plusMenu() plusMenu {
 		// isMessageEdited && isEditMessageShortcutsButton
 		pm.snippet = func() { c.openSnippet(false) }
 	}
-	if _, ok := c.h.(gifHost); ok && gifPickerOn(c.api.a) && c.edit == nil {
+	if _, ok := c.h.(gifHost); ok && c.takesGifs() {
 		pm.gif = c.openGifPicker
 	}
 	if c.videoClipOn() {
@@ -1950,7 +1952,8 @@ func (c *Composer) newSendJob(o *outgoing) (job *sendJob, finish func(error)) {
 		posted := job.posted.Load()
 		c.later(func() {
 			if posted {
-				c.unsendBy, c.unsendTable = time.Now().Add(unsendWindow), o.table
+				c.unsendBy = time.Now().Add(unsendWindow)
+				c.unsent = &outgoing{doc: o.before(), gifs: o.gifs, table: o.table, quoting: o.quoting}
 			}
 			c.att.dropPreviews(batch.chips...) // sent: no viewer shows them any more
 		})
@@ -1976,13 +1979,12 @@ func (c *Composer) tryUnsend() bool {
 		return false
 	}
 	c.unsendBy = time.Time{}
-	table := c.unsendTable
+	o := c.unsent
 	u.UnsendLast(c.ch, c.ts, func(d *Doc) {
-		c.restoreWith(d, func(c *Composer) {
-			if table != nil && c.att.draftTable() == nil {
-				c.att.setTable(table)
-			}
-		})
+		if o.quoting != nil { // what it answers would be words of its own in d
+			d = o.doc
+		}
+		c.restoreWith(d, o.extra)
 	})
 	return true
 }
@@ -2339,8 +2341,8 @@ func (o *outgoing) before() *Doc {
 	return o.doc
 }
 
-// rest puts back in c what o had besides its text.
-func (o *outgoing) rest(c *Composer) {
+// extra puts in c the GIFs, the table and the quote that o had.
+func (o *outgoing) extra(c *Composer) {
 	c.att.putBackGifs(o.gifs)
 	if o.table != nil && c.att.draftTable() == nil {
 		c.att.setTable(o.table)
@@ -2348,6 +2350,11 @@ func (o *outgoing) rest(c *Composer) {
 	if o.quoting != nil && c.att.answer() == nil {
 		c.att.setAnswer(o.quoting)
 	}
+}
+
+// rest puts back in c what o had besides its text.
+func (o *outgoing) rest(c *Composer) {
+	o.extra(c)
 	if o.cid != "" {
 		c.putBack(o)
 	} else if o.was != nil { // it didn't get to be sent
@@ -2390,11 +2397,14 @@ func (c *Composer) adoptBack() {
 	}
 }
 
-// saysNow is what the field has, its table too.
+// saysNow is what the field has, with what it answers and its table.
 func (c *Composer) saysNow() json.RawMessage {
 	blocks := c.ed.Doc().RichTextBlocks()
 	if t := c.att.draftTable(); t != nil {
 		blocks = slack.WithTable(blocks, t.raw)
+	}
+	if q := c.att.answer(); q != nil {
+		blocks = slack.WithQuote(q.block(), blocks)
 	}
 	return blocks
 }

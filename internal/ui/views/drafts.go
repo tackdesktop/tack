@@ -1986,6 +1986,8 @@ func (d *Drafts) draftCard(gtx C, dr *core.Draft, scheduled bool) D {
 	prev := oneLine(d.plainText(said)) // its mentions read as it draws (adapt.go)
 	if prev == "" && dr.Files > 0 {
 		prev = draftFilesLine(dr)
+	} else if prev == "" {
+		prev = strings.Join(slack.GIFTitles(dr.Attachments), ", ")
 	}
 	return d.dlHoverRow(gtx, &r.dlRowState, dlRowOpts{
 		Content: func(gtx C) D {

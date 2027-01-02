@@ -76,7 +76,7 @@ type gifResult struct {
 
 // SetGifHandler makes picking a GIF call f (and close the picker) instead
 // of sending it.
-func (p *EmojiPicker) SetGifHandler(f func(g Gif)) { p.onGif = f }
+func (p *EmojiPicker) SetGifHandler(f func(g Gif)) { p.onGif, p.plain = f, false }
 
 // ShowGifs opens the picker on its GIFs tab (EmojiAndGIFPickerPopover's
 // selectedTabId GIFS: the composer's + menu GIF row).
@@ -85,7 +85,7 @@ func (p *EmojiPicker) ShowGifs() { p.setGifMode(true) }
 // SetGifTarget makes picking a GIF send it to channel (in threadTS's thread
 // when set) when no GIF handler is set.
 func (p *EmojiPicker) SetGifTarget(channel, threadTS string) {
-	p.gifCh, p.gifTS = channel, threadTS
+	p.gifCh, p.gifTS, p.plain = channel, threadTS, false
 }
 
 // setGifMode switches between the Emoji and GIFs tabs.

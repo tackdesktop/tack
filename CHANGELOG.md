@@ -21,6 +21,9 @@
 - Two changes to a message in a row, both refused: the file added in the first one is there when the message opens for editing again.
 - A draft keeps the message it answers: after the conversation is closed, another draft is picked, or Tack is opened again, and when it is sent or scheduled from **Drafts & sent**. It became a message of its own. The x that takes the quote out takes it out of the draft too.
 - A draft that couldn't be saved is tried again as its conversation, or Tack, closes.
+- The emoji picker has the **GIFs** tab only where a GIF can go, as in Slack: not to react, for a status or while a message is edited. Picking one there did nothing.
+- Undo after sending brings back the GIF and the message it answered, with the words. A draft with only a GIF says which one in **Drafts & sent**, and isn't lost when Tack closes as it goes.
+- A file added to a change that is refused while the next change is being written is in that one.
 - VoiceOver read a submenu that opens over its menu as part of the rows under it.
 
 ## 0.9.36

@@ -51,6 +51,7 @@ func (c *Composer) Quote(m core.Message) {
 		q.text = nsQuote.T("Attachment")
 	}
 	c.att.setAnswer(q)
+	c.quoted = true
 	c.Focus()
 	c.h.Invalidate()
 }
