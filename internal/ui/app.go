@@ -1380,6 +1380,7 @@ func (a *App) panelColumnsFor(gtx layout.Context, w int) panelColumns {
 	if a.secondary.open() && !a.bbmOn() { // the mode shows one container (bbm.go)
 		list = a.listColumn(gtx, w) // one_column.go
 		a.secondary.alone = a.oneColumn(gtx, w-list)
+		a.keyboardToTheColumn()
 		if !a.secondary.alone {
 			a.secondaryResizeEvents(gtx, w, list) // its drags first: the pane follows in this frame (resizer.go)
 		}

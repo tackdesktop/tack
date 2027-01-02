@@ -59,6 +59,22 @@ func (a *App) SecondaryAlone() bool {
 	return a.pane != paneSplit && a.navSrc == srcSecondary && a.secondary.alone
 }
 
+// keyboardToTheColumn has who was writing in the conversation write in the thread as it takes
+// the conversation's place.
+func (a *App) keyboardToTheColumn() {
+	s := &a.secondary
+	was := s.beside
+	if s.beside = !s.alone; !was || !s.alone || s.kind != secThread {
+		return
+	}
+	r := a.router.Current()
+	if c := a.convos[r.Channel()+"/"]; c != nil {
+		if f, ok := c.comp.(interface{ Focused() bool }); ok && f.Focused() {
+			a.FocusThreadComposer(s.channel, s.ts)
+		}
+	}
+}
+
 // showWhatItWentTo closes the pane that has the conversation's place as the window goes to r.
 func (a *App) showWhatItWentTo(r Route) {
 	if a.secondary.alone && r.Thread() == "" {

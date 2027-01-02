@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,4 +126,23 @@ func TestTackOneColumn(t *testing.T) {
 		t.Error("it has no x there")
 	}
 	shot("wide")
+
+	// who writes in the conversation as the window narrows goes on in the thread
+	e.channelComposer(ch)
+	e.until("the keyboard in the conversation", 5*time.Second, func() bool {
+		f, _ := a.convos[ch+"/"].comp.(interface{ Focused() bool })
+		return f.Focused()
+	})
+	e.typeText("na conversa")
+	e.settle(100 * time.Millisecond)
+	e.size = image.Pt(900, 640)
+	e.settle(300 * time.Millisecond)
+	e.typeText("na thread")
+	e.settle(100 * time.Millisecond)
+	said := func(ts string) string {
+		return strings.TrimSpace(a.convos[ch+"/"+ts].comp.(interface{ DocText() string }).DocText())
+	}
+	if said("") != "na conversa" || said(root) != "na thread" {
+		t.Errorf("the conversation has %q, and the thread %q", said(""), said(root))
+	}
 }

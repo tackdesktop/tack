@@ -61,6 +61,8 @@ type secondaryState struct {
 	// alone: it has the place of the conversation, in a window too narrow for both
 	// (one_column.go; set as the columns are laid out)
 	alone bool
+	// beside: it was beside the conversation when it was last laid out
+	beside bool
 	// prev is the view a profile opened over, Slack's view.prev (the
 	// FlexpaneBackButton's target; OpenUserProfile)
 	prev *secondaryState
