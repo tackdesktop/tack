@@ -466,7 +466,7 @@ func (r *VideoRecorder) count(turn uint64, second time.Duration) {
 }
 
 func (r *VideoRecorder) film(turn uint64) {
-	t := &videoTake{}
+	t := &videoTake{screen: r.booth.Screen().State.Sharing()} // or from tick, when it comes later
 	on, _ := r.Mic()
 	if on {
 		enc, err := newSoundEncoder()

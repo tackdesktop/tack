@@ -61,6 +61,43 @@ func TestTableIsNotFlattened(t *testing.T) {
 	}
 }
 
+// An edit keeps a table as Teams has it, when the editor shows it where it is.
+func TestEditKeepsTheTable(t *testing.T) {
+	const colored = `<table style="width:80%"><colgroup><col/></colgroup><tbody><tr style="background:red"><td><p>Rota</p></td><td><p>Tempo</p></td></tr><tr><td><p>busca</p></td><td><p>340</p></td></tr></tbody></table>`
+	b, _, _ := serveRemoteAs(t, true)
+	for _, c := range []struct {
+		name, content, want string
+	}{
+		{"after its text", "<p>veja</p>" + colored + "<p>&nbsp;</p>", "<p>olhe</p>" + colored},
+		{"two", "<p>veja</p>" + colored + colored, "<p>olhe</p>" + colored + colored},
+		{"before its text", colored + "<p>veja</p>", ""},
+		{"between", "<p>veja</p>" + colored + "<p>isso</p>", ""},
+		{"with a picture", "<p>veja</p>" + strings.Replace(colored, "340", `<img src="https://x.example/a.png">`, 1), ""},
+		{"that calls somebody", "<p>veja</p>" + strings.Replace(colored, "340", `<span itemtype="http://schema.skype.com/Mention" itemid="0">Ana</span>`, 1), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			old := rawMessage{ID: "1700000001000", MessageType: "RichText/Html", Content: c.content}
+			m, _, _, ok := b.translate(old)
+			if !ok {
+				t.Fatal("not shown")
+			}
+			var blocks, kept []json.RawMessage
+			_ = json.Unmarshal(m.Blocks, &blocks)
+			for _, raw := range blocks { // as the editor saves it: the text, then what it can't show
+				if !strings.Contains(string(raw), `"type":"rich_text"`) || strings.Contains(string(raw), `"rows"`) {
+					kept = append(kept, raw)
+				}
+			}
+			now, _ := json.Marshal(append([]json.RawMessage{json.RawMessage(`{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"olhe"}]}]}`)}, kept...))
+			content, _ := toTeams(now, "", b.who, b.emojiHTML)
+			got, _, err := edited(old, "", content)
+			if (err != nil) != (c.want == "") || got != c.want {
+				t.Errorf("%v\n got %s\nwant %s", err, got, c.want)
+			}
+		})
+	}
+}
+
 // losesAnswers is a page whose sends arrive and whose answers don't.
 type losesAnswers struct {
 	*fakePage

@@ -168,6 +168,9 @@ type Editor struct {
 	// plugins patch. nil for one that isn't (a canvas's or a list cell's,
 	// Quip's editor in Slack), whose pastes no clipboard patch sees.
 	TautKind func() string
+	// PasteTable takes a paste with tabs in it, and the clipboard's HTML, that is a table
+	// (paste_table.go). False: it goes in as text.
+	PasteTable func(text, page string) bool
 
 	missed []event.Event // key events KeepFocus read while it wasn't drawn (editor_focus.go)
 	stolen stolenKeys    // shortcuts the window redirected here, run once focused (Composer.StealKeys)
@@ -1135,6 +1138,10 @@ func (e *Editor) pasteClip(s, html string, texty *Doc) {
 	}
 	d := e.doc
 	lo, hi := e.sel()
+	if e.PasteTable != nil && !plain && texty == nil && strings.Contains(s, "\t") && (e.clipDoc == nil || s != strings.ReplaceAll(e.clipText, "\r\n", "\n")) &&
+		e.typingAttr(lo, hi).Style&Code == 0 && d.Lines[d.LineOf(lo)].Kind != CodeBlock && e.PasteTable(s, html) {
+		return
+	}
 	// a URL pasted over a selection links it (Texty's acceptSingleUrl),
 	// only with formatting: Slack's gate is useWysiwyg && !usePlainTextMode,
 	// so under markup mode and in a plain Texty input (no link format) it

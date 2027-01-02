@@ -44,8 +44,11 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 	if err := resendable(old); err != nil {
 		return "", nil, err
 	}
-	if strings.Contains(old.Content, "<table") && old.MessageType != "Text" { // shown as lines, and would be saved as them
-		return "", nil, errors.New("teams: mensagem com tabela não pode ser editada aqui")
+	if strings.Contains(old.Content, "<table") && old.MessageType != "Text" {
+		var ok bool
+		if content, ok = tabled(old.Content, content); !ok {
+			return "", nil, errors.New("teams: mensagem com tabela não pode ser editada aqui")
+		}
 	}
 	for _, k := range []string{"files", "importance"} {
 		if raw := old.Properties[k]; len(raw) > 0 && string(raw) != "null" {
@@ -93,6 +96,47 @@ func edited(old rawMessage, was, content string) (string, obj, error) {
 		content += uncalled.ReplaceAllString(f.raw, "$1")
 	}
 	return content, props, nil
+}
+
+// tabled puts back in content the tables of old as Teams has them, with their colours and
+// widths: the editor keeps them after the text. ok is false when one of them would be lost
+// or changed: it is shown as lines, or text comes after it, or it calls somebody or has a
+// picture.
+func tabled(old, content string) (_ string, ok bool) {
+	was, now := bodyOf(old), bodyOf(content)
+	if was == nil || now == nil {
+		return "", false
+	}
+	var tables []*html.Node
+	for c := was.FirstChild; c != nil; c = c.NextSibling {
+		switch {
+		case c.Type == html.ElementNode && c.Data == "table":
+			if !(&blockWriter{}).table(c) {
+				return "", false
+			}
+			for n := range c.Descendants() {
+				if n.Type == html.ElementNode && (n.Data == "img" || n.Data == "video" || n.Data == "blockquote" || attr(n, "itemtype") != "") {
+					return "", false
+				}
+			}
+			tables = append(tables, c)
+		case strings.Contains(outer(c), "<table"), len(tables) > 0 && (strings.TrimSpace(said(c)) != "" || strings.Contains(outer(c), "<img")):
+			return "", false
+		}
+	}
+	var out strings.Builder
+	for c := now.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == html.ElementNode && c.Data == "table" {
+			if len(tables) == 0 {
+				return "", false
+			}
+			out.WriteString(outer(tables[0]))
+			tables = tables[1:]
+			continue
+		}
+		out.WriteString(outer(c))
+	}
+	return out.String(), len(tables) == 0
 }
 
 // headed puts back in content the titles of old that have links, which the

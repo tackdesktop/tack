@@ -490,7 +490,7 @@ func (a *App) ScheduleMessage(ctx context.Context, o SendOpts, postAt int64) (Sc
 	if postAt <= time.Now().Unix() {
 		return ScheduledMessage{}, errors.New("core: postAt must be in the future")
 	}
-	d, err := a.saveDraft(ctx, DraftOpts{Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast, Text: o.Text, Blocks: o.Blocks}, postAt)
+	d, err := a.saveDraft(ctx, DraftOpts{Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast, Text: o.Text, Blocks: o.Blocks, Attachments: o.Attachments}, postAt)
 	if err != nil {
 		return ScheduledMessage{}, err
 	}
@@ -511,7 +511,7 @@ func (a *App) RescheduleMessage(ctx context.Context, id string, postAt int64) (S
 	}
 	for _, d := range ds {
 		if d.ID == id {
-			nd, err := a.saveDraft(ctx, DraftOpts{ID: id, Channel: d.Channel, Users: d.Users, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast, Blocks: d.Blocks, FileIDs: d.FileIDs}, postAt)
+			nd, err := a.saveDraft(ctx, DraftOpts{ID: id, Channel: d.Channel, Users: d.Users, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast, Blocks: d.Blocks, FileIDs: d.FileIDs, Attachments: d.Attachments}, postAt)
 			return scheduledOf(nd), err
 		}
 	}

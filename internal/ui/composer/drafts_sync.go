@@ -272,15 +272,15 @@ func (c *Composer) queueSave(done func(error)) {
 	v, av := c.ed.Version(), c.attVer
 	c.dsync.synced, c.dsync.syncedAtt = v, av
 	files := c.att.draftFileIDs()
-	gifs := c.att.gifCount()
-	if c.ed.Empty() && c.att.Len() == 0 && gifs == 0 {
+	extras := c.att.extras()
+	if c.ed.Empty() && c.att.Len() == 0 && extras == 0 {
 		c.deleteServerDraft("composer_cleared")
 		if done != nil {
 			done(nil)
 		}
 		return
 	}
-	if c.ed.Empty() && len(files) == 0 && gifs == 0 {
+	if c.ed.Empty() && len(files) == 0 && extras == 0 {
 		if done != nil { // only files still uploading: saved once they have ids
 			done(errDraftUploading)
 		}
@@ -354,6 +354,7 @@ func (c *Composer) draftArgs() draftSyncArgs {
 		// 53Wp / iLF4: the GIFs go with the draft as its attachments
 		Attachments: c.att.draftGifAttachments(gifPickerOn(c.api.a)),
 	}
+	args.Blocks, args.Attachments = c.withTable(c.att.draftTable(), args.Blocks, args.Attachments)
 	if ops, ok := d.Delta()["ops"].([]any); ok {
 		args.Ops = ops
 	}

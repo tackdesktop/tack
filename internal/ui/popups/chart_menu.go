@@ -19,6 +19,7 @@ package popups
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
@@ -36,6 +37,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/richview"
 )
 
@@ -89,6 +91,15 @@ func OpenChartTable(h Host, dv *richtext.DataViz) {
 		title = nsBlockKit.T("Table")
 	}
 	openTable(h, title, chartTableDoc(dv).Blocks[0])
+}
+
+// ShowTable is openTable for a table's block (the message field's, before it is sent).
+func ShowTable(h Host, title string, block json.RawMessage) {
+	raw, _ := json.Marshal([]json.RawMessage{block})
+	doc := richtext.FromMessage(h.Core().S, &slack.Message{Blocks: raw})
+	if len(doc.Blocks) == 1 && doc.Blocks[0].Kind == richtext.Table {
+		openTable(h, title, doc.Blocks[0])
+	}
 }
 
 // openTable is TableFullscreenModal: every row of a table.

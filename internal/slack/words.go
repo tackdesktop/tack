@@ -36,6 +36,16 @@ func say(b *strings.Builder, v any) {
 		}
 		return
 	}
+	if rows, ok := el["rows"].([]any); ok { // a table's
+		for _, r := range rows {
+			cells, _ := r.([]any)
+			for _, c := range cells {
+				say(b, c)
+				b.WriteByte(' ')
+			}
+		}
+		return
+	}
 	if name, ok := el["name"].(string); ok && el["type"] == "emoji" {
 		b.WriteString(":" + name + ":") // no part of a word it is next to
 		return

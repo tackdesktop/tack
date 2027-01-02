@@ -91,7 +91,7 @@ func SelectStashedDraft(h Host, live *Composer, ch, ts string, d core.Draft) boo
 
 // unsaved reports text or files in the composer that Slack may not have.
 func (c *Composer) unsaved() bool {
-	if c.ed.Empty() && c.att.Len() == 0 && c.att.gifCount() == 0 {
+	if c.ed.Empty() && c.att.Len() == 0 && c.att.extras() == 0 {
 		return false
 	}
 	saves, dirty := draftKeyBusy(c.key())
@@ -133,7 +133,7 @@ func (c *Composer) saveThenPick(d core.Draft) {
 func slotUnsaved(h Host, ch, ts string) bool {
 	key := draftKey(ch, ts)
 	doc := loadDraft(ch, ts)
-	if (doc == nil || doc.Empty()) && attachmentsFor(key, h).Len() == 0 {
+	if att := attachmentsFor(key, h); (doc == nil || doc.Empty()) && att.Len() == 0 && att.draftTable() == nil {
 		return false
 	}
 	saves, dirty := draftKeyBusy(key)
@@ -154,7 +154,8 @@ func saveSlotThenPick(h Host, ch, ts string, d core.Draft) {
 	att := attachmentsFor(key, h)
 	args.FileIDs = att.draftFileIDs()
 	api := coreAPI{h.Core()}
-	if len(args.Blocks) == 0 && len(args.FileIDs) == 0 {
+	args.Blocks, args.Attachments = (&Composer{api: api}).withTable(att.draftTable(), args.Blocks, args.Attachments)
+	if len(args.Blocks) == 0 && len(args.FileIDs) == 0 && len(args.Attachments) == 0 {
 		laterFor(api.a, h, func() { h.Toast(draftsHangTight()) }) // only files still uploading
 		return
 	}
@@ -191,11 +192,8 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 	attachGens.Store(key, gen)
 
 	// the slot's content is d's
-	doc := DocFromRichtext(d.Doc.Blocks)
-	if (doc == nil || doc.Len() == 0) && d.Text != "" {
-		doc = NewDoc()
-		doc.Insert(0, d.Text, Attr{})
-	}
+	table := tableFromDraft(d.Blocks, d.Attachments)
+	doc := draftDoc(d, table)
 	take(key, api.a)
 	drafts.Lock()
 	if drafts.m == nil {
@@ -209,6 +207,9 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 	drafts.Unlock()
 	att := attachmentsFor(key, h)
 	att.replaceFiles(d.FileInfo)
+	att.mu.Lock()
+	att.table = table
+	att.mu.Unlock()
 	if live == nil {
 		return
 	}

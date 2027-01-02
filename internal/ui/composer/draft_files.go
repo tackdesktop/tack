@@ -265,11 +265,8 @@ func (c *Composer) maybeRestoreServerDraft() {
 
 // applyServerDraft puts a server draft's text and files in the composer.
 func (c *Composer) applyServerDraft(d core.Draft) {
-	doc := DocFromRichtext(d.Doc.Blocks)
-	if (doc == nil || doc.Len() == 0) && d.Text != "" {
-		doc = NewDoc()
-		doc.Insert(0, d.Text, Attr{})
-	}
+	table := tableFromDraft(d.Blocks, d.Attachments)
+	doc := draftDoc(d, table)
 	if doc != nil && doc.Len() > 0 {
 		c.ed.SetDoc(doc)
 	}
@@ -287,10 +284,25 @@ func (c *Composer) applyServerDraft(d core.Draft) {
 		c.att.gifs = gs
 		c.att.mu.Unlock()
 	}
+	if table != nil {
+		c.att.mu.Lock()
+		c.att.table = table
+		c.att.mu.Unlock()
+	}
 	c.dsync.syncedAtt = c.attVer
 	c.touched = true
 	c.saveDraft()
 	c.h.Invalidate()
+}
+
+// draftDoc is a draft's text, without its table.
+func draftDoc(d core.Draft, table *draftTable) *Doc {
+	doc := DocFromRichtext(d.Doc.Blocks)
+	if (doc == nil || doc.Len() == 0) && d.Text != "" && table == nil {
+		doc = NewDoc()
+		doc.Insert(0, d.Text, Attr{})
+	}
+	return doc
 }
 
 func firstNonEmpty(s ...string) string {

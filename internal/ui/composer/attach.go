@@ -235,6 +235,7 @@ type attachments struct {
 	chips []*attChip
 	total int64
 	gifs  []*draftGif // the draft's GIFs (gifs.go)
+	table *draftTable // and its table (paste_table.go)
 
 	picking atomic.Bool
 	pasting atomic.Bool
@@ -369,7 +370,7 @@ func (a *attachments) putBack(chips []*attChip) {
 func (a *attachments) Clear() {
 	a.mu.Lock()
 	gone := a.chips
-	a.chips, a.total, a.gifs = nil, 0, nil
+	a.chips, a.total, a.gifs, a.table = nil, 0, nil, nil
 	a.mu.Unlock()
 	a.dropPreviews(gone...)
 	a.h.Invalidate()
@@ -1378,11 +1379,11 @@ type attView struct {
 func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 	px := gtx.Dp(attChipH)
 	a.mu.Lock()
-	if len(a.chips) == 0 && len(a.gifs) == 0 {
+	if len(a.chips) == 0 && len(a.gifs) == 0 && a.table == nil {
 		a.mu.Unlock()
 		return layout.Dimensions{}
 	}
-	gifs := append([]*draftGif(nil), a.gifs...)
+	gifs, table := append([]*draftGif(nil), a.gifs...), a.table
 	views := make([]attView, len(a.chips))
 	for i, c := range a.chips {
 		asImage := c.kind.Image && !c.thumbBad && !c.loading && !c.gone
@@ -1409,6 +1410,10 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 		}
 	}
 
+	if table != nil && table.remove.Clicked(gtx) {
+		a.setTable(nil)
+		table = nil
+	}
 	pad, gap := gtx.Dp(12), gtx.Dp(12)
 	avail := max(gtx.Constraints.Max.X-2*pad, px)
 	x, y := 0, 0
@@ -1434,6 +1439,13 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 	if len(gifs) > 0 {
 		// ComposerAttachments: the draft's GIFs after the files (gifs.go)
 		x, y = a.layoutGifTiles(gtx, gifs, x, y, px, gap, pad, avail, len(views) > 0)
+	}
+	if table != nil {
+		w := min(gtx.Dp(260), avail)
+		if x > 0 && x+w > avail {
+			x, y = 0, y+px+gap
+		}
+		offset(gtx, pad+x, pad+y, func(gtx layout.Context) layout.Dimensions { return a.layoutTable(gtx, table, w) })
 	}
 	return layout.Dimensions{Size: image.Pt(max(gtx.Constraints.Max.X, gtx.Constraints.Min.X), pad+y+px+pad)}
 }

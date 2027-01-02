@@ -128,8 +128,8 @@ func (c coreAPI) prepareUpload(ctx context.Context, f core.UploadFile, progress 
 	return c.a.PrepareUpload(ctx, f, progress)
 }
 
-func (c coreAPI) scheduleMessage(ctx context.Context, ch, threadTS, text string, blocks json.RawMessage, broadcast bool, postAt int64) (core.ScheduledMessage, error) {
-	return c.a.ScheduleMessage(ctx, core.SendOpts{Channel: ch, ThreadTS: threadTS, Text: text, Blocks: blocks, Broadcast: broadcast}, postAt)
+func (c coreAPI) scheduleMessage(ctx context.Context, ch, threadTS, text string, blocks, atts json.RawMessage, broadcast bool, postAt int64) (core.ScheduledMessage, error) {
+	return c.a.ScheduleMessage(ctx, core.SendOpts{Channel: ch, ThreadTS: threadTS, Text: text, Blocks: blocks, Attachments: atts, Broadcast: broadcast}, postAt)
 }
 
 // searchUsers and searchChannels are the composer lists' server

@@ -1468,10 +1468,26 @@ func (v *View) drawHoverLayers(gtx layout.Context, st *Style) {
 	for i := range v.d.hovers {
 		if v.d.hovers[i].shown(v.hover) {
 			v.hovPaint = int16(i + 1)
-			v.paint(gtx.Ops, st, 0, nil)
+			v.paint(gtx.Ops, st, v.hoverComp(v.hovPaint), nil)
 		}
 	}
 	v.hovPaint = 0
+}
+
+// hoverComp is the component hover layer hp is in, 0 for none: with a plugin or a
+// stylesheet, a file's card is one.
+func (v *View) hoverComp(hp int16) int16 {
+	for i := range v.d.boxes {
+		if b := &v.d.boxes[i]; b.hov == hp {
+			return b.comp
+		}
+	}
+	for i := range v.d.frags {
+		if f := &v.d.frags[i]; f.hov == hp {
+			return f.comp
+		}
+	}
+	return 0
 }
 
 // woActions maps a card target's id to its action.
