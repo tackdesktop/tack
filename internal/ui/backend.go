@@ -351,6 +351,7 @@ func (b *backend) start(a *App) {
 				return
 			}
 			a.runLater(b.core)
+			a.reopenOwnWindows(b)
 			if !a.consumePendingBGNav(b) {
 				if a.router.Current() == "" {
 					a.openDefault()
@@ -905,7 +906,7 @@ func (b *backend) handle(a *App, ev core.Event) {
 			changed = b.setCount(ev.Channel, *ev.Count)
 		}
 		b.maybeNotify(a, ev)
-		b.readOut(a, ev)
+		a.inFront(func() { b.readOut(a, ev) })
 		a.noteForFiles(ev)
 	case "sent": // the viewer's own
 		a.noteForFiles(ev)

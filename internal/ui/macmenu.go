@@ -57,7 +57,9 @@ func (a *App) macMenus() []menubar.Menu {
 	sep := menubar.Sep
 	// on posts f to the UI goroutine; menubar runs it on a goroutine of
 	// its own, never AppKit's main thread.
-	on := func(f func()) func() { return func() { a.Post(f) } }
+	on := func(f func()) func() { return func() { a.Post(func() { a.menuBarInMain(f) }) } }
+	// front is on for what is about the window in front, a conversation's own or the main one
+	front := func(f func()) func() { return func() { a.Post(func() { a.inFront(f) }) } }
 	nav := func(r string) func() { return on(func() { a.Navigate(r) }) }
 	app := []menubar.Item{
 		{ID: "menuitem-about-slack", Title: nsApp.T("About {app}", "app", AppName), Role: "orderFrontStandardAboutPanel:"},
@@ -107,16 +109,16 @@ func (a *App) macMenus() []menubar.Menu {
 			sep,
 			{ID: "menuitem-search", Title: "Search", Key: "g", Mods: C, Forward: true, Do: on(func() { a.openSearch("") })},
 			sep,
-			{ID: "menuitem-find", Title: "Find…", Key: "f", Mods: C, Forward: true, Do: on(a.findInConversation)},
+			{ID: "menuitem-find", Title: "Find…", Key: "f", Mods: C, Forward: true, Do: front(a.findInConversation)},
 		}},
 		{Title: "View", Items: []menubar.Item{
 			{ID: "menuitem-toggle-fullscreen", Title: "Toggle Full Screen", Key: "f", Mods: Ct | C, Role: "toggleFullScreen:"},
 			sep,
 			{ID: "menuitem-toggle-sidebar", Title: "Hide Sidebar", Key: "d", Mods: S | C, Forward: true, Do: on(a.toggleSidebar)},
 			sep,
-			{ID: "menuitem-zoom-reset", Title: "Actual Size", Key: "0", Mods: C, Forward: true, Do: on(func() { a.zoom(0) })},
-			{ID: "menuitem-zoom-in", Title: "Zoom In", Key: "+", Mods: C, Forward: true, Do: on(func() { a.zoom(1) })},
-			{ID: "menuitem-zoom-out", Title: "Zoom Out", Key: "-", Mods: C, Forward: true, Do: on(func() { a.zoom(-1) })},
+			{ID: "menuitem-zoom-reset", Title: "Actual Size", Key: "0", Mods: C, Forward: true, Do: front(func() { a.zoom(0) })},
+			{ID: "menuitem-zoom-in", Title: "Zoom In", Key: "+", Mods: C, Forward: true, Do: front(func() { a.zoom(1) })},
+			{ID: "menuitem-zoom-out", Title: "Zoom Out", Key: "-", Mods: C, Forward: true, Do: front(func() { a.zoom(-1) })},
 		}},
 		{Title: "Go", Items: []menubar.Item{
 			{ID: "menuitem-switch-to-channel", Title: "Switch to Channel", Key: "t", Mods: C, Forward: true, Do: on(a.openSwitcher)},
@@ -139,8 +141,8 @@ func (a *App) macMenus() []menubar.Menu {
 		// web client's recent places (a6xy gJ, history_menu.go) and Show
 		// full history ⌘Y (menuState shows them)
 		{Title: "History", Items: []menubar.Item{
-			{ID: "menuitem-navigate-back", Title: "Back", Key: "[", Mods: C, Forward: true, Do: on(a.Back)},
-			{ID: "menuitem-navigate-forward", Title: "Forward", Key: "]", Mods: C, Forward: true, Do: on(a.Forward)},
+			{ID: "menuitem-navigate-back", Title: "Back", Key: "[", Mods: C, Forward: true, Do: front(a.Back)},
+			{ID: "menuitem-navigate-forward", Title: "Forward", Key: "]", Mods: C, Forward: true, Do: front(a.Forward)},
 			{Sep: true, Recent: true}, // then the recent places (menuState)
 			{ID: menuHistoryMoreSep, Sep: true},
 			{ID: menuHistoryShowAll, Title: "Show full history", Key: "y", Mods: C, Do: on(a.openShowAllHistory)},
@@ -297,11 +299,11 @@ func (a *App) syncMenuBar() {
 func (a *App) menuKeyNow() menuKey {
 	k := menuKey{
 		signedIn: a.login == nil && a.data != nil,
-		back:     a.router.CanBack(), fwd: a.router.CanForward(),
-		sidebar: a.sidebar.hidden, team: a.teamName(),
+		sidebar:  a.sidebar.hidden, team: a.teamName(),
 		cur: a.router.Current(), depth: len(a.router.stack), pos: a.router.pos,
 		tick: time.Now().Unix() / 2, recents: len(a.router.Recents()),
 	}
+	a.inFront(func() { k.back, k.fwd = a.router.CanBack(), a.router.CanForward() })
 	if c := a.Core(); c != nil {
 		k.historyMenu = c.HistoryMenuExperiment()
 	}

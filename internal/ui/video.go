@@ -81,14 +81,18 @@ func (a *App) videos() *videoplayer.Controller {
 	if backend == nil {
 		backend = playersBackend()
 	}
+	ready, repaint := a.videoFrameReady, a.videoRepaint // a new video frame: a quiet frame of this window (quiet.go)
+	if w := a.own; w != nil {
+		ready, repaint = w.invalidate, w.invalidate
+	}
 	a.vids = videoplayer.New(videoplayer.Env{
 		Manager: media.NewManager(backend),
 		Open: func(ctx context.Context, rawURL string, off int64) (io.ReadCloser, media.Info, error) {
 			return openVideo(ctx, c, rawURL, off)
 		},
-		FrameReady:  a.videoFrameReady, // a new video frame: a quiet frame of this window (quiet.go)
+		FrameReady:  ready,
 		FrameOrigin: a.FrameOrigin,
-		Repaint:     a.videoRepaint,
+		Repaint:     repaint,
 		Pref: func(name string) (json.RawMessage, bool) {
 			if c != nil {
 				return c.Pref(name)

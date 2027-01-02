@@ -1,0 +1,133 @@
+package ui
+
+import (
+	"image"
+	"reflect"
+	"slices"
+
+	"gioui.org/app"
+	"gioui.org/unit"
+)
+
+// The conversations' own windows open again with their workspace, where they were, as
+// Slack's child windows do (window-restoration): after the app starts again, updated or
+// not, and when the workspace comes back to the front.
+
+// ownPlace is one window as ui.json keeps it.
+type ownPlace struct {
+	Route  string   `json:"route"`
+	Bounds *winRect `json:"bounds,omitempty"` // the screen's units, where Gio places windows
+	W      int      `json:"w,omitempty"`      // dp, where it doesn't
+	H      int      `json:"h,omitempty"`
+}
+
+// ownCascade is how far a window opens from the last one, each way.
+const ownCascade = 28
+
+// place is w as ui.json keeps it.
+func (w *ownWindow) place() (p ownPlace) {
+	w.a.inWindow(w, func() {
+		r := w.a.router.Current()
+		if s := &w.a.secondary; w.thread && s.kind == secThread {
+			r = Route("c/" + s.channel + "/t/" + s.ts)
+		} else if r.Channel() != "" {
+			r = Route("c/" + r.Channel()) // not at a message: that was for then
+		}
+		p.Route = string(r)
+	})
+	p.W, p.H = w.size.X, w.size.Y
+	if !w.bounds.Empty() {
+		p.Bounds = winRectOf(w.bounds)
+	}
+	return p
+}
+
+// keepOwnWindows has ui.json know the workspace's windows as they are now. The app
+// closing them, with the session or itself, changes nothing in it.
+func (a *App) keepOwnWindows() {
+	if a.data == nil || a.ownsGoing || a.quitting.Load() {
+		return
+	}
+	key := WorkspaceKey(a.data.core)
+	if key == "" {
+		return
+	}
+	var ps []ownPlace
+	for _, w := range a.owns {
+		if w.data == a.data {
+			ps = append(ps, w.place())
+		}
+	}
+	if reflect.DeepEqual(ps, a.prefs.OwnWindows[key]) || len(ps) == 0 && len(a.prefs.OwnWindows[key]) == 0 {
+		return
+	}
+	if a.prefs.OwnWindows == nil {
+		a.prefs.OwnWindows = map[string][]ownPlace{}
+	}
+	if a.prefs.OwnWindows[key] = ps; len(ps) == 0 {
+		delete(a.prefs.OwnWindows, key)
+	}
+	a.savePrefsSoon()
+}
+
+// reopenOwnWindows opens the windows b's workspace had.
+func (a *App) reopenOwnWindows(b *backend) {
+	if a.data != b || len(a.owns) > 0 {
+		return
+	}
+	for _, p := range slices.Clone(a.prefs.OwnWindows[WorkspaceKey(b.core)]) {
+		r := Route(p.Route)
+		if ch := r.Channel(); ch == "" || a.model().conv(ch) == nil && b.resolved(ch) == nil {
+			continue // not in it any more
+		}
+		a.openOwn(r, &p)
+	}
+}
+
+// ownSize is the size a new window for a thread, or not, opens with (dp; sCTs).
+func (a *App) ownSize(thread bool) (sz, least image.Point) {
+	var main image.Point
+	px := float32(1)
+	a.inWindow(nil, func() {
+		main = a.winSize
+		if f := a.pxPerDp / a.zoomFactor(); f > 0 {
+			px = f
+		}
+	})
+	zoom := a.zoomFactor()
+	least = image.Pt(int(ownMinW*zoom+.5), int(ownMinH*zoom+.5))
+	sz = image.Pt(a.prefs.OwnWindowW, a.prefs.OwnWindowH)
+	if sz.X <= 0 || sz.Y <= 0 {
+		sz = image.Pt(int(float32(main.X)/px*.8+.5), int(float32(main.Y)/px*.9+.5))
+		if thread {
+			sz.X = least.X
+		}
+	}
+	return image.Pt(max(sz.X, least.X), max(sz.Y, least.Y)), least
+}
+
+// options are w's as it opens: at p, where it was, or a little off the last one opened.
+// Not under the frame lock: the displays are asked for on AppKit's main thread.
+func (w *ownWindow) options(sz, least image.Point, p *ownPlace, last image.Rectangle) []app.Option {
+	if p != nil && p.W > 0 && p.H > 0 {
+		sz = image.Pt(max(p.W, least.X), max(p.H, least.Y))
+	}
+	opts := []app.Option{
+		app.Title(AppName), app.Size(unit.Dp(sz.X), unit.Dp(sz.Y)), app.MinSize(unit.Dp(least.X), unit.Dp(least.Y)),
+	}
+	opts = append(opts, ownWindowChrome()...)
+	var at image.Rectangle
+	switch {
+	case p != nil && p.Bounds != nil:
+		at = p.Bounds.rect()
+	case !last.Empty():
+		at = last.Add(image.Pt(ownCascade, ownCascade))
+	}
+	if at.Empty() {
+		return opts
+	}
+	if ds := listDisplays(); len(ds) > 0 {
+		opts = append(opts, app.Bounds(validateWindowBounds(at, ds)))
+	}
+	return opts
+}

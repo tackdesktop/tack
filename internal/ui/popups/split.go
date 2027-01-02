@@ -155,6 +155,9 @@ func TileRows(m *Menu, h Windower) {
 		return
 	}
 	m.items = tileRows(m.items, h)
+	if len(m.items) > len(m.clicks) {
+		m.orig, m.clicks = m.items, make([]widget.Clickable, len(m.items))
+	}
 }
 
 func tileRows(items []MenuItem, h Windower) []MenuItem {

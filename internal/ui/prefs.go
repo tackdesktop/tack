@@ -172,6 +172,8 @@ type prefs struct {
 	// (dp; own_window.go).
 	OwnWindowW int `json:"own_window_w,omitempty"`
 	OwnWindowH int `json:"own_window_h,omitempty"`
+	// OwnWindows are each workspace's, to open again with it (own_window_kept.go).
+	OwnWindows map[string][]ownPlace `json:"own_windows,omitempty"`
 	// IntroSeen: the first launch's introduction ran to the sign-in card
 	// (or was skipped there), so later launches go straight to sign-in.
 	// Preferences > Clack > Replay introduction plays it again.

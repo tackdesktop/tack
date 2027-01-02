@@ -262,6 +262,7 @@ func (a *App) signOut() {
 			return
 		}
 	}
+	delete(a.prefs.OwnWindows, WorkspaceKey(a.Core()))
 	a.closeOwnWindows()   // its conversations in windows of their own (own_window.go)
 	a.closeVideos()       // the players go with the session (video.go)
 	composer.CloseClips() // and a clip recording, never into the next session

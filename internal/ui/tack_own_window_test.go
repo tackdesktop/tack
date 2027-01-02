@@ -5,6 +5,8 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 )
 
@@ -29,14 +32,16 @@ type ownEnv struct {
 	ops  op.Ops
 	size image.Point
 	gpu2 *headless.Window
+	n    int
 }
 
-// takeWindows has the windows that open drawn by the test: the last one.
+// takeWindows has the windows that open drawn by the test, the last one (o.w), and
+// counts them.
 func takeWindows(t *testing.T, e *perfEnv, size image.Point) *ownEnv {
 	t.Helper()
 	o := &ownEnv{perfEnv: e, size: size}
 	was := openOwnWindow
-	openOwnWindow = func(w *ownWindow) { o.w, o.own = w, input.Router{} }
+	openOwnWindow = func(w *ownWindow) { o.w, o.own, o.n = w, input.Router{}, o.n+1 }
 	t.Cleanup(func() {
 		e.a.closeOwnWindows()
 		openOwnWindow = was
@@ -246,4 +251,105 @@ func TestTackOwnWindow(t *testing.T) {
 		t.Errorf("closed: %d windows, the size kept %dx%d", len(a.owns), a.prefs.OwnWindowW, a.prefs.OwnWindowH)
 	}
 	e.settle(200 * time.Millisecond)
+}
+
+// A workspace's windows open again with it, where they were, and one the person closed
+// doesn't.
+func TestTackOwnWindowsAgain(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
+	a := e.a
+	eng, deploys := ids["engenharia-geral"], ids["deploys"]
+	e.openChannel(deploys)
+	e.settle(400 * time.Millisecond)
+	o := takeWindows(t, e, image.Pt(500, 600))
+	msgs := a.data.core.S.Timeline(eng)
+	a.OpenInWindow("c/" + eng)
+	o.both("its messages", 10*time.Second, func() bool { msgs = a.data.core.S.Timeline(eng); return msgs != nil && len(msgs.Msgs) > 2 })
+	o.w.bounds, o.w.size = image.Rect(300, 200, 800, 800), image.Pt(500, 600)
+	root := ""
+	for _, m := range msgs.Msgs {
+		if m.ReplyCount > 0 {
+			root = m.TS
+		}
+	}
+	a.OpenInWindow("c/" + eng + "/t/" + root)
+	o.both("the thread", 2*time.Second, func() bool { return o.w.face.secondary.kind == secThread })
+	want := []string{"c/" + eng, "c/" + eng + "/t/" + root}
+	routes := func() (out []string) {
+		for _, w := range a.owns {
+			out = append(out, w.place().Route)
+		}
+		return out
+	}
+	if got := routes(); !slices.Equal(got, want) {
+		t.Fatalf("the windows are %q, want %q", got, want)
+	}
+
+	a.closeOwnWindows() // the workspace goes
+	key := WorkspaceKey(a.Core())
+	if len(a.owns) != 0 || len(a.prefs.OwnWindows[key]) != 2 {
+		t.Fatalf("gone with the workspace: %d windows, %d kept", len(a.owns), len(a.prefs.OwnWindows[key]))
+	}
+	if b := a.prefs.OwnWindows[key][0].Bounds; b == nil || b.rect() != image.Rect(300, 200, 800, 800) {
+		t.Errorf("the first one's place is %v", b)
+	}
+	n := o.n
+	a.reopenOwnWindows(a.data) // and comes back
+	if got := routes(); o.n != n+2 || !slices.Equal(got, want) {
+		t.Errorf("back with it: %q, want %q", got, want)
+	}
+	a.ownGone(a.owns[0]) // the person closes one
+	if got := a.prefs.OwnWindows[key]; len(got) != 1 || got[0].Route != want[1] {
+		t.Errorf("one closed, %v is kept", got)
+	}
+	a.ownGone(a.owns[0])
+	if got := a.prefs.OwnWindows[key]; len(got) != 0 {
+		t.Errorf("all closed, %v is kept", got)
+	}
+}
+
+// ⌘ (Ctrl elsewhere) with a click on a conversation opens it in a window of its own, and
+// the menus that open it beside do too.
+func TestTackOwnWindowFrom(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	a := e.a
+	eng, deploys := ids["engenharia-geral"], ids["deploys"]
+	e.openChannel(eng)
+	e.settle(500 * time.Millisecond)
+	o := takeWindows(t, e, image.Pt(500, 600))
+	at := func(name string) image.Point {
+		t.Helper()
+		for _, it := range aloud.Read(&e.r, e.size) {
+			if n, _, _ := strings.Cut(it.Name, ","); n == name {
+				return it.At.Min.Add(it.At.Size().Div(2))
+			}
+		}
+		t.Fatalf("no %q in the window", name)
+		return image.Point{}
+	}
+	with := func(p image.Point, b pointer.Buttons, mods key.Modifiers) {
+		pt := f32.Pt(float32(p.X), float32(p.Y))
+		e.r.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: pt, Modifiers: mods},
+			pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: b, Position: pt, Modifiers: mods},
+			pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: pt, Modifiers: mods})
+		for range 4 {
+			e.frame()
+		}
+	}
+	with(at("deploys"), pointer.ButtonPrimary, shortcut.Mod())
+	if len(a.owns) != 1 || a.owns[0].place().Route != "c/"+deploys || a.router.Current().Channel() != eng {
+		t.Fatalf("⌘-click opened %d windows, and the main one is at %q", len(a.owns), a.router.Current())
+	}
+	o.both("", 200*time.Millisecond, nil)
+	a.closeOwnWindows()
+
+	with(at("deploys"), pointer.ButtonSecondary, 0)
+	e.settle(300 * time.Millisecond)
+	e.shotTo(t, os.Getenv("TACK_SHOTS"), "own-7-sidebar-menu")
+	with(at("Abrir em nova janela"), pointer.ButtonPrimary, 0)
+	if len(a.owns) != 1 || a.owns[0].place().Route != "c/"+deploys {
+		t.Errorf("the menu opened %d windows", len(a.owns))
+	}
 }

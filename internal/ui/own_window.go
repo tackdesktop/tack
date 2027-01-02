@@ -168,6 +168,8 @@ type ownWindow struct {
 
 	title, titled string      // the one it should have, and has
 	size          image.Point // dp
+	bounds        image.Rectangle
+	opening       func() []app.Option
 	patch         slackc.SubWindow
 
 	mu     sync.Mutex
@@ -268,11 +270,7 @@ func (a *App) OpenInWindow(route string) {
 			return
 		}
 	}
-	taken := map[int]bool{}
-	for _, w := range a.owns {
-		taken[w.id] = true
-	}
-	if len(taken) >= ownMost { // the one open for the longest shows it
+	if len(a.owns) >= ownMost { // the one open for the longest shows it
 		w := a.owns[0]
 		w.thread = r.Thread() != ""
 		a.setOwns(append(slices.Clone(a.owns[1:]), w))
@@ -281,14 +279,29 @@ func (a *App) OpenInWindow(route string) {
 		w.invalidate()
 		return
 	}
-	w := a.newOwnWindow(r, func() int {
-		id := messages.HuddleWindow + 1
-		for taken[id] {
-			id++
+	a.openOwn(r, nil)
+}
+
+// openOwn opens a window for r; p is where it was, for one that opens again.
+func (a *App) openOwn(r Route, p *ownPlace) {
+	id := messages.HuddleWindow + 1
+	for slices.ContainsFunc(a.owns, func(w *ownWindow) bool { return w.id == id }) {
+		id++
+	}
+	if id >= messages.Windows {
+		return
+	}
+	var last image.Rectangle
+	for _, w := range a.owns {
+		if !w.bounds.Empty() {
+			last = w.bounds
 		}
-		return id
-	}())
+	}
+	w := a.newOwnWindow(r, id)
+	sz, least := a.ownSize(w.thread)
+	w.opening = func() []app.Option { return w.options(sz, least, p, last) }
 	openOwnWindow(w)
+	a.keepOwnWindows()
 }
 
 // setOwns is the windows there are. ws is a slice of its own: other goroutines read it.
@@ -300,7 +313,7 @@ func (a *App) setOwns(ws []*ownWindow) {
 // openOwnWindow runs the window; tests draw it themselves.
 var openOwnWindow func(*ownWindow)
 
-func init() { openOwnWindow = func(w *ownWindow) { go w.run(w.a.ownPlace(w)) } }
+func init() { openOwnWindow = func(w *ownWindow) { go w.run() } }
 
 // newOwnWindow makes r's window, its first view mounted.
 func (a *App) newOwnWindow(r Route, id int) *ownWindow {
@@ -322,32 +335,6 @@ func (a *App) newOwnWindow(r Route, id int) *ownWindow {
 func (a *App) mainKeys() (k *shortcuts) {
 	a.inWindow(nil, func() { k = a.keys })
 	return k
-}
-
-// ownPlace is where w opens (sCTs).
-func (a *App) ownPlace(w *ownWindow) []app.Option {
-	var main image.Point
-	px := float32(1)
-	a.inWindow(nil, func() {
-		main = a.winSize
-		if f := a.pxPerDp / a.zoomFactor(); f > 0 {
-			px = f
-		}
-	})
-	zoom := a.zoomFactor()
-	least := image.Pt(int(ownMinW*zoom+.5), int(ownMinH*zoom+.5))
-	sz := image.Pt(a.prefs.OwnWindowW, a.prefs.OwnWindowH)
-	if sz.X <= 0 || sz.Y <= 0 {
-		sz = image.Pt(int(float32(main.X)/px*.8+.5), int(float32(main.Y)/px*.9+.5))
-		if w.thread {
-			sz.X = least.X
-		}
-	}
-	sz = image.Pt(max(sz.X, least.X), max(sz.Y, least.Y))
-	opts := []app.Option{
-		app.Title(AppName), app.Size(unit.Dp(sz.X), unit.Dp(sz.Y)), app.MinSize(unit.Dp(least.X), unit.Dp(least.Y)),
-	}
-	return append(opts, ownWindowChrome()...)
 }
 
 func (w *ownWindow) window() *app.Window {
@@ -387,10 +374,10 @@ func (w *ownWindow) shut() {
 }
 
 // run is the window's event loop.
-func (w *ownWindow) run(opts []app.Option) {
+func (w *ownWindow) run() {
 	a := w.a
 	ww := new(app.Window)
-	ww.Option(opts...)
+	ww.Option(w.opening()...)
 	w.mu.Lock()
 	w.w = ww
 	closed := w.closed
@@ -426,9 +413,13 @@ func (w *ownWindow) run(opts []app.Option) {
 	}
 }
 
-// configured takes the window's focus and size as a ConfigEvent has them.
+// configured takes the window's focus and place as a ConfigEvent has them.
 func (w *ownWindow) configured(c app.Config) {
 	a := w.a
+	if b := c.Bounds(); !b.Empty() && c.Mode == app.Windowed && b != w.bounds {
+		w.bounds = b
+		a.keepOwnWindows()
+	}
 	a.inWindow(w, func() {
 		a.winMode = c.Mode
 		if c.Focused {
@@ -438,7 +429,7 @@ func (w *ownWindow) configured(c app.Config) {
 			a.loseFocus()
 		}
 	})
-	w.invalidate()
+	a.Invalidate() // the menu bar is about the window in front
 }
 
 // ownGone lets go of all w kept: its drafts are saved.
@@ -470,10 +461,15 @@ func (a *App) ownGone(w *ownWindow) {
 		a.prefs.OwnWindowW, a.prefs.OwnWindowH = w.size.X, w.size.Y
 		a.savePrefsSoon()
 	}
+	a.keepOwnWindows()
 }
 
-// closeOwnWindows closes them all: the session they show goes.
+// closeOwnWindows closes them all, for the session they show goes: they are to open
+// again with it.
 func (a *App) closeOwnWindows() {
+	a.keepOwnWindows()
+	a.ownsGoing = true
+	defer func() { a.ownsGoing = false }()
 	for _, w := range slices.Clone(a.owns) {
 		w.shut()
 		a.ownGone(w)
@@ -670,8 +666,32 @@ func (a *App) afterOwnRoute(prev, r Route) {
 		}
 	}
 	a.focusAfterNavigate(prev, r)
+	a.keepOwnWindows()
 	a.Invalidate()
 }
+
+// focusedOwn is the conversation's window with the focus.
+func (a *App) focusedOwn() *ownWindow {
+	for _, w := range a.owns {
+		if w != a.own && w.face.focused || w == a.own && a.focused {
+			return w
+		}
+	}
+	return nil
+}
+
+// menuBarInMain runs a menu bar's command that is the main window's: picked with
+// another in front, it comes forward.
+func (a *App) menuBarInMain(f func()) {
+	w := a.focusedOwn()
+	f()
+	if w != nil {
+		a.Raise()
+	}
+}
+
+// inFront runs f about the window in front, a conversation's own or the main one.
+func (a *App) inFront(f func()) { a.inWindow(a.focusedOwn(), f) }
 
 // listHost is the Host for what this window mounts, and its container's name.
 func (a *App) listHost() (messages.Host, string) {

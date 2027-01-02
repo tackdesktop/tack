@@ -91,7 +91,7 @@ func (p *SearchPopover) srActionsOf(r *srRow) []srAction {
 		}
 		acts := []srAction{a}
 		if it, ok := p.srSplitItem(r); ok {
-			acts = append(acts, srOpenIn(it))
+			acts = append(acts, srOpenIn(h, it))
 		}
 		return acts
 	case srRConv, srRChan:
@@ -104,7 +104,7 @@ func (p *SearchPopover) srActionsOf(r *srRow) []srAction {
 		a.do = func(layout.Context) { p.searchInConv(id) }
 		acts := []srAction{a}
 		if it, ok := p.srSplitItem(r); ok {
-			acts = append(acts, srOpenIn(it))
+			acts = append(acts, srOpenIn(h, it))
 		}
 		return acts
 	case srRQuery:
@@ -133,9 +133,13 @@ func (p *SearchPopover) srActionsOf(r *srRow) []srAction {
 }
 
 // srOpenIn is the "Open in…" button (open_in_surface_menu) holding it.
-func srOpenIn(it MenuItem) srAction {
+func srOpenIn(h Host, it MenuItem) srAction {
 	l := nsSearch.T("Open in…")
-	return srAction{label: l, desc: l, icon: "surface", kind: "open_in_surface_menu", surface: []MenuItem{it}}
+	items := []MenuItem{it}
+	if w, ok := h.(Windower); ok && w.CanOpenWindow() {
+		items = tileRows(items, w)
+	}
+	return srAction{label: l, desc: l, icon: "surface", kind: "open_in_surface_menu", surface: items}
 }
 
 // srSplitItem is the surface menu's "Open in split view" for a row

@@ -67,7 +67,7 @@ type area struct {
 	part            bool // a Part, whose name is all it says
 	words, also     []string
 	icon            string
-	lines           []word // a row's
+	lines           []word // a row's, or a button's
 	turn            int    // when it was drawn
 	field           int    // its number, where things are written
 	called          string // and the name it gives itself
@@ -273,6 +273,9 @@ func Read(w Window, size image.Point) []Item {
 		case of.part:
 		case !slices.Contains(of.words, n.Label):
 			of.words = append(of.words, n.Label)
+			if !of.row {
+				of.lines = append(of.lines, word{n.Label, n.Bounds})
+			}
 		}
 	}
 	out = flowing(out)
@@ -291,6 +294,12 @@ func Read(w Window, size image.Point) []Item {
 		case !a.clicks || a.holds && a.Kind != Field:
 			continue
 		default:
+			if !a.part { // as they are on the screen, whatever was drawn first
+				a.words = a.words[:0]
+				for _, w := range inOrder(a.lines) {
+					a.words = append(a.words, w.text)
+				}
+			}
 			slices.SortStableFunc(a.words, func(x, y string) int { return cmp.Compare(count(x), count(y)) })
 		}
 		if a.Kind == Field && a.Help != "" { // what it is for, not what is offered in it
