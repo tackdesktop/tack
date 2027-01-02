@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,9 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/composer"
@@ -240,7 +244,21 @@ func TestTackTabGetsThere(t *testing.T) {
 	}
 	e.settle(2 * time.Second)
 	e.toSection(t, secPrimary)
-	round("the conversation", "message field", "Hoje", "Ontem", "Marcar como lida", "messages.kbNav")
+	round("the conversation", "message field", "Marcar como lida", "messages.kbNav")
+	_, names := e.tabRound(t)
+	now, last := time.Now(), -1
+	for _, m := range msgs { // the days in the order they are read, whatever the time is now
+		sec, err := strconv.ParseFloat(m.TS, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		day := i18n.DayDivider("pt-BR", time.Unix(int64(sec), 0), now, false)
+		at := slices.Index(names, day)
+		if at < last || at < 0 {
+			t.Errorf("the day %q is at %d, the one before it at %d: %q", day, at, last, names)
+		}
+		last = at
+	}
 
 	// past the last message, the field again
 	for i := 0; e.focusName() != "messages.kbNav"; i++ {
@@ -291,6 +309,46 @@ func TestTackTabUnderThePane(t *testing.T) {
 				t.Fatalf("F6 to %q gives the focus to the field under the pane, %v", e.a.nav.at, shown)
 			}
 		}
+	}
+}
+
+// What comes up over the pane at the side is there to go to: what is under it isn't.
+func TestTackTabOverThePane(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	e.openChannel(ids["engenharia-geral"])
+	e.settle(500 * time.Millisecond)
+	e.a.OpenProfile(image.Point{}, e.a.Core().Self().ID)
+	e.settle(900 * time.Millisecond)
+	dir := t.TempDir()
+	if err := e.a.data.core.Downloads().Keep(core.DownloadRequest{ID: "FTOAST", File: richtext.File{ID: "FTOAST", Name: "relatorio.pdf"},
+		Dir: func(context.Context) (string, error) { return dir, nil }}, []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	e.frame()
+	e.frame()
+	e.a.nav.told = true
+	pane, _, _ := e.r.Source().AreaBounds(&e.a.nav.inSecondary)
+	over := map[event.Tag]bool{}
+	for _, tag := range e.r.Source().AppendFocusOrder(nil) {
+		if at, _, _ := e.r.Source().AreaBounds(tag); !at.Empty() && at.In(pane) && !e.r.Source().Within(tag, &e.a.nav.inSecondary) {
+			over[tag] = true
+		}
+	}
+	if len(over) < 3 {
+		t.Fatalf("%d things are over the pane", len(over))
+	}
+	for range sectionOrder {
+		e.goKey(key.NameF6, 0)
+		tags, _ := e.tabRound(t)
+		for _, tag := range tags {
+			delete(over, tag)
+		}
+	}
+	for tag := range over {
+		at, _, _ := e.r.Source().AreaBounds(tag)
+		t.Errorf("no key gets to the %T at %v", tag, at)
 	}
 }
 

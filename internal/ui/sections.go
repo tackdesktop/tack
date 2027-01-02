@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"image"
 	"log"
@@ -11,6 +12,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -66,6 +68,7 @@ type sectionNav struct {
 	rounds                 int // Tabs in a row that went round the section
 	told                   bool
 	order                  []event.Tag
+	pane                   int // where in order the pane at the side ends
 	// what the main pane and those beside it are laid out in (tabstops.Mark)
 	inPrimary, inSecondary, inSplit paneMark
 }
@@ -130,7 +133,7 @@ func (a *App) sectionOf(gtx layout.Context, t event.Tag, r image.Rectangle) stri
 
 // covered reports whether t, drawn in at, isn't there to be seen in a narrow window: it
 // is under the pane at the side, which takes the conversation's place, or in a pane that
-// has no room.
+// has no room. What was drawn after the pane is over it.
 func (a *App) covered(gtx layout.Context, t event.Tag, at image.Rectangle) bool {
 	src := gtx.Source
 	of := func(mark *paneMark) (in, room bool, shown image.Rectangle) {
@@ -149,7 +152,7 @@ func (a *App) covered(gtx layout.Context, t event.Tag, at image.Rectangle) bool 
 		return true
 	}
 	pane.Min.X -= gtx.Dp(2) // its border
-	return room && !at.Empty() && at.In(pane)
+	return room && !at.Empty() && at.In(pane) && slices.Index(a.nav.order, t) < a.nav.pane
 }
 
 // tabStops are where Tab gets to, in order: as they were drawn, a bar at once and
@@ -158,6 +161,12 @@ func (a *App) tabStops(gtx layout.Context) []tabStop {
 	n := &a.nav
 	src := gtx.Source
 	n.order = src.AppendFocusOrder(n.order[:0])
+	n.pane = 0
+	for i, t := range n.order {
+		if src.Within(t, &n.inSecondary) {
+			n.pane = i
+		}
+	}
 	focus := src.FocusTag()
 	can := func(t event.Tag) bool { return slices.Contains(n.order, t) }
 	type listAt struct {
@@ -236,6 +245,23 @@ next:
 			}
 		}
 		out = append(out, s)
+	}
+	for _, l := range lists { // the days over it are drawn from the last one up
+		var at []int
+		var over []tabStop
+		for i, s := range out {
+			if _, button := s.tag.(*widget.Clickable); button && rows[s.tag] == nil && tabstops.BarOf(s.tag) == nil && src.Within(s.tag, l.Tag) {
+				at, over = append(at, i), append(over, s)
+			}
+		}
+		slices.SortStableFunc(over, func(x, y tabStop) int {
+			a, _, _ := src.AreaBounds(x.tag)
+			b, _, _ := src.AreaBounds(y.tag)
+			return cmp.Compare(a.Min.Y, b.Min.Y)
+		})
+		for i, k := range at {
+			out[k] = over[i]
+		}
 	}
 	for _, l := range lists { // some have theirs drawn over the rows: first the list, then its row
 		at := slices.IndexFunc(out, func(s tabStop) bool { return s.tag == l.Tag })
