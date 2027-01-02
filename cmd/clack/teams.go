@@ -143,6 +143,7 @@ func teamsMain(args []string, stderr io.Writer) int {
 		return fail(err)
 	}
 	defer unlock()
+	locked := time.Now() // after the one that an update closes
 	if os.Getenv("CLACK_LOG_DIR") == "" {
 		os.Setenv("CLACK_LOG_DIR", filepath.Join(dir, "logs"))
 	}
@@ -153,6 +154,8 @@ func teamsMain(args []string, stderr io.Writer) int {
 	}
 	logs := applog.Start(stderr)
 	applog.StartTimeline(started)
+	applog.MarkAt("main", mainAt, "") // what comes before is the system's: it checks a program that is new
+	applog.MarkAt("locked", locked, "")
 	if note := captureCrashes(logs.CaptureCrashes, nil, fmt.Sprintf("tack %s %s/%s pid %d, started %s", version, runtime.GOOS, runtime.GOARCH, os.Getpid(), time.Now().Format(time.RFC3339))); note != "" {
 		log.Print(note)
 	}
@@ -169,6 +172,7 @@ func teamsMain(args []string, stderr io.Writer) int {
 		logs.Exit("Teams didn't open", time.Second)
 		return fail(err)
 	}
+	applog.Mark("teams", "")
 	tack = t
 	app.ID = "tack"
 	slack.SetVersion(version)
