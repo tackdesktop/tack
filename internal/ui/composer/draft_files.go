@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"cmp"
 	"context"
 	"sync"
 	"time"
@@ -279,8 +278,10 @@ func (c *Composer) applyServerDraft(d core.Draft) {
 	if c.serverDraftID() == "" {
 		c.setServerDraftID(d.ID)
 	}
-	if q := cmp.Or(answersOf(d), answered(d.ID)); q != nil {
-		c.one.quote = q
+	if q := answersOf(d); q != nil {
+		c.att.mu.Lock()
+		c.att.quote = q
+		c.att.mu.Unlock()
 	}
 	c.att.restoreFiles(d.FileInfo)
 	if gs := gifsFromDraft(d.Attachments); len(gs) > 0 {

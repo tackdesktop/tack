@@ -50,7 +50,7 @@ func (c *Composer) Quote(m core.Message) {
 	if q.text = string(text); q.text == "" {
 		q.text = nsQuote.T("Attachment")
 	}
-	c.one.quote = q
+	c.att.setAnswer(q)
 	c.Focus()
 	c.h.Invalidate()
 }
@@ -64,21 +64,52 @@ func answersOf(d core.Draft) *quoting {
 	return &quoting{ts: ts, who: who, text: text}
 }
 
-// takeQuote is the quote for the message being sent, which leaves the bar.
-func (c *Composer) takeQuote() json.RawMessage {
-	q := c.one.quote
+// block is q as a message, or a draft, has it. Nil for none.
+func (q *quoting) block() json.RawMessage {
 	if q == nil {
 		return nil
 	}
-	c.one.quote = nil
 	return slack.QuoteBlock(q.ts, q.who, q.text)
 }
 
+// same is whether q and o are the same message's.
+func (q *quoting) same(o *quoting) bool { return q == o || q != nil && o != nil && *q == *o }
+
+// answer is the message the draft answers, nil for none.
+func (a *attachments) answer() *quoting {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.quote
+}
+
+// setAnswer has the draft answer q (nil: nothing).
+func (a *attachments) setAnswer(q *quoting) {
+	a.mu.Lock()
+	same := a.quote.same(q)
+	a.quote = q
+	a.mu.Unlock()
+	if !same {
+		a.h.Invalidate()
+		a.notify()
+	}
+}
+
+// takeAnswer is what the message being sent answers, which leaves the draft.
+func (a *attachments) takeAnswer() *quoting {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	q := a.quote
+	a.quote = nil
+	return q
+}
+
 func (c *Composer) layoutQuoteBar(gtx layout.Context) layout.Dimensions {
-	q := c.one.quote
+	q := c.att.answer()
 	if c.quoteOff.Clicked(gtx) {
-		c.one.quote = nil
-		c.h.Invalidate()
+		c.att.setAnswer(nil)
+	}
+	if q == nil {
+		return layout.Dimensions{}
 	}
 	th := c.h.Theme()
 	w, pad := gtx.Constraints.Max.X, gtx.Dp(12)

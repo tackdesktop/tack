@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
@@ -156,6 +157,9 @@ func saveSlotThenPick(h Host, ch, ts string, d core.Draft) {
 	api := coreAPI{h.Core()}
 	args.Attachments = att.draftGifAttachments(gifPickerOn(api.a))
 	args.Blocks, args.Attachments = (&Composer{api: api}).withTable(att.draftTable(), args.Blocks, args.Attachments)
+	if q := att.answer(); q != nil && len(args.Blocks)+len(args.FileIDs)+len(args.Attachments) > 0 {
+		args.Blocks = slack.WithQuote(q.block(), args.Blocks)
+	}
 	if len(args.Blocks) == 0 && len(args.FileIDs) == 0 && len(args.Attachments) == 0 {
 		laterFor(api.a, h, func() { h.Toast(draftsHangTight()) }) // only files still uploading
 		return
@@ -209,13 +213,12 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 	att := attachmentsFor(key, h)
 	att.replaceFiles(d.FileInfo)
 	att.mu.Lock()
-	att.table, att.gifs = table, gifsFromDraft(d.Attachments)
+	att.table, att.gifs, att.quote = table, gifsFromDraft(d.Attachments), answersOf(d)
 	att.mu.Unlock()
 	if live == nil {
 		return
 	}
 	live.one.gen = gen
-	live.one.quote = answersOf(d)
 	if doc == nil {
 		doc = NewDoc()
 	}

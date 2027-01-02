@@ -18,8 +18,7 @@ type oneDraft struct {
 	// field had then (holds)
 	back   *outgoing
 	had    string
-	sought bool     // whether there is one was asked (adoptBack)
-	quote  *quoting // the message being answered (quote.go)
+	sought bool // whether there is one was asked (adoptBack)
 	// gen is the key's swap count when the fields took its slot (stash_draft.go): their
 	// saves are dropped once another draft has it
 	gen uint64

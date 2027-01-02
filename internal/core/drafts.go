@@ -51,12 +51,7 @@ func (a *App) draftOf(d *draftRaw) Draft {
 	v := Draft{ID: d.ID, ClientMsgID: d.ClientMsgID, Blocks: d.Blocks, DateCreated: d.DateCreated, DateScheduled: d.DateScheduled,
 		LastUpdated: d.LastUpdatedTS, Files: len(d.FileIDs), FileIDs: d.FileIDs, FromComposer: d.FromComposer, DateStashed: d.DateStashed,
 		Attachments: d.Attachments}
-	v.Doc = richtext.FromMessage(a.S, &slack.Message{Blocks: d.Blocks})
-	v.Text = richtext.PlainText(v.Doc)
-	if answers, rest := slack.CutQuote(d.Blocks); answers != "" {
-		said := richtext.FromMessage(a.S, &slack.Message{Blocks: rest})
-		v.said = &said
-	}
+	a.reads(&v)
 	if len(d.Destinations) > 0 {
 		dst := d.Destinations[0]
 		v.Channel, v.Users, v.ThreadTS, v.Broadcast = dst.ChannelID, dst.UserIDs, dst.ThreadTS, dst.Broadcast
@@ -85,6 +80,16 @@ func (a *App) draftOf(d *draftRaw) Draft {
 		v.FileInfo = append(v.FileInfo, df)
 	}
 	return v
+}
+
+// reads has d's words be its blocks', with the names and emoji as they are now.
+func (a *App) reads(d *Draft) {
+	d.Doc, d.said = richtext.FromMessage(a.S, &slack.Message{Blocks: d.Blocks}), nil
+	d.Text = richtext.PlainText(d.Doc)
+	if answers, rest := slack.CutQuote(d.Blocks); answers != "" {
+		said := richtext.FromMessage(a.S, &slack.Message{Blocks: rest})
+		d.said = &said
+	}
 }
 
 // Words is what a draft says, as Doc and Text have it, without the quote of the message it
@@ -311,8 +316,7 @@ func (a *App) DraftsFor(ch, threadTS string) []Draft {
 	a.mu.Unlock()
 	for i := range out { // the names and emoji as they are now, not when drafts.list answered
 		if d := &out[i]; len(d.Blocks) > 0 {
-			d.Doc = richtext.FromMessage(a.S, &slack.Message{Blocks: d.Blocks})
-			d.Text = richtext.PlainText(d.Doc)
+			a.reads(d)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

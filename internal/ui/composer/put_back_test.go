@@ -102,12 +102,12 @@ func TestScheduleWithFiles(t *testing.T) {
 		f.reply["drafts.create"] = map[string]any{"ok": false, "error": "restricted_action"}
 		f.mu.Unlock()
 		a.schedule(time.Now().Add(time.Hour))
-		if a.att.Len() != 0 || a.one.quote != nil || !a.ed.Empty() {
+		if a.att.Len() != 0 || a.att.answer() != nil || !a.ed.Empty() {
 			t.Fatalf("the field still has %d files and %q", a.att.Len(), wrote(a))
 		}
 		p.e.until(15*time.Second, "it back", p.frame, func() bool { return a.att.Len() == 2 })
-		if a.one.quote == nil || wrote(a) != words {
-			t.Errorf("refused, the field has %q, answering %v", wrote(a), a.one.quote)
+		if a.att.answer() == nil || wrote(a) != words {
+			t.Errorf("refused, the field has %q, answering %v", wrote(a), a.att.answer())
 		}
 
 		f.mu.Lock()

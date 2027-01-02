@@ -16,9 +16,11 @@
 - Another draft picked from the list came with the GIF of the one before it, which lost it.
 - In Hebrew and Arabic, code or a name that goes on to the next line had the ends of its box swapped.
 - Giving up a snippet that had failed to be sent took out what was written in the message field after it.
-- An answer with only a file, that the app closed before sending, was a draft with the quote as text of one's own.
+- An answer that Tack closed before sending is an answer still, in the drafts. With only a file, it was a draft with the quote as text of one's own.
 - A scheduled answer that came from another device is still an answer once its time or its text is changed here. The quote became plain text.
 - Two changes to a message in a row, both refused: the file added in the first one is there when the message opens for editing again.
+- A draft keeps the message it answers: after the conversation is closed, another draft is picked, or Tack is opened again, and when it is sent or scheduled from **Drafts & sent**. It became a message of its own. The x that takes the quote out takes it out of the draft too.
+- A draft that couldn't be saved is tried again as its conversation, or Tack, closes.
 - VoiceOver read a submenu that opens over its menu as part of the rows under it.
 
 ## 0.9.36

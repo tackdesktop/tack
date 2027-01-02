@@ -140,7 +140,8 @@ func (c *Composer) draftsCount() int {
 // DraftPreview is a draft's DraftRichTextPreview text: its words on one
 // line, truncated at 50.
 func DraftPreview(d core.Draft) string {
-	t := strings.Join(strings.Fields(d.Text), " ")
+	_, said := d.Words()
+	t := strings.Join(strings.Fields(said), " ")
 	if r := []rune(t); len(r) > 50 {
 		return string(r[:50]) + "…"
 	}

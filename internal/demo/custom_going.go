@@ -141,10 +141,15 @@ func (w *World) peopleLocked(ch string) []string {
 	return nil
 }
 
-// draftBlocks is what m says as its draft had it.
+// draftBlocks is what m says, and answers, as its draft had it.
 func draftBlocks(m slack.Message) json.RawMessage {
-	if _, blocks := slack.CutQuote(m.Blocks); len(blocks) > 0 { // what it answers isn't kept
-		return blocks
+	answers, said := slack.CutQuote(m.Blocks)
+	if len(said) > 0 || answers != "" && m.Text == "" {
+		return m.Blocks
+	}
+	if answers != "" {
+		_, who, text := slack.Quoted(m.Blocks)
+		return slack.WithQuote(slack.QuoteBlock(answers, who, text), draftBlocks(slack.Message{Text: m.Text}))
 	}
 	if m.Text == "" {
 		return json.RawMessage("[]")

@@ -531,7 +531,7 @@ func (c *Composer) layoutContextBar(gtx layout.Context, p slackc.Props) layout.D
 	if c.noDraft() {
 		return layout.Dimensions{}
 	}
-	if c.one.quote != nil {
+	if c.att.answer() != nil {
 		return c.layoutQuoteBar(gtx)
 	}
 	if ContextBar != nil {

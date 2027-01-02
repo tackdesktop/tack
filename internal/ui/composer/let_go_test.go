@@ -3,9 +3,11 @@ package composer
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -227,7 +229,7 @@ func TestFieldTakesAnAnswer(t *testing.T) {
 	if got := c.DocText(); got != "amanhã" {
 		t.Errorf("the field has %q", got)
 	}
-	if q := c.one.quote; q == nil || *q != (quoting{ts: "1700000000.000100", who: "Ana", text: "quando sobe?\nhoje?"}) {
+	if q := c.att.answer(); q == nil || *q != (quoting{ts: "1700000000.000100", who: "Ana", text: "quando sobe?\nhoje?"}) {
 		t.Errorf("it answers %+v", q)
 	}
 	if got := attachedDraftID(c.key()); got != d.ID {
@@ -354,14 +356,153 @@ func TestFieldTakesItsAnswerBack(t *testing.T) {
 	e := newRefusals(t)
 	c, id := e.fieldWith(t, "amanhã")
 	c.Quote(core.Message{TS: "1700000000.000100", Username: "Ana", Text: "quando sobe?"})
+	e.turn(c, 100*time.Millisecond)
+	e.saved(t, c)
 	back := LetGo(e.h, id)
 	e.turn(c, 50*time.Millisecond)
-	if c.DocText() != "" || c.one.quote != nil {
-		t.Fatalf("it has %q, answering %v", c.DocText(), c.one.quote)
+	if c.DocText() != "" || c.att.answer() != nil {
+		t.Fatalf("it has %q, answering %v", c.DocText(), c.att.answer())
 	}
 	back()
 	e.until(t, "the field never took it back", c, func() bool { return c.DocText() == "amanhã" })
-	if q := c.one.quote; q == nil || q.ts != "1700000000.000100" {
+	if q := c.att.answer(); q == nil || q.ts != "1700000000.000100" {
 		t.Errorf("it answers %+v", q)
+	}
+}
+
+// What a draft answers is in it, whatever happens to the field.
+func TestDraftKeepsItsAnswer(t *testing.T) {
+	const ana = "1700000000.000100"
+	setUp := func(t *testing.T) (*refusals, *Composer) {
+		soonDrafts(t)
+		e := newRefusals(t)
+		c, _ := e.fieldWith(t, "amanhã")
+		c.Quote(core.Message{TS: ana, Username: "Ana", Text: "quando sobe?"})
+		e.turn(c, 100*time.Millisecond)
+		e.saved(t, c)
+		return e, c
+	}
+	answers := func(c *Composer) string {
+		if q := c.att.answer(); q != nil {
+			return q.ts
+		}
+		return ""
+	}
+	// draft is what Slack has of it: the message it answers and its words
+	draft := func(t *testing.T, e *refusals, id string) (ts, text string) {
+		t.Helper()
+		ds, err := e.app.Drafts(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range ds {
+			if d.ID == id {
+				ts, _, _ = slack.Quoted(d.Blocks)
+				return ts, DraftPreview(d)
+			}
+		}
+		t.Fatalf("there is no draft %q among %d", id, len(ds))
+		return "", ""
+	}
+	t.Run("saved", func(t *testing.T) {
+		e, c := setUp(t)
+		id := attachedDraftID(c.key())
+		if ts, text := draft(t, e, id); ts != ana || text != "amanhã" {
+			t.Errorf("the draft answers %q and says %q", ts, text)
+		}
+		c.ed.InsertText(" cedo")
+		e.turn(c, 100*time.Millisecond)
+		e.saved(t, c)
+		if ts, text := draft(t, e, id); ts != ana || text != "amanhã cedo" {
+			t.Errorf("changed, it answers %q and says %q", ts, text)
+		}
+		c.att.setAnswer(nil) // the x
+		e.turn(c, 100*time.Millisecond)
+		e.saved(t, c)
+		if ts, text := draft(t, e, id); ts != "" || text != "amanhã cedo" {
+			t.Errorf("without the quote, it answers %q and says %q", ts, text)
+		}
+	})
+	t.Run("closed and opened", func(t *testing.T) {
+		e, c := setUp(t)
+		c.Close()
+		c = New(e.h, e.ch, "")
+		defer c.Close()
+		e.turn(c, 50*time.Millisecond)
+		if c.DocText() != "amanhã" || answers(c) != ana {
+			t.Errorf("it has %q, answering %q", c.DocText(), answers(c))
+		}
+	})
+	t.Run("another one picked, and back", func(t *testing.T) {
+		e, c := setUp(t)
+		id := attachedDraftID(c.key())
+		other, err := e.app.SaveDraft(context.Background(), core.DraftOpts{Channel: e.ch, Text: "outro",
+			Blocks: json.RawMessage(`[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"outro"}]}]}]`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		SelectStashedDraft(e.h, c, e.ch, "", other)
+		e.until(t, "it was never picked", c, func() bool { return c.DocText() == "outro" })
+		if answers(c) != "" {
+			t.Errorf("the other answers %q", answers(c))
+		}
+		e.turn(c, 50*time.Millisecond)
+		c.Close()
+		e.saved(t, c)
+		ds, err := e.app.Drafts(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range ds {
+			if d.ID == id {
+				SelectStashedDraft(e.h, nil, e.ch, "", d) // from the sidebar, with no field open
+			}
+		}
+		c = New(e.h, e.ch, "")
+		defer c.Close()
+		e.turn(c, 50*time.Millisecond)
+		if c.DocText() != "amanhã" || answers(c) != ana {
+			t.Errorf("back, it has %q, answering %q", c.DocText(), answers(c))
+		}
+	})
+}
+
+// A save was refused, and the field closes before it is tried again: it is tried then, and
+// what is open of the same draft goes on trying.
+func TestFieldClosedAfterARefusal(t *testing.T) {
+	soonDrafts(t)
+	least := draftRetryMin
+	draftRetryMin = time.Hour
+	t.Cleanup(func() { draftRetryMin = least })
+	for _, other := range []bool{false, true} {
+		t.Run(fmt.Sprintf("another is open %v", other), func(t *testing.T) {
+			e := newRefusals(t)
+			var no atomic.Bool
+			no.Store(true)
+			e.fs.SetHook(func(method string, f url.Values) (any, bool) {
+				if method == "drafts.create" && no.Load() {
+					return map[string]any{"ok": false, "error": "internal_error"}, true
+				}
+				return nil, false
+			})
+			t.Cleanup(func() { e.fs.SetHook(nil) })
+			a := New(e.h, e.ch, "")
+			t.Cleanup(a.Close)
+			e.frame(a)
+			a.ed.InsertText("segue o contrato")
+			e.until(t, "it was never refused", a, func() bool { return a.dsync.synced == unsyncedVer })
+			if other {
+				b := New(e.h, e.ch, "")
+				t.Cleanup(b.Close)
+				b.dsync.timer.Stop() // it has only to go on with what the first was to do
+				b.dsync.synced = b.ed.Version()
+			}
+			no.Store(false)
+			a.Close()
+			Quit(e.app, 2*time.Second)
+			if ds := e.fs.LiveDrafts(); len(ds) != 1 {
+				t.Errorf("there are %d drafts", len(ds))
+			}
+		})
 	}
 }

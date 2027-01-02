@@ -1982,7 +1982,8 @@ func (d *Drafts) draftCard(gtx C, dr *core.Draft, scheduled bool) D {
 	if scheduled {
 		when = draftsSendText(unixTime(dr.DateScheduled))
 	}
-	prev := oneLine(d.plainText(dr.Doc)) // its mentions read as it draws (adapt.go)
+	said, _ := dr.Words()
+	prev := oneLine(d.plainText(said)) // its mentions read as it draws (adapt.go)
 	if prev == "" && dr.Files > 0 {
 		prev = draftFilesLine(dr)
 	}

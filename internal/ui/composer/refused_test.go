@@ -221,7 +221,7 @@ func TestScheduleRefused(t *testing.T) {
 
 	e, c := setUp(t, "drafts.update+date_scheduled")
 	c.schedule(later())
-	e.until(t, "it never came back", c, func() bool { return wrote(c) == "para as nove" && c.att.Len() == 1 && c.one.quote != nil })
+	e.until(t, "it never came back", c, func() bool { return wrote(c) == "para as nove" && c.att.Len() == 1 && c.att.answer() != nil })
 	e.until(t, "the draft that the try left is still there", c, func() bool { return e.fs.CallCount("drafts.delete") > 0 && len(waiting(e, c)) <= 1 })
 
 	e, c = setUp(t, "drafts.update+date_scheduled")
@@ -235,15 +235,15 @@ func TestScheduleRefused(t *testing.T) {
 		e.frame(c)
 		time.Sleep(10 * time.Millisecond)
 	}
-	if wrote(c) != "outro assunto" || c.att.Len() != 0 || c.one.quote != nil {
-		t.Errorf("the next message is %q with %d files, answering %v", wrote(c), c.att.Len(), c.one.quote != nil)
+	if wrote(c) != "outro assunto" || c.att.Len() != 0 || c.att.answer() != nil {
+		t.Errorf("the next message is %q with %d files, answering %v", wrote(c), c.att.Len(), c.att.answer() != nil)
 	}
 
 	e, c = setUp(t, "drafts.create")
 	c.schedule(later())
 	c.ed.InsertText("outro assunto")
 	e.until(t, "it is nowhere", c, func() bool {
-		return wrote(c) == "para as nove\noutro assunto" && c.att.Len() == 1 && c.one.quote != nil
+		return wrote(c) == "para as nove\noutro assunto" && c.att.Len() == 1 && c.att.answer() != nil
 	})
 }
 

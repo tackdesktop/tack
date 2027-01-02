@@ -73,14 +73,14 @@ func TestTwoFieldsSend(t *testing.T) {
 	a.Quote(core.Message{TS: "1700000000.000100", Username: "Ana", Text: "what"})
 	a.ed.InsertText("that")
 	p.turns(3)
-	if b.one.quote == nil {
+	if b.att.answer() == nil {
 		t.Fatal("the other answers nobody")
 	}
 	p.c = b
 	b.submit()
 	p.turns(100)
-	if wrote(a) != "" || wrote(b) != "" || a.one.quote != nil {
-		t.Errorf("sent from the other, they have %q and %q, answering %v", wrote(a), wrote(b), a.one.quote)
+	if wrote(a) != "" || wrote(b) != "" || a.att.answer() != nil {
+		t.Errorf("sent from the other, they have %q and %q, answering %v", wrote(a), wrote(b), a.att.answer())
 	}
 	sent := p.e.slack.called("chat.postMessage")
 	if len(sent) != 1 {

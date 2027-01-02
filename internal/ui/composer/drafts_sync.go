@@ -9,6 +9,7 @@ import (
 	"weak"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/taut"
 )
 
@@ -362,6 +363,9 @@ func (c *Composer) draftArgs() draftSyncArgs {
 		Attachments: c.att.draftGifAttachments(gifPickerOn(c.api.a)),
 	}
 	args.Blocks, args.Attachments = c.withTable(c.att.draftTable(), args.Blocks, args.Attachments)
+	if q := c.att.answer(); q != nil {
+		args.Blocks = slack.WithQuote(q.block(), args.Blocks)
+	}
 	if ops, ok := d.Delta()["ops"].([]any); ok {
 		args.Ops = ops
 	}

@@ -16,10 +16,7 @@ import (
 var parted struct {
 	sync.Mutex
 	ids map[string]bool // true while it is being changed: it isn't to be taken yet
-	// answers are the messages they answered, for the field that takes one again: a draft
-	// doesn't have that
-	answers map[string]*quoting
-	gen     atomic.Uint64 // changes as one may be taken again
+	gen atomic.Uint64   // changes as one may be taken again
 }
 
 func init() { core.DraftLeft = draftLeft }
@@ -40,14 +37,6 @@ func LetGo(h interface{ Core() *core.App }, ids ...string) (back func()) {
 	var keys []string
 	for _, id := range ids {
 		if key := detach(a, id); key != "" {
-			if all := fieldsOf(key); len(all) > 0 && all[0].one.quote != nil {
-				parted.Lock()
-				if parted.answers == nil {
-					parted.answers = map[string]*quoting{}
-				}
-				parted.answers[id] = all[0].one.quote
-				parted.Unlock()
-			}
 			letGo(a, key)
 			keys = append(keys, key)
 		}
@@ -118,15 +107,6 @@ func attachTo(key, id string) {
 	serverDraftIDs.Store(key, id)
 }
 
-// answered is what the field that let go of draft id answered, nil for nothing.
-func answered(id string) *quoting {
-	parted.Lock()
-	defer parted.Unlock()
-	q := parted.answers[id]
-	delete(parted.answers, id)
-	return q
-}
-
 // letGoOf is whether fields let go of draft id, and haven't taken it again.
 func letGoOf(id string) bool {
 	parted.Lock()
@@ -158,14 +138,14 @@ func letGo(a *core.App, key string) {
 	if att != nil {
 		att.replaceFiles(nil)
 		att.mu.Lock()
-		att.total, att.gifs, att.table = 0, nil, nil
+		att.total, att.gifs, att.table, att.quote = 0, nil, nil, nil
 		att.mu.Unlock()
 	}
 	for _, c := range all {
 		c.ed.SetDoc(NewDoc())
 		c.lastVer = c.ed.Version()
 		c.dsync.synced = c.lastVer
-		c.broadcast, c.one.quote = false, nil
+		c.broadcast = false
 		c.touched, c.srvGen = false, 0
 		c.clearLiveDraft()
 		c.h.Invalidate()

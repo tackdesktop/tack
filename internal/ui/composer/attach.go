@@ -247,6 +247,7 @@ type attachments struct {
 	total int64
 	gifs  []*draftGif // the draft's GIFs (gifs.go)
 	table *draftTable // and its table (paste_table.go)
+	quote *quoting    // the message it answers (quote.go)
 
 	picking atomic.Bool
 	pasting atomic.Bool
@@ -427,7 +428,7 @@ func (a *attachments) putAfter(chips []*attChip) {
 func (a *attachments) Clear() {
 	a.mu.Lock()
 	gone := a.chips
-	a.chips, a.total, a.gifs, a.table = nil, 0, nil, nil
+	a.chips, a.total, a.gifs, a.table, a.quote = nil, 0, nil, nil, nil
 	a.mu.Unlock()
 	a.dropPreviews(gone...)
 	a.h.Invalidate()

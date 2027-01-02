@@ -525,8 +525,8 @@ func (c *Composer) Close() {
 	if c.closed {
 		return
 	}
-	if c.dsync.timer != nil && c.dsync.timer.Stop() {
-		c.syncDraftNow() // a save the pause was waiting on goes now
+	if c.dsync.timer != nil && c.dsync.timer.Stop() || c.dsync.synced == unsyncedVer && !c.noDraft() {
+		c.syncDraftNow() // a save the pause was waiting on goes now, and so does one that was refused
 	}
 	c.stopTimers()
 	c.closed = true
@@ -1479,7 +1479,7 @@ func (c *Composer) schedule(t time.Time) {
 	}
 	// a refused or failed schedule puts back what was typed (orig), as a
 	// send's restore does, not the processed document's chips
-	o := &outgoing{orig: c.ed.Doc().Clone(), quoting: c.one.quote}
+	o := &outgoing{orig: c.ed.Doc().Clone()}
 	doc := c.prepareMessage(c.ed.Doc()) // prepareAndSendMessage with dateScheduled: the processor too
 	var text string
 	var blocks json.RawMessage
@@ -1488,7 +1488,8 @@ func (c *Composer) schedule(t time.Time) {
 	}
 	api, ch, ts := c.api, c.ch, c.ts
 	broadcast := c.broadcast && ts != ""
-	o.quote, o.gifs, o.table = c.takeQuote(), c.att.takeGifs(), c.att.takeTable()
+	o.quoting, o.gifs, o.table = c.att.takeAnswer(), c.att.takeGifs(), c.att.takeTable()
+	o.quote = o.quoting.block()
 	files := c.att.takeForSend()
 	as := core.DraftOpts{Channel: ch, ThreadTS: ts, Broadcast: broadcast}
 	back := func() { c.notScheduled(o, files.chips, as, "") }
@@ -1798,8 +1799,8 @@ func (c *Composer) submit() {
 		}
 	}
 	if !o.command {
-		o.quoting = c.one.quote
-		o.quote = c.takeQuote()
+		o.quoting = c.att.takeAnswer()
+		o.quote = o.quoting.block()
 	}
 	o.was, o.wasHad, c.one.back = c.one.back, c.one.had, nil
 	after := c.clearForSend()
@@ -2344,8 +2345,8 @@ func (o *outgoing) rest(c *Composer) {
 	if o.table != nil && c.att.draftTable() == nil {
 		c.att.setTable(o.table)
 	}
-	if c.one.quote == nil {
-		c.one.quote = o.quoting
+	if o.quoting != nil && c.att.answer() == nil {
+		c.att.setAnswer(o.quoting)
 	}
 	if o.cid != "" {
 		c.putBack(o)
@@ -2381,7 +2382,7 @@ func (c *Composer) adoptBack() {
 		return
 	}
 	if cid, went := a.WasPutBack(c.ch, c.ts, slack.Said("", c.saysNow())); cid != "" {
-		o := &outgoing{cid: cid, table: c.att.draftTable()}
+		o := &outgoing{cid: cid, table: c.att.draftTable(), quoting: c.att.answer()}
 		if gs := c.att.allGifs(); len(gs) > 0 && slack.Unnamed(gifAttachments(gs, gifPickerOn(a))) == slack.Unnamed(went) {
 			o.gifs = gs
 		}
@@ -2437,10 +2438,10 @@ func (c *Composer) takeBack(o *outgoing) {
 	if o.table != nil && c.att.draftTable() == o.table {
 		c.att.setTable(nil)
 	}
-	if c.one.quote == o.quoting || c.closed { // an answer goes with its field
-		c.one.quote = nil
+	if o.quoting.same(c.att.answer()) {
+		c.att.setAnswer(nil)
 	}
-	if c.att.Len() == 0 && c.att.extras() == 0 && c.one.quote == nil {
+	if c.att.Len() == 0 && c.att.extras() == 0 && c.att.answer() == nil {
 		c.clearForSend()()
 		return
 	}
