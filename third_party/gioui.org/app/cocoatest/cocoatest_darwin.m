@@ -746,7 +746,7 @@ int cocoatest_access_read(uintptr_t viewRef, cocoatest_access *out, int limit) {
 			strlcpy(o->role, (it.accessibilityRole ?: @"").UTF8String, sizeof(o->role));
 			strlcpy(o->label, (it.accessibilityLabel ?: @"").UTF8String, sizeof(o->label));
 			id value = it.accessibilityValue;
-			strlcpy(o->value, ([value isKindOfClass:[NSString class]] ? (NSString *)value : @"").UTF8String, sizeof(o->value));
+			strlcpy(o->value, (value == nil ? @"" : [value description]).UTF8String, sizeof(o->value));
 			strlcpy(o->help, (it.accessibilityHelp ?: @"").UTF8String, sizeof(o->help));
 			NSRect screen = it.accessibilityFrame;
 			o->at = topLeft(view.window, [view.window convertRectFromScreen:screen]);
