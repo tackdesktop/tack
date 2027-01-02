@@ -1126,6 +1126,7 @@ var clackOwn = map[string]string{
 	"missing":           "the crossed box drawn for unknown names",
 	"needs-attention":   "a ring with an exclamation mark (code channels' suspended / PR blocked status); Slack's set has none",
 	"notes":             "huddle notes; Slack's set has none",
+	"open-in-main-view": "move-to-split-view turned around (a window's way back to the main one), by Slack's name; its glyph isn't in the set CI reads",
 	"plus-circle":       "a circled plus (plugins' add-circle, plus-circle-filled); Slack's set has plus and plus-filled only",
 	"reply":             "a reply arrow (plugins' arrow-reply); Slack's set has email-reply only",
 	"slick-mark":        "Slick's mark (a plugin system's, not Slack's)",
