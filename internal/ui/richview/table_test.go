@@ -49,6 +49,9 @@ func TestTableColumns(t *testing.T) {
 	for _, w := range []string{"checkout", "production", "Environment"} {
 		findFrag(t, &tableView(v).d, w)
 	}
+	if n := tableView(v).d.size.Y; n > 2*28+3*22 { // and as it scrolls, its sentence has room
+		t.Errorf("it is %d tall", n)
+	}
 	v = layoutAt(st, tableDoc(false, words...), Options{}, 420)
 	if len(v.d.tables) != 1 {
 		t.Fatal("a row in one line doesn't fit in 420")

@@ -5,7 +5,8 @@ package richview
 //   - A cell is one line (white-space: nowrap) unless its column's is_wrapped says
 //     otherwise, and a table wider than the message scrolls sideways
 //     (.tableContainerHorizontalOverflow: overflow-x auto). Columns that wrap share what
-//     is left as a browser shares it: none narrower than its longest word.
+//     is left as a browser shares it: none narrower than its longest word. (One that has to
+//     scroll gives them more, where a browser wouldn't: a sentence isn't a word a line.)
 //   - With more than ten rows a message has the first ten under a fade, and a press
 //     anywhere on them opens all of it. The pointer over them shows "Open full table".
 //   - The pointer over a table shows its actions, 12px in from the message's top right:
@@ -41,6 +42,7 @@ import (
 const (
 	tablePreviewRows = 10  // TablePreview's
 	tableCellMost    = 400 // Dp: what a wrapped column asks for at most
+	tableCellEase    = 200 // Dp: and what it has in a table that scrolls all the same
 )
 
 // tableSlot is a table in a view of its own.
@@ -58,16 +60,16 @@ func (l *lay) table(b *richtext.Block, x, y, w int) int {
 	if more {
 		rows = rows[:tablePreviewRows]
 	}
-	cols, tw := l.tableColumns(b, rows, w)
+	if t := l.opts.inTable; t != nil {
+		return l.tableGrid(b, rows, t.px, more, x, y)
+	}
+	cols, tw := l.columnsOf(b, rows, w)
 	if len(cols) == 0 {
 		return 0
 	}
-	if l.opts.inTable {
-		return l.tableGrid(b, rows, cols, more, x, y)
-	}
 	h := 0
 	if more || tw > w {
-		h = l.tableView(b, more, x, y, w, tw)
+		h = l.tableView(b, cols, more, x, y, w, tw)
 	} else {
 		h = l.tableGrid(b, rows, cols, false, x, y)
 	}
@@ -87,8 +89,11 @@ func (l *lay) table(b *richtext.Block, x, y, w int) int {
 	return h
 }
 
-// tableColumns is how wide each column is, its padding with it, in w, and the whole table.
-func (l *lay) tableColumns(b *richtext.Block, rows [][][]richtext.Span, w int) (cols []int, tw int) {
+// tableColumns are how wide a table's columns are.
+type tableColumns struct{ px []int }
+
+// columnsOf is how wide each column is, its padding with it, in w, and the whole table.
+func (l *lay) columnsOf(b *richtext.Block, rows [][][]richtext.Span, w int) (cols []int, tw int) {
 	n := 0
 	for _, r := range rows {
 		n = max(n, len(r))
@@ -128,6 +133,11 @@ func (l *lay) tableColumns(b *richtext.Block, rows [][][]richtext.Span, w int) (
 	}
 	edges := bw * (n + 1)
 	room := w - edges - narrow
+	if room < 0 { // it scrolls: no column need be as narrow as its longest word
+		for i := range least {
+			least[i] = max(least[i], min(most[i], l.dp(tableCellEase)+pad))
+		}
+	}
 	cols = most
 	if wide > w-edges {
 		for i := range cols {
@@ -249,7 +259,7 @@ func (l *lay) tableGrid(b *richtext.Block, rows [][][]richtext.Span, cols []int,
 }
 
 // tableView lays out a table that scrolls, or that opens whole, in a view of its own.
-func (l *lay) tableView(b *richtext.Block, more bool, x, y, w, tw int) int {
+func (l *lay) tableView(b *richtext.Block, cols []int, more bool, x, y, w, tw int) int {
 	key := "table " + b.BlockID
 	if b.BlockID == "" {
 		key = "#table " + strconv.Itoa(len(l.d.tables))
@@ -266,7 +276,7 @@ func (l *lay) tableView(b *richtext.Block, more bool, x, y, w, tw int) int {
 	o.Edited, o.EditedTS, o.EditedBy = false, "", ""
 	o.Stopped, o.StoppedBy = false, ""
 	o.MaxLines, o.Truncate = 0, false
-	o.inTable = true
+	o.inTable = &tableColumns{cols}
 	if len(c.cards) != 1 || c.src[0] != b {
 		c.cards, c.src = []*View{New(richtext.Doc{Blocks: []richtext.Block{*b}}, o)}, []*richtext.Block{b}
 	}
@@ -373,7 +383,9 @@ func (v *View) tableBar(gtx layout.Context, st *Style, s *tableSlot, over bool) 
 	track := image.Rect(s.r.Min.X+in, s.r.Max.Y-in-thick, s.r.Max.X-in, s.r.Max.Y-in)
 	x := track.Min.X + int(c.scroll/most*(long-thumb)+0.5)
 	r := image.Rect(x, track.Min.Y, x+int(thumb), track.Max.Y)
-	paint.FillShape(gtx.Ops, st.Palette.Text3, clip.UniformRRect(r, thick/2).Op(gtx.Ops))
+	ink := st.Palette.Text // the lists' bar: the text's colour at .52
+	ink.A = 133
+	paint.FillShape(gtx.Ops, Over(ink, st.Palette.Panel), clip.UniformRRect(r, thick/2).Op(gtx.Ops))
 	off := op.Offset(track.Min).Push(gtx.Ops)
 	cl := clip.Rect{Max: track.Size()}.Push(gtx.Ops)
 	pointer.CursorDefault.Add(gtx.Ops)
