@@ -12,10 +12,17 @@
 
 - The buttons over a message (react, reply, forward and so on) are within Tab's reach, and a menu opened from one gives the focus back to it.
 - In a menu, a row is read by its name and then its shortcut.
+- On every page of Preferences the focus is around the box of an option, and not around its whole line.
 
-**Messages**
+**Files**
 
+- With the pointer on it, a file's card says what a click does, as in Slack: "View **PDF** in Tack", "Open **Word Document** in **SharePoint**", "Download **Zip**".
+- A file of Teams has the name of its type under it, "Word Document" or "Excel Spreadsheet", and no longer "DOCX" or "XLSX".
 - The name of a file that is cut by its line is whole when the pointer is over it.
+
+**Fixed**
+
+- Tack could stay open with no window, and not quit, when it was told to quit while it was at something else.
 
 ## 0.9.33
 
