@@ -19,6 +19,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/sharelink"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -759,6 +760,9 @@ func FocusRingColors(gtx layout.Context, solid, halo color.NRGBA, r image.Rectan
 	one := max(1, dp(gtx, 1))
 	stroke(gtx, r.Inset(-hw), rad+hw, hw-one, halo)
 	stroke(gtx, r.Inset(-one), rad+one, one, solid)
+	t := op.Offset(r.Min).Push(gtx.Ops)
+	aloud.Reached(gtx.Ops, r.Size(), true)
+	t.Pop()
 }
 
 func buttonNative(gtx layout.Context, th *theme.Theme, st slackc.Styled, c *widget.Clickable, kind BtnKind, size BtnSize, label, iconName string, minW float32, ring bool, grp grpSide) layout.Dimensions {

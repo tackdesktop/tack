@@ -2002,6 +2002,7 @@ func (s *listState) layoutItemContent(gtx layout.Context, h Host, rc *rowCtx, i 
 	r.tsTip.begin() // a time this frame doesn't draw holds no hover (popups.TimeLink.Begin)
 	r.compactTip.begin()
 	d := r.layout(gtx, rc)
+	aloud.Reached(gtx.Ops, d.Size, s.kb.on && e.m.TS == s.kb.ts)
 	// the sender status's tooltip: the icon's box is where the pointer
 	// is, back by its place in the icon
 	if rc.hovered && r.statusDrawn && r.statusHov {

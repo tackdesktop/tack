@@ -891,6 +891,7 @@ func (m *Menu) row(gtx layout.Context, th *theme.Theme, cl *Colors, i int, sz im
 		return layout.Dimensions{Size: sz}
 	}
 	hl := m.sel == i && !it.Disabled
+	aloud.Reached(gtx.Ops, sz, hl)
 	var state css.State
 	var mods uint64
 	if hl {

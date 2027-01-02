@@ -155,6 +155,35 @@ func TestRead(t *testing.T) {
 			break
 		}
 	}
+	all := window(t, func(ops *op.Ops) {
+		at(ops, 0, 0, func() {
+			at(ops, 10, 4, func() { button(ops, 50, 18, func() { Say(ops, image.Pt(50, 18), "Ana") }) })
+			Reached(ops, image.Pt(400, 60), true)
+			Row(ops, image.Pt(400, 60))
+		})
+		at(ops, 0, 100, func() {
+			button(ops, 100, 30, func() {
+				Say(ops, image.Pt(50, 18), "Copiar")
+				Reached(ops, image.Pt(20, 20), true)
+			})
+		})
+	})
+	// a row that is a button, with buttons in it
+	list := window(t, func(ops *op.Ops) {
+		button(ops, 400, 40, func() {
+			at(ops, 50, 10, func() { Say(ops, image.Pt(80, 18), "Ana Modelo") })
+			at(ops, 180, 5, func() {
+				button(ops, 60, 30, func() { Say(ops, image.Pt(50, 18), "Perfil") })
+			})
+			Reached(ops, image.Pt(400, 40), true)
+		})
+	})
+	if len(list) != 2 || list[0].Name != "Ana Modelo" || list[0].Kind != Button || !list[0].Focused || list[1].Name != "Perfil" || list[1].Focused {
+		t.Errorf("a row with a button: %+v", list)
+	}
+	if len(all) != 3 || !all[0].Focused || all[1].Focused || !all[2].Focused {
+		t.Errorf("where the keys are: %+v", all)
+	}
 	Set(false)
 	var ops op.Ops
 	Say(&ops, size, "ninguém")

@@ -116,6 +116,14 @@ func Current(ops *op.Ops, sz image.Point, on bool) {
 	}
 }
 
+// Reached tells that the keys are on what was drawn in the area: the reader goes there
+// and says it. It may be the button of the area or the whole Row.
+func Reached(ops *op.Ops, sz image.Point, on bool) {
+	if on {
+		tell(ops, sz, "f", on)
+	}
+}
+
 func tell(ops *op.Ops, sz image.Point, what string, on bool) {
 	if on {
 		what += "1"

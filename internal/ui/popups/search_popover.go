@@ -43,6 +43,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -2226,6 +2227,7 @@ func (p *SearchPopover) suggestion(gtx layout.Context, th *theme.Theme, cl *Colo
 	pseudo := i == p.sel && !p.picked && gtx.Focused(&p.ed)
 	return p.click(i).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min = image.Point{}
+		aloud.Reached(gtx.Ops, sz, picked)
 		switch {
 		case picked:
 			fill(gtx, image.Rectangle{Max: sz}, rst.Background(cl.Highlight))
@@ -2418,6 +2420,7 @@ func (p *SearchPopover) msgRow(gtx layout.Context, th *theme.Theme, cl *Colors, 
 	gtx.Constraints = layout.Exact(sz)
 	return p.click(i).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min = image.Point{}
+		aloud.Reached(gtx.Ops, sz, sel)
 		cr := image.Rect(dp(gtx, 16), dp(gtx, 6), sz.X-dp(gtx, 16), sz.Y-dp(gtx, 6))
 		rad := dp(gtx, 12)
 		bg, fg, fg3 := cl.Bg, cl.Fg, cl.Fg3
@@ -2487,6 +2490,7 @@ func (p *SearchPopover) msgRowPlain(gtx layout.Context, th *theme.Theme, cl *Col
 	gtx.Constraints = layout.Exact(sz)
 	return p.click(i).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min = image.Point{}
+		aloud.Reached(gtx.Ops, sz, picked)
 		fg, meta := cl.Fg, cl.Fg2
 		switch {
 		case picked:

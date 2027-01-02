@@ -18,6 +18,8 @@
 @property BOOL focused;
 @end
 
+id gio_accessFocused(NSView *view);
+
 static int pressAccess(GioAccessItem *it, int second) {
 	NSView *view = it.view;
 	if (view == nil) {
@@ -45,7 +47,7 @@ static int pressAccess(GioAccessItem *it, int second) {
 	return pressAccess(self, 1) != 0;
 }
 - (BOOL)isAccessibilityFocused {
-	return self.focused;
+	return self.focused && gio_accessFocused(self.view) == self;
 }
 - (void)setAccessibilityFocused:(BOOL)on {
 	if (on && !self.focused && [self.accessibilityRole isEqualToString:NSAccessibilityTextAreaRole]) {
@@ -65,13 +67,19 @@ NSArray *gio_accessChildren(NSView *view) {
 	return objc_getAssociatedObject(view, &accessListKey);
 }
 
+// gio_accessFocused is what the keys are on: a suggestion before the field it is for.
 id gio_accessFocused(NSView *view) {
+	GioAccessItem *field = nil;
 	for (GioAccessItem *it in gio_accessChildren(view)) {
-		if (it.focused) {
+		if (!it.focused) {
+			continue;
+		}
+		if (![it.accessibilityRole isEqualToString:NSAccessibilityTextAreaRole]) {
 			return it;
 		}
+		field = it;
 	}
-	return nil;
+	return field;
 }
 
 // gio_accessAt is the smallest thing at a point of the screen.
@@ -99,7 +107,8 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 		NSMutableDictionary *had = accessItems(view);
 		NSMutableDictionary *now = [NSMutableDictionary dictionaryWithCapacity:n];
 		NSMutableArray *list = [NSMutableArray arrayWithCapacity:n];
-		GioAccessItem *focused = nil, *written = nil;
+		GioAccessItem *written = nil;
+		id before = gio_accessFocused(view);
 		BOOL same = had != nil && had.count == (NSUInteger)n;
 		for (int i = 0; i < n; i++) {
 			gio_access_item *s = &items[i];
@@ -148,9 +157,6 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 			it.accessibilitySelected = s->selected != 0;
 			it.accessibilityEnabled = s->disabled == 0;
 			it.inView = NSMakeRect(s->x, s->y, s->w, s->h);
-			if (s->focused && !it.focused) {
-				focused = it;
-			}
 			it.focused = s->focused != 0;
 			now[key] = it;
 			[list addObject:it];
@@ -163,8 +169,9 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 		if (written != nil) {
 			NSAccessibilityPostNotification(written, NSAccessibilityValueChangedNotification);
 		}
-		if (focused != nil) {
-			NSAccessibilityPostNotification(focused, NSAccessibilityFocusedUIElementChangedNotification);
+		id after = gio_accessFocused(view);
+		if (after != nil && after != before) {
+			NSAccessibilityPostNotification(after, NSAccessibilityFocusedUIElementChangedNotification);
 		}
 	}
 }

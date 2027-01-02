@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/io/key"
+
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/aloud"
 )
@@ -103,6 +105,72 @@ func TestTackReadAloud(t *testing.T) {
 	hears("Bruno Amostra: chegou agora")
 	e.a.Toast("Link copied")
 	hears(i18n.L("Link copied"))
+
+	// the keys: the message they are on, a suggestion, a choice of a menu
+	reached := func() string {
+		all = read()
+		for _, it := range all {
+			if it.Focused && it.Kind != aloud.Field {
+				return it.Name
+			}
+		}
+		return ""
+	}
+	if got := reached(); got != "" {
+		t.Errorf("the keys are in the message field, and on %q", got)
+	}
+	e.a.kbRelated = kbRelNav // as up from the message field
+	e.a.focusList(e.a.convos[ids["engenharia-geral"]+"/"])
+	e.settle(300 * time.Millisecond)
+	if got := reached(); !strings.HasPrefix(got, "Bruno Amostra, ") || !strings.Contains(got, "chegou agora") {
+		t.Errorf("out of the message field, the keys are on %q", got)
+	}
+	e.press(key.NameUpArrow, 0)
+	if got := reached(); !strings.Contains(got, "consegue olhar o PR") {
+		t.Errorf("up, the keys are on %q", got)
+	}
+	e.a.convos[ids["engenharia-geral"]+"/"].comp.Focus()
+	e.settle(300 * time.Millisecond)
+	e.typeText("@an")
+	e.settle(300 * time.Millisecond)
+	if got := reached(); got != "" {
+		t.Errorf("still writing, the keys are on %q", got)
+	}
+	if !slices.ContainsFunc(all, func(it aloud.Item) bool { return it.Name == "Ana Modelo, Enter" }) {
+		t.Errorf("the suggestion isn't read by its name: %+v", all)
+	}
+	e.press(key.NameDownArrow, 0)
+	if got := reached(); !strings.HasPrefix(got, "Ana Modelo") {
+		t.Errorf("the suggestion is %q", got)
+	}
+	e.press(key.NameEscape, 0)
+	for range 3 {
+		e.press(key.NameDeleteBackward, 0)
+	}
+
+	// and the sidebar, a menu, the search
+	e.a.sidebar.kb.wantFocus = "first"
+	e.settle(300 * time.Millisecond)
+	first := reached()
+	e.press(key.NameDownArrow, 0)
+	if second := reached(); first == "" || second == "" || first == second {
+		t.Errorf("in the sidebar the keys went from %q to %q", first, second)
+	}
+	e.a.convos[ids["engenharia-geral"]+"/"].comp.Focus()
+	e.settle(300 * time.Millisecond)
+	if got := reached(); got != "" {
+		t.Errorf("back in the message field, the keys are on %q", got)
+	}
+	e.press("K", key.ModShortcut)
+	e.settle(time.Second)
+	e.press(key.NameDownArrow, 0)
+	if got := reached(); got == "" {
+		t.Errorf("no result of the search is where the keys are: %+v", all)
+	}
+	e.press(key.NameEscape, 0)
+	e.press(key.NameEscape, 0)
+	e.a.convos[ids["engenharia-geral"]+"/"].comp.Focus()
+	e.settle(300 * time.Millisecond)
 
 	e.typeText("quase lá")
 	all = read()

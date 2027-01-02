@@ -18,6 +18,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 )
 
@@ -311,10 +312,15 @@ func (ac *Autocomplete) layoutRow(gtx layout.Context, i, w, rowH int) layout.Dim
 	event.Op(gtx.Ops, ac.view.rows[i])
 	pointer.CursorPointer.Add(gtx.Ops)
 	area.Pop()
+	aloud.Reached(gtx.Ops, r.Max, sel)
 
 	rc := acRowCtx{gtx: gtx, ac: ac, rowH: rowH, sel: sel, x: gtx.Dp(acRowPadX), right: w - gtx.Dp(acRowPadX)}
 	if hot && !sel {
+		// drawn after the name, which a screen reader then says first
+		m := op.Record(gtx.Ops)
 		rc.right = rc.enterHint(rc.right, 0, rowH) - gtx.Dp(8)
+		hint := m.Stop()
+		defer hint.Add(gtx.Ops)
 	}
 	switch {
 	case it.Kind == acCommand:

@@ -20,7 +20,7 @@ type Item struct {
 	On       bool // a Check or a Choice: it is ticked
 	Selected bool // it is of what is open
 	Off      bool // it can't be used now
-	Focused  bool // it is the field being typed in
+	Focused  bool // it is the field being typed in, or what the keys are on
 }
 
 // Kind is what an Item is.
@@ -57,6 +57,7 @@ type area struct {
 	clicks, scrolls bool
 	row             bool // all that is in it is read together
 	holds           bool // other areas are inside: it is a place, not a button
+	line            bool // a row nobody said is one: it has buttons of its own, which say their words
 	words, also     []string
 	icon            string
 	lines           []word // a row's
@@ -130,6 +131,20 @@ func Read(w Window, size image.Point) []Item {
 			return b != a && b.At.In(a.At) && b.Kind != Field
 		})
 	}
+	for _, a := range areas { // a person of a list, with what can be done with them at its end
+		if !a.holds || !a.clicks || a.scrolls || a.row || a.Kind == Field {
+			continue
+		}
+		tallest := 0
+		for _, b := range areas {
+			if b != a && b.clicks && b.At.In(a.At) {
+				tallest = max(tallest, b.At.Dy())
+			}
+		}
+		if a.At.Dy() < 3*tallest {
+			a.row, a.line = true, true
+		}
+	}
 	smallest := func(p image.Point, ok func(*area) bool) (best *area) {
 		for _, a := range areas {
 			if p.In(a.At) && ok(a) && (best == nil || much(a.At) < much(best.At)) {
@@ -158,6 +173,9 @@ func Read(w Window, size image.Point) []Item {
 			of = owner[n.over[0]]
 		} else {
 			of = smallest(middle(n.Bounds), func(a *area) bool { return a.clicks && !a.holds })
+			if a := at[n.Bounds]; a != nil && a.clicks {
+				of = a // it is told of all of it, whatever is in its middle
+			}
 		}
 		if text, is := strings.CutPrefix(n.Label, prose); is {
 			n.Label, of = text, nil
@@ -176,7 +194,18 @@ func Read(w Window, size image.Point) []Item {
 			continue
 		}
 		if how, is := strings.CutPrefix(n.Label, state); is {
-			if of != nil {
+			if how[0] == 'f' {
+				to := at[n.Bounds]
+				if to == nil {
+					to = of
+				}
+				if to == nil {
+					to = smallest(middle(n.Bounds), func(a *area) bool { return a.row })
+				}
+				if to != nil && len(n.over) == 0 && to.Kind != Field {
+					to.Focused = true
+				}
+			} else if of != nil {
 				on := strings.HasSuffix(how, "1")
 				switch how[0] {
 				case 'c':
@@ -190,7 +219,7 @@ func Read(w Window, size image.Point) []Item {
 			continue
 		}
 		r := smallest(middle(n.Bounds), func(a *area) bool { return a.row })
-		if r != nil && n.Label != "" {
+		if r != nil && n.Label != "" && (!r.line || of == nil || of == r) {
 			r.lines = append(r.lines, word{n.Label, n.Bounds})
 		}
 		switch {
