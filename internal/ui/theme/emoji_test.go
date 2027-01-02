@@ -303,12 +303,11 @@ func TestEmojiSlotsWrap(t *testing.T) {
 	}
 }
 
-// The slot face is in every theme shaper's collection, maps its rune (and, for editors, emoji Lato lacks)
-// and is never the default face.
 // An emoji that ends a line is as much of it as a letter: the label is that much wider, and
 // where it has no room the emoji takes another line.
 func TestEmojiAtTheEndOfALine(t *testing.T) {
 	th := New(false)
+	th.Images = &recImages{} // as in the app: not the system's own emoji font, which is taller on Linux
 	size := func(w int, txt string, lines int) image.Point {
 		return th.Layout(testGtx(w), TextStyle{Size: 15, LineHeight: 22, Color: color.NRGBA{A: 255}, MaxLines: lines}, txt).Size
 	}
@@ -325,6 +324,8 @@ func TestEmojiAtTheEndOfALine(t *testing.T) {
 	}
 }
 
+// The slot face is in every theme shaper's collection, maps its rune (and, for editors, emoji Lato lacks)
+// and is never the default face.
 func TestEmojiSlotFace(t *testing.T) {
 	sh := NewShaperFor(false)
 	if slotIndex(sh) < 0 {
