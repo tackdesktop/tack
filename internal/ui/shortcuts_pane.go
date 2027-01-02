@@ -44,6 +44,7 @@ func (a *App) shortcutListOpts() shortcut.ListOpts {
 		Huddles: true, CanvasAccess: slacks, CanvasCreate: slacks, // Hack Club has both (ed.pl, zK7j, u+51)
 		UndoSend: true, // UnsendLast (unsend.go)
 		UpToEdit: a.prefs.ComposerUpArrow == 3,
+		Windows:  a.CanOpenWindow(),
 	}
 	r := a.model().Rail
 	o.TabRail = r.Rail

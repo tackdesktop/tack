@@ -469,6 +469,10 @@ func (a *App) ownGone(w *ownWindow) {
 		}
 		a.closeVideos()
 	})
+	if w.data != nil && !a.ownsGoing && !a.quitting.Load() {
+		a.ownShut = append(a.ownShut, shutWindow{WorkspaceKey(w.data.core), w.place()})
+		a.ownShut = a.ownShut[max(0, len(a.ownShut)-ownShutMost):]
+	}
 	a.setOwns(slices.Delete(slices.Clone(a.owns), i, i+1))
 	if w.data != nil {
 		messages.CloseBeside(w.data.core, w.id)
@@ -755,6 +759,9 @@ func ownShortcuts(main *shortcuts) *shortcuts {
 		case "Move focus to the next section", "Move focus to the previous section":
 		case "Toggle sidebar":
 			continue
+		case "Reopen last closed window": // and it is the one in front
+			do := b.do
+			b.do = func(a *App) { a.inWindow(nil, func() { do(a) }) }
 		default:
 			do := b.do
 			b.do = func(a *App) {

@@ -6,6 +6,7 @@
 
 - **Open in new window**, in the menu of a conversation, of a thread, of a line of Activity and of the DMs, and in the search bar, as in Slack. ⌘ with a click does the same (Ctrl on Linux). A channel, a DM or a thread stays open beside whatever the main window goes through.
 - It is a whole conversation: the header with its tabs, the messages, the thread beside them (in their place, in a narrow window), the message field and its draft. What opens from it opens in it, and **Open in main view** takes it back to the main window.
+- ⌘ with Enter (Ctrl on Linux) opens what is picked in the search, in the sidebar or in the DMs in a window of its own, and ⇧⌘W has the last one you closed back. The page of shortcuts has them.
 - The windows open again where they were after the app restarts, and with their workspace after a switch. Closed by you, they stay closed.
 
 **Keyboard and screen readers**

@@ -85,6 +85,40 @@ func (a *App) reopenOwnWindows(b *backend) {
 	}
 }
 
+// shutWindow is a window somebody closed, and of which workspace it was.
+type shutWindow struct {
+	of string
+	ownPlace
+}
+
+const ownShutMost = 10
+
+// reopenShutWindow opens again, where it was, the last window of this workspace that was
+// closed (Slack's "Reopen last closed window").
+func (a *App) reopenShutWindow() {
+	if a.data == nil || !a.CanOpenWindow() {
+		return
+	}
+	of := WorkspaceKey(a.data.core)
+	for i := len(a.ownShut) - 1; i >= 0; i-- {
+		p := a.ownShut[i]
+		if p.of != of {
+			continue
+		}
+		a.ownShut = slices.Delete(a.ownShut, i, i+1)
+		r := Route(p.Route)
+		if ch := r.Channel(); ch == "" || a.model().conv(ch) == nil && a.data.resolved(ch) == nil {
+			continue // not in it any more
+		}
+		if len(a.owns) >= ownMost || slices.ContainsFunc(a.owns, func(w *ownWindow) bool { return w.data == a.data && w.shows(r) }) {
+			a.OpenInWindow(p.Route)
+		} else {
+			a.openOwn(r, &p.ownPlace)
+		}
+		return
+	}
+}
+
 // ownSize is the size a new window for a thread, or not, opens with (dp; sCTs).
 func (a *App) ownSize(thread bool) (sz, least image.Point) {
 	var main image.Point

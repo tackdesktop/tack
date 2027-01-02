@@ -331,6 +331,9 @@ func (a *App) splitClick() bool {
 // in a window of its own (⌘ on macOS, Ctrl elsewhere).
 func (a *App) windowClick() bool { return a.clickMods == shortcut.Mod() && a.CanOpenWindow() }
 
+// WindowClick is windowClick for the feature packages.
+func (a *App) WindowClick() bool { return a.windowClick() }
+
 // SplitClick is splitClick for the feature packages (views: Activity's
 // rows open their item in the split view on that click).
 func (a *App) SplitClick() bool { return a.splitClick() }

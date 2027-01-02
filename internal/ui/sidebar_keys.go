@@ -92,6 +92,8 @@ func (a *App) sbFilters() []event.Filter {
 			key.Filter{Focus: t, Name: key.NamePageDown, Optional: key.ModShift},
 			key.Filter{Focus: t, Name: key.NameReturn, Optional: key.ModShift},
 			key.Filter{Focus: t, Name: key.NameEnter, Optional: key.ModShift},
+			key.Filter{Focus: t, Name: key.NameReturn, Required: shortcut.Mod()}, // in a window of its own
+			key.Filter{Focus: t, Name: key.NameEnter, Required: shortcut.Mod()},
 			key.Filter{Focus: t, Name: key.NameSpace, Optional: key.ModShift},
 			key.Filter{Focus: t, Name: key.NameLeftArrow, Optional: key.ModAlt},
 			key.Filter{Focus: t, Name: key.NameRightArrow, Optional: key.ModAlt},
@@ -543,7 +545,7 @@ func (a *App) sbKey(gtx layout.Context, e key.Event) {
 		}
 		s.setScrollTop(t)
 	case key.NameReturn, key.NameEnter, key.NameSpace:
-		a.sbActivate(gtx, row, e.Name == key.NameSpace, shift)
+		a.WithClickMods(e.Modifiers, func() { a.sbActivate(gtx, row, e.Name == key.NameSpace, shift) })
 	case key.NameRightArrow:
 		if row == nil || row.kind != sbHeading {
 			break

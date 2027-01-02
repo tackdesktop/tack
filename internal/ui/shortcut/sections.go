@@ -63,6 +63,7 @@ type ListOpts struct {
 	ActivityInbox  bool // activity_inbox (5Ns/ Lh)
 	SubmitForward  bool // submit_forward_keybinding (+o0o j)
 	LaterTodos     bool // later_todos (6owI tj)
+	Windows        bool // a conversation opens in a window of its own
 }
 
 // Sections is shortcutsData for o.
@@ -294,7 +295,13 @@ func Sections(o ListOpts) []Section {
 	// paths: EjMV Cu, b3.)
 	if nav := sectionIndex(M, "navigation"); nav >= 0 && x {
 		M[nav].Shortcuts = append(M[nav].Shortcuts, Shortcut{Title: "Jump to unread messages", Keys: []string{"key_Cmd", "key_J"}})
-		// isWindowingSupported's new-window rows: Clack has one window
+		if o.Windows { // isWindowingSupported
+			M[nav].Shortcuts = append(M[nav].Shortcuts,
+				Shortcut{Title: "Open sidebar item in a new window", Keys: []string{"key_Cmd", "  and click"}},
+				Shortcut{Title: "Open a conversation in a new window", Keys: []string{"key_Cmd", "key_Enter"}},
+				Shortcut{Title: "Close window", Keys: []string{"key_Cmd", "key_W"}},
+				Shortcut{Title: "Reopen last closed window", Keys: []string{"key_Cmd", "key_Shift", "key_W"}})
+		}
 	}
 	if o.CanvasAccess {
 		react := Shortcut{Title: "View reactions", Keys: []string{"key_Cmd", "key_Option", "key_E"}}

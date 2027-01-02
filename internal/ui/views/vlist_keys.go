@@ -42,6 +42,8 @@ import (
 
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/tabstops"
+
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 )
 
 // vkItem is one row of the virtual list: a key, the widget.List element
@@ -84,6 +86,9 @@ type vkOpts struct {
 	// Click is onItemClick: Enter on the active row (and the view's own
 	// clicks elsewhere).
 	Click func(key string)
+	// With runs f as a click with modifiers m would: Enter with ⌘ (Ctrl) opens the row in
+	// a window of its own. Nil: that isn't the list's.
+	With func(m key.Modifiers, f func())
 	// Key handles the view's keyCommands (extra filters) for the active
 	// row; it reports whether it used the key.
 	Key   func(e key.Event, active string) bool
@@ -412,6 +417,9 @@ func (k *vkList) update(gtx C, viewH int, o vkOpts) {
 		filters = append(filters, key.Filter{Focus: k, Name: n})
 	}
 	filters = append(filters, key.Filter{Focus: k, Name: key.NameReturn}, key.Filter{Focus: k, Name: key.NameEnter})
+	if o.With != nil {
+		filters = append(filters, key.Filter{Focus: k, Name: key.NameReturn, Required: shortcut.Mod()}, key.Filter{Focus: k, Name: key.NameEnter, Required: shortcut.Mod()})
+	}
 	for _, f := range o.Extra {
 		filters = append(filters, f)
 	}
@@ -531,7 +539,11 @@ func (k *vkList) key(e key.Event, o vkOpts) {
 		}
 	case key.NameReturn, key.NameEnter:
 		if k.active != "" && o.Click != nil {
-			o.Click(k.active)
+			if open := func() { o.Click(k.active) }; o.With != nil {
+				o.With(e.Modifiers, open)
+			} else {
+				open()
+			}
 		}
 	}
 }

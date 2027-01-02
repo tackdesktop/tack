@@ -44,6 +44,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -1464,6 +1465,8 @@ func (p *SearchPopover) keys(gtx layout.Context) {
 		key.Filter{Focus: &p.ed, Name: key.NameReturn},
 		key.Filter{Focus: &p.ed, Name: key.NameEnter},
 		key.Filter{Focus: &p.ed, Name: key.NameEscape},
+		key.Filter{Focus: &p.ed, Name: key.NameReturn, Required: shortcut.Mod()}, // in a window of its own
+		key.Filter{Focus: &p.ed, Name: key.NameEnter, Required: shortcut.Mod()},
 	}
 	if p.ac.open {
 		fs = append(fs, key.Filter{Focus: &p.ed, Name: key.NameTab, Optional: key.ModShift})
@@ -1520,7 +1523,7 @@ func (p *SearchPopover) keys(gtx layout.Context) {
 		case key.NameDownArrow:
 			p.move(1)
 		case key.NameReturn, key.NameEnter:
-			p.enter()
+			withClickMods(p.h, ke.Modifiers, p.enter)
 		case key.NameTab:
 			p.tbFocus(gtx)
 		case key.NameEscape:

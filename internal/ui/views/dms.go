@@ -729,6 +729,10 @@ func (d *DMs) choose(id string) {
 	if id == "" {
 		return
 	}
+	if w, ok := d.h.(windowOpener); ok && w.WindowClick() { // openInNewWindow: the list stays where it is
+		w.OpenInWindow("c/" + id)
+		return
+	}
 	d.sel = id
 	if d.unreads.Value {
 		d.dirty = true
@@ -1009,7 +1013,7 @@ func (d *DMs) keys(gtx C) {
 	if d.sel != "" && d.kb.validInitial(d.sel) {
 		d.kb.initial = d.sel
 	}
-	d.kb.update(gtx, d.listH, vkOpts{Click: d.choose})
+	d.kb.update(gtx, d.listH, vkOpts{Click: d.choose, With: withModifiers(d.h)})
 	if d.showAllFocus && d.kb.focused && len(d.kb.sizes) > 0 {
 		// a click focused the list (focus(): the initial row, else the
 		// first in view, once the rows are measured): no keyboard ring

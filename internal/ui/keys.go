@@ -99,6 +99,7 @@ func (a *App) defaultShortcuts() *shortcuts {
 	// Slack's mod+shift+h (menuitem-huddle-action): "Toggle huddles start / stop"
 	add("Mod+Shift+H", "Toggle huddle", func(a *App) { a.toggleHuddle() })
 	over(overAny) // Slack's menuitem-huddle-action has no attention check
+	add("Mod+Shift+W", "Reopen last closed window", func(a *App) { a.reopenShutWindow() })
 	add("Mod+N", "Compose", func(a *App) { a.compose() })
 	add("Mod+Shift+N", "New canvas", func(a *App) { a.CreateCanvas() }) // the Create menu's Canvas hint
 	add("Mod+,", "Preferences", func(a *App) { a.openPrefs() })

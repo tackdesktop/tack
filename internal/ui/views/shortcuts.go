@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -361,23 +362,51 @@ func (v *KeyboardShortcuts) titleText(gtx C, title string) D {
 	if at < 0 {
 		return v.para(gtx, 15, 22, wReg, v.p.Text, 0, title)
 	}
-	parts := []struct {
-		s    string
-		bold bool
-	}{{title[:at], false}, {title[at:end], true}, {title[end:], false}}
-	var ch []layout.FlexChild
-	for _, p := range parts {
-		if p.s == "" {
-			continue
-		}
-		wt := wReg
-		if p.bold {
-			wt = wBold
-		}
-		s := p.s
-		ch = append(ch, layout.Rigid(func(gtx C) D { return v.para(gtx, 15, 22, wt, v.p.Text, 1, s) }))
+	// its words, which go on to the next line where there is no room, as the title does
+	// when nothing is looked for
+	type piece struct {
+		call op.CallOp
+		size image.Point
 	}
-	return row(gtx, layout.Baseline, ch...)
+	draw := func(s string, wt font.Weight) piece {
+		g := gtx
+		g.Constraints = layout.Constraints{Max: image.Pt(1<<20, gtx.Constraints.Max.Y)}
+		rec := op.Record(gtx.Ops)
+		d := v.para(g, 15, 22, wt, v.p.Text, 0, s)
+		return piece{rec.Stop(), d.Size}
+	}
+	gap := draw("n n", wReg).size.X - 2*draw("n", wReg).size.X
+	var out D
+	var x, y, from int
+	for _, word := range strings.SplitAfter(title, " ") {
+		to := from + len(strings.TrimRight(word, " "))
+		var ps []piece
+		w := 0
+		for _, p := range [3][3]int{{from, min(to, at)}, {max(from, at), min(to, end), 1}, {max(from, end), to}} {
+			if p[0] < p[1] {
+				wt := wReg
+				if p[2] == 1 {
+					wt = wBold
+				}
+				ps = append(ps, draw(title[p[0]:p[1]], wt))
+				w += ps[len(ps)-1].size.X
+			}
+		}
+		if x > 0 && x+w > gtx.Constraints.Max.X {
+			x, y = 0, out.Size.Y
+		}
+		for _, p := range ps {
+			func() {
+				defer opOffset(gtx, image.Pt(x, y)).Pop()
+				p.call.Add(gtx.Ops)
+			}()
+			x += p.size.X
+			out.Size = image.Pt(max(out.Size.X, x), max(out.Size.Y, y+p.size.Y))
+		}
+		x += gap
+		from += len(word)
+	}
+	return out
 }
 
 // recordedKeys is a row's keys laid out off screen.

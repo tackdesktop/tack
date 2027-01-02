@@ -70,6 +70,30 @@ func TestThreadsHeaderGroups(t *testing.T) {
 	}
 }
 
+// A title has the lines it needs also while it is looked for and a part of it is bold: it
+// was cut in Portuguese, which is longer.
+func TestKeyboardShortcutTitleWraps(t *testing.T) {
+	app, _ := vaFake(t)
+	v := NewKeyboardShortcuts(&slickHost{app: app, th: theme.New(false)}, func() shortcut.ListOpts { return shortcut.ListOpts{GOOS: "darwin"} })
+	const title = "Open sidebar item in a new window"
+	for _, w := range []int{90, 160, 240, 900} {
+		var whole, parts D
+		e := &vaEnv{size: image.Pt(w, 400)}
+		e.draw = func(gtx layout.Context) {
+			v.frame()
+			gtx.Constraints.Min = image.Point{}
+			v.query = ""
+			whole = v.titleText(gtx, title)
+			v.query = "side"
+			parts = v.titleText(gtx, title)
+		}
+		e.frame()
+		if parts.Size.X > w || parts.Size.Y != whole.Size.Y {
+			t.Errorf("%d wide it takes %v, and %v with a part of it bold", w, whole.Size, parts.Size)
+		}
+	}
+}
+
 // The Keyboard Shortcuts pane: with keyboard_shortcuts_search its search
 // field filters the rows by title and a search with none shows one of
 // Slack's three empty states; without it there is no field and the list

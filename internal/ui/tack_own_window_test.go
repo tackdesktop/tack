@@ -414,6 +414,103 @@ func TestTackOwnWindowFrom(t *testing.T) {
 	}
 }
 
+// ⌘Enter opens what is picked with the keys in a window of its own: a result of the
+// search, a line of the sidebar, a line of the DMs. ⇧⌘W has the last one closed back.
+func TestTackOwnWindowKeys(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
+	a := e.a
+	eng, deploys := ids["engenharia-geral"], ids["deploys"]
+	e.openChannel(eng)
+	e.settle(500 * time.Millisecond)
+	o := takeWindows(t, e, image.Pt(500, 600))
+	routes := func() (out []string) {
+		for _, w := range a.owns {
+			out = append(out, w.place().Route)
+		}
+		return out
+	}
+	enter := func(what, want string) {
+		t.Helper()
+		e.key(key.NameReturn, shortcut.Mod())
+		for range 4 {
+			e.frame()
+		}
+		if got := routes(); len(got) != 1 || got[0] != want {
+			t.Fatalf("%s: the windows are %q, want %q", what, got, want)
+		}
+		if at := a.router.Current(); at.Channel() != eng && at.Page() != "dms" {
+			t.Errorf("%s: the main window went to %q", what, at)
+		}
+		o.both("", 100*time.Millisecond, nil)
+	}
+	shut := func() {
+		t.Helper()
+		o.stroke("W", shortcut.Mod())
+		slackc.LockFrame()
+		for _, w := range slices.Clone(a.owns) {
+			if w.closed {
+				a.ownGone(w)
+			}
+		}
+		slackc.UnlockFrame()
+		if len(a.owns) != 0 {
+			t.Fatal("⌘W doesn't close it")
+		}
+		e.frame()
+	}
+
+	e.key("K", shortcut.Mod())
+	e.settle(300 * time.Millisecond)
+	e.typeText("deploys")
+	e.settle(500 * time.Millisecond)
+	e.key(key.NameDownArrow, 0)
+	e.settle(100 * time.Millisecond)
+	enter("the search", "c/"+deploys)
+	if a.overlayOpen() {
+		t.Error("the search stays open")
+	}
+	shut()
+
+	e.key("W", shortcut.Mod()|key.ModShift)
+	e.settle(100 * time.Millisecond)
+	if got := routes(); len(got) != 1 || got[0] != "c/"+deploys {
+		t.Fatalf("the last one closed: %q", got)
+	}
+	o.both("", 100*time.Millisecond, nil)
+	shut()
+	a.ownShut = nil
+	e.key("W", shortcut.Mod()|key.ModShift)
+	e.settle(100 * time.Millisecond)
+	if len(a.owns) != 0 {
+		t.Error("a window out of nowhere")
+	}
+
+	e.toSection(t, secSidebar)
+	e.settle(100 * time.Millisecond)
+	k := &a.sidebar.kb
+	for range 60 {
+		if r := a.sidebar.rowAtPos(a.sidebar.sbPos(k.key)); r != nil && r.kind == sbConv && r.key == deploys {
+			break
+		}
+		e.key(key.NameUpArrow, 0) // from the one that is open, which is under it
+		e.frame()
+		e.frame()
+	}
+	enter("the sidebar", "c/"+deploys)
+	shut()
+
+	a.Navigate("dms")
+	e.settle(800 * time.Millisecond)
+	e.toSection(t, secSidebar)
+	e.key(key.NameDownArrow, 0)
+	e.settle(100 * time.Millisecond)
+	e.key(key.NameReturn, shortcut.Mod())
+	e.settle(100 * time.Millisecond)
+	if got := routes(); len(got) != 1 || !strings.HasPrefix(got[0], "c/") || a.router.Current().Page() != "dms" {
+		t.Errorf("the DMs: the windows are %q, and the main one is at %q", got, a.router.Current())
+	}
+}
+
 // A thread has a window to itself, dark as the rest, and a window left alone draws
 // nothing.
 func TestTackOwnWindowThread(t *testing.T) {

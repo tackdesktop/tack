@@ -476,6 +476,7 @@ type App struct {
 	ownLive atomic.Pointer[[]*ownWindow]
 	// ownsGoing: the app is closing them itself (keepOwnWindows)
 	ownsGoing bool
+	ownShut   []shutWindow // the ones somebody closed, the last one last (own_window_kept.go)
 
 	split       splitState // Slack's split view (split.go)
 	pane        string     // the view container being drawn or acted on: "" main, paneSplit
