@@ -382,10 +382,10 @@ func (a *App) focusAfterClose(was secKind) {
 // key (only with the key focus in the pane).
 func (a *App) threadEsc() bool {
 	s := &a.secondary
-	if s.kind != secThread || !s.open() || !s.keyFocus {
-		return false
+	if !s.open() || s.kind != secThread && !s.alone || !s.keyFocus && !s.alone {
+		return false // with the pane in the conversation's place there is nothing else to read
 	}
-	if c := a.convos[s.channel+"/"+s.ts]; c != nil {
+	if c := a.convos[s.channel+"/"+s.ts]; c != nil && s.kind == secThread {
 		if e, ok := c.list.(interface{ Esc() bool }); ok && e.Esc() {
 			return true
 		}

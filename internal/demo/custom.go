@@ -138,6 +138,9 @@ type Upload struct {
 	Name, Subtype string
 	Data          []byte
 	Width, Height int
+	// Own, when set, is a file the service has already, of a message it was to send: there is
+	// no Data of it here, and it isn't sent again.
+	Own *slack.File
 }
 
 // Remote is a service that keeps the conversations. An error refuses the
@@ -168,12 +171,13 @@ type FileTaker interface {
 	TakeFile(ch, ts string, f slack.File) error
 }
 
-// remote is the service to ask before a write, nil when there is none.
 // FilesEditor is a Remote that can change a message of the viewer's with its files.
 type FilesEditor interface {
-	// EditFiles leaves the message with m's text and these files, in this order, and
-	// returns them as they are then.
-	EditFiles(ch, ts string, m slack.Message, files []EditedFile) ([]slack.File, error)
+	// EditFiles leaves the message with these files, in this order, and returns them as
+	// they are then. had are those the viewer saw: another one stays. text is what the
+	// message says, which is asked for once the new files are there: the viewer may have
+	// changed it again meanwhile.
+	EditFiles(ch, ts string, text func() slack.Message, files []EditedFile, had []slack.File) ([]slack.File, error)
 }
 
 // EditedFile is a file of a changed message: one it had, or a new one.
@@ -182,6 +186,52 @@ type EditedFile struct {
 	New *Upload
 }
 
+// edition is a change of a message: on its way, or taken by the service while one that began
+// before it still is.
+type edition struct {
+	m  slack.Message
+	on bool
+}
+
+// edit begins a change of a message of the viewer's to m. Files take their time to arrive, and
+// the text may be changed again before they do: says is what the viewer wrote last, for what
+// is sent. end is told whether the service took it, and returns what the message says then.
+func (w *World) edit(ch, ts string, m slack.Message) (says func() slack.Message, end func(ok bool) slack.Message) {
+	key, e := ch+"/"+ts, &edition{m: m, on: true}
+	w.mu.Lock()
+	if w.editions == nil {
+		w.editions = map[string][]*edition{}
+	}
+	w.editions[key] = append(w.editions[key], e)
+	w.mu.Unlock()
+	says = func() slack.Message {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if all := w.editions[key]; len(all) > 0 {
+			e.m = all[len(all)-1].m
+		}
+		return e.m
+	}
+	return says, func(ok bool) (now slack.Message) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		e.on, now = false, e.m
+		if !ok {
+			w.editions[key] = slices.DeleteFunc(w.editions[key], func(o *edition) bool { return o == e })
+		}
+		for _, o := range w.editions[key][slices.Index(w.editions[key], e)+1:] {
+			if !o.on { // it got there before this one ended
+				now = o.m
+			}
+		}
+		if !slices.ContainsFunc(w.editions[key], func(o *edition) bool { return o.on }) {
+			delete(w.editions, key)
+		}
+		return now
+	}
+}
+
+// remote is the service to ask before a write, nil when there is none.
 func (w *World) remote() Remote {
 	if w.custom == nil {
 		return nil
@@ -210,8 +260,9 @@ func (w *World) unpreview(l Linker, f url.Values) any {
 }
 
 // updateFiles is chat.update with file_ids: old, a message of the viewer's, with these files
-// in its place, some of them just uploaded.
-func (w *World) updateFiles(ch string, old slack.Message, m slack.Message, ids string) any {
+// in its place, some of them just uploaded. seen are those the viewer saw in it, nil for all
+// it has.
+func (w *World) updateFiles(ch string, old slack.Message, m slack.Message, ids string, seen []string) any {
 	r := w.remote()
 	e, ok := r.(FilesEditor)
 	if !ok && r != nil {
@@ -219,12 +270,19 @@ func (w *World) updateFiles(ch string, old slack.Message, m slack.Message, ids s
 	}
 	var files []EditedFile
 	var fresh []string
+	had := old.Files
+	if seen != nil {
+		had = slices.DeleteFunc(slices.Clone(had), func(f slack.File) bool { return !slices.Contains(seen, f.ID) })
+	}
 	for _, id := range strings.Split(ids, ",") {
 		if id == "" {
 			continue
 		}
 		if i := slices.IndexFunc(old.Files, func(x slack.File) bool { return x.ID == id }); i >= 0 {
 			files = append(files, EditedFile{Own: old.Files[i]})
+			continue
+		}
+		if slices.Contains(seen, id) { // it left the message on another device
 			continue
 		}
 		if r == nil { // nobody to take it: it stays where it is
@@ -244,16 +302,19 @@ func (w *World) updateFiles(ch string, old slack.Message, m slack.Message, ids s
 	if len(files) == 0 && strings.TrimSpace(m.Text) == "" && len(m.Blocks) == 0 {
 		return failMap("no_text")
 	}
+	says, end := w.edit(ch, old.TS, m)
 	var stored []slack.File
 	if r == nil {
 		for _, f := range files {
 			stored = append(stored, f.Own)
 		}
-	} else if s, err := e.EditFiles(ch, old.TS, m, files); err == nil {
+	} else if s, err := e.EditFiles(ch, old.TS, says, files, had); err == nil {
 		stored = s
 	} else {
+		end(false)
 		return failMap("cant_update_message")
 	}
+	m = end(true)
 	for _, id := range fresh {
 		w.fs.Forget(id)
 	}
@@ -1247,6 +1308,10 @@ func (w *World) uploads(ids []string) (files []Upload, ok bool) {
 		up, ok := w.fs.File(id)
 		if !ok {
 			return nil, false
+		}
+		if up.Kept != nil {
+			files = append(files, Upload{Name: up.Kept.Name, Own: up.Kept})
+			continue
 		}
 		data := up.Data()
 		if len(data) == 0 && up.Size > 0 { // kept for another run, and no longer there

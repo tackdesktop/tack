@@ -121,6 +121,18 @@ func TestCardColumns(t *testing.T) {
 	if got := cellsOf(t, bs[0]); got[0] != "a | c | e" || got[1] != "b | d | f" {
 		t.Errorf("three columns are %q", got)
 	}
+	a, bs = cardOf(t, set(col("Painel", "Time"), col("[abrir](https://x.example/p?a=1&b=2)", "P&D **já**")))
+	if len(a.Fields) != 2 || a.Fields[0].Value != "<https://x.example/p?a=1&amp;b=2|abrir>" || a.Fields[1].Value != "P&amp;D *já*" {
+		t.Errorf("marks in names and values are %+v", a.Fields)
+	}
+	_, bs = cardOf(t, `{"type":"ColumnSet","selectAction":{"type":"Action.OpenUrl","title":"Abrir","url":"https://x.example/abc"},"columns":[`+col("a", "b")+`,`+col("c", "d")+`]}`)
+	if raw, _ := json.Marshal(bs); !strings.Contains(string(raw), "https://x.example/abc") || !strings.Contains(string(raw), `"fields"`) {
+		t.Errorf("what the columns open isn't in %s", raw)
+	}
+	_, bs = cardOf(t, `{"type":"Table","rows":[{"type":"TableRow","cells":[{"type":"TableCell","items":[`+set(col("Erros", "Avisos"), col("12", "3"))+`]},{"type":"TableCell","items":[{"type":"TextBlock","text":"busca"}]}]}]}`)
+	if got := cellsOf(t, bs[0]); !strings.Contains(got[0], "Erros 12") || !strings.Contains(got[0], "Avisos 3") || !strings.Contains(got[0], "busca") {
+		t.Errorf("columns in a cell are %q", got)
+	}
 	for name, s := range map[string]string{
 		"one line":  set(col("x"), col("y")),
 		"uneven":    set(col("x", "y"), col("z")),

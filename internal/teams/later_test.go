@@ -239,3 +239,104 @@ func TestScheduledElsewhere(t *testing.T) {
 		t.Errorf("one scheduled here: %+v", ds)
 	}
 }
+
+// A message scheduled with a document and a picture on another device, or before Tack was
+// opened again, keeps them when its time or its text is changed here, and when it is sent now.
+func TestScheduledFilesElsewhere(t *testing.T) {
+	soon := plansSoon
+	plansSoon = 20 * time.Millisecond
+	t.Cleanup(func() { plansSoon = soon })
+	b, p, call := serveRemoteAs(t, true)
+	at := time.Now().Add(time.Hour).Truncate(time.Second)
+	const picture = "https://eu-api.asm.skype.com/v1/objects/0-eu-a/views/imgo"
+	var mu sync.Mutex
+	files, text, told := []string{"contrato.docx"}, "segue o contrato", ""
+	plan := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		var docs []obj
+		for _, f := range files {
+			docs = append(docs, obj{"fileName": f, "fileInfo": obj{"fileUrl": "https://contoso-my.sharepoint.com/personal/a/" + f}})
+		}
+		list, _ := json.Marshal(docs)
+		raw, _ := json.Marshal(obj{"drafts": []any{obj{"id": "d77", "clientmessageid": "77", "draftType": "ScheduledDraft", "innerThreadId": chatID,
+			"content":      `<p>` + text + `</p><p><img src="` + picture + `" itemtype="http://schema.skype.com/AMSImage"></p>`,
+			"draftDetails": obj{"sendAt": strconv.FormatInt(at.UnixMilli(), 10)}, "properties": obj{"files": string(list)}}}})
+		return string(raw)
+	}
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		switch {
+		case strings.Contains(u, "/v1/users/ME/drafts") && method == "GET":
+			return 200, plan()
+		case strings.Contains(u, "/v1/users/ME/drafts") && method == "PUT", strings.HasSuffix(u, "/messages") && method == "POST":
+			mu.Lock()
+			told = body
+			mu.Unlock()
+			if method == "POST" {
+				return 201, `{"OriginalArrivalTime":1700000009000}`
+			}
+			return 200, "null"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	tell := func() { b.pushed(`{"channel":"event","eventKind":"drafts_changed","resourceType":"UpdateDraft"}`) }
+	kept := b.sess.FS.KeptDrafts
+	tell()
+	eventually(t, "it never came", func() bool { return len(kept()) == 1 })
+	d := kept()[0]
+	if len(d.FileIDs) != 2 {
+		t.Fatalf("it has the files %v", d.FileIDs)
+	}
+	has := func(what string, want ...string) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, w := range want {
+			if !strings.Contains(told, w) {
+				t.Errorf("%s, Teams is told %s, without %s", what, told, w)
+			}
+		}
+	}
+	change := func(blocks string, ids []string, more time.Duration) map[string]any {
+		raw, _ := json.Marshal(ids)
+		return call("drafts.update", "draft_id", d.ID, "blocks", blocks, "destinations", string(d.Destinations), "file_ids", string(raw), "date_scheduled", strconv.FormatInt(at.Add(more).Unix(), 10))
+	}
+	if r := change(string(d.Blocks), d.FileIDs, time.Hour); r["ok"] != true {
+		t.Fatal(r)
+	}
+	has("its time changed", "contrato.docx", picture, "segue o contrato")
+	other := `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"outro texto"}]}]}]`
+	if r := change(other, d.FileIDs[:1], time.Hour); r["ok"] != true {
+		t.Fatal(r)
+	}
+	has("its text changed and the document taken out", "outro texto", picture)
+	if strings.Contains(told, "contrato.docx") {
+		t.Errorf("the document is still there: %s", told)
+	}
+
+	seen := func() string {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.booked[d.ID].content
+	}
+	tell()
+	eventually(t, "what was changed here was never seen there", func() bool { return seen() != "" })
+	mu.Lock()
+	files, text = []string{"contrato.docx", "anexo.docx"}, "agora com o anexo"
+	mu.Unlock()
+	tell()
+	eventually(t, "what it gained on the phone never came", func() bool { return len(kept()) == 1 && len(kept()[0].FileIDs) == 3 })
+	d = kept()[0]
+	if r := change(string(d.Blocks), d.FileIDs, 2*time.Hour); r["ok"] != true {
+		t.Fatal(r)
+	}
+	has("its time changed again", "contrato.docx", "anexo.docx", picture, "agora com o anexo")
+
+	dm, _ := b.idOf(chatID)
+	if r := call("files.share", "files", strings.Join(d.FileIDs, ","), "channel", dm, "blocks", string(d.Blocks)); r["ok"] != true {
+		t.Fatal(r)
+	}
+	has("sent now", "contrato.docx", "anexo.docx", picture, "agora com o anexo")
+}

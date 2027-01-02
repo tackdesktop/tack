@@ -778,7 +778,8 @@ func filesOf(m rawMessage) []slack.File {
 	}
 	inner(m.Properties["files"], &list)
 	var out []slack.File
-	for i, f := range list {
+	alike := map[string]int{}
+	for _, f := range list {
 		link := f.Info.ShareURL
 		for _, l := range []string{f.Info.FileURL, f.ObjectURL} {
 			if link == "" {
@@ -789,7 +790,12 @@ func filesOf(m rawMessage) []slack.File {
 			continue
 		}
 		kind := strings.ToLower(orDefault(f.Type, strings.TrimPrefix(path.Ext(f.FileName), ".")))
-		file := slack.File{ID: slackID("F", m.ID+strconv.Itoa(i)+f.ID), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: docType(kind),
+		// the same one whatever its place, as another may leave before it
+		key := m.ID + orDefault(f.ID, link) + f.FileName
+		if alike[key]++; alike[key] > 1 {
+			key += " " + strconv.Itoa(alike[key])
+		}
+		file := slack.File{ID: slackID("F", key), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: docType(kind),
 			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link}
 		playable(&file)
 		if at := f.Look.URL; allowedMedia(at) || strings.HasPrefix(at, "data:image/") && len(at) < 1<<20 { // Teams' copy, for inline

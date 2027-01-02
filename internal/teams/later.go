@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"math/big"
 	"net/url"
 	"regexp"
@@ -102,6 +103,9 @@ func sumOf(conv string, files []demo.Upload) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%q", conv)
 	for _, f := range files {
+		if f.Own != nil {
+			fmt.Fprintf(h, "%q", f.Own.ID)
+		}
 		fmt.Fprintf(h, "%q %d ", f.Name, len(f.Data))
 		h.Write(f.Data)
 	}
@@ -119,9 +123,13 @@ type rawDraft struct {
 	} `json:"draftDetails"`
 	Properties struct {
 		Mentions   string          `json:"mentions"`
+		Files      json.RawMessage `json:"files"`
 		DeleteTime json.RawMessage `json:"deletetime"`
 	} `json:"properties"`
 }
+
+// says is all there is of it, to tell whether it changed.
+func (d rawDraft) says() string { return d.Content + string(d.Properties.Files) }
 
 func (d rawDraft) live() bool {
 	gone := string(d.Properties.DeleteTime)
@@ -168,7 +176,11 @@ func (b *Bridge) Schedule(draft, ch, thread string, m slack.Message, files []dem
 	}
 	defer b.rebooking()()
 	content, ms := b.toTeamsIn(ch, m.Blocks, m.Text)
-	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Minute) // files take their time
+	size := 0
+	for _, f := range files {
+		size += len(f.Data)
+	}
+	ctx, cancel := b.sending(size)
 	defer cancel()
 	conv, err := b.born(ctx, ch, conv)
 	if err != nil {
@@ -351,12 +363,12 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			gone = append(gone, draft)
 			delete(b.booked, draft)
 		case k.content == "" || k.id == "":
-			k.id, k.content = d.ID, d.Content
+			k.id, k.content = d.ID, d.says()
 			if moved(k.at, d) {
 				other[draft] = d
 			}
 			b.booked[draft] = k
-		case k.content != d.Content || moved(k.at, d):
+		case k.content != d.says() || moved(k.at, d):
 			other[draft] = d
 		}
 	}
@@ -373,17 +385,22 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			return
 		}
 		was := k
-		k.content, k.at = d.Content, time.UnixMilli(int64(d.Details.SendAt))
+		k.content, k.at = d.says(), time.UnixMilli(int64(d.Details.SendAt))
 		b.booked[draft] = k
 		b.mu.Unlock()
 		b.lookAfter(draft, k)
-		var blocks json.RawMessage
-		if was.content != d.Content && k.pics+k.docs == "" { // of one with files here, its text alone would lose them
+		if was.content != d.says() && (k.docs == "" || len(d.Properties.Files) > 0) {
 			if m, ok := b.worded(d); ok {
-				blocks = m.Blocks
+				conv, _, _ := strings.Cut(d.Thread, ";messageid=")
+				b.mu.Lock()
+				k.sum, k.pics, k.docs = b.itsFiles(conv, m.Files)
+				b.booked[draft] = k
+				b.mu.Unlock()
+				b.sess.World.ChangeScheduled(draft, &m, k.at)
+				continue
 			}
 		}
-		b.sess.World.ChangeScheduled(draft, blocks, k.at)
+		b.sess.World.ChangeScheduled(draft, nil, k.at)
 	}
 	for client, d := range there {
 		conv, root, _ := strings.Cut(d.Thread, ";messageid=")
@@ -400,8 +417,28 @@ func (b *Bridge) syncScheduled(ctx context.Context) {
 			thread, _ = slackTS(root)
 		}
 		at := time.UnixMilli(int64(d.Details.SendAt))
-		b.book(b.sess.World.AddScheduled(ch, thread, m, at), booked{id: d.ID, client: client, at: at, content: d.Content})
+		k := booked{id: d.ID, client: client, at: at, content: d.says()}
+		b.mu.Lock()
+		k.sum, k.pics, k.docs = b.itsFiles(conv, m.Files)
+		b.mu.Unlock()
+		b.book(b.sess.World.AddScheduled(ch, thread, m, at), k)
 	}
+}
+
+// sentFile is what a message in Teams says of a file of its own: a picture at the end of the
+// text, or a document in the list of them.
+type sentFile struct{ picture, document string }
+
+// itsFiles is what a scheduled message with these files says of them, and their sum, so that
+// a change of its time or of its text leaves them where they are. With b.mu held.
+func (b *Bridge) itsFiles(conv string, files []slack.File) (sum, pics, docs string) {
+	var ups []demo.Upload
+	for _, f := range files {
+		ups = append(ups, demo.Upload{Name: f.Name, Own: &f})
+		own := b.sentOn[f.ID]
+		pics, docs = pics+own.picture, joinFiles(docs, own.document)
+	}
+	return sumOf(conv, ups), pics, docs
 }
 
 // moved reports whether d goes at another time than at, which here is in seconds.
@@ -409,10 +446,36 @@ func moved(at time.Time, d rawDraft) bool {
 	return at.Unix() != int64(d.Details.SendAt)/1000
 }
 
-// worded is what d says, as the message it will be.
+// worded is what d says, as the message it will be, with its files.
 func (b *Bridge) worded(d rawDraft) (slack.Message, bool) {
 	m, ok, err := b.message(Message{ID: strconv.FormatInt(time.Now().UnixMilli(), 10), From: b.tenant.Self, MessageType: "RichText/Html", Content: d.Content, Properties: Properties{Mentions: d.Properties.Mentions}})
-	return m, ok && err == nil
+	if !ok || err != nil {
+		return m, false
+	}
+	id, own := "later"+string(d.Client), map[string]sentFile{}
+	m.Files = nil
+	_, pictures := partsOf(rawMessage{MessageType: "RichText/Html", Content: d.Content})
+	for _, n := range pictures {
+		p := "<p>" + outer(n) + "</p>"
+		for _, f := range b.pictures(id, p) {
+			m.Files, own[f.ID] = append(m.Files, f), sentFile{picture: p}
+		}
+	}
+	var list []json.RawMessage
+	inner(d.Properties.Files, &list)
+	for _, one := range list {
+		raw, _ := json.Marshal([]json.RawMessage{one})
+		for _, f := range filesOf(rawMessage{ID: id, Properties: map[string]json.RawMessage{"files": raw}}) {
+			m.Files, own[f.ID] = append(m.Files, f), sentFile{document: string(raw)}
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.sentOn == nil {
+		b.sentOn = map[string]sentFile{}
+	}
+	maps.Copy(b.sentOn, own)
+	return m, true
 }
 
 // ---- saved ----

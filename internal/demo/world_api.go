@@ -1399,13 +1399,20 @@ func (w *World) update(f url.Values) any {
 		blocks = json.RawMessage(b)
 	}
 	if f.Has("file_ids") {
-		return w.updateFiles(ch, old, slack.Message{Text: text, Blocks: blocks}, f.Get("file_ids"))
+		var seen []string
+		if f.Has(slack.SeenFiles) {
+			seen = strings.Split(f.Get(slack.SeenFiles), ",")
+		}
+		return w.updateFiles(ch, old, slack.Message{Text: text, Blocks: blocks}, f.Get("file_ids"), seen)
 	}
 	if w.custom != nil && (f.Has("reply_broadcast") || strings.TrimSpace(text) == "" && len(blocks) == 0 && len(old.Files) == 0) {
 		return failMap("cant_update_message") // no new text in it: saving that would blank the message
 	}
 	if r := w.remote(); r != nil {
-		if err := r.Edit(ch, ts, slack.Message{Text: text, Blocks: blocks}); err != nil {
+		_, end := w.edit(ch, ts, slack.Message{Text: text, Blocks: blocks})
+		err := r.Edit(ch, ts, slack.Message{Text: text, Blocks: blocks})
+		end(err == nil)
+		if err != nil {
 			return failMap("cant_update_message")
 		}
 	}

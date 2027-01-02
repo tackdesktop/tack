@@ -100,8 +100,9 @@ type fakePage struct {
 	// media is the service that takes clips
 	media func(method, at string, headers map[string]string, body []byte) (status int, answer string)
 	// docs is the pieces of the documents that were sent, as "from/total", and their bytes
-	docs  []string
-	doced []byte
+	docs    []string
+	doced   []byte
+	docName string // what the drive calls a document, "Video.mp4" unless set
 	// stored is the pictures sent to the service of media, which answers with storing
 	stored  []storedPicture
 	storing int
@@ -166,7 +167,8 @@ func (p *fakePage) takes(expr string, out any) (error, bool) {
 		p.doced = append(p.doced, body...)
 		answer := "null"
 		if a.From+len(body) == a.Total {
-			answer = `{"id":"01DOC","name":"Video.mp4","webDavUrl":"https://contoso-my.sharepoint.com/personal/a/Video.mp4","eTag":"\"{0A0A0A0A-0000-0000-0000-000000000001},1\"","parentReference":{"driveId":"b!d"}}`
+			name := orDefault(p.docName, "Video.mp4")
+			answer = `{"id":"01DOC","name":"` + name + `","webDavUrl":"https://contoso-my.sharepoint.com/personal/a/` + name + `","eTag":"\"{0A0A0A0A-0000-0000-0000-000000000001},1\"","parentReference":{"driveId":"b!d"}}`
 		}
 		return json.Unmarshal([]byte(`{"results":[{"status":200,"body":`+answer+`}]}`), out), true
 	}

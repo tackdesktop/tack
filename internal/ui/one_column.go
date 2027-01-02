@@ -75,6 +75,14 @@ func (a *App) keyboardToTheColumn() {
 	}
 }
 
+// ListChose is for a page whose own list has what was picked show beside it, with no
+// navigation (the DMs, Activity): the pane that has the conversation's place closes.
+func (a *App) ListChose() {
+	if a.secondary.alone {
+		a.secondary = secondaryState{width: a.secondary.width}
+	}
+}
+
 // showWhatItWentTo closes the pane that has the conversation's place as the window goes to r.
 func (a *App) showWhatItWentTo(r Route) {
 	if a.secondary.alone && r.Thread() == "" {

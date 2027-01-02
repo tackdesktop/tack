@@ -136,6 +136,7 @@ type Composer struct {
 
 	// editFiles0 is an edit's initialFileIds (the message's files)
 	editFiles0 []string
+	wFocus     func() // Focus
 
 	// field is Block Kit's rich_text_input hosting this composer (NewField)
 	field *FieldOpts
@@ -454,7 +455,7 @@ func (c *Composer) init() {
 	} else {
 		c.att = newAttachments(c.h)
 	}
-	c.att.toField = c.Focus
+	c.wFocus = c.Focus
 	typingHub(c.h.Core()).addHost(c.h) // listen for typing events
 	c.initIDs()
 	c.one = &oneDraft{}
@@ -630,6 +631,7 @@ func (c *Composer) Layout(gtx layout.Context) layout.Dimensions {
 	c.pane = slackc.CurrentPane()
 	c.maybeRestoreServerDraft()
 	c.adoptBack()
+	c.att.toField = c.wFocus // another field may have had these files
 	c.att.escapeDrag(gtx)
 	syncHooks()
 	th := c.h.Theme()
@@ -1484,10 +1486,8 @@ func (c *Composer) schedule(t time.Time) {
 	broadcast := c.broadcast && ts != ""
 	o.quote, o.gifs, o.table = c.takeQuote(), c.att.takeGifs(), c.att.takeTable()
 	files := c.att.takeForSend()
-	back := func() {
-		c.restoreSend(o)
-		c.later(func() { c.keeper().att.putBack(files.chips) })
-	}
+	as := core.DraftOpts{Channel: ch, ThreadTS: ts, Broadcast: broadcast}
+	back := func() { c.notScheduled(o, files.chips, as, "") }
 	c.clearAfterSend()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), api.a.ShareLimit())
@@ -1518,8 +1518,12 @@ func (c *Composer) schedule(t time.Time) {
 		}
 		blocks, atts := c.withTable(o.table, blocks, gifAttachments(o.gifs, gifPickerOn(api.a)))
 		ids, err := files.uploaded(ctx, api)
+		left := ""
 		if err == nil {
-			_, err = api.scheduleMessage(ctx, ch, ts, text, blocks, atts, ids, broadcast, t.Unix())
+			as.Text, as.Blocks, as.Attachments, as.FileIDs = text, blocks, atts, ids
+			var m core.ScheduledMessage
+			m, err = api.scheduleMessage(ctx, ch, ts, text, blocks, atts, ids, broadcast, t.Unix())
+			left = m.ID
 		}
 		if err == nil {
 			c.later(func() { c.att.dropPreviews(files.chips...) })
@@ -1527,10 +1531,57 @@ func (c *Composer) schedule(t time.Time) {
 			// scheduleSendMessage's failure: a local ephemeral
 			// (scheduleSendError); the message stays a draft
 			api.localEphemeral(ch, ts, scheduleFailedText)
-			back()
+			c.notScheduled(o, files.chips, as, left)
 		}
 		// success says nothing: Slack's context bar shows the schedule
 	}()
+}
+
+// notScheduled puts o, which wasn't scheduled, back in the field with its files. With
+// something else there by now it stays a draft: left, that the try made, or as. On any
+// goroutine.
+func (c *Composer) notScheduled(o *outgoing, chips []*attChip, as core.DraftOpts, left string) {
+	api := c.api
+	drop := func() {
+		if left != "" {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			_ = api.deleteDraft(ctx, left)
+		}
+	}
+	c.later(func() {
+		c := c.keeper()
+		if c.ed.Empty() && c.att.Len() == 0 && c.att.extras() == 0 {
+			c.restoreNow(o.before(), o.rest)
+			c.att.putBack(chips)
+			go drop()
+			return
+		}
+		if left != "" {
+			return
+		}
+		go func() {
+			if len(as.FileIDs) == len(chips) && (len(as.Blocks) > 0 || len(chips) > 0) {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				if _, err := api.saveDraft(ctx, as); err == nil {
+					c.later(func() { c.att.dropPreviews(chips...) })
+					return
+				}
+			}
+			c.later(func() { // nowhere else to keep it: ahead of what is there
+				c := c.keeper()
+				d := o.before().Clone()
+				if !d.Empty() && !c.ed.Empty() {
+					d.Insert(d.Len(), "\n", Attr{})
+				}
+				d.InsertDoc(d.Len(), c.ed.Doc())
+				c.ed.SetDoc(d)
+				c.written(o.rest)
+				c.att.putBack(chips)
+			})
+		}()
+	})
 }
 
 // ---- sending ----
@@ -2266,27 +2317,32 @@ func (c *Composer) restore(d *Doc) { c.restoreWith(d, nil) }
 // restoreSend puts an unsent message back with its GIFs, if the user
 // hasn't typed since: the GIFs went back into a composer the user had
 // typed a new message in, and went out with it.
-func (c *Composer) restoreSend(o *outgoing) {
-	d := o.doc
+func (c *Composer) restoreSend(o *outgoing) { c.restoreWith(o.before(), o.rest) }
+
+// before is the field's text as it was when o left it (P.setContents(O)).
+func (o *outgoing) before() *Doc {
 	if o.orig != nil {
-		d = o.orig // P.setContents(O): the input as it was
+		return o.orig
 	}
-	c.restoreWith(d, func(c *Composer) {
-		c.att.putBackGifs(o.gifs)
-		if o.table != nil && c.att.draftTable() == nil {
-			c.att.setTable(o.table)
+	return o.doc
+}
+
+// rest puts back in c what o had besides its text.
+func (o *outgoing) rest(c *Composer) {
+	c.att.putBackGifs(o.gifs)
+	if o.table != nil && c.att.draftTable() == nil {
+		c.att.setTable(o.table)
+	}
+	if c.one.quote == nil {
+		c.one.quote = o.quoting
+	}
+	if o.cid != "" {
+		c.putBack(o)
+	} else if o.was != nil { // it didn't get to be sent
+		if c.one.back, c.one.had = o.was, o.wasHad; o.was.arrived {
+			c.takeBack(o.was)
 		}
-		if c.one.quote == nil {
-			c.one.quote = o.quoting
-		}
-		if o.cid != "" {
-			c.putBack(o)
-		} else if o.was != nil { // it didn't get to be sent
-			if c.one.back, c.one.had = o.was, o.wasHad; o.was.arrived {
-				c.takeBack(o.was)
-			}
-		}
-	})
+	}
 }
 
 // putBack notes that o, which failed, is in the field as it was written.
@@ -2388,19 +2444,26 @@ func (c *Composer) takeBack(o *outgoing) {
 // restoreWith is restore, running also (UI goroutine) once the message
 // is back, with the field it is back in (keeper).
 func (c *Composer) restoreWith(d *Doc, also func(c *Composer)) {
-	c.later(func() {
-		c := c.keeper()
-		if c.ed.Empty() {
-			c.ed.SetDoc(d)
-			c.lastVer = c.ed.Version()
-			if also != nil {
-				also(c)
-			}
-			c.saveDraft()
-			c.touched = true
-			c.syncDraftSoon() // sending it ended the draft it was
-		}
-	})
+	c.later(func() { c.keeper().restoreNow(d, also) })
+}
+
+// restoreNow is restoreWith on the UI goroutine.
+func (c *Composer) restoreNow(d *Doc, also func(c *Composer)) {
+	if c.ed.Empty() {
+		c.ed.SetDoc(d)
+		c.written(also)
+	}
+}
+
+// written is the end of a change of the field's text that the viewer didn't type.
+func (c *Composer) written(also func(c *Composer)) {
+	c.lastVer = c.ed.Version()
+	if also != nil {
+		also(c)
+	}
+	c.saveDraft()
+	c.touched = true
+	c.syncDraftSoon() // sending it ended the draft it was
 }
 
 // later runs f on the UI goroutine at the next composer Layout, whichever window that is
@@ -2473,7 +2536,7 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 	m := c.edit
 	text, blocks := doc.Mrkdwn(), withKeptBlocks(doc.RichTextBlocks(), m.Blocks)
 	files, chips := c.att.takeForEdit()
-	was := c.ed.Doc().Clone()
+	was, seen := c.ed.Doc().Clone(), c.editFiles0
 	save, api := c.SaveEdit, c.api
 	go func() {
 		limit := 10 * time.Minute
@@ -2483,6 +2546,7 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		ids, err := editUploads(ctx, api, files)
+		ctx = core.FilesSeen(ctx, seen)
 		if err == nil {
 			if save != nil {
 				err = save(ctx, m.Channel, m.TS, text, blocks, ids)

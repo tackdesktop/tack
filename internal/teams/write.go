@@ -417,28 +417,15 @@ func (b *Bridge) Edit(ch, ts string, m slack.Message) error {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
-	_, err := b.sendAgain(ctx, ch, conv, ts, m, nil)
+	_, err := b.sendAgain(ctx, ch, conv, ts, func() slack.Message { return m }, nil)
 	return logged(err)
 }
 
-// sendAgain sends a message of the viewer's again with m's text, and with the files that
+// sendAgain sends a message of the viewer's again with this text, and with the files that
 // files leaves it (nil: all it has). It returns the message as it is then.
-func (b *Bridge) sendAgain(ctx context.Context, ch, conv, ts string, m slack.Message, files *refiling) (rawMessage, error) {
-	content, ms := toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
-	if content == "<p></p>" { // only its files are left
-		content = ""
-	}
+func (b *Bridge) sendAgain(ctx context.Context, ch, conv, ts string, text func() slack.Message, files *refiling) (rawMessage, error) {
 	defer b.rewriting(conv, ts)()
-	// as it is there now: what this can't show would be lost otherwise
-	old, err := b.remote.one(ctx, conv, teamsID(ts))
-	if err != nil {
-		return old, err
-	}
-	was := ""
-	if shown, ok := b.sess.World.Message(ch, ts); ok {
-		was, _ = toTeams(shown.Blocks, shown.Text, b.whoIn(ch), b.emojiHTML)
-	}
-	content, props, err := editedWith(old, was, content, files)
+	old, content, ms, props, err := b.asEdited(ctx, ch, conv, ts, text(), files)
 	if err != nil {
 		return old, err
 	}
@@ -453,6 +440,24 @@ func (b *Bridge) sendAgain(ctx context.Context, ch, conv, ts string, m slack.Mes
 		old.Properties["files"], _ = json.Marshal(docs)
 	}
 	return old, nil
+}
+
+// asEdited is what to send so that a message says m, and the message as it is in Teams now:
+// what this can't show would be lost otherwise.
+func (b *Bridge) asEdited(ctx context.Context, ch, conv, ts string, m slack.Message, files *refiling) (old rawMessage, content string, ms []Mention, props obj, err error) {
+	content, ms = toTeams(m.Blocks, m.Text, b.whoIn(ch), b.emojiHTML)
+	if content == "<p></p>" { // only its files are left
+		content = ""
+	}
+	if old, err = b.remote.one(ctx, conv, teamsID(ts)); err != nil {
+		return
+	}
+	was := ""
+	if shown, ok := b.sess.World.Message(ch, ts); ok {
+		was, _ = toTeams(shown.Blocks, shown.Text, b.whoIn(ch), b.emojiHTML)
+	}
+	content, props, err = editedWith(old, was, content, files)
+	return
 }
 
 func (b *Bridge) Delete(ch, ts string) error {

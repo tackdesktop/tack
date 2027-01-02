@@ -355,7 +355,12 @@ func (a *App) SaveDraft(ctx context.Context, o DraftOpts) (Draft, error) {
 	return a.saveDraft(ctx, o, o.DateScheduled)
 }
 
+// saveDraft returns, with an error, the draft it made when only the rest was refused: its id
+// alone.
 func (a *App) saveDraft(ctx context.Context, o DraftOpts, scheduleAt int64) (Draft, error) {
+	if scheduleAt > 0 && len(o.FileIDs) > 0 { // they go to the service now
+		ctx = a.sharing(ctx)
+	}
 	if o.Channel == "" && len(o.Users) == 0 && !o.NoDestination {
 		return Draft{}, errors.New("core: draft needs a channel or users")
 	}
@@ -407,6 +412,9 @@ func (a *App) saveDraft(ctx context.Context, o DraftOpts, scheduleAt int64) (Dra
 		p.Set("is_from_composer", "true")
 	}
 	if err := a.C.Call(ctx, "drafts.update", p, &res); err != nil {
+		if o.ID == "" {
+			return Draft{ID: id}, err
+		}
 		return Draft{}, err
 	}
 	if res.Draft.ID == "" {
@@ -495,14 +503,15 @@ func (a *App) SendDraft(ctx context.Context, id string) (Message, error) {
 }
 
 // ScheduleMessage schedules a message for postAt (unix seconds). Without
-// Blocks the text is sent as one plain rich_text section.
+// Blocks the text is sent as one plain rich_text section. With an error, the message's ID is
+// that of the draft it is left in, if it is.
 func (a *App) ScheduleMessage(ctx context.Context, o SendOpts, postAt int64) (ScheduledMessage, error) {
 	if postAt <= time.Now().Unix() {
 		return ScheduledMessage{}, errors.New("core: postAt must be in the future")
 	}
 	d, err := a.saveDraft(ctx, DraftOpts{Channel: o.Channel, ThreadTS: o.ThreadTS, Broadcast: o.Broadcast, Text: o.Text, Blocks: o.Blocks, Attachments: o.Attachments, FileIDs: o.FileIDs}, postAt)
 	if err != nil {
-		return ScheduledMessage{}, err
+		return ScheduledMessage{ID: d.ID}, err
 	}
 	a.mu.Lock()
 	gone := a.saidLocked(o, time.Now())

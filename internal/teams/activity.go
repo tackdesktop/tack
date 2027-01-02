@@ -388,6 +388,14 @@ func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Uplo
 	var docs, pics []demo.Upload
 	for _, f := range files {
 		switch {
+		case f.Own != nil: // of a scheduled message
+			b.mu.Lock()
+			own, ok := b.sentOn[f.Own.ID]
+			b.mu.Unlock()
+			if !ok {
+				return "", "", errNotHere
+			}
+			pictures, documents = pictures+own.picture, joinFiles(documents, own.document)
 		case len(f.Data) == 0:
 			return "", "", errNotHere
 		case f.Subtype == vclip.VideoSubtype:
@@ -408,9 +416,11 @@ func (b *Bridge) enclose(ctx context.Context, ch, conv string, files []demo.Uplo
 		}
 	}
 	if len(docs) > 0 {
-		if documents, err = b.sendDocuments(ctx, ch, conv, docs); err != nil {
+		sent, err := b.sendDocuments(ctx, ch, conv, docs)
+		if err != nil {
 			return "", "", err
 		}
+		documents = joinFiles(documents, sent)
 	}
 	for _, f := range pics {
 		src, err := b.remote.upload(ctx, conv, f.Name, f.Data)

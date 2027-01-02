@@ -6,10 +6,13 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -174,5 +177,198 @@ func TestRefilingPlaces(t *testing.T) {
 	})
 	if strings.Join(got, " ") != "c novo a d" {
 		t.Errorf("%q", got)
+	}
+}
+
+// filedMessage is a message of the viewer's with two documents, in a Teams that keeps what it
+// is told. gate, when set, holds the documents on their way there.
+type filedMessage struct {
+	b    *Bridge
+	p    *fakePage
+	call func(string, ...string) map[string]any
+	ch   string
+}
+
+const filedID, filedTS = "1700000001000", "1700000001.000000"
+
+func (r filedMessage) doc(name string) string {
+	return `{"id":"` + name + `","fileName":"` + name + `","fileType":"docx","fileInfo":{"fileUrl":"` + docs + name + `"}}`
+}
+
+func (r filedMessage) is(content string, files string) string {
+	raw, _ := json.Marshal(obj{"id": filedID, "messagetype": "RichText/Html", "content": content, "from": "https://x/v1/users/ME/contacts/8:orgid:me",
+		"conversationLink": "https://x/v1/users/ME/conversations/" + chatID, "properties": obj{"files": files}})
+	return string(raw)
+}
+
+// elsewhere changes its documents on another device, which is seen here too.
+func (r filedMessage) elsewhere(names ...string) {
+	var all []string
+	for _, n := range names {
+		all = append(all, r.doc(n))
+	}
+	list := "[" + strings.Join(all, ",") + "]"
+	r.p.set("conversations/"+chatID+"/messages/"+filedID+"?", r.is("<p>segue</p>", list))
+	r.b.sess.World.Change(r.ch, filedTS, func(m *slack.Message) {
+		m.Files = filesOf(rawMessage{ID: filedID, Properties: map[string]json.RawMessage{"files": json.RawMessage(list)}})
+	})
+}
+
+func (r filedMessage) ids() (out []string) {
+	m, _ := r.b.sess.World.Message(r.ch, filedTS)
+	for _, f := range m.Files {
+		out = append(out, f.ID)
+	}
+	return out
+}
+
+// edit saves an edit opened when the message had the files seen.
+func (r filedMessage) edit(text string, seen []string, files ...string) map[string]any {
+	blocks := `[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"` + text + `"}]}]}]`
+	args := []string{"channel", r.ch, "ts", filedTS, "text", "", "blocks", blocks}
+	if files != nil {
+		args = append(args, "file_ids", strings.Join(files, ","), slack.SeenFiles, strings.Join(seen, ","))
+	}
+	return r.call("chat.update", args...)
+}
+
+// has is the message in Teams, and here.
+func (r filedMessage) has() (there, here string) {
+	r.p.mu.Lock()
+	defer r.p.mu.Unlock()
+	var m struct {
+		Content    string
+		Properties map[string]string
+	}
+	_ = json.Unmarshal([]byte(r.p.answer["conversations/"+chatID+"/messages/"+filedID+"?"]), &m)
+	var l []struct{ FileName string }
+	_ = json.Unmarshal([]byte(m.Properties["files"]), &l)
+	for _, f := range l {
+		m.Content += " " + f.FileName
+	}
+	w, _ := r.b.sess.World.Message(r.ch, filedTS)
+	w.Files = nil
+	here = richtext.PlainText(richtext.FromMessage(nil, &w))
+	w, _ = r.b.sess.World.Message(r.ch, filedTS)
+	for _, f := range w.Files {
+		here += " " + f.Name
+	}
+	return m.Content, here
+}
+
+func newFiled(t *testing.T, gate chan struct{}) filedMessage {
+	b, p, call := serveRemoteAs(t, true)
+	r := filedMessage{b, p, call, b.byConv[chatID]}
+	p.set("conversations/"+chatID+"/messages", `{"messages":[`+r.is("<p>segue</p>", "["+r.doc("um.docx")+","+r.doc("dois.docx")+"]")+`]}`)
+	call("conversations.history", "channel", r.ch)
+	r.elsewhere("um.docx", "dois.docx")
+	p.mu.Lock()
+	p.hook = func(method, u, body string, _ bool) (int, string) {
+		switch {
+		case strings.HasSuffix(u, "/createUploadSession"):
+			if gate != nil {
+				p.mu.Unlock()
+				<-gate
+				p.mu.Lock()
+			}
+			p.docName = regexp.MustCompile(`/([^/]+):/createUploadSession`).FindStringSubmatch(u)[1]
+			return 200, `{"uploadUrl":"https://contoso-my.sharepoint.com/up"}`
+		case strings.HasSuffix(u, "/invite"):
+			return 200, `{}`
+		case method == "PUT" && strings.HasSuffix(u, "/messages/"+filedID):
+			var w struct {
+				Content    string
+				Properties map[string]any
+			}
+			_ = json.Unmarshal([]byte(body), &w)
+			files, _ := w.Properties["files"].(string)
+			p.answer["conversations/"+chatID+"/messages/"+filedID+"?"] = r.is(w.Content, files)
+			return 200, `null`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	return r
+}
+
+func (r filedMessage) want(t *testing.T, text string, names ...string) {
+	t.Helper()
+	there, here := r.has()
+	files := strings.Join(append([]string{""}, names...), " ")
+	if there != "<p>"+text+"</p>"+files || here != text+files {
+		t.Errorf("Teams has %q and here it is %q, want %q with%s", there, here, text, files)
+	}
+}
+
+// The text is changed again while the files of an edit are on their way.
+func TestEditWhileFilesGo(t *testing.T) {
+	gate := make(chan struct{})
+	r := newFiled(t, gate)
+	had := r.ids()
+	x := uploaded(t, r.call, "x.pdf", "application/pdf", []byte("%PDF-1.4"))
+	first := make(chan map[string]any)
+	go func() { first <- r.edit("primeira, com erro", had, had[0], had[1], x) }()
+	for range 300 {
+		if r.p.count("/createUploadSession") > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a := r.edit("segunda, certa", nil); a["ok"] != true {
+		t.Fatal(a)
+	}
+	r.want(t, "segunda, certa", "um.docx", "dois.docx")
+	close(gate)
+	if a := <-first; a["ok"] != true {
+		t.Fatal(a)
+	}
+	r.want(t, "segunda, certa", "um.docx", "dois.docx", "x.pdf")
+}
+
+// A file that came after the edit was opened stays, and one that left meanwhile isn't missed.
+func TestEditOfFilesThatChanged(t *testing.T) {
+	r := newFiled(t, nil)
+	had := r.ids()
+	x := uploaded(t, r.call, "x.pdf", "application/pdf", []byte("%PDF-1.4"))
+	if a := r.edit("a", had, had[0], had[1], x); a["ok"] != true {
+		t.Fatal(a)
+	}
+	y := uploaded(t, r.call, "y.pdf", "application/pdf", []byte("%PDF-1.5"))
+	if a := r.edit("b", had, had[0], had[1], y); a["ok"] != true {
+		t.Fatal(a)
+	}
+	if there, _ := r.has(); !strings.Contains(there, "x.pdf") || !strings.Contains(there, "y.pdf") || !strings.Contains(there, "um.docx dois.docx") {
+		t.Errorf("x came while y was being added: %s", there)
+	}
+
+	r = newFiled(t, nil)
+	had = r.ids()
+	r.elsewhere("um.docx", "dois.docx", "tres.docx")
+	if a := r.edit("c", had, had[1]); a["ok"] != true {
+		t.Fatal(a)
+	}
+	r.want(t, "c", "dois.docx", "tres.docx")
+
+	r = newFiled(t, nil)
+	had = r.ids()
+	r.elsewhere("dois.docx")
+	if now := r.ids(); now[0] != had[1] {
+		t.Errorf("dois.docx was %s and is %s, as um.docx left before it", had[1], now[0])
+	}
+	y = uploaded(t, r.call, "y.pdf", "application/pdf", []byte("%PDF-1.5"))
+	if a := r.edit("d", had, had[0], had[1], y); a["ok"] != true {
+		t.Fatal(a)
+	}
+	r.want(t, "d", "dois.docx", "y.pdf")
+}
+
+// A message that can't be changed here is refused before its new file goes to OneDrive.
+func TestEditRefusedBeforeUpload(t *testing.T) {
+	r := newFiled(t, nil)
+	had := r.ids()
+	r.p.set("conversations/"+chatID+"/messages/"+filedID+"?", r.is("<table><tr><td>1</td></tr></table><p>depois</p>", "[]"))
+	x := uploaded(t, r.call, "x.pdf", "application/pdf", []byte("%PDF-1.4"))
+	if a := r.edit("a", had, had[0], had[1], x); a["ok"] == true || r.p.count("/createUploadSession") != 0 {
+		t.Errorf("%v, %d uploads", a, r.p.count("/createUploadSession"))
 	}
 }

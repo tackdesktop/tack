@@ -91,8 +91,9 @@ type World struct {
 	hist      map[string][]slack.Message            // newest first
 	replies   map[string]map[string][]slack.Message // channel -> parent ts -> oldest first
 	pins      map[string][]livePin
-	lastRead  map[string]string // conversations.mark (or the seed)
-	seedRead  map[string]string // the seed's last_read: seeded mentions count until it moves
+	editions  map[string][]*edition // "channel/ts" -> changes on their way, in the order they began (custom.go)
+	lastRead  map[string]string     // conversations.mark (or the seed)
+	seedRead  map[string]string     // the seed's last_read: seeded mentions count until it moves
 	seedMent  map[string]int
 	startTS   string               // messages after this are live
 	threadRd  map[string]string    // "ch/thread" -> ts the viewer read the thread to

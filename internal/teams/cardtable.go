@@ -29,7 +29,10 @@ func (w *cardWriter) table(o map[string]any) {
 					aligns[i] = alignOf(x, "horizontalAlignment", nil)
 				}
 			}
-			cells = append(cells, strings.Join(in.lines, "\n"))
+			for _, f := range in.a.Fields {
+				in.lines = append(in.lines, strings.TrimSpace(f.Title+" "+f.Value))
+			}
+			cells = append(cells, strings.Join(append(in.lines, in.links...), "\n"))
 		}
 		rows = append(rows, cells)
 	}
@@ -81,7 +84,7 @@ func (w *cardWriter) columns(cs []map[string]any) bool {
 		return true
 	}
 	for _, r := range rows {
-		w.fact(strings.Trim(r[0], "*"), r[1])
+		w.named(strings.TrimSuffix(strings.Trim(r[0], "*"), ":"), r[1])
 	}
 	return true
 }

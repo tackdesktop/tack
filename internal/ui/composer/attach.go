@@ -393,16 +393,14 @@ func (a *attachments) takeForSend() (b sendBatch) {
 }
 
 // putBack returns a failed send's files to the composer, ahead of any
-// attached since (Slack gives them back to the draft).
+// attached since (Slack gives them back to the draft). None is left out: with too many the
+// message waits for the viewer to take some out (tooManyFiles).
 func (a *attachments) putBack(chips []*attChip) {
 	if len(chips) == 0 {
 		return
 	}
 	a.mu.Lock()
 	a.chips = append(append([]*attChip(nil), chips...), a.chips...)
-	if len(a.chips) > attMaxFiles {
-		a.chips = a.chips[:attMaxFiles]
-	}
 	a.total = 0
 	for _, c := range a.chips {
 		a.total += int64(len(c.data))

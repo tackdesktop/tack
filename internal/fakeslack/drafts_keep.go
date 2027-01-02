@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // What a workspace over a real service (demo.Custom) does with drafts: it
@@ -69,9 +71,9 @@ func (s *Server) KeepDraft(d Draft) string {
 	return d.ID
 }
 
-// ChangeDraft is a scheduled draft changed elsewhere: what it says (nil: as it
-// was), and when it goes.
-func (s *Server) ChangeDraft(id string, blocks json.RawMessage, at int64) {
+// ChangeDraft is a scheduled draft changed elsewhere: what it says and its files (nil
+// blocks: as they were), and when it goes.
+func (s *Server) ChangeDraft(id string, blocks json.RawMessage, files []string, at int64) {
 	s.draftMu.Lock()
 	d := s.drafts[id]
 	if d == nil || d.IsSent || d.IsDeleted {
@@ -81,7 +83,7 @@ func (s *Server) ChangeDraft(id string, blocks json.RawMessage, at int64) {
 	now := time.Now()
 	n := *d // others may be reading the one there was
 	if blocks != nil {
-		n.Blocks = blocks
+		n.Blocks, n.FileIDs = blocks, append([]string{}, files...)
 	}
 	n.DateScheduled, n.LastUpdatedTS = at, strconv.FormatInt(now.UnixMilli(), 10)
 	s.drafts[id] = &n
@@ -198,6 +200,13 @@ func (s *Server) KeepFile(k KeptFile, read, cover func() []byte) string {
 	}
 	s.files[f.ID] = f
 	return f.ID
+}
+
+// KeepFileOf has a file that another service has already among those drafts may have.
+func (s *Server) KeepFileOf(f slack.File) {
+	s.draftMu.Lock()
+	defer s.draftMu.Unlock()
+	s.files[f.ID] = &UploadedFile{ID: f.ID, Name: f.Name, Title: f.Title, Size: f.Size, Completed: true, Processed: true, URLArgs: url.Values{}, Kept: &f}
 }
 
 // DropFiles takes out of the drafts the files that lost says are gone, and the drafts

@@ -91,6 +91,9 @@ type UploadedFile struct {
 	read   func() []byte
 	cover  func() []byte // a video's picture
 	millis int64
+	// Kept is the file as a message has it, when it is in another service already, with
+	// nothing of it here (KeepFileOf).
+	Kept *slack.File
 }
 
 // SharedFiles is one files.share call.
@@ -112,6 +115,12 @@ func (s *Server) newID(prefix string) string {
 // thumb_360 this server draws (never a real files.slack.com URL). An
 // uploaded image that decoded is served as its own bytes, at its size.
 func (f *UploadedFile) object(base string) map[string]any {
+	if f.Kept != nil {
+		var o map[string]any
+		raw, _ := json.Marshal(f.Kept)
+		_ = json.Unmarshal(raw, &o)
+		return o
+	}
 	mt, ft, pt := f.types()
 	o := map[string]any{"id": f.ID, "name": f.Name, "title": f.Title, "size": f.Size, "mode": "hosted",
 		"mimetype": mt, "filetype": ft, "pretty_type": pt, "user": SelfID,

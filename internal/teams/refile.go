@@ -18,7 +18,7 @@ import (
 // refiling is what an edit leaves of a message's files.
 type refiling struct {
 	id    string       // the message's, in Teams
-	shown []slack.File // those the viewer had before them
+	shown []slack.File // those the viewer saw before them
 	files []refiled
 }
 
@@ -28,10 +28,9 @@ type refiled struct {
 }
 
 // EditFiles is Edit with the message's files as the viewer left them.
-func (b *Bridge) EditFiles(ch, ts string, m slack.Message, files []demo.EditedFile) ([]slack.File, error) {
+func (b *Bridge) EditFiles(ch, ts string, text func() slack.Message, files []demo.EditedFile, had []slack.File) ([]slack.File, error) {
 	conv, ok := b.convOf(ch)
-	shown, here := b.sess.World.Message(ch, ts)
-	if !ok || !here {
+	if !ok {
 		return nil, logged(errNotHere)
 	}
 	size := 0
@@ -42,7 +41,12 @@ func (b *Bridge) EditFiles(ch, ts string, m slack.Message, files []demo.EditedFi
 	}
 	ctx, cancel := b.sending(size)
 	defer cancel()
-	to := &refiling{id: teamsID(ts), shown: shown.Files}
+	to := &refiling{id: teamsID(ts), shown: had}
+	if size > 0 { // before the new ones go to the viewer's OneDrive, if it can't be changed
+		if _, _, _, _, err := b.asEdited(ctx, ch, conv, ts, text(), nil); err != nil {
+			return nil, logged(err)
+		}
+	}
 	for _, f := range files {
 		r := refiled{own: f.Own}
 		if f.New != nil {
@@ -53,7 +57,7 @@ func (b *Bridge) EditFiles(ch, ts string, m slack.Message, files []demo.EditedFi
 		}
 		to.files = append(to.files, r)
 	}
-	now, err := b.sendAgain(ctx, ch, conv, ts, m, to)
+	now, err := b.sendAgain(ctx, ch, conv, ts, text, to)
 	if err != nil {
 		return nil, logged(err)
 	}

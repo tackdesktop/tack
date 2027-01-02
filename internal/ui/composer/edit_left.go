@@ -21,7 +21,9 @@ type leftEdit struct {
 	doc           *Doc
 	anchor, caret int
 	files         *attachments
-	under         *bool // true while the dialog that says it was refused is there, which has the keyboard
+	seen          []string    // the files the message had when it was opened
+	under         *bool       // true while the dialog that says it was refused is there, which has the keyboard
+	here          func() bool // whether its window, where it was refused, is the one being laid out; nil for any
 }
 
 var edits struct {
@@ -55,6 +57,7 @@ func (c *Composer) goesOn() {
 	c.ed.SetSelection(l.anchor, l.caret)
 	c.lastVer = c.ed.Version()
 	c.att, c.wAtt = l.files, l.files.Layout
+	c.editFiles0, c.att.had = l.seen, max(len(l.seen), c.att.Len())
 	c.focusReq = l.under == nil || !*l.under
 }
 
@@ -86,7 +89,10 @@ func leaveEdits(a *core.App) {
 
 // leaveEdit keeps doc for c's message (edits is locked).
 func leaveEdit(c *Composer, doc *Doc, under *bool) {
-	l := &leftEdit{ch: c.edit.Channel, ts: c.edit.TS, doc: doc, files: c.att, under: under}
+	l := &leftEdit{ch: c.edit.Channel, ts: c.edit.TS, doc: doc, files: c.att, seen: c.editFiles0, under: under}
+	if w, ok := c.h.(interface{ SameWindow() func() bool }); ok && under != nil {
+		l.here = w.SameWindow()
+	}
 	l.anchor, l.caret = c.ed.Selection()
 	if c.EditInThread {
 		if l.thread = c.edit.ThreadTS; l.thread == "" {
@@ -168,6 +174,8 @@ func EditLeft(a *core.App, ch, thread string, deleted func(ts string) bool) stri
 			i++
 		case deleted(l.ts):
 			dropEdit(w, i)
+		case l.here != nil && !l.here():
+			i++
 		default:
 			return l.ts
 		}

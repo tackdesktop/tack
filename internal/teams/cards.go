@@ -357,7 +357,11 @@ func (w *cardWriter) link(name, u string) {
 }
 
 func (w *cardWriter) fact(k, v string) {
-	k, v = cardText(strings.TrimSuffix(k, ":")), cardText(v)
+	w.named(cardText(strings.TrimSuffix(k, ":")), cardText(v))
+}
+
+// named is fact with texts that are mrkdwn already.
+func (w *cardWriter) named(k, v string) {
 	if k == "" && v == "" {
 		return
 	}
@@ -464,6 +468,7 @@ func (w *cardWriter) adaptive(o map[string]any) {
 	if o["separator"] == true && len(w.blocks) > 0 {
 		w.blocks = append(w.blocks, obj{"type": "divider"})
 	}
+	inside := []string{"body", "items", "columns"}
 	switch str(o, "type") {
 	case "TextBlock":
 		t := str(o, "text")
@@ -522,10 +527,10 @@ func (w *cardWriter) adaptive(o map[string]any) {
 		w.table(o)
 	case "ColumnSet":
 		if w.columns(items(o["columns"])) {
-			return
+			inside = []string{"body", "items"}
 		}
 	}
-	for _, k := range []string{"body", "items", "columns"} {
+	for _, k := range inside {
 		for _, x := range items(o[k]) {
 			w.adaptive(x)
 		}

@@ -2992,6 +2992,9 @@ func (v *Activity) choose(it *core.ActivityItem, key string, r *actRow) {
 	v.sel, v.selKey, v.selOK, v.selDesc = *it, key, true, r.d
 	v.focusKey = key
 	v.markRead(it, key)
+	if p, ok := v.h.(interface{ ListChose() }); ok {
+		p.ListChose()
+	}
 	if it.ListID != "" && it.ListRecord != "" { // a list item opens its pane (mount_features_lists.go)
 		if lo, ok := v.h.(interface{ OpenListItem(listID, recID string) }); ok {
 			lo.OpenListItem(it.ListID, it.ListRecord)

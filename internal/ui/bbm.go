@@ -224,6 +224,7 @@ func (a *App) bbmAfterRoute(prev, r Route) {
 // the Files nav): in the mode the panel moves on to what was picked, as
 // Slack's navigation to the primary container does.
 func (a *App) PaneChosen() {
+	a.ListChose()
 	if a.bbmOn() && a.bbm.cont == bbmSidebar {
 		a.bbm.cont = bbmPrimary
 		a.Invalidate()

@@ -112,13 +112,25 @@ func (a *App) EditWithFiles(ctx context.Context, ch, ts, text string, blocks jso
 	if a.NotSlack { // where the new files still have to get there: what changes here shows meanwhile
 		undo = a.showEdit(ch, ts, text, blocks, fileIDs)
 	}
-	err := a.C.UpdateWithFiles(a.sharing(ctx), ch, ts, text, blocks, fileIDs)
+	var seen []string
+	if a.NotSlack {
+		seen, _ = ctx.Value(filesSeen{}).([]string)
+	}
+	err := a.C.UpdateWithFiles(a.sharing(ctx), ch, ts, text, blocks, fileIDs, seen)
 	if err == nil {
 		a.ownMutation(ch, false) // history_changed.go
 	} else {
 		undo()
 	}
 	return err
+}
+
+type filesSeen struct{}
+
+// FilesSeen is ctx for EditWithFiles with the files the message had when the edit was opened:
+// one it got since stays.
+func FilesSeen(ctx context.Context, ids []string) context.Context {
+	return context.WithValue(ctx, filesSeen{}, append([]string{}, ids...))
 }
 
 // showEdit has a message as an edit that is on its way leaves it: its text, and those of its

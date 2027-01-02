@@ -206,14 +206,23 @@ func (c *Client) Update(ctx context.Context, ch, ts, text string, blocks json.Ra
 	return c.Call(ctx, "chat.update", p, nil)
 }
 
+// SeenFiles is UpdateWithFiles' argument of its own.
+const SeenFiles = "seen_file_ids"
+
 // UpdateWithFiles is chat.update as Slack's commitMessageEdit sends it
 // for saveMessageEditWithFiles (an edit that added or removed files):
 // file_ids is every file the message keeps, in order, as a comma list
 // (getFormData joins string arrays; an empty list clears them), with
 // skip_dlp_user_warning false.
-func (c *Client) UpdateWithFiles(ctx context.Context, ch, ts, text string, blocks json.RawMessage, fileIDs []string) error {
+//
+// seen, which is for another service than Slack (nil there), are the files the viewer saw in
+// the message: one that came meanwhile isn't theirs to take out.
+func (c *Client) UpdateWithFiles(ctx context.Context, ch, ts, text string, blocks json.RawMessage, fileIDs, seen []string) error {
 	p := url.Values{"channel": {ch}, "ts": {ts}, "text": {text}, "link_names": {"true"},
 		"skip_dlp_user_warning": {"false"}, "file_ids": {strings.Join(fileIDs, ",")}}
+	if seen != nil {
+		p.Set(SeenFiles, strings.Join(seen, ","))
+	}
 	if len(blocks) > 0 {
 		p.Set("blocks", string(blocks))
 	}

@@ -296,6 +296,13 @@ func (a *App) threadShown() (ch, ts string) {
 // CanOpenWindow is popups.Windower: Slack's simplified layout has one window.
 func (a *App) CanOpenWindow() bool { return !a.bbmOn() && !a.inert }
 
+// SameWindow is whether the window that is being laid out then is the one that is now, or
+// that one has closed.
+func (a *App) SameWindow() func() bool {
+	w := a.own
+	return func() bool { return a.own == w || w != nil && w.isShut() }
+}
+
 // InOwnWindow is popups.Windower.
 func (a *App) InOwnWindow() bool { return a.own != nil }
 
@@ -436,6 +443,12 @@ func (w *ownWindow) shut() {
 	if !again {
 		w.tell(func(ww *app.Window) { ww.Perform(system.ActionClose) })
 	}
+}
+
+func (w *ownWindow) isShut() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.closed
 }
 
 // run is the window's event loop.

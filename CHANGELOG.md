@@ -11,10 +11,13 @@
 **Scheduling**
 
 - A scheduled message goes with its files, its GIFs and the message it answers, as in Slack. The files stayed in the field, and the quote was lost.
+- One scheduled on another device, or before Tack was last opened, shows its files and keeps them when its time or its text is changed. Changing its time here took them out.
+- A message that couldn't be scheduled is back in the field whole, or in **Drafts** when the next one is there by now.
 
 **Editing a message**
 
-- The files of a message can be changed while it is edited: take one out, add others, or drag them into another order. The field offered it and Teams never got it: saving was refused.
+- The files of a message can be changed while it is edited: take one out, add others, or drag them into another order. The field offered it and Teams never got it: saving was refused. In Teams the pictures come before the documents, each in the order they are left in.
+- The text can be changed again while the files of the change before are on their way: the last text stays. A file that came from another device meanwhile stays too.
 - The text of a message with files can be taken out, and the files stay.
 - A change that Teams or Slack refuses is no longer lost: the message opens for editing again, with what was written and its files, as in Slack.
 

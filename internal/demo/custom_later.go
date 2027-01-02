@@ -119,15 +119,35 @@ func (w *World) laterAPI(method string, f url.Values) (out any, handled bool) {
 	return nil, false
 }
 
-// AddScheduled brings a message scheduled on another device.
+// AddScheduled brings a message scheduled on another device, or in another run.
 func (w *World) AddScheduled(ch, thread string, m slack.Message, at time.Time) (draft string) {
 	dest, _ := json.Marshal([]draftDest{{Channel: ch, Thread: thread, Users: []string{}}})
-	return w.fs.KeepDraft(fakeslack.Draft{Blocks: m.Blocks, Destinations: dest, DateScheduled: at.Unix(), IsFromComposer: true})
+	return w.fs.KeepDraft(fakeslack.Draft{Blocks: orBlocks(m.Blocks), FileIDs: w.keepFiles(m.Files), Destinations: dest, DateScheduled: at.Unix(), IsFromComposer: true})
 }
 
-// ChangeScheduled is one changed there: its text (nil: as it was) and its time.
-func (w *World) ChangeScheduled(draft string, blocks json.RawMessage, at time.Time) {
-	w.fs.ChangeDraft(draft, blocks, at.Unix())
+// ChangeScheduled is one changed there: what it is (nil: as it was) and its time.
+func (w *World) ChangeScheduled(draft string, m *slack.Message, at time.Time) {
+	if m == nil {
+		w.fs.ChangeDraft(draft, nil, nil, at.Unix())
+		return
+	}
+	w.fs.ChangeDraft(draft, orBlocks(m.Blocks), w.keepFiles(m.Files), at.Unix())
+}
+
+func orBlocks(b json.RawMessage) json.RawMessage {
+	if len(b) == 0 {
+		return json.RawMessage("[]")
+	}
+	return b
+}
+
+// keepFiles has files the service has already among the drafts'.
+func (w *World) keepFiles(files []slack.File) (ids []string) {
+	for _, f := range files {
+		w.fs.KeepFileOf(f)
+		ids = append(ids, f.ID)
+	}
+	return ids
 }
 
 // ScheduledSent ends a scheduled message's draft: it went out, or was taken

@@ -97,6 +97,7 @@ type Bridge struct {
 	mu          sync.Mutex
 	own         own
 	booked      map[string]booked      // drafts Teams will send
+	sentOn      map[string]sentFile    // Slack id -> a file that one of them has there
 	profiles    map[string]profileSlot // Slack id -> full profile
 	notes       map[string]presence    // MRI -> status message
 	backs       map[string]back        // MRI -> when they return (away.go)
