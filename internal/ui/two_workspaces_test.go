@@ -627,7 +627,9 @@ func TestPlainSwitchKeepsTheLastWords(t *testing.T) {
 	w.until("it", 5*time.Second, func() bool { return strings.Contains(f.DocText(), "as ultimas palavras") })
 	a.SetSwitchHandoff(func(string, *core.App) (SwitchOutcome, error) { return SwitchOutcome{}, nil })
 	a.SetSwitchAccount(func(slack.Creds) {})
+	ends := a.data
 	a.switchAccount(w.sides[0].creds)
+	defer func() { <-ends.stop() }() // it goes on writing its folder, which the test takes away
 	if !slices.ContainsFunc(s.fs.LiveDrafts(), func(d fakeslack.Draft) bool {
 		return strings.Contains(string(d.Blocks), "as ultimas palavras")
 	}) {
