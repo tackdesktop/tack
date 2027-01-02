@@ -77,6 +77,13 @@ func (m *Message) Source() richtext.Doc {
 	return m.Doc
 }
 
+// AsWritten is m in its own words, for what shows a message without the line that says that it
+// is translated: a search, Activity, Later.
+func (m Message) AsWritten() Message {
+	m.Doc, m.Translation = m.Source(), nil
+	return m
+}
+
 type translation struct {
 	Translation
 	text   string

@@ -4604,6 +4604,7 @@ func (b *base) actMsg(gtx C, m *core.Message, bg color.NRGBA, padX unit.Dp) D {
 // frame at two widths resets the ops the first CallOp points to, and the
 // rest of the frame (footer, later rows, the pane) never paints.
 func (b *base) actPaneBody(gtx C, m *core.Message) D {
+	m = b.inWords(m)
 	m, emo := b.lateEmoji(m)
 	if len(m.Doc.Blocks) == 0 {
 		return b.body(gtx, m.Doc, m.Text, 0)

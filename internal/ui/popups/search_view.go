@@ -832,8 +832,8 @@ func (v *SearchView) refreshCard(i int) {
 		return
 	}
 	d := richtext.FromMessage(a.S, &slack.Message{Type: "message", TS: m.TS, User: m.User, BotID: m.BotID, Text: m.Text, Blocks: m.Blocks})
-	d.Blocks = append(srBodyBlocks(d.Blocks), srRestBlocks(m.Doc.Blocks)...)
-	m.Doc = d
+	d.Blocks = append(srBodyBlocks(d.Blocks), srRestBlocks(m.Source().Blocks)...)
+	m.Doc, m.Translation = d, nil
 	runs, terms := srBodyRuns(v.h, m), v.q.Highlights()
 	c.flat, c.full = srRunSegs(runs, terms, true), srRunSegs(runs, terms, false)
 	c.tokW, c.rich.key = -1, ""

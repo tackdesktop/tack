@@ -155,6 +155,7 @@ type Unreads struct {
 func NewUnreads(h Host) *Unreads {
 	v := &Unreads{base: newBase(h), newCount: map[string]int{}, msgs: map[string]*unrMsg{}, active: -1,
 		rng: rand.New(rand.NewSource(time.Now().UnixNano()))}
+	v.translates = true
 	v.viewCtx = expandable.ViewUnreads // their previews' expandables (expander.go)
 	v.list.Axis = layout.Vertical
 	v.pickEmpty()
@@ -1299,6 +1300,7 @@ func (v *Unreads) message(gtx C, r unrRow) D {
 			)
 		}),
 		layout.Rigid(func(gtx C) D { return v.msgBody(gtx, m, false, 0) }),
+		layout.Rigid(func(gtx C) D { return v.translationLine(gtx, m) }),
 		layout.Rigid(func(gtx C) D {
 			if len(m.Reactions) == 0 {
 				return D{}

@@ -19,6 +19,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
+	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uipref"
 )
 
@@ -41,21 +42,39 @@ type translationBar struct {
 
 // translationLine draws it at y, and is how tall it is, 0 for none.
 func (r *row) translationLine(gtx layout.Context, y, cw int) int {
-	t, rc := r.m.Translation, r.rc
-	if t == nil || rc == nil {
+	if r.m.Translation == nil || r.rc == nil {
 		return 0
 	}
-	b := &r.trBar
-	c, min, gap := rc.c, dp(gtx, 24), dp(gtx, 4)
+	return r.trBar.layout(gtx, r.rc.h, r.rc.th, r.m, y, cw, func(p image.Rectangle) image.Rectangle { return r.inWindow(p.Add(r.col)) })
+}
+
+// TranslationLine is that line in a page that draws its messages itself, as Threads.
+type TranslationLine struct{ bar translationBar }
+
+// Layout draws it under m, and nothing for one that isn't translated. at is where its menu
+// opens in the window.
+func (l *TranslationLine) Layout(gtx layout.Context, h popups.Host, m *core.Message, at func() image.Rectangle) layout.Dimensions {
+	if m.Translation == nil {
+		return layout.Dimensions{}
+	}
+	w := gtx.Constraints.Max.X
+	return layout.Dimensions{Size: image.Pt(w, l.bar.layout(gtx, h, h.Theme(), *m, 0, w, func(image.Rectangle) image.Rectangle { return at() }))}
+}
+
+// layout draws m's at y, cw wide, and is how tall it is. in is where a part of it is in the
+// window.
+func (b *translationBar) layout(gtx layout.Context, h Host, th *theme.Theme, m core.Message, y, cw int, in func(image.Rectangle) image.Rectangle) int {
+	t := m.Translation
+	c, min, gap := colorsFor(th), dp(gtx, 24), dp(gtx, 4)
 	st := textStyle{size: 13, col: c.Muted70, lineH: 16}
-	x, h := 0, min
+	x, tall := 0, min
 	put := func(w func(gtx layout.Context) layout.Dimensions) image.Rectangle {
 		rec := op.Record(gtx.Ops)
 		d := w(gtx)
 		call := rec.Stop()
 		p := image.Pt(x, y+(min-d.Size.Y)/2)
 		if d.Size.Y > min { // it has more than one line
-			p.Y, h = y, d.Size.Y
+			p.Y, tall = y, d.Size.Y
 		}
 		placeCall(gtx, call, p.X, p.Y)
 		x += d.Size.X + gap
@@ -68,7 +87,7 @@ func (r *row) translationLine(gtx layout.Context, y, cw int) int {
 		put(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(max(cw-x, 1), 1<<20)}
 			st.maxLines = 6
-			return label(gtx, rc.th, st, s)
+			return label(gtx, th, st, s)
 		})
 	}
 	switch t.State {
@@ -81,14 +100,12 @@ func (r *row) translationLine(gtx layout.Context, y, cw int) int {
 		say(translationNS.T("Translating\u2026"), st)
 	case core.TranslationDone:
 		if b.toggle.Clicked(gtx) {
-			if a := rc.h.Core(); a != nil {
-				a.ShowTranslation(r.m.Channel, r.m.TS, !t.Shown)
+			if a := h.Core(); a != nil {
+				a.ShowTranslation(m.Channel, m.TS, !t.Shown)
 			}
 		}
 		if b.more.Clicked(gtx) {
-			if ph, ok := rc.h.(popups.Host); ok {
-				ph.ShowOverlay(popups.NewTranslationMenu(ph, r.inWindow(b.rect), r.m))
-			}
+			h.ShowOverlay(popups.NewTranslationMenu(h, in(b.rect), m))
 		}
 		sign("sparkles", st.col)
 		say(translationNS.T("Translated"), st)
@@ -96,7 +113,7 @@ func (r *row) translationLine(gtx layout.Context, y, cw int) int {
 			gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
 			s := st
 			s.col = c.PillBorder
-			d := label(gtx, rc.th, s, "|")
+			d := label(gtx, th, s, "|")
 			return layout.Dimensions{Size: image.Pt(d.Size.X+gap/2, d.Size.Y)}
 		})
 		put(func(gtx layout.Context) layout.Dimensions {
@@ -108,7 +125,7 @@ func (r *row) translationLine(gtx layout.Context, y, cw int) int {
 				st := st
 				st.col = c.Link
 				gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
-				d := label(gtx, rc.th, st, translationNS.T(s))
+				d := label(gtx, th, st, translationNS.T(s))
 				if b.toggle.Hovered() {
 					slackc.DrawDecoration(gtx.Ops, css.DecoUnderline, st.col, 0, float32(d.Size.Y-d.Baseline), float32(d.Size.X), 13*gtx.Metric.PxPerSp)
 				}
@@ -131,9 +148,9 @@ func (r *row) translationLine(gtx layout.Context, y, cw int) int {
 				pointer.CursorPointer.Add(gtx.Ops)
 				return layout.Dimensions{Size: box}
 			})
-			popups.Tooltip(gtx, rc.th, &b.moreTip, b.more.Hovered(), d.Size, popups.Above, translationNS.T("More actions"), "")
+			popups.Tooltip(gtx, th, &b.moreTip, b.more.Hovered(), d.Size, popups.Above, translationNS.T("More actions"), "")
 			return d
-		}).Add(r.col)
+		})
 	case core.TranslationNothing:
 		sign("info", c.Link)
 		say(translationNS.T("Nothing to translate here."), st)
@@ -144,7 +161,7 @@ func (r *row) translationLine(gtx layout.Context, y, cw int) int {
 		sign("warning", c.FailedText)
 		say(translationNS.T(trFailed), st)
 	}
-	return h + gap
+	return tall + gap
 }
 
 // inWindow is where p, on the row, is in the window.

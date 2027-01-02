@@ -2708,7 +2708,7 @@ func srAvatarNative(gtx layout.Context, h Host, m *core.Message, url string, siz
 // srBody is a message's plain text (the unsupported-block card adds
 // none: search previews suppress it).
 func srBody(m *core.Message) string {
-	if s := richtext.SearchText(richtext.Doc{Blocks: srBodyBlocks(m.Doc.Blocks)}); strings.TrimSpace(s) != "" {
+	if s := richtext.SearchText(richtext.Doc{Blocks: srBodyBlocks(m.Source().Blocks)}); strings.TrimSpace(s) != "" {
 		return s
 	}
 	return m.Text
@@ -2757,10 +2757,10 @@ const (
 // text read as mrkdwn.
 func srBodyRuns(h Host, m *core.Message) []srRun {
 	w := srNewRunWriter(h, false)
-	w.blocks(srBodyBlocks(m.Doc.Blocks))
+	w.blocks(srBodyBlocks(m.Source().Blocks))
 	if !w.says() {
 		w.out = nil
-		w.blocks(srRestBlocks(m.Doc.Blocks))
+		w.blocks(srRestBlocks(m.Source().Blocks))
 	}
 	return w.done(h, m)
 }

@@ -1045,6 +1045,7 @@ func actSubKey(sub, ch, ts string, inert bool) string {
 // (richtext.PreviewText): never a piece of a table, a code block's box, a
 // picture or a card. Kept per message until the message changes.
 func (b *base) actPreviewDoc(m *core.Message) richtext.Doc {
+	m = b.inWords(m)
 	c := b.h.Core()
 	if c == nil {
 		return richtext.PreviewLinks(m.Doc)

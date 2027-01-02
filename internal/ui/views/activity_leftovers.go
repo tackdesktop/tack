@@ -116,7 +116,7 @@ func (v *Activity) agentActionsBlock(it *core.ActivityItem, m *core.Message) (st
 		}
 	}
 	bid := acts[0].BlockID
-	for _, b := range m.Doc.Blocks {
+	for _, b := range m.Source().Blocks {
 		if b.Kind == richtext.Actions && len(b.Buttons) > 0 && b.Buttons[0].BlockID == bid {
 			return bid, b, true
 		}

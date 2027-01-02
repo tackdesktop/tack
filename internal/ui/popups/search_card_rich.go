@@ -171,7 +171,7 @@ func (v *SearchView) srRichOf(i int) *srCardRich {
 		return r
 	}
 	r.key = key
-	doc := m.Doc
+	doc := m.Source()
 	if c.ovText != "" {
 		doc = c.ovDoc
 	}

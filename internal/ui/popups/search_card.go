@@ -340,7 +340,7 @@ func srReplyPreview(m *core.Message) string {
 	if s := strings.TrimSpace(srBody(m)); s != "" {
 		return srTruncate(s, 60)
 	}
-	for _, b := range m.Doc.Blocks {
+	for _, b := range m.Source().Blocks {
 		if b.File != nil && b.File.Name != "" {
 			return "[" + b.File.Name + "]"
 		}
@@ -627,7 +627,7 @@ func srAttachmentItems(m *core.Message) []srAttItem {
 	var out []srAttItem
 	carried := map[string]bool{}
 	var files []*richtext.File
-	for _, b := range m.Doc.Blocks {
+	for _, b := range m.Source().Blocks {
 		if b.File != nil {
 			files = append(files, b.File)
 		}

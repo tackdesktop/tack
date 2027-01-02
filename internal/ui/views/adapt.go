@@ -58,7 +58,7 @@ func previewWith(m *core.Message, plain func(richtext.Doc) string) string {
 	if m == nil {
 		return ""
 	}
-	t := oneLine(plain(m.Doc))
+	t := oneLine(plain(m.Source()))
 	if t == "" {
 		t = oneLine(m.Text)
 	}
@@ -382,6 +382,7 @@ func (b *base) msgBodyLive(gtx C, m *core.Message, compact, muted bool, maxLines
 	if m == nil {
 		return D{}
 	}
+	m = b.inWords(m)
 	orig := m
 	m = b.viewMsg(m)
 	patched := m != orig
@@ -393,6 +394,9 @@ func (b *base) msgBodyLive(gtx C, m *core.Message, compact, muted bool, maxLines
 	ver := b.msgVerOf(m) + emo
 	if patched {
 		ver += ":p" // a plugin's view of it: never the source's layout
+	}
+	if t := m.Translation; t != nil && t.Shown {
+		ver += ":t" + t.To
 	}
 	// muted (read Activity rows) only dims the body: mentions keep their
 	// pills like Slack; Muted is for system messages.

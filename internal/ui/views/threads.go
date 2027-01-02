@@ -326,6 +326,7 @@ type thrKBRow struct {
 func NewThreads(h Host) *Threads {
 	v := &Threads{base: newBase(h), cards: map[string]*thrCard{}, read: map[string]string{}, sizes: map[int]int{},
 		kbRows: map[string]thrKBRow{}, marks: map[string]string{}}
+	v.translates = true
 	v.viewCtx = expandable.ViewThreads // their previews' expandables (expander.go)
 	v.list.Axis = layout.Vertical
 	v.kb = newVKList(&v.list)
@@ -1701,6 +1702,7 @@ func (v *Threads) drawMsg(gtx C, s *thrMsg, m *core.Message, top unit.Dp) D {
 						return slackc.Component(gtx, "ThreadSenderAndTimestampGeneric", s, (*thrMsg).senderProps, (*thrMsg).layoutSender)
 					}),
 					layout.Rigid(func(gtx C) D { return v.msgBody(gtx, m, false, 0) }),
+					layout.Rigid(func(gtx C) D { return v.translationLine(gtx, m) }),
 					layout.Rigid(func(gtx C) D {
 						if len(m.Reactions) == 0 {
 							return D{}

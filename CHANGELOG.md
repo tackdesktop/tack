@@ -9,12 +9,14 @@
 - A video has its captions over it, in the conversation and in the viewer. They are turned on once for every video.
 - The start of the transcript of what you recorded can be taken out of the message, with the x beside it.
 
-**Pictures**
+**Pictures and documents**
 
 - A photo from an iPhone (HEIC), or a TIFF, is a picture in the conversation, as in Slack, and opens whole on a Mac. It was a document to download.
+- A PDF, or a Word, Excel or PowerPoint document, that is alone in its message shows its first page in its card, as in Slack. Nothing of the document is downloaded for that.
 
 **Fixed**
 
+- **Threads** and **Unreads** say that a message is translated, with the way back to the original. Searches, **Activity** and **Later** show messages as they were written, as in Slack. They showed the translation and didn't say so.
 - VoiceOver finds the x beside the preview of a link, which takes the preview out.
 
 ## 0.9.37

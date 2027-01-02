@@ -28,6 +28,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/taut"
 	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/tabstops"
@@ -340,7 +341,11 @@ type base struct {
 	// (expandable.ViewThreads, …): their collapsible previews' keys end
 	// with it ("" where Clack hasn't matched the view's)
 	viewCtx string
-	media   map[string]*viewMedia
+	// translates: a translated message is read so, with the line that says it (translation.go).
+	// Where it isn't set a message is in its own words
+	translates bool
+	trLines    map[string]*messages.TranslationLine
+	media      map[string]*viewMedia
 	// bkView is this view's drawing of its messages' elements
 	// (blockkit.InView, elements.go)
 	bkView uint64

@@ -1,13 +1,16 @@
 package ui
 
 import (
+	"context"
 	"image"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/aloud"
@@ -138,4 +141,72 @@ func TestTackTranslation(t *testing.T) {
 	popups.OpenPreferencesSection("language_region")
 	e.settle(800 * time.Millisecond)
 	e.shotTo(t, shots, "translation-8-prefs")
+}
+
+// Threads says that a message is translated, and has the way back. What only lists messages,
+// with no line for that, shows them as they were written.
+func TestTackTranslationElsewhere(t *testing.T) {
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	shots := os.Getenv("TACK_SHOTS")
+	e, s, ids := tackWindow(t, "en-US", image.Pt(1300, 900), 1)
+	ch := ids["deploys"]
+	ana := ""
+	for _, u := range s.WS.Users {
+		if u.RealName == "Ana Modelo" {
+			ana = u.ID
+		}
+	}
+	const was, is = "Oi! Você viu o protótipo novo?", "¡Hola! ¿Viste el prototipo nuevo?"
+	root := s.World.Receive(ch, slack.Message{User: demo.SelfID, Text: "Subiu o 418"})
+	ts := s.World.Receive(ch, slack.Message{User: ana, ThreadTS: root, Text: was})
+	c := e.a.data.core
+	e.openChannel(ch)
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ch) > 0 })
+	e.a.OpenThread(ch, root)
+	e.until("the answer", 10*time.Second, func() bool { _, ok := c.StoredMessage(ch, ts); return ok })
+	if err := c.AddTodo(context.Background(), ch, ts, 0); err != nil {
+		t.Fatal(err)
+	}
+	c.Translate(context.Background(), ch, ts, "es")
+	e.until("it translated", 5*time.Second, func() bool {
+		m, ok := c.StoredMessage(ch, ts)
+		return ok && m.Translation != nil && m.Translation.State == core.TranslationDone
+	})
+	on := func(words string) (at image.Rectangle, n int) {
+		for _, it := range aloud.Read(&e.r, e.size) {
+			if strings.Contains(it.Name, words) {
+				at, n = it.At, n+1
+			}
+		}
+		return at, n
+	}
+	for _, p := range []struct {
+		page string
+		both bool
+	}{{"threads", true}, {"later", false}, {"activity", false}, {"search?q=prot%C3%B3tipo", false}} {
+		e.a.Navigate(p.page)
+		e.settle(1500 * time.Millisecond)
+		name := "translation-in-" + strings.Split(p.page, "?")[0]
+		e.shotTo(t, shots, name)
+		_, here := on(is)
+		if _, there := on(was); (here > 0) != p.both || (there > 0) == p.both {
+			t.Errorf("%s: %d in Spanish, %d as it was written", p.page, here, there)
+		}
+		if !p.both {
+			continue
+		}
+		at, n := on("See original")
+		if n == 0 {
+			t.Fatalf("%s doesn't say that it is translated", p.page)
+		}
+		e.click(at.Min.Add(at.Size().Div(2)))
+		e.settle(500 * time.Millisecond)
+		e.shotTo(t, shots, name+"-original")
+		_, back := on("See translation")
+		if _, there := on(was); there == 0 || back == 0 {
+			t.Errorf("%s: as it was written %d, with the way back %d", p.page, there, back)
+		}
+		c.ShowTranslation(ch, ts, true)
+	}
 }
