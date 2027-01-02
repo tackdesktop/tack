@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,7 +35,8 @@ type underway struct {
 	tenant, organizer string
 	data              json.RawMessage
 	until, since      time.Time
-	unseen            bool // the window had it end as the viewer left
+	note              huddleNote // where the conversation has it
+	unseen            bool       // the window had it end as the viewer left
 }
 
 // meets is whether Teams takes it for a meeting, which one enters with its settings.
@@ -75,8 +78,9 @@ func (r rawUnderway) read(now time.Time) (underway, bool) {
 	return u, u.call != "" && u.by != "" && u.until.After(now)
 }
 
-// underwayIn is the huddle among a conversation's properties.
-func underwayIn(props map[string]json.RawMessage, now time.Time) (found *underway) {
+// underwayIn are the huddles among a conversation's properties, the one that holds for
+// longest first: a channel may have one in each of its posts.
+func underwayIn(props map[string]json.RawMessage, now time.Time) (all []underway) {
 	for k, v := range props {
 		post, ok := strings.CutPrefix(k, liveState)
 		if !ok {
@@ -85,27 +89,59 @@ func underwayIn(props map[string]json.RawMessage, now time.Time) (found *underwa
 		var r rawUnderway
 		inner(v, &r)
 		r.Message = cmp.Or(strings.TrimPrefix(post, ":"), r.Message)
-		if u, on := r.read(now); on && (found == nil || u.until.After(found.until)) {
-			found = &u
+		if u, on := r.read(now); on {
+			all = append(all, u)
 		}
 	}
-	return found
+	slices.SortFunc(all, func(a, b underway) int { return cmp.Or(b.until.Compare(a.until), cmp.Compare(a.call, b.call)) })
+	return all
 }
 
-// underways are the huddles going on, by conversation here.
+// underways are the huddles going on, by conversation here. One stays in of until Teams
+// says that it is over, or doesn't say that it goes on.
 type underways struct {
-	mu    sync.Mutex
-	of    map[string]underway
-	notes map[string]huddleNote // the newest of one that began
-	asked map[string]bool       // conversations being looked at; true is once more
-	was   map[string]bool       // calls the viewer was in
-	ends  map[string]*time.Timer
+	mu      sync.Mutex
+	of      map[string]underway
+	notes   map[string]huddleNote // the newest of one that began
+	asked   map[string]bool       // conversations being looked at; true is once more
+	calls   map[string]pastCall
+	joining map[string]doorway
+	ends    map[string]*time.Timer
+	showing sync.Mutex // before mu: one thing is shown at a time
 }
 
 // huddleNote is what Teams wrote as a huddle began.
 type huddleNote struct {
 	ts, root, by string
+	post         string // the channel's post it is in, as Teams has it
 	at           time.Time
+}
+
+// isOf is whether n can be the note of u.
+func (n huddleNote) isOf(u underway) bool {
+	return time.Since(n.at) < huddleNoteIn && (u.message == "" || n.post == "" || u.message == n.post)
+}
+
+// pastCall is what is known of a call besides what its conversation says.
+type pastCall struct {
+	heard time.Time
+	been  bool      // the viewer was in it
+	told  bool      // they were told that it began
+	there []string  // who was in it as they left
+	ended time.Time // when it was said to be over,
+	until time.Time // and until when its conversation said that it went on
+}
+
+// overBy is whether a conversation that has the call until then only hasn't taken it away
+// yet. One that is renewed after its end goes on.
+func (c pastCall) overBy(until, now time.Time) bool {
+	return !c.ended.IsZero() && (now.Sub(c.ended) < time.Minute || !until.After(c.until))
+}
+
+// doorway is the huddle that the viewer has asked to go into.
+type doorway struct {
+	u  underway
+	at time.Time
 }
 
 // underway is the huddle going on in ch.
@@ -114,7 +150,38 @@ func (b *Bridge) underway(ch string) (underway, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	u, ok := s.of[ch]
-	return u, ok && u.until.After(time.Now())
+	return u, ok
+}
+
+// about changes what is known of a call.
+func (s *underways) about(call string, do func(*pastCall)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if s.calls == nil {
+		s.calls = map[string]pastCall{}
+	}
+	maps.DeleteFunc(s.calls, func(_ string, c pastCall) bool { return now.Sub(c.heard) > huddleNoteIn })
+	c := s.calls[call]
+	c.heard = now
+	do(&c)
+	s.calls[call] = c
+}
+
+// pick is the one of all to show in ch, nil for none: the one that shows goes first.
+func (s *underways) pick(ch string, all []underway) (found *underway) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, u := range all {
+		switch {
+		case s.calls[u.call].overBy(u.until, time.Now()):
+		case u.call == s.of[ch].call:
+			return &all[i]
+		case found == nil:
+			found = &all[i]
+		}
+	}
+	return found
 }
 
 // lookForHuddle asks Teams whether there is a huddle in conv.
@@ -135,24 +202,37 @@ func (b *Bridge) lookForHuddle(conv string) {
 	}
 	s.asked[conv] = false
 	go func() {
-		for again := true; again && b.ctx.Err() == nil; {
-			time.Sleep(200 * time.Millisecond) // what is said of it comes together
-			b.readUnderway(conv)
+		pause := 200 * time.Millisecond // what is said of it comes together
+		for tries, again := 0, true; again; tries++ {
+			select {
+			case <-b.ctx.Done():
+				return
+			case <-time.After(pause):
+			}
+			got := b.readUnderway(conv, tries >= 3)
 			s.mu.Lock()
-			if again = s.asked[conv]; again {
+			again = s.asked[conv] || !got
+			if again {
 				s.asked[conv] = false
 			} else {
 				delete(s.asked, conv)
 			}
 			s.mu.Unlock()
+			if pause = 200 * time.Millisecond; got {
+				tries = -1
+			} else { // as a computer that has just woken up
+				pause = 5 * time.Second << tries
+			}
 		}
 	}()
 }
 
-func (b *Bridge) readUnderway(conv string) {
+// readUnderway reports whether there is nothing more to ask. last is for the last try:
+// with no answer, one that was there is so for as long as it was said to be.
+func (b *Bridge) readUnderway(conv string, last bool) bool {
 	ch, ok := b.idOf(conv)
 	if !ok {
-		return
+		return true
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 15*time.Second)
 	defer cancel()
@@ -161,11 +241,16 @@ func (b *Bridge) readUnderway(conv string) {
 	}
 	if err := b.remote.do(ctx, "huddle em andamento", "GET", audIC3, b.remote.conversation(conv, "")+"?view=msnp24Equivalent", nil, &c); err != nil {
 		log.Printf("teams: %v", err)
-		if _, on := b.underway(ch); on {
-			return // for as long as it was said to
+		u, on := b.underway(ch)
+		if !on || u.until.After(time.Now()) {
+			return true // the timer asks again
+		}
+		if !last {
+			return false
 		}
 	}
-	b.huddleIs(ch, underwayIn(c.Properties, time.Now()), true)
+	b.huddleIs(ch, b.underways.pick(ch, underwayIn(c.Properties, time.Now())), true)
+	return true
 }
 
 // huddlesAre takes the ones there are as the app starts.
@@ -177,26 +262,58 @@ func (b *Bridge) huddlesAre(all map[string]underway) {
 	}
 }
 
+// huddlesAgain looks at those going on once more: with the computer asleep their timers
+// stop too, and nothing says that one is over.
+func (b *Bridge) huddlesAgain() {
+	s := &b.underways
+	s.mu.Lock()
+	all := slices.Collect(maps.Keys(s.of))
+	s.mu.Unlock()
+	for _, ch := range all {
+		b.lookForHuddle(b.teamsConv(ch))
+	}
+}
+
 // huddleIs takes that u is the huddle of ch now, nil for none. news is false for what
 // was there when the app started.
-func (b *Bridge) huddleIs(ch string, u *underway, news bool) {
+func (b *Bridge) huddleIs(ch string, u *underway, news bool) { b.huddleSet(ch, "", u, news) }
+
+// huddleOver takes that call, in ch, is over, whatever the conversation goes on saying.
+func (b *Bridge) huddleOver(ch, call string) {
+	b.underways.about(call, func(c *pastCall) {
+		c.ended = time.Now()
+		if u := b.underways.of[ch]; u.call == call {
+			c.until = u.until
+		}
+	})
+	b.huddleSet(ch, call, nil, true)
+	b.lookForHuddle(b.teamsConv(ch)) // a channel may have another
+}
+
+// huddleSet is huddleIs where only is the call that u is to take the place of, "" for any.
+func (b *Bridge) huddleSet(ch, only string, u *underway, news bool) {
 	s := &b.underways
 	s.mu.Lock()
 	was, had := s.of[ch]
+	if only != "" && was.call != only {
+		s.mu.Unlock()
+		return
+	}
 	if u == nil {
 		delete(s.of, ch)
 	} else {
 		if s.of == nil {
 			s.of = map[string]underway{}
 		}
-		note := s.notes[ch]
-		switch {
-		case had && was.call == u.call:
+		u.since = time.Now()
+		if note := s.notes[ch]; note.isOf(*u) {
+			u.since, u.note = note.at, note
+		}
+		if had && was.call == u.call {
 			u.since = was.since
-		case time.Since(note.at) < huddleNoteIn:
-			u.since = note.at
-		default:
-			u.since = time.Now()
+			if was.note.ts != "" {
+				u.note = was.note
+			}
 		}
 		s.of[ch] = *u
 	}
@@ -212,19 +329,21 @@ func (b *Bridge) huddleIs(ch string, u *underway, news bool) {
 		s.ends[ch] = time.AfterFunc(time.Until(u.until)+5*time.Second, func() { b.lookForHuddle(conv) })
 	}
 	same := had && u != nil && was.call == u.call && !was.unseen
-	been := u != nil && s.was[u.call]
 	s.mu.Unlock()
 	if same || !had && u == nil {
 		return
 	}
-	if u != nil {
-		log.Printf("teams: há um huddle numa conversa (%s, %s, até %s, com endereço: %v)", ch[:1], cmp.Or(u.kind, "sem tipo"), u.until.Format("15:04"), u.at != "")
-	} else {
+	if had && (u == nil || was.call != u.call) {
 		log.Printf("teams: o huddle de uma conversa acabou (%s)", ch[:1])
-		u, was.until = &was, time.Time{}
+		was.until = time.Time{}
+		b.showUnderway(ch, was)
 	}
+	if u == nil {
+		return
+	}
+	log.Printf("teams: há um huddle numa conversa (%s, %s, até %s, com endereço: %v)", ch[:1], cmp.Or(u.kind, "sem tipo"), u.until.Format("15:04"), u.at != "")
 	b.showUnderway(ch, *u)
-	if news && !been {
+	if news {
 		b.tellUnderway(ch, *u)
 	}
 }
@@ -232,11 +351,20 @@ func (b *Bridge) huddleIs(ch string, u *underway, news bool) {
 // over is whether it ended, for what shows it.
 func (u underway) over() bool { return u.until.IsZero() }
 
-// roomIn is u as Slack has it. Teams says who began it, and not who is there.
+// roomIn is u as Slack has it. Teams says who began it, and not who is there; of one that
+// the viewer has left, who was there then is known.
 func (b *Bridge) roomIn(ch string, u underway) obj {
+	s := &b.underways
+	s.mu.Lock()
+	past := s.calls[u.call]
+	s.mu.Unlock()
 	by := b.userID(u.by)
+	in := []string{by}
+	if past.been && (len(past.there) > 0 || u.by == b.tenant.Self) {
+		in = append([]string{}, past.there...)
+	}
 	room := roomOf(ch, u.since)
-	room["created_by"], room["participants"], room["participant_history"], room["call_family"] = by, []string{by}, []string{by}, "huddle"
+	room["created_by"], room["participants"], room["participant_history"], room["call_family"] = by, in, in, "huddle"
 	if u.over() {
 		room["participants"], room["has_ended"], room["date_end"] = []string{}, true, time.Now().Unix()
 	}
@@ -245,27 +373,36 @@ func (b *Bridge) roomIn(ch string, u underway) obj {
 
 // showUnderway has the window show that there is a huddle in ch, or that it is over.
 func (b *Bridge) showUnderway(ch string, u underway) {
-	b.introduce([]string{u.by})
-	room, w := b.roomIn(ch, u), b.sess.World
-	if u.over() {
-		w.Underway(ch, nil)
-	} else {
-		w.Underway(ch, room)
+	switch {
+	case b.remote == nil:
+	case b.remote.isOpen():
+		b.introduce([]string{u.by})
+	default: // it opens after what calls this is done
+		go b.introduce([]string{u.by})
 	}
-	if !b.lineIn(ch) { // else the line says who is in it
+	s, w := &b.underways, b.sess.World
+	s.showing.Lock()
+	defer s.showing.Unlock()
+	now, on := b.underway(ch)
+	if u.over() == (now.call == u.call) {
+		return // it took long to know who began it, and it isn't so any more
+	}
+	room := b.roomIn(ch, u)
+	if !u.over() || !on { // else another has its place
 		kind := "sh_room_join"
 		if u.over() {
 			kind = "sh_room_leave"
+			w.Underway(ch, nil)
+		} else {
+			w.Underway(ch, room)
 		}
-		w.Push(map[string]any{"type": kind, "user": b.userID(u.by), "room": room, "huddle": room})
+		if !b.lineIn(ch) { // else the line says who is in it
+			w.Push(map[string]any{"type": kind, "user": b.userID(u.by), "room": room, "huddle": room})
+		}
 	}
-	s := &b.underways
-	s.mu.Lock()
-	note := s.notes[ch]
-	s.mu.Unlock()
-	if note.ts != "" && w.Has(ch, note.ts) {
-		m := huddleMessage(note.ts, room)
-		m.ThreadTS = note.root
+	if u.note.ts != "" && w.Has(ch, u.note.ts) {
+		m := huddleMessage(u.note.ts, room)
+		m.ThreadTS = u.note.root
 		w.Place(ch, m)
 	}
 }
@@ -294,7 +431,7 @@ func (b *Bridge) noteBegan(out *slack.Message, m Message) bool {
 		return false
 	}
 	s := &b.underways
-	note := huddleNote{ts: out.TS, root: root, by: mriOf(m.From), at: time.UnixMilli(ms)}
+	note := huddleNote{ts: out.TS, root: root, by: mriOf(m.From), post: cmp.Or(rootOf(m), m.ID), at: time.UnixMilli(ms)}
 	s.mu.Lock()
 	newest := !note.at.Before(s.notes[ch].at)
 	fresh := note.at.After(s.notes[ch].at)
@@ -308,8 +445,15 @@ func (b *Bridge) noteBegan(out *slack.Message, m Message) bool {
 	if fresh && time.Since(note.at) < huddleNoteIn {
 		b.lookForHuddle(convIn(m.ConversationLink))
 	}
-	u, on := b.underway(ch)
-	if !newest || !on {
+	s.mu.Lock()
+	u, on := s.of[ch]
+	on = on && newest && note.isOf(u)
+	if on && !note.at.Before(u.note.at) {
+		u.note = note
+		s.of[ch] = u
+	}
+	s.mu.Unlock()
+	if !on {
 		return false
 	}
 	*out = huddleMessage(out.TS, b.roomIn(ch, u))
@@ -321,25 +465,60 @@ func (b *Bridge) noteBegan(out *slack.Message, m Message) bool {
 func (b *Bridge) noteEnded(m Message) {
 	ch := convSlack(b, m)
 	ms, _ := strconv.ParseInt(m.ID, 10, 64)
-	if u, on := b.underway(ch); on && time.UnixMilli(ms).After(u.since) {
-		go b.huddleIs(ch, nil, true)
+	u, on := b.underway(ch)
+	if root := rootOf(m); root != "" && u.message != "" && root != u.message {
+		return // another's, in another post
+	}
+	if on && time.UnixMilli(ms).After(u.since) {
+		go b.huddleOver(ch, u.call)
 	}
 }
 
-// left is after the viewer's own line in ch: the others may have stayed.
-func (b *Bridge) left(ch string) {
+// left is after the viewer's own line in ch, with who was there: they may have stayed.
+func (b *Bridge) left(ch string, there []string) {
 	s := &b.underways
-	s.mu.Lock()
-	if u, on := s.of[ch]; on {
-		if s.was == nil {
-			s.was = map[string]bool{}
+	if u, on := b.underway(ch); on {
+		s.about(u.call, func(c *pastCall) { c.been, c.there = true, there })
+		s.mu.Lock()
+		if now := s.of[ch]; now.call == u.call {
+			now.unseen = true
+			s.of[ch] = now
 		}
-		s.was[u.call], u.unseen = true, true
-		s.of[ch] = u
+		s.mu.Unlock()
 	}
-	s.mu.Unlock()
 	b.sess.World.Underway(ch, nil)
 	b.lookForHuddle(b.teamsConv(ch))
+}
+
+// enters keeps the huddle that the viewer asks to go into: it may be over by the time
+// there is a line, which would call everybody.
+func (b *Bridge) enters(ch string) bool {
+	s := &b.underways
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, on := s.of[ch]
+	if !on {
+		delete(s.joining, ch)
+		return false
+	}
+	if s.joining == nil {
+		s.joining = map[string]doorway{}
+	}
+	s.joining[ch] = doorway{u, time.Now()}
+	return true
+}
+
+// entered is the huddle that a line to ch goes into, if it goes into one.
+func (b *Bridge) entered(ch string) (underway, bool) {
+	s := &b.underways
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.joining[ch]
+	delete(s.joining, ch)
+	if u, on := s.of[ch]; on {
+		return u, true
+	}
+	return d.u, time.Since(d.at) < time.Minute
 }
 
 // tellUnderway has the viewer told of a huddle that begins in a channel, which rings
@@ -350,6 +529,11 @@ func (b *Bridge) tellUnderway(ch string, u underway) {
 		return
 	}
 	if on, set := w.Pref(smartNotify).(bool); set && !on {
+		return
+	}
+	again := false
+	b.underways.about(u.call, func(c *pastCall) { again, c.told = c.told || c.been, true })
+	if again {
 		return
 	}
 	w.Push(map[string]any{"type": "huddle_recommend", "channel_id": ch, "talking_users": []string{b.userID(u.by)}})
@@ -367,7 +551,7 @@ func (u underway) link(conv string) string {
 // enter has l go into u instead of calling the people of the conversation.
 func (l *line) enter(u underway) {
 	conv, _ := l.b.convOf(l.ch)
-	l.into = u.at
+	l.into, l.goes = u.at, u.call
 	if l.meet == nil && u.meets() {
 		l.meet = &meetingAt{thread: conv, message: cmp.Or(u.message, "0"), tenant: u.tenant, organizer: u.organizer}
 	}

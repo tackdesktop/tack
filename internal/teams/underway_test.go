@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,11 +25,35 @@ func stateOf(call, by, kind, at string, until time.Time) string {
 	return string(raw)
 }
 
+// liveHuddle is a huddle as the window asks for them.
+type liveHuddle struct {
+	By    string   `json:"created_by"`
+	In    []string `json:"participants"`
+	Ended bool     `json:"has_ended"`
+	Start int64    `json:"date_start"`
+}
+
+func huddlesShown(t *testing.T, b *Bridge) []liveHuddle {
+	t.Helper()
+	res, err := http.Post(b.Session().FS.URL+"api/edge/T/huddles/list", "application/json", strings.NewReader(`{"token":"`+b.Session().Creds().Token+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var l struct{ Huddles []liveHuddle }
+	_ = json.NewDecoder(res.Body).Decode(&l)
+	return l.Huddles
+}
+
 func TestUnderwayIn(t *testing.T) {
 	now := time.Now()
 	in := func(k, v string) *underway {
 		raw, _ := json.Marshal(v)
-		return underwayIn(map[string]json.RawMessage{"topic": []byte(`"x"`), k: raw}, now)
+		all := underwayIn(map[string]json.RawMessage{"topic": []byte(`"x"`), k: raw}, now)
+		if len(all) == 0 {
+			return nil
+		}
+		return &all[0]
 	}
 	soon := now.Add(time.Hour)
 	if u := in(liveState, stateOf("c1", "8:orgid:ana", "groupCall", huddleAt, soon)); u == nil || u.at != huddleAt || u.by != "8:orgid:ana" || u.meets() || u.link("19:x@thread.v2") != "" {
@@ -78,22 +103,8 @@ func TestHuddleOthersAreIn(t *testing.T) {
 		raw, _ := json.Marshal(obj{"threadProperties": obj{liveState: state}})
 		p.set(props, string(raw))
 	}
-	type room struct {
-		By    string   `json:"created_by"`
-		In    []string `json:"participants"`
-		Ended bool     `json:"has_ended"`
-		Start int64    `json:"date_start"`
-	}
-	running := func() (rooms []room) {
-		res, err := http.Post(b.Session().FS.URL+"api/edge/T/huddles/list", "application/json", strings.NewReader(`{"token":"`+b.Session().Creds().Token+`"}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer res.Body.Close()
-		var l struct{ Huddles []room }
-		_ = json.NewDecoder(res.Body).Decode(&l)
-		return l.Huddles
-	}
+	type room = liveHuddle
+	running := func() []room { return huddlesShown(t, b) }
 	row := func() (r room, subtype string) {
 		ts, _ := slackTS(strconv.FormatInt(began, 10))
 		for _, x := range call("conversations.history", "channel", g)["messages"].([]any) {
@@ -276,9 +287,208 @@ func TestHuddleOverAsTheViewerLeaves(t *testing.T) {
 	if ended() {
 		t.Fatal("its line says that it is over")
 	}
-	b.left(g)
+	b.left(g, nil)
 	eventually(t, "its line goes on", ended)
 	if _, on := b.underway(g); on {
 		t.Error("it is still there")
+	}
+}
+
+// The app opens with the list it kept, Teams confirms it, and somebody the directory
+// doesn't name is in a huddle: who they are is asked once there is somebody to ask.
+func TestStartWithAHuddle(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	path := filepath.Join(t.TempDir(), "list.json")
+	b.snapPath = path
+	b.snap()
+	again := Resume(path, &Browser{}, true)
+	if again == nil {
+		t.Fatal("nothing was kept")
+	}
+	again.remote.page, again.WithAgent = p, true
+	ln, err := Listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := again.Serve(ln); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(again.Close)
+	tn := Tenant{Name: b.tenant.Name, Domain: b.tenant.Domain, Self: b.tenant.Self, Chats: b.tenant.Chats, Teams: b.tenant.Teams, Users: b.tenant.Users,
+		Huddles: map[string]underway{"19:m@thread.v2": {at: huddleAt, call: "c", by: "8:orgid:fora", kind: "groupCall", until: time.Now().Add(time.Hour)}}}
+	done := make(chan struct{})
+	go func() { again.catchUp(tn); close(again.remote.gate); close(done) }() // as Arrive does
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the app waits for itself")
+	}
+	if got := huddlesShown(t, again); len(got) != 1 {
+		t.Errorf("shown: %+v", got)
+	}
+}
+
+// The computer sleeps through the end of a huddle: the clock goes on, and the timers
+// don't. Until Teams is asked, going in goes to where it was, and calls nobody.
+func TestHuddleOthersEndWhileAsleep(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	const conv = "19:m@thread.v2"
+	g := b.byConv[conv]
+	p.set("conversations/"+conv+"?view=", `{"threadProperties":{}}`)
+	b.huddleIs(g, &underway{at: huddleAt, call: "c1", by: "8:orgid:ana", kind: "groupCall", until: time.Now().Add(time.Hour)}, false)
+	b.underways.mu.Lock()
+	u := b.underways.of[g]
+	u.until = time.Now().Add(-time.Minute)
+	b.underways.of[g] = u
+	b.underways.mu.Unlock()
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	if r := call("rooms.join", "channel_id", g); r["ok"] != true || r["room"].(map[string]any)["last_invite_status_by_user"] != nil {
+		t.Errorf("going in calls people: %v", r)
+	}
+	if l := b.Line(g).(*line); l.into != huddleAt {
+		t.Errorf("the line goes to %q", l.into)
+	}
+	b.Woke()
+	eventually(t, "awake, it is still there", func() bool { return len(huddlesShown(t, b)) == 0 })
+	if _, on := b.underway(g); on {
+		t.Error("it goes on")
+	}
+	if b.Line(g).(*line).into != "" {
+		t.Error("a new huddle goes into the one that is over")
+	}
+}
+
+// A note says that it is over, and the conversation has it for a while still: it doesn't
+// come back, and isn't told of twice. One that is renewed later goes on.
+func TestHuddleEndedAndStillSaid(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:t@thread.tacv2"
+	ch, until := b.byConv[conv], time.Now().Add(time.Hour)
+	is := func(until time.Time) {
+		raw, _ := json.Marshal(obj{"threadProperties": obj{liveState + ":17": stateOf("c1", "8:orgid:ana", "adHocMeeting", huddleAt, until)}})
+		p.set("conversations/"+conv+"?view=", string(raw))
+	}
+	is(until)
+	if n := timesPushed(t, b, "huddle_recommend", func() {
+		b.readUnderway(conv, true)
+		ms := time.Now().UnixMilli() + 1
+		b.noteEnded(Message{ID: fmt.Sprint(ms), From: "8:orgid:ana", ConversationLink: "https://x/conversations/" + conv + ";messageid=99"})
+		time.Sleep(100 * time.Millisecond)
+		if _, on := b.underway(ch); !on {
+			t.Error("the end of another, in another post, ended it")
+		}
+		b.noteEnded(Message{ID: fmt.Sprint(ms), From: "8:orgid:ana", ConversationLink: "https://x/conversations/" + conv + ";messageid=17"})
+		eventually(t, "it goes on", func() bool { _, on := b.underway(ch); return !on })
+		b.readUnderway(conv, true)
+		if _, on := b.underway(ch); on || len(huddlesShown(t, b)) > 0 {
+			t.Error("it came back")
+		}
+	}); n != 1 {
+		t.Errorf("told %d times", n)
+	}
+	b.underways.about("c1", func(c *pastCall) { c.ended = time.Now().Add(-2 * time.Minute) })
+	is(until.Add(time.Hour))
+	b.readUnderway(conv, true)
+	if _, on := b.underway(ch); !on {
+		t.Error("one that goes on after its end isn't there")
+	}
+}
+
+// Two in one channel, each in its post and renewed in its turn: one of them shows, each is
+// told of once at most, and the other takes its place when it ends.
+func TestTwoHuddlesInAChannel(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:t@thread.tacv2"
+	ch, soon := b.byConv[conv], time.Now().Add(time.Hour)
+	is := func(posts map[string]time.Time) {
+		props := obj{}
+		for post, until := range posts {
+			props[liveState+":"+post] = stateOf("c"+post, "8:orgid:ana", "adHocMeeting", huddleAt, until)
+		}
+		raw, _ := json.Marshal(obj{"threadProperties": props})
+		p.set("conversations/"+conv+"?view=", string(raw))
+	}
+	if n := timesPushed(t, b, "huddle_recommend", func() {
+		for i := range 6 {
+			is(map[string]time.Time{"17": soon.Add(time.Duration(i%2) * time.Minute), "18": soon.Add(time.Duration(1-i%2) * time.Minute)})
+			b.readUnderway(conv, true)
+		}
+	}); n != 1 {
+		t.Errorf("told %d times of the same", n)
+	}
+	first, _ := b.underway(ch)
+	other := map[string]string{"c17": "18", "c18": "17"}[first.call]
+	is(map[string]time.Time{other: soon})
+	b.readUnderway(conv, true)
+	if now, on := b.underway(ch); !on || now.call != "c"+other || len(huddlesShown(t, b)) != 1 {
+		t.Errorf("the other one: %+v %v", now, on)
+	}
+}
+
+// The viewer began it, leaves and the others stay: it has who was there as they left, and
+// not themselves, which would be another device of theirs.
+func TestHuddleTheViewerBeganAndLeft(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:m@thread.v2"
+	g, ana := b.byConv[conv], b.userID("8:orgid:ana")
+	raw, _ := json.Marshal(obj{"threadProperties": obj{liveState: stateOf("c1", b.tenant.Self, "groupCall", huddleAt, time.Now().Add(time.Hour))}})
+	p.set("conversations/"+conv+"?view=", string(raw))
+	b.readUnderway(conv, true)
+	if got := huddlesShown(t, b); len(got) != 1 || !slices.Equal(got[0].In, []string{demo.SelfID}) {
+		t.Errorf("on another device of theirs: %+v", got)
+	}
+	b.left(g, []string{ana})
+	eventually(t, "it isn't there any more", func() bool { got := huddlesShown(t, b); return len(got) == 1 && slices.Equal(got[0].In, []string{ana}) })
+}
+
+// It ends between the viewer's asking to go in and the line that takes them there.
+func TestHuddleEndsOnTheWayIn(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	g := b.byConv["19:m@thread.v2"]
+	p.set("conversations/19:m@thread.v2?view=", `{"threadProperties":{}}`)
+	b.huddleIs(g, &underway{at: huddleAt, call: "c1", by: "8:orgid:ana", kind: "groupCall", until: time.Now().Add(time.Hour)}, false)
+	b.rung(`{"channel":"endpoint","endpointId":"e1","trouterUri":"https://x.trouter.teams.microsoft.com:3443/v4/f/abc//unifiedPresenceService"}`)
+	call("rooms.join", "channel_id", g)
+	b.huddleIs(g, nil, true)
+	if l := b.Line(g).(*line); l.into != huddleAt {
+		t.Errorf("the line goes to %q", l.into)
+	}
+	if l := b.Line(g).(*line); l.into != "" {
+		t.Error("and so does the next one, which is a new huddle")
+	}
+}
+
+// Who began it takes long to have a name, and by then it is over.
+func TestHuddleOverBeforeItShows(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	g := b.byConv["19:m@thread.v2"]
+	asked, go_ := make(chan bool, 4), make(chan bool)
+	p.mu.Lock()
+	p.hook = func(method, u, body string, x bool) (int, string) {
+		if strings.Contains(body, "8:orgid:nova") || strings.Contains(u, "8:orgid:nova") {
+			asked <- true
+			<-go_
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	done := make(chan bool)
+	go func() {
+		b.huddleIs(g, &underway{at: huddleAt, call: "c1", by: "8:orgid:nova", kind: "groupCall", until: time.Now().Add(time.Hour)}, true)
+		close(done)
+	}()
+	select {
+	case <-asked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody asked who it is")
+	}
+	over := make(chan bool)
+	go func() { b.huddleIs(g, nil, true); close(over) }()
+	eventually(t, "it goes on", func() bool { _, on := b.underway(g); return !on })
+	close(go_)
+	<-done
+	<-over
+	if got := huddlesShown(t, b); len(got) != 0 {
+		t.Errorf("it shows, and it is over: %+v", got)
 	}
 }

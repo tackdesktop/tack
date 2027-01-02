@@ -3,6 +3,7 @@ package videoplayer
 import (
 	"image"
 	"strconv"
+	"time"
 
 	"gioui.org/layout"
 
@@ -46,8 +47,15 @@ func (c *Controller) Speeds() SpeedMenu {
 	return m
 }
 
+// speedWait is how long a speed just picked holds while the pref, which changes once the
+// server has it, is another.
+const speedWait = 10 * time.Second
+
 // setSpeed writes the pref, which every player's rate follows as it is laid out.
 func (c *Controller) setSpeed(v float64) {
+	c.mu.Lock()
+	c.speed, c.speedAt = v, time.Now()
+	c.mu.Unlock()
 	c.setPref("media_playback_speed", v)
 	if c.env.Repaint != nil {
 		c.env.Repaint()

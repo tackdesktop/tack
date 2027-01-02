@@ -81,6 +81,24 @@ func TestVideoSpeed(t *testing.T) {
 		t.Errorf("the slowest plays at %v", r)
 	}
 
+	// two steps before the server has said that it took the first are two steps
+	keep := c.env.SetPref
+	c.env.SetPref = func(string, any) {}
+	c.StepSpeed(true)
+	c.StepSpeed(true)
+	g.frame()
+	if r := state(t, c, g.r, g.f).Rate; r != 0.75 {
+		t.Errorf("two steps up from 0.25 play at %v", r)
+	}
+	c.mu.Lock()
+	c.speedAt = time.Now().Add(-speedWait - time.Second) // it never took them
+	c.mu.Unlock()
+	g.frame()
+	if r := state(t, c, g.r, g.f).Rate; r != 0.25 {
+		t.Errorf("refused, it plays at %v", r)
+	}
+	c.env.SetPref = keep
+
 	// with the keyboard
 	g.focusOn(fSpeed)
 	g.press(gkey.NameReturn, 0)

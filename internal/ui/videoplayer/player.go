@@ -156,8 +156,10 @@ type Controller struct {
 	prefVol     float64
 	prefRaw     [2]string
 	prefsLoaded bool
-	viewers     uint64 // the media viewer's players so far (viewer.go)
-	spinOn      bool   // the spinner's quiet frames are coming (spinner.go)
+	speed       float64   // the speed just picked, until the pref has it
+	speedAt     time.Time // and when that was
+	viewers     uint64    // the media viewer's players so far (viewer.go)
+	spinOn      bool      // the spinner's quiet frames are coming (spinner.go)
 	// the mini player (pip.go): what it shows, a closed one's time for an
 	// inline player not laid out, and its width as the viewer dragged it
 	pip       *pipState

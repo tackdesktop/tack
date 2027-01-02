@@ -183,7 +183,8 @@ type line struct {
 	echoed bool // whose other side came (mu)
 	video  bool // a test call with video lines too
 	meet   *meetingAt
-	into   string // where the huddle others are in already is (underway.go)
+	into   string // where the huddle others are in already is (underway.go),
+	goes   string // and which call that is
 
 	from    obj
 	leg     string // the media leg
@@ -262,7 +263,7 @@ func (b *Bridge) Line(ch string) huddle.Line {
 	if m, ok := b.meeting(ch); ok {
 		l.meet = &m
 	}
-	if u, on := b.underway(ch); on && u.at != "" {
+	if u, on := b.entered(ch); on && u.at != "" {
 		l.enter(u)
 	}
 	if b.yours(ch) {
@@ -440,7 +441,7 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	defer func() {
 		l.show("sh_room_leave", true)
 		if !strings.HasPrefix(l.ch, "D") {
-			defer b.left(l.ch)
+			defer b.left(l.ch, l.around())
 		}
 		defer l.close()
 		if err != nil || cut || ctx.Err() != nil {
@@ -1080,7 +1081,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 			"emergencyContent": nil, "mediaContent": media},
 	}, &a)
 	if l.into != "" && (isStatus(err, 404) || isStatus(err, 410)) {
-		l.b.huddleIs(l.ch, nil, true)
+		l.b.huddleOver(l.ch, l.goes)
 		return errHuddleOver()
 	}
 	if err != nil {
@@ -1564,6 +1565,17 @@ func (l *line) connected(leg *huddle.Leg, by string) {
 	go l.raiseWaiting(leg)
 }
 
+// around is who else is in the call.
+func (l *line) around() (who []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, p := range l.people {
+		who = append(who, p.User)
+	}
+	slices.Sort(who)
+	return who
+}
+
 func (l *line) tell(leg *huddle.Leg) {
 	l.mu.Lock()
 	who := make([]huddle.LinePerson, 0, len(l.people))
@@ -1810,7 +1822,7 @@ func (b *Bridge) join(ch string) map[string]any {
 	b.ringing.mu.Lock()
 	answering := b.ringing.ch == ch
 	b.ringing.mu.Unlock()
-	_, on := b.underway(ch)
+	on := b.enters(ch)
 	if _, meets := b.meeting(ch); !answering && !meets && !on {
 		to, _ := (&line{b: b, ch: ch}).others()
 		invites := map[string]string{}

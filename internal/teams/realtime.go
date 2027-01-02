@@ -80,6 +80,7 @@ func (b *Bridge) Reconnected() {
 		default:
 		}
 	}
+	b.huddlesAgain()
 }
 
 // Woke is the computer back from sleep, or on another network. The socket may
@@ -91,6 +92,7 @@ func (b *Bridge) Woke() {
 	b.live.mu.Unlock()
 	b.live.retry()
 	b.hurry()
+	b.huddlesAgain()
 }
 
 // hurry has Follow look at Teams now.

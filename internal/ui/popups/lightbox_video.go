@@ -51,8 +51,10 @@ import (
 //     video into the mini player from its time and closes the viewer
 //     (VideoDocker; videoplayer/pip.go).
 //
-// Not yet: playback speed (j/l, the speed button) and captions, and
-// one-click reactions on the video.
+//   - The playback speed is in More actions, with J, L, < and > for it
+//     (videoplayer/speed.go).
+//
+// Not yet: captions, and one-click reactions on the video.
 
 // lbHideAfter is how long the viewer's controls stay after the pointer
 // last moved while the video plays (LqYI).
