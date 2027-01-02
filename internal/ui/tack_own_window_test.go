@@ -20,6 +20,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -376,5 +377,67 @@ func TestTackOwnWindowFrom(t *testing.T) {
 	with(at("Abrir em nova janela"), pointer.ButtonPrimary, 0)
 	if len(a.owns) != 1 || a.owns[0].place().Route != "c/"+deploys {
 		t.Errorf("the menu opened %d windows", len(a.owns))
+	}
+}
+
+// A thread has a window to itself, dark as the rest, and a window left alone draws
+// nothing.
+func TestTackOwnWindowThread(t *testing.T) {
+	dir := os.Getenv("TACK_SHOTS")
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	a := e.a
+	eng := ids["engenharia-geral"]
+	e.openChannel(eng)
+	e.settle(500 * time.Millisecond)
+	e.setDark(true)
+	o := takeWindows(t, e, image.Pt(420, 640))
+	msgs := a.data.core.S.Timeline(eng).Msgs
+	root := msgs[slices.IndexFunc(msgs, func(m slack.Message) bool { return m.ReplyCount > 0 })].TS
+	a.OpenInWindow("c/" + eng + "/t/" + root)
+	o.both("its replies", 5*time.Second, func() bool { _, ok := o.reads("Também consigo"); return ok || o.w.face.secondary.kind == secThread })
+	o.both("", 600*time.Millisecond, nil)
+	o.shot(dir, "own-8-thread-dark")
+	if a.secondary.kind != secNone {
+		t.Error("the thread opened in the main window")
+	}
+	if o.w.title == "" {
+		t.Error("the window has no title")
+	}
+
+	aloud.Set(false)
+	o.both("", time.Second, nil) // what is under way ends
+	n := 0
+	ownInvalidateHook = func(*ownWindow) { n++ }
+	defer func() { ownInvalidateHook = nil }()
+	for range 40 {
+		o.draw()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n > 4 {
+		t.Errorf("left alone, the window asked for %d frames in 40", n)
+	}
+
+	// a person's profile opens in it, and closes back to the thread
+	aloud.Set(true)
+	o.both("", 200*time.Millisecond, nil)
+	tap := func(name string) {
+		t.Helper()
+		r, ok := o.reads(name)
+		if !ok {
+			t.Fatalf("no %q", name)
+		}
+		o.tap(r.Min.Add(r.Size().Div(2)))
+		o.both("", 600*time.Millisecond, nil)
+	}
+	tap("Bruno Amostra")
+	o.shot(dir, "own-9-profile-dark")
+	if o.w.face.secondary.kind != secProfile || a.secondary.kind != secNone {
+		t.Fatalf("the profile: in the window %v, in the main one %v", o.w.face.secondary.kind, a.secondary.kind)
+	}
+	tap("Fechar")
+	if len(a.owns) != 1 || o.w.face.secondary.kind != secThread {
+		t.Errorf("the profile closed: %d windows, showing %v", len(a.owns), o.w.face.secondary.kind)
 	}
 }

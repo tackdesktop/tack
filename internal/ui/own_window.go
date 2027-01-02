@@ -596,10 +596,11 @@ func (a *App) ownTopNav(gtx layout.Context, w *ownWindow, width, h int) {
 	top.End()
 	m := op.Record(gtx.Ops)
 	tg := gtx
-	tg.Constraints = layout.Constraints{Max: image.Pt(max(0, width-2*(x+gtx.Dp(8))), h)}
+	x += gtx.Dp(8)
+	tg.Constraints = layout.Constraints{Max: image.Pt(max(0, width-x-gtx.Dp(12)), h)}
 	d := a.th.Label(tg, 13, theme.Bold, theme.WithAlpha(c.ChromeText, 0xcc), a.ownTitle())
 	call := m.Stop()
-	place(gtx, call, image.Pt((width-d.Size.X)/2, (h-d.Size.Y)/2))
+	place(gtx, call, image.Pt(max((width-d.Size.X)/2, x), (h-d.Size.Y)/2)) // in the middle, where it clears the arrows
 }
 
 // ownTitle is the conversation's name, and for a thread whose it is.

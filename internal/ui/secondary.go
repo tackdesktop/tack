@@ -324,6 +324,15 @@ func (a *App) CloseSecondary() {
 		return
 	}
 	if a.own != nil && a.own.thread { // opened for the thread
+		if r := a.router.Current(); a.secondary.kind != secThread { // over it: that goes, and it stays
+			if a.SecondaryBack() {
+				a.GoSecondaryBack()
+				return
+			} else if r.Thread() != "" {
+				a.openThread(r.Channel(), r.Thread(), "", true)
+				return
+			}
+		}
 		a.own.shut()
 		return
 	}
