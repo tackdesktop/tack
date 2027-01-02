@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -204,6 +205,64 @@ func TestGroupBegunHereFollowsTeams(t *testing.T) {
 	eventually(t, "the viewer is out of it, and it is still here", func() bool { return !inSidebar(svc, ch) })
 	tell("AddMember", "<addmember><initiator>8:orgid:ana</initiator><target>"+b.tenant.Self+"</target></addmember>")
 	eventually(t, "brought back into it, it isn't here", func() bool { return inSidebar(svc, ch) })
+}
+
+// Teams tells of a group begun here while its answer that it was made is on the way: it is one
+// conversation, whichever comes first.
+func TestGroupBegunHereIsOne(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	const conv = "19:feito@thread.v2"
+	p.set("graph.microsoft.com/v1.0/users", `{"value":[{"id":"zoe","displayName":"Zoe Rascunho","mail":"zoe@contoso.example","jobTitle":"Dev"}]}`)
+	p.set("POST "+conv+"/messages", `{"OriginalArrivalTime":1700000100000}`)
+	p.set("threads/"+conv+"/members?", `{"members":[{"id":"8:orgid:me"},{"id":"8:orgid:ana"},{"id":"8:orgid:zoe"}]}`)
+	looked := make(chan struct{})
+	var once sync.Once
+	p.mu.Lock()
+	p.hook = func(method, u, _ string, _ bool) (int, string) {
+		switch {
+		case method == http.MethodPost && strings.HasSuffix(u, "/v1/threads"):
+			b.pushed(`{"channel":"event","eventKind":"thread_activity","conversationId":"` + conv + `"}`)
+			p.mu.Unlock()
+			select {
+			case <-looked:
+			case <-time.After(5 * time.Second):
+			}
+			time.Sleep(200 * time.Millisecond) // it has what it asked for of the group
+			p.mu.Lock()
+			return 200, `{"id":"` + conv + `"}`
+		case method == http.MethodGet && strings.Contains(u, "/me/chats/"+conv):
+			once.Do(func() { close(looked) })
+			return 200, `{"id":"` + conv + `","members":[{"mri":"8:orgid:me"},{"mri":"8:orgid:ana"},{"mri":"8:orgid:zoe"}],"lastMessage":{"id":"1700000000500","messageType":"ThreadActivity/AddMember"}}`
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	svc := bootOn(t, b)
+	b.FindPeople("zoe")
+	c, _ := call("conversations.open", "users", b.userID("8:orgid:zoe")+","+b.userID("8:orgid:ana"))["channel"].(map[string]any)
+	ch, _ := c["id"].(string)
+	if r := call("chat.postMessage", "channel", ch, "text", "oi"); r["ok"] != true {
+		t.Fatal(r)
+	}
+	eventually(t, "it isn't in the sidebar", func() bool { return inSidebar(svc, ch) })
+	time.Sleep(300 * time.Millisecond)
+	if other := slackID("G", conv); other == ch || inSidebar(svc, other) {
+		t.Error("it is in the sidebar twice")
+	}
+	if id, _ := b.idOf(conv); id != ch {
+		t.Errorf("it is %q; was %q", id, ch)
+	}
+	b.umu.RLock()
+	defer b.umu.RUnlock()
+	n := 0
+	for _, c := range b.tenant.Chats {
+		if c.ID == conv {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("it is %d times in the list for the next start", n)
+	}
 }
 
 // A group the viewer left isn't back the next time the app opens: neither one

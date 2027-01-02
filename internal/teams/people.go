@@ -268,14 +268,17 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	if members == nil {
 		return conv, nil
 	}
+	b.birth.Lock()
 	id, err := b.remote.create(ctx, members, strings.HasPrefix(ch, "D"))
 	if err != nil {
+		b.birth.Unlock()
 		return "", err
 	}
 	b.umu.RLock()
 	who := b.members[ch]
 	b.umu.RUnlock()
 	b.link(ch, id, who)
+	b.birth.Unlock()
 	b.mu.Lock()
 	now := b.unborn[ch]
 	delete(b.unborn, ch)

@@ -36,6 +36,7 @@ type Bridge struct {
 	dropped    map[string]time.Time // channels left or deleted here: Teams' id -> when (umu)
 	onRights   func(ch string)      // told of the channels where the viewer may do something else now (umu)
 	chanMu     sync.Mutex           // one refreshChannels at a time
+	birth      sync.RWMutex         // held while Teams makes a chat begun here, until its id is known to be that one's
 	relabels   sync.Mutex
 	said       bool                      // the language of what is shown: Portuguese
 	unhook     func()                    // of the language's changes
@@ -420,7 +421,10 @@ func (b *Bridge) conversation(c Chat) slack.Conversation {
 		conv.User = b.userID(c.other(b.tenant.Self))
 	} else {
 		conv.ID, conv.IsMPIM, conv.IsGroup, conv.IsPrivate, conv.IsMember = slackID("G", c.ID), true, true, true, true
-		if id, ok := b.idOf(c.ID); ok { // made here, before Teams had given it one (born)
+		b.birth.RLock() // Teams tells of a new one before it has answered who made it
+		id, ok := b.idOf(c.ID)
+		b.birth.RUnlock()
+		if ok { // made here, before Teams had given it one (born)
 			conv.ID = id
 		}
 		conv.Members, conv.NumMembers = members, len(members)

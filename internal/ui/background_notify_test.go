@@ -795,7 +795,7 @@ func testBGOSSinkShowsThroughTheSharedNotifier(t *testing.T) {
 	fake := &bgosNoteFake{}
 	r := newBGOSRig(t, fake, &bgosFilter{allow: true})
 	toast := bgosToast("acc-a", "C1", "1.1")
-	toast.SoundFile = "knock_brush.mp3"
+	toast.SoundFile, toast.Subtitle = "knock_brush.mp3", "#general"
 	if err := r.show(t, toast); err != nil {
 		t.Fatalf("Show: %v", err)
 	}
@@ -807,7 +807,7 @@ func testBGOSSinkShowsThroughTheSharedNotifier(t *testing.T) {
 	if n.ID == toast.ID || !strings.HasPrefix(n.ID, "bg-") || len(n.ID) >= 64 {
 		t.Fatalf("OS id = %q: want a scoped id, not the toast's own (%q)", n.ID, toast.ID)
 	}
-	if n.Title != toast.Title || n.Body != toast.Body || n.Subtitle != "Fake Club" || n.GroupID != toast.GroupID {
+	if n.Title != toast.Title || n.Body != toast.Body || n.Subtitle != toast.Subtitle || n.Workspace != "Fake Club" || n.GroupID != toast.GroupID {
 		t.Fatalf("note text = %+v, want the toast's title, body, workspace and group", n)
 	}
 	if n.Account != "acc-a" || n.Team != bgosTeam || n.Channel != "C1" || n.Msg != "1.1" {
