@@ -27,7 +27,9 @@ import (
 //	one other file, expanded: pretty_type ("PDF"; "Video", "Audio",
 //	  "Post" for Arugula; an app's email "Email", or "Email from
 //	  {appName}" when the file names the app)
-//	several files: "N files"
+//	several files: "N attachments", and after the button, where two or
+//	  more can be downloaded, a 1px line and "Download all"
+//	  (maybeRenderDownloadAllButton)
 //
 // The button toggles the files' expandable (getExpandableKey("files",
 // ts, {fileIds, viewContext}) in the expandables store, expander.go):
@@ -117,7 +119,7 @@ func fileMetaText(files []*richtext.File, expanded bool) string {
 // fileMetaTextFor is fileMetaText with new_email_rendering off (emailV1).
 func fileMetaTextFor(files []*richtext.File, expanded, emailV1 bool) string {
 	if len(files) != 1 {
-		return i18n.F("{count} files", "count", len(files))
+		return attachmentsText(len(files))
 	}
 	f := files[0]
 	if f.IsImage || f.IsSnippet || f.IsVideo || !expanded {
@@ -148,6 +150,10 @@ func fileMetaTextFor(files []*richtext.File, expanded, emailV1 bool) string {
 	return i18n.L("file")
 }
 
+func attachmentsText(n int) string {
+	return i18n.T("files", "{fileCount, plural, =1 {attachment} other {# attachments}}", "fileCount", n)
+}
+
 func firstNonEmptyStr(s ...string) string {
 	for _, x := range s {
 		if x != "" {
@@ -174,7 +180,7 @@ func (l *lay) fileMetaWith(files []*richtext.File, wos, x, y, w int) (int, bool)
 		emoji: l.dp(16), maxLines: 1, ellipsis: true}
 	label := fileMetaTextFor(files, expanded, l.st.emailV1)
 	if wos > 0 {
-		label = i18n.T("files", "{fileCount, plural, =1 {attachment} other {# attachments}}", "fileCount", len(files)+wos)
+		label = attachmentsText(len(files) + wos)
 	}
 	k := l.faceFor(fs.face, fs.size, 0)
 	if l.curPart != 0 {
@@ -217,5 +223,44 @@ func (l *lay) fileMetaWith(files []*richtext.File, wos, x, y, w int) (int, bool)
 	}
 	l.d.boxes = append(l.d.boxes, box{kind: kind, r: cr, fill: p.Text, target: -1})
 	l.d.hits = append(l.d.hits, hit{r: image.Rect(cx-l.dp(8), y, cx+l.dp(8), y+lineH), t: tg})
+	l.downloadAll(files, &fs, cx+l.dp(6.5), y, x+w, lineH)
 	return lineH + l.dp(4), expanded
+}
+
+// downloadAll is maybeRenderDownloadAllButton from x on, where two of the files or more can
+// be: .c-message_kit__file__meta__download_all, 8px after the collapse button, a 1px otl-ter
+// line less 8px than the line's height, and 8px on the unstyled button: the 1em download
+// icon, 4px and the words in the line's color, 4px at the sides, surf-pry under the pointer.
+func (l *lay) downloadAll(files []*richtext.File, fs *flowStyle, x, y, end, lineH int) {
+	var all []*richtext.File
+	for _, f := range files {
+		if downloadable(f) {
+			all = append(all, f)
+		}
+	}
+	if len(all) < 2 {
+		return
+	}
+	says, ic, pad := i18n.T("files", "Download all"), l.dp(13), l.dp(4)
+	x += l.dp(8)
+	at := x + l.dp(8)
+	words := at + pad + ic + l.dp(4)
+	r := image.Rect(at, y, words+int(l.measure(says, l.faceFor(fs.face, fs.size, 0))+.999)+pad, y+lineH)
+	if r.Max.X > end {
+		return
+	}
+	l.d.boxes = append(l.d.boxes, box{kind: bFill, r: image.Rect(x, y+l.dp(4), x+max(1, l.dp(1)), y+lineH-l.dp(4)), fill: l.tok("otl-ter"), target: -1})
+	tg := l.d.addTarget(target{kind: tDownloadAll, files: all})
+	l.d.boxes = append(l.d.boxes, box{kind: bFill, r: r, radius: l.dp(4), target: tg, hover: l.tok("surf-pry")})
+	l.d.hits = append(l.d.hits, hit{r: r, t: tg})
+	top := y + (lineH-ic)/2
+	l.d.imgs = append(l.d.imgs, imgPrim{r: image.Rect(at+pad, top, at+pad+ic, top+ic), url: iconURL + "download", target: -1, px: ic, tint: fs.col})
+	plain := *fs
+	plain.noSelect = true
+	n := len(l.d.frags)
+	l.plainFlow(says, words, y, r.Max.X-words+l.dp(2), &plain, tg)
+	l.d.tips = append(l.d.tips, i18n.T("files", "{fileCount, plural, =1 {Attachment} other {# attachments}} available to download", "fileCount", len(all)))
+	for i := n; i < len(l.d.frags); i++ {
+		l.d.frags[i].tip = int16(len(l.d.tips))
+	}
 }

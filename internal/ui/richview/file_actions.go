@@ -204,6 +204,15 @@ func fileActions(f *richtext.File, gallery, noAnim bool) []barBtn {
 // keeps outside Slack and the app reads as its own (core.App.InStorage).
 var InStorage func(link string) bool
 
+// downloadable is fileActions.download (QjaE): a hosted or snippet file, or one in the
+// company's storage.
+func downloadable(f *richtext.File) bool {
+	if f.IsExternal {
+		return f.ExternalType != "app" && InStorage != nil && InStorage(f.URL)
+	}
+	return !isPostFile(f) && (f.Mode == "hosted" || f.Mode == "snippet")
+}
+
 // fileActionsFor is fileActions with new_email_rendering off (emailV1):
 // renderCollapse and renderEmailExpand draw nothing for an email then.
 func fileActionsFor(f *richtext.File, gallery, noAnim, emailV1 bool) []barBtn {
@@ -218,7 +227,6 @@ func fileActionsFor(f *richtext.File, gallery, noAnim, emailV1 bool) []barBtn {
 	canvas := richtext.IsCanvasFile(f)
 	post := isPostFile(f)
 	ext := f.IsExternal && f.ExternalType != "app"
-	remote := f.IsExternal && f.ExternalType == "app"
 	email := f.Mode == "email"
 	// fileActions.edit (KfB/): the owner's snippet or space (a space
 	// anyone may edit while it isn't locked)
@@ -235,8 +243,7 @@ func fileActionsFor(f *richtext.File, gallery, noAnim, emailV1 bool) []barBtn {
 		// renderEmailExpand: expand-diagonal, fetchAndExpand (email.go)
 		add(barBtn{act: FileShowMore, icon: "expand", tip: i18n.T("file", "Expand")})
 	}
-	// fileActions.download (QjaE): a hosted or snippet file
-	if !ext && !remote && !post && (f.Mode == "hosted" || f.Mode == "snippet") || ext && InStorage != nil && InStorage(f.URL) {
+	if downloadable(f) {
 		if gallery {
 			add(barBtn{act: FileDownload, w: 28, h: 28, gal: true, mr: 2, icon: "download", tip: i18n.T("file", "Download")})
 		} else {

@@ -51,7 +51,9 @@ Karim: "sending an image by itself feels, wierd" and "the message gets 'sent' wh
 
 Every upload step goes to clack.log with the file id, sizes, timings and the error class only (`upload: F… slot for N bytes`, `POST … in …`, `processed (file_created) in …`, `sharing 1 file(s) as 1a2b3c4d`, `share … confirmed`, `… failed (files.share internal_error)`). It never logs file names or text. fakeslack has fault injection (`SetFault`: delays, HTTP statuses, API errors, dropped connections before or after the call takes effect, `DuplicateEvents`). `TestImageSendFaults` checks that every fault ends in exactly one message with both the text and the image, or in the visible failure, and never in the text alone.
 
-Not done: the meta line's remove × (`renderRemove`), "Download all" (2+ downloadable files), the uploader prefix ("Name | ") for files shared by someone else, the title's truncation tooltip, and the pending tile's "Uploading… N%" tooltip. FileTitle's own hover is in a chunk I didn't fetch, so the title is drawn as plain text.
+**2027-01-02:** the line says "N attachments" (`{fileCount, plural, =1 {attachment} other {# attachments}}`), not "N files", and `maybeRenderDownloadAllButton` is drawn after the collapse button where two of the files or more can be downloaded (`richview/filemeta.go` downloadAll).
+
+Not done: the meta line's remove × (`renderRemove`), the title's truncation tooltip, and the pending tile's "Uploading… N%" tooltip. FileTitle's own hover is in a chunk I didn't fetch, so the title is drawn as plain text.
 
 ## Unprocessed uploads (image-click, 2026-11-09)
 

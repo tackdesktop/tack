@@ -2,11 +2,13 @@ package richview
 
 import (
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -643,8 +645,50 @@ func TestFileMetaLine(t *testing.T) {
 	}
 	// several files, a PDF
 	two := doc(fileBlock(img()), fileBlock(&rt.File{ID: "F2", Name: "b.png", IsImage: true, Thumb: &rt.Image{URL: "https://files.test/b.png", W: 400, H: 400}}))
-	if pl := string(layoutAt(st, two, Options{TS: "3.0"}, 600).d.plain); pl[:7] != "2 files" {
+	if pl := string(layoutAt(st, two, Options{TS: "3.0"}, 600).d.plain); !strings.HasPrefix(pl, "2 attachments") {
 		t.Errorf("two files: plain %q", pl)
+	}
+	if v := layoutAt(st, two, Options{TS: "3.0"}, 600); slices.ContainsFunc(v.d.targets, func(t target) bool { return t.kind == tDownloadAll }) {
+		t.Error("files that can't be downloaded, to download all")
+	}
+
+	// Download all: those that can be, two or more
+	hosted := func(id string) rt.Block {
+		return fileBlock(&rt.File{ID: id, Name: id + ".pdf", PrettyType: "PDF", Mode: "hosted", Download: "https://files.test/" + id})
+	}
+	for _, c := range []struct {
+		name string
+		d    rt.Doc
+		w    int
+		want []string
+	}{
+		{"one", doc(hosted("F4")), 600, nil},
+		{"one of two", doc(hosted("F4"), fileBlock(&rt.File{ID: "F5", Name: "post", Mode: "post"})), 600, nil},
+		{"two of three", doc(hosted("F4"), fileBlock(&rt.File{ID: "F5", Name: "post", Mode: "post"}), hosted("F6")), 600, []string{"F4", "F6"}},
+		{"with no room", doc(hosted("F4"), hosted("F6")), 120, nil},
+	} {
+		v := layoutAt(st, c.d, Options{TS: "3.1"}, c.w)
+		var h downloads
+		for i := range v.d.targets {
+			if v.d.targets[i].kind != tDownloadAll {
+				continue
+			}
+			words := findFrag(t, &v.d, "Download")
+			at := image.Pt(int(words.x)+4, int(words.top)+4)
+			if got := v.targetAt(f32.Pt(float32(at.X), float32(at.Y))); got != int16(i) {
+				t.Errorf("%s: %d is under the words, not %d", c.name, got, i)
+			}
+			if tip := v.d.tips[words.tip-1]; tip != fmt.Sprintf("%d attachments available to download", len(c.want)) {
+				t.Errorf("%s: the tip is %q", c.name, tip)
+			}
+			v.activate(int16(i), at, &h)
+		}
+		if !slices.Equal(h.ids, c.want) {
+			t.Errorf("%s: downloads %v, want %v", c.name, h.ids, c.want)
+		}
+		if strings.Contains(string(v.d.plain), "Download") {
+			t.Errorf("%s: the button is copied with the message: %q", c.name, v.d.plain)
+		}
 	}
 	pdf := doc(fileBlock(&rt.File{ID: "F3", Name: "report.pdf", PrettyType: "PDF"}))
 	findFrag(t, &layoutAt(st, pdf, Options{TS: "4.0"}, 600).d, "PDF")
@@ -1212,3 +1256,11 @@ func TestStoredFileActions(t *testing.T) {
 		t.Error("Download on a file only a browser opens")
 	}
 }
+
+// downloads is a Handler that only keeps what it is to download.
+type downloads struct {
+	Handler
+	ids []string
+}
+
+func (d *downloads) DownloadImageFile(f *rt.File) { d.ids = append(d.ids, f.ID) }

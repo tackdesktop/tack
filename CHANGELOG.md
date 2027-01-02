@@ -8,8 +8,9 @@
 - So are the players: play and pause with how long it lasts, where it is and the volume, which VoiceOver moves with its own up and down. A voice message answers the keyboard as a video does: Tab goes to it, Space plays it, the arrows move it.
 - The zoom of a photo or of a shared screen moves the same way.
 
-**Photos**
+**Files**
 
+- A message with two files or more that can be downloaded has **Download all** beside how many they are.
 - The arrows at the sides of a photo say "Previous" and "Next" with the pointer on them, as in Slack.
 
 **Huddles**

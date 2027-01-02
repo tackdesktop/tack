@@ -2249,6 +2249,12 @@ func (v *View) activateTarget(tg *target, text string, anchor image.Point, h Han
 		if fh, ok := h.(FileActionHandler); ok && tg.file != nil {
 			fh.FileAction(tg.act, tg.file, image.Rectangle{Min: anchor, Max: anchor})
 		}
+	case tDownloadAll: // filemeta.go
+		if dh, ok := h.(ImageDownloadHandler); ok {
+			for _, f := range tg.files {
+				dh.DownloadImageFile(f)
+			}
+		}
 	case tCollapse:
 		var k any = tg.img
 		if tg.key != nil {

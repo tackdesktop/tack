@@ -258,6 +258,8 @@ const (
 	// tAllowPreviews is UnverifiedDisclosure's "Allow all previews from
 	// {memberName}" (id: the member; expander.go)
 	tAllowPreviews
+	// tDownloadAll is the files' "Download all" (files; filemeta.go)
+	tDownloadAll
 )
 
 // cardOnly reports whether target t is a hover card trigger only (no
@@ -350,6 +352,8 @@ type target struct {
 	prompt *richtext.SharePrompt
 	// event is a tEvent's card (event.go)
 	event *richtext.Event
+	// files are a tDownloadAll's
+	files []*richtext.File
 	// on is what a tExpandable sets its key to
 	on bool
 }
