@@ -197,7 +197,10 @@ func TestTackOwnWindow(t *testing.T) {
 	if has("Mensagens")() {
 		t.Errorf("480 wide, the conversation is still beside its thread")
 	}
-	press("Fechar")
+	if has("Fechar")() {
+		t.Error("480 wide, the thread has an x, and not only the arrow back")
+	}
+	press("Voltar")
 	o.both("the conversation back", 5*time.Second, has("Mensagens"))
 	o.both("", 300*time.Millisecond, nil)
 	o.shot(dir, "own-4-narrow")

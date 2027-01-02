@@ -104,6 +104,20 @@ type NestedSecondary interface {
 	NestedSecondaryView() bool
 }
 
+// HomeSidebar is optionally implemented by the Host: how wide the Home sidebar is, px. The
+// Files page's is the same column of Slack's (UnifiedFiles is a tab like Home: 5/ud Ul, R2).
+type HomeSidebar interface {
+	HomeSidebarWidth(gtx C) int
+}
+
+// homeSidebarWidth is the Host's, or Slack's in a window 1440 wide.
+func homeSidebarWidth(gtx C, h Host) int {
+	if s, ok := h.(HomeSidebar); ok {
+		return s.HomeSidebarWidth(gtx)
+	}
+	return gtx.Dp(328)
+}
+
 // WideSidebar is optionally implemented by the Host: Slack's wide
 // sidebar columns, the grid's sidebar at W2CY's wide sizes with their own
 // saved widths and the sidebar's BaseResizer on the right edge. Activity's

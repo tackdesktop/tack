@@ -165,9 +165,7 @@ func (v *AppDetailsView) Layout(gtx layout.Context) layout.Dimensions {
 			return text(gtx, th, 18, theme.Black, cl.Fg, "App")
 		})
 	})
-	at(gtx, image.Pt(sz.X-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
-		return iconButton(gtx, &v.closeBtn, "close", 28, 20, cl.Fg2, cl.BgHover, 8)
-	})
+	paneClose(gtx, v.h, &v.closeBtn, cl, sz.X, hh)
 
 	bodyH := maxInt(0, sz.Y-hh)
 	at(gtx, image.Pt(0, hh), func(gtx layout.Context) layout.Dimensions {

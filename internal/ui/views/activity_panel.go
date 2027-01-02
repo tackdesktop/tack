@@ -233,6 +233,10 @@ func (v *Activity) persistentLayout(gtx C) {
 			layout.Flexed(1, v.listArea),
 		)
 	}()
+	if lw >= size.X { // the pane beside it has all the rest (ui/one_column.go)
+		wideSidebarHandle(gtx, v.h, lw, size.Y, extra)
+		return
+	}
 	line := max(1, gtx.Dp(1))
 	fill(gtx, image.Rect(lw, 0, lw+line, size.Y), v.p.Border)
 	func() {

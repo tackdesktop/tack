@@ -99,6 +99,45 @@ type SecondaryBacker interface {
 	GoSecondaryBack()
 }
 
+// SecondarySolo is a Host whose secondary pane may have the place of the conversation, in a
+// window too narrow for both. Its header has the arrow back then, and no x.
+type SecondarySolo interface{ SecondaryAlone() bool }
+
+// PaneAlone is SecondarySolo's for h, false for one that isn't.
+func PaneAlone(h any) bool {
+	s, ok := h.(SecondarySolo)
+	return ok && s.SecondaryAlone()
+}
+
+// paneBack draws the arrow back at the left of a pane's header hh tall, where there is one,
+// and returns where the title goes.
+func paneBack(gtx layout.Context, h Host, b *widget.Clickable, cl *Colors, hh int) int {
+	pad := dp(gtx, 16)
+	s, ok := h.(SecondaryBacker)
+	if !ok || !s.SecondaryBack() {
+		return pad
+	}
+	if b.Clicked(gtx) {
+		s.GoSecondaryBack()
+	}
+	// FlexpaneBackButton (DG1E), as in the thread header: 28px caret-left-full, margin-right 6
+	// plus the header's 6px gap before the title
+	at(gtx, image.Pt(pad, (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
+		return iconButton(gtx, b, "caret-left-full", 28, 20, cl.Fg2, cl.BgHover, 8)
+	})
+	return pad + dp(gtx, 28) + dp(gtx, 6) + dp(gtx, 6)
+}
+
+// paneClose draws the x at the right of a pane's header hh tall, w wide, where it has one.
+func paneClose(gtx layout.Context, h Host, b *widget.Clickable, cl *Colors, w, hh int) {
+	if PaneAlone(h) {
+		return
+	}
+	at(gtx, image.Pt(w-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
+		return iconButton(gtx, b, "close", 28, 20, cl.Fg2, cl.BgHover, 8)
+	})
+}
+
 // NewProfileView builds the full profile pane for userID.
 func NewProfileView(h Host, userID string) *ProfileView {
 	v := &ProfileView{h: h, id: userID}
@@ -146,9 +185,7 @@ func (v *ProfileView) Layout(gtx layout.Context) layout.Dimensions {
 			return text(gtx, th, 18, theme.Black, cl.Fg, i18n.L("Profile"))
 		})
 	})
-	at(gtx, image.Pt(sz.X-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
-		return iconButton(gtx, &v.closeBtn, "close", 28, 20, cl.Fg2, cl.BgHover, 8)
-	})
+	paneClose(gtx, v.h, &v.closeBtn, cl, sz.X, hh)
 
 	// body
 	bodyH := maxInt(0, sz.Y-hh)

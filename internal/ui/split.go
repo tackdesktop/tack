@@ -298,7 +298,8 @@ func (a *App) PaneBack() bool {
 	if a.pane == paneSplit {
 		return len(a.split.stack) > 1
 	}
-	return a.navSrc == srcSecondary && a.secondary.kind == secThread && a.secondary.prev != nil
+	s := &a.secondary
+	return a.navSrc == srcSecondary && (s.kind == secThread && s.prev != nil || s.alone && (s.kind == secThread || s.kind == secChannel))
 }
 
 // GoPaneBack goes back in the split view or the secondary pane
@@ -309,6 +310,8 @@ func (a *App) GoPaneBack() {
 		if a.secondary.kind == secThread && a.secondary.prev != nil {
 			a.leaveThreadRoute(a.secondary.channel, a.secondary.ts)
 			a.GoSecondaryBack()
+		} else if a.secondary.alone {
+			a.CloseSecondary()
 		}
 		return
 	}

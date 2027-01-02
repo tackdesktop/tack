@@ -744,6 +744,10 @@ func (v *ThreadView) header(gtx layout.Context, th *theme.Theme, c *colors, w, h
 	// 28×28, radius 8, the close 12px from the edge.
 	bs := dp(gtx, 28)
 	cx := w - dp(gtx, 12) - bs
+	solo := popups.PaneAlone(v.h)
+	if solo { // the arrow has the x's place
+		cx += bs + gap
+	}
 	root, rootOK := v.root()
 	sub := v.subscribed(root)
 	bell := v.bellShown(root, rootOK)
@@ -846,6 +850,9 @@ func (v *ThreadView) header(gtx layout.Context, th *theme.Theme, c *colors, w, h
 		v.archiveButton(gtx, th, c, st, image.Pt(ax, (hh-bs)/2), bs, root)
 	}
 	v.headerButton(gtx, th, c, st, &v.moreBtn, &v.moreTip, image.Pt(mx, (hh-bs)/2), bs, "ellipsis-vertical-filled", "More actions")
+	if solo {
+		return
+	}
 	at(gtx, cx, (hh-bs)/2, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(bs, bs))
 		var d layout.Dimensions

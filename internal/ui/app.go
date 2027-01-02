@@ -478,6 +478,7 @@ type App struct {
 
 	split       splitState // Slack's split view (split.go)
 	pane        string     // the view container being drawn or acted on: "" main, paneSplit
+	listTotal   int        // how wide the panel is while its page shows its list only (one_column.go), else 0
 	navSrc      navSource  // the main window's container being laid out (secondary.go)
 	openVia     string     // the navigation's source for clack.log ("": its caller; navlog.go)
 	overlayPane []string   // the container each overlay was opened from (ShowOverlay)
@@ -1340,6 +1341,8 @@ func (a *App) layoutShell(gtx layout.Context) image.Rectangle {
 	if sbW > 0 || a.sidebar.hidden && !pageOwnsWorkspace(a.router.Current()) && (gtx.Focused(&a.sidebar.rz.drag) || aloud.On()) {
 		// closed with its handle's keys, or with a screen reader's steps, it opens with them
 		a.layoutSidebarResize(gtx, primary.Min.X, primary.Min.Y, primary.Dy())
+	} else if a.router.Current().Page() == "files" && !a.bbmOn() { // its own is as wide
+		a.layoutSidebarResize(gtx, ws.Min.X+a.HomeSidebarWidth(gtx), ws.Min.Y, ws.Dy())
 	}
 	tp.Leave()
 	wl.Leave()
@@ -1365,23 +1368,34 @@ func (a *App) layoutShell(gtx layout.Context) image.Rectangle {
 // and the secondary pane.
 type panelColumns struct {
 	secW, mainW, primW, secTop int
+	list                       int // the page's own column of it (one_column.go)
 	nested                     bool
 }
 
 // panelColumnsFor splits a primary panel w px wide. It reads the secondary
 // resizer's drags, so it runs before the pane is drawn.
 func (a *App) panelColumnsFor(gtx layout.Context, w int) panelColumns {
-	secW := 0
+	secW, list := 0, 0
+	a.listTotal = 0
 	if a.secondary.open() && !a.bbmOn() { // the mode shows one container (bbm.go)
-		a.secondaryResizeEvents(gtx, w) // its drags first: the pane follows in this frame (resizer.go)
-		secW = a.secondaryWidth(gtx, w) // secondary.go
-		a.secondary.drawnW = secW
+		list = a.listColumn(gtx, w) // one_column.go
+		a.secondary.alone = a.oneColumn(gtx, w-list)
+		if !a.secondary.alone {
+			a.secondaryResizeEvents(gtx, w, list) // its drags first: the pane follows in this frame (resizer.go)
+		}
+		secW = a.secondaryWidth(gtx, w-list) // secondary.go
 		if a.secondary.expanded && a.secondary.kind == secCode {
 			secW = w // the code channel pane's single-column mode
 		}
-		if a.own != nil && (a.own.thread || w < gtx.Dp(ownColumnsFrom-2*ownInset)) {
-			secW = w // one column (own_window.go)
+		switch {
+		case a.own != nil && a.own.thread:
+			secW = w // opened for the thread (own_window.go)
+		case a.secondary.alone:
+			if secW = w - list; list > 0 {
+				a.listTotal = w // the view draws its list only
+			}
 		}
+		a.secondary.drawnW = secW
 	}
 	mainW := w - secW
 	// With nested_secondary_view (kl02 W7), Slack nests a channel's
@@ -1393,7 +1407,7 @@ func (a *App) panelColumnsFor(gtx layout.Context, w int) panelColumns {
 	if nested {
 		primW, secTop = w, gtx.Dp(theme.HeaderH)+gtx.Dp(theme.TabsH)
 	}
-	return panelColumns{secW: secW, mainW: mainW, primW: primW, secTop: secTop, nested: nested}
+	return panelColumns{list: list, secW: secW, mainW: mainW, primW: primW, secTop: secTop, nested: nested}
 }
 
 func (a *App) layoutPrimary(gtx layout.Context) layout.Dimensions {
@@ -1402,7 +1416,7 @@ func (a *App) layoutPrimary(gtx layout.Context) layout.Dimensions {
 	// the panel's window origin: a.primaryOrigin becomes the body's when a
 	// plugin draws above it, the secondary pane stays at the panel's
 	panelOrigin := a.primaryOrigin
-	if a.own != nil && col.primW <= 0 { // the side column has it all
+	if col.primW <= 0 { // the side column has it all
 		a.layoutSecondaryColumn(gtx, col, panelOrigin)
 		return layout.Dimensions{Size: sz}
 	}
@@ -1442,7 +1456,7 @@ func (a *App) layoutSecondaryColumn(gtx layout.Context, col panelColumns, panelO
 		})
 		func() {
 			defer op.Offset(image.Pt(0, secTop)).Push(gtx.Ops).Pop()
-			a.layoutSecondaryResize(gtx, x, sz.Y-secTop)
+			a.layoutSecondaryResize(gtx, x, sz.Y-secTop, col.list)
 		}()
 	} else if secW > 0 {
 		x := mainW
@@ -1459,7 +1473,9 @@ func (a *App) layoutSecondaryColumn(gtx layout.Context, col panelColumns, panelO
 			defer sv.Leave()
 			return a.layoutSecondary(gtx)
 		})
-		a.layoutSecondaryResize(gtx, x, sz.Y)
+		if !a.secondary.alone {
+			a.layoutSecondaryResize(gtx, x, sz.Y, col.list)
+		}
 	}
 }
 

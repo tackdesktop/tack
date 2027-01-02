@@ -43,6 +43,7 @@ type SearchInChannel struct {
 	ed       widget.Editor
 	focused  bool
 	closeBtn widget.Clickable
+	backBtn  widget.Clickable // PaneAlone's
 	fullBtn  widget.Clickable // "Go to full search" / "View full search"
 	allBtn   widget.Clickable // "View all N results"
 	sortBtn  widget.Clickable
@@ -309,13 +310,12 @@ func (v *SearchInChannel) Layout(gtx layout.Context) layout.Dimensions {
 	pad := dp(gtx, 16)
 	// header
 	hh := dp(gtx, 49)
-	at(gtx, image.Pt(pad, 0), func(gtx layout.Context) layout.Dimensions {
-		v.header(gtx, th, cl, maxInt(1, sz.X-pad-dp(gtx, 52)), hh)
+	tx := paneBack(gtx, v.h, &v.backBtn, cl, hh)
+	at(gtx, image.Pt(tx, 0), func(gtx layout.Context) layout.Dimensions {
+		v.header(gtx, th, cl, maxInt(1, sz.X-tx-dp(gtx, 52)), hh)
 		return layout.Dimensions{}
 	})
-	at(gtx, image.Pt(sz.X-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
-		return iconButton(gtx, &v.closeBtn, "close", 28, 20, cl.Fg2, cl.BgHover, 8)
-	})
+	paneClose(gtx, v.h, &v.closeBtn, cl, sz.X, hh)
 	fill(gtx, image.Rect(0, hh, sz.X, hh+border1(gtx)), cl.Divider)
 
 	// the search box
@@ -331,7 +331,7 @@ func (v *SearchInChannel) Layout(gtx layout.Context) layout.Dimensions {
 	at(gtx, image.Pt(box.Min.X+dp(gtx, 10), y+(bh-dp(gtx, 16))/2), func(gtx layout.Context) layout.Dimensions {
 		return icon(gtx, "search", 16, cl.Fg2)
 	})
-	tx := box.Min.X + dp(gtx, 34)
+	tx = box.Min.X + dp(gtx, 34)
 	tw := maxInt(1, box.Max.X-tx-dp(gtx, 10))
 	at(gtx, image.Pt(tx, y), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, bh, func(gtx layout.Context) layout.Dimensions {

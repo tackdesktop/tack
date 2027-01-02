@@ -545,9 +545,13 @@ func (f *Files) Layout(gtx C) D {
 	f.frame()
 	f.update(gtx)
 	gtx.Constraints.Min = gtx.Constraints.Max
+	nav := min(homeSidebarWidth(gtx, f.h), gtx.Constraints.Max.X)
+	if nav == gtx.Constraints.Max.X { // the pane beside it has all the rest (ui/one_column.go)
+		return f.nav_(gtx)
+	}
 	return row(gtx, layout.Start,
 		layout.Rigid(func(gtx C) D {
-			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(328), gtx.Constraints.Max.Y))
+			gtx.Constraints = layout.Exact(image.Pt(nav, gtx.Constraints.Max.Y))
 			return f.nav_(gtx)
 		}),
 		layout.Flexed(1, f.main),

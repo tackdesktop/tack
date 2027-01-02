@@ -76,7 +76,7 @@ type UserGroupView struct {
 
 	tab               int // 0 Members, 1 Channels
 	tabBtns           [2]widget.Clickable
-	closeBtn          widget.Clickable
+	closeBtn, backBtn widget.Clickable
 	adminLink         widget.Clickable
 	search            widget.Editor
 	searchQ, lastQ    string
@@ -401,16 +401,14 @@ func (v *UserGroupView) Layout(gtx layout.Context) layout.Dimensions {
 	}
 
 	hh := dp(gtx, 49)
-	pad := dp(gtx, 16)
-	at(gtx, image.Pt(pad, 0), func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, sz.X-pad-dp(gtx, 52)), hh)}
+	tx := paneBack(gtx, v.h, &v.backBtn, cl, hh)
+	at(gtx, image.Pt(tx, 0), func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints = layout.Constraints{Max: image.Pt(maxInt(1, sz.X-tx-dp(gtx, 52)), hh)}
 		return vcenter(gtx, hh, func(gtx layout.Context) layout.Dimensions {
 			return text(gtx, th, 18, theme.Black, cl.Fg, i18n.L("User Group"))
 		})
 	})
-	at(gtx, image.Pt(sz.X-dp(gtx, 12)-dp(gtx, 28), (hh-dp(gtx, 28))/2), func(gtx layout.Context) layout.Dimensions {
-		return iconButton(gtx, &v.closeBtn, "close", 28, 20, cl.Fg2, cl.BgHover, 8)
-	})
+	paneClose(gtx, v.h, &v.closeBtn, cl, sz.X, hh)
 	bodyH := maxInt(0, sz.Y-hh)
 	at(gtx, image.Pt(0, hh), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(sz.X, bodyH))

@@ -226,6 +226,7 @@ func (a *App) afterRoute(prev, r Route) {
 			a.data.core.RecordRecentNavigation(id, "")
 		}
 	}
+	a.showWhatItWentTo(r)   // one_column.go
 	a.leavePageSecondary(r) // secondary_channel.go
 	if prev.Channel() != ch {
 		// leaving a channel closes its thread/details pane (Slack keeps the

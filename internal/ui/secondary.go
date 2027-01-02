@@ -58,6 +58,9 @@ type secondaryState struct {
 	// drawnW is the pane's width last frame, px (screenshots crop it)
 	drawnW int
 	rz     colResizer // the pane's resizer (resizer.go)
+	// alone: it has the place of the conversation, in a window too narrow for both
+	// (one_column.go; set as the columns are laid out)
+	alone bool
 	// prev is the view a profile opened over, Slack's view.prev (the
 	// FlexpaneBackButton's target; OpenUserProfile)
 	prev *secondaryState
@@ -262,7 +265,8 @@ func (a *App) leaveThreadRoute(ch, ts string) {
 
 // SecondaryBack reports whether the secondary pane's view has a back
 // stack (popups' ProfileView draws FlexpaneBackButton then).
-func (a *App) SecondaryBack() bool { return a.secondary.prev != nil }
+// It has one too while it has the conversation's place, which it goes back to.
+func (a *App) SecondaryBack() bool { return a.secondary.prev != nil || a.secondary.alone }
 
 // GoSecondaryBack is FlexpaneBackButton: the pane shows the view the
 // profile opened over again (a thread keeps its route, as OpenThread).
@@ -270,6 +274,9 @@ func (a *App) GoSecondaryBack() {
 	a.canvasNavigated() // a navigation still waiting for its file is dropped (canvas_open.go)
 	p := a.secondary.prev
 	if p == nil {
+		if a.secondary.alone {
+			a.CloseSecondary()
+		}
 		return
 	}
 	w := a.secondary.width
@@ -536,11 +543,12 @@ func (a *App) secondaryDefault(gtx layout.Context, panel int) int {
 // width, px; positions are in its frame. Beside the To-dos list the
 // primary keeps 320 (the layout's secondary maxWidth, eK - eW, then
 // q(eP, 300, …) beside a clamped list: secondaryWidth).
-func (a *App) secondaryResizeEvents(gtx layout.Context, panel int) {
+// list is the part of the panel its page's own list has (listColumn).
+func (a *App) secondaryResizeEvents(gtx layout.Context, panel, list int) {
 	s := &a.secondary
 	px := gtx.Metric.PxPerDp
-	def := float32(a.secondaryDefault(gtx, panel)) / px
-	hi := a.secondaryMost(gtx, panel)
+	def := float32(a.secondaryDefault(gtx, panel-list)) / px
+	hi := a.secondaryMost(gtx, panel-list)
 	for {
 		e, ok := s.rz.next(gtx)
 		if !ok {
@@ -577,11 +585,11 @@ func (a *App) secondaryMost(gtx layout.Context, panel int) float32 {
 
 // layoutSecondaryResize is the pane's resizer handle, .p-resizer: an 8px
 // strip on the pane's edge (live: 8 wide, 4 into the pane). x is the
-// pane's left edge in the panel, h its height.
-func (a *App) layoutSecondaryResize(gtx layout.Context, x, h int) {
+// pane's left edge in the panel, h its height, list what the page's list has of it.
+func (a *App) layoutSecondaryResize(gtx layout.Context, x, h, list int) {
 	panel := gtx.Constraints.Max.X
 	a.secondary.rz.area(gtx, image.Rect(x-gtx.Dp(4), 0, x+gtx.Dp(4), h), x, resizeSpan{
-		name: "Secondary panel width", at: float32(panel-x) / gtx.Metric.PxPerDp, lo: theme.SecondaryMin, hi: a.secondaryMost(gtx, panel),
+		name: "Secondary panel width", at: float32(panel-x) / gtx.Metric.PxPerDp, lo: theme.SecondaryMin, hi: a.secondaryMost(gtx, panel-list),
 	})
 }
 

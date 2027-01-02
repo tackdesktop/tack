@@ -122,7 +122,8 @@ func (a *App) layoutChannelHeader(gtx layout.Context, ch string, conv *convInfo)
 	x := gtx.Dp(18) // Slack: 28px star button at +18, title icon at +54
 
 	// FlexpaneBackButton while the split view has a back stack
-	if a.pane == paneSplit {
+	// (or the pane with the conversation has the window's only column)
+	if a.pane == paneSplit || a.secondary.alone && a.secChannelPane(ch) != nil {
 		x = a.splitBackButton(gtx, x, h)
 	}
 	// Slack's header has no star (ViewHeaderEntitySectionSelector) and no
@@ -144,7 +145,7 @@ func (a *App) layoutChannelHeader(gtx layout.Context, ch string, conv *convInfo)
 	right := sz.X - gtx.Dp(14)
 	if a.pane == paneSplit { // the split view's close button ends the header
 		right = a.splitCloseButton(gtx, right, h)
-	} else if p := a.secChannelPane(ch); p != nil { // in the secondary column (secondary_channel.go)
+	} else if p := a.secChannelPane(ch); p != nil && !a.secondary.alone { // in the secondary column (secondary_channel.go)
 		right = p.closeButton(gtx, right, h)
 	}
 	btn := gtx.Dp(28)

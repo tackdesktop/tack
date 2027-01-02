@@ -15,6 +15,9 @@
 
 **Windows**
 
+- In a window too narrow for a conversation and what is open beside it (a thread, a profile, a search), what was opened takes the conversation's place, with an arrow to go back, as in Slack. The two were squeezed side by side.
+- In **Activity** and in **DMs**, a profile or a thread beside the conversation takes half of what the list leaves. In a window of common size the conversation kept a strip with a few letters.
+- The sidebar of **Files** is as wide as the one of **Home**, and its edge can be dragged.
 - Escape in a conversation's own window goes to what is being done in it, as giving up the edit of a message. With two windows open it could mark the conversation as read, and the edit went on.
 - What was asked in a conversation's own window, and was answered while another workspace was in front, comes up in that window when its workspace is back. It came up in the main one.
 

@@ -134,6 +134,9 @@ func (a *App) wideBoundsNow(gtx layout.Context, extra bool) wideBounds {
 // are the gtx frame's, whose x = 0 is the column's left edge (BaseResizer
 // with the rail as its offset).
 func (a *App) WideSidebarWidth(gtx layout.Context, total int, extra bool) int {
+	if a.listTotal > 0 { // the pane has the rest (one_column.go)
+		return total
+	}
 	s := a.wideState(extra)
 	px := gtx.Metric.PxPerDp
 	b := a.wideBoundsNow(gtx, extra)

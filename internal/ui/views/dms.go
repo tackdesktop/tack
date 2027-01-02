@@ -343,6 +343,9 @@ func (d *DMs) Layout(gtx C) D {
 		}),
 		layout.Flexed(1, func(gtx C) D {
 			sz := image.Pt(gtx.Constraints.Max.X, size.Y)
+			if sz.X == 0 { // the pane beside it has all the rest (ui/one_column.go)
+				return D{Size: sz}
+			}
 			fill(gtx, image.Rectangle{Max: sz}, d.p.Bg)
 			return fixed(gtx, sz, d.layoutPane)
 		}),

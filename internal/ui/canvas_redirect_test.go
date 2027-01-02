@@ -696,6 +696,8 @@ func TestFileLinkInSplitStaysInSplit(t *testing.T) {
 	})
 	t.Run("split click", func(t *testing.T) {
 		e := splitEnv(t)
+		e.sz.X = 2000 // the canvas and the thread, side by side (one_column.go)
+		e.frames(3)
 		e.a.WithClickMods(shortcut.Mod()|key.ModAlt, func() { e.a.Navigate(string(comment)) })
 		fullCanvas(e, fakeslack.CanvasChannel)
 		e.until("the comment thread in the column", crSecThread(e, fakeslack.FileChanLaunch, fakeslack.CommentUnread))
@@ -842,6 +844,7 @@ func crCanvasKnown(e *actShellEnv) bool {
 // Then the canvas, with the comment thread beside it.
 func TestActivityPaneKeepsViewWhileJumpResolves(t *testing.T) {
 	e, release := crLateCanvas(t, false)
+	e.sz.X = 1600 // the canvas and the thread, side by side (one_column.go)
 	crCommentReply(e)
 	if crCanvasKnown(e) {
 		t.Fatalf("precondition: files.info answered before the click")
