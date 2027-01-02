@@ -16,6 +16,21 @@ func WithTable(blocks, table json.RawMessage) json.RawMessage {
 	return raw
 }
 
+// WithText is the blocks was of a message, or of a draft, with text's in place of its words:
+// the quote it begins with and its table stay. text may be nil, for none.
+func WithText(was, text json.RawMessage) json.RawMessage {
+	out := text
+	if len(out) == 0 {
+		out = json.RawMessage(`[]`)
+	}
+	if ts, _ := CutQuote(was); ts != "" {
+		var bs []json.RawMessage
+		_ = json.Unmarshal(was, &bs)
+		out = WithQuote(bs[0], out)
+	}
+	return WithTable(out, TableOf(was))
+}
+
 // TableOf is the first table of a message's blocks, nil for none.
 func TableOf(blocks json.RawMessage) json.RawMessage {
 	var bs []json.RawMessage

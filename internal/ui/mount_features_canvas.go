@@ -214,8 +214,10 @@ func (a *App) newChannelCanvas(ch string) {
 	}()
 }
 
-// pendingCanvasTab selects ch's tab for canvas id as soon as it is listed.
+// pendingCanvasTab selects ch's tab for canvas id as soon as it is listed, in the window
+// it was asked for in.
 func (a *App) pendingCanvasTab(ch, id string) {
+	here := a.here()
 	tries := 0
 	var check func()
 	check = func() {
@@ -230,7 +232,7 @@ func (a *App) pendingCanvasTab(ch, id string) {
 			}
 		}
 		if tries++; tries < 40 {
-			time.AfterFunc(250*time.Millisecond, func() { a.Post(check) })
+			time.AfterFunc(250*time.Millisecond, func() { a.Post(func() { here(check) }) })
 		}
 	}
 	check()

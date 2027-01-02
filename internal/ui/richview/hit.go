@@ -49,6 +49,9 @@ type Hit struct {
 
 // HitAt reports what is at p (View coordinates, after the first Layout).
 func (v *View) HitAt(p f32.Point) Hit {
+	if t, q := v.tableUnder(p); t != nil {
+		return t.HitAt(q)
+	}
 	var h Hit
 	pt := image.Pt(int(p.X), int(p.Y))
 	for i := range v.d.frags {

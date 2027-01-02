@@ -305,6 +305,15 @@ func (v *View) tableAt(p f32.Point) (*tableSlot, f32.Point) {
 	return nil, p
 }
 
+// tableUnder is the view of the table that p is on, and p in it: nil where none shows.
+func (v *View) tableUnder(p f32.Point) (*View, f32.Point) {
+	s, q := v.tableAt(p)
+	if s == nil || !image.Pt(int(p.X), int(p.Y)).In(s.r) {
+		return nil, p
+	}
+	return s.st.cards[0], q
+}
+
 // scrolled is how far, in whole pixels, as it is drawn.
 func (s *tableSlot) scrolled() float32 { return float32(int(s.st.scroll + 0.5)) }
 

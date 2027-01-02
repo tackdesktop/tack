@@ -65,6 +65,22 @@ func TestTackPasteTable(t *testing.T) {
 			t.Errorf("sent %s", last.Blocks)
 		}
 		shot("-sent")
+
+		// with a file, and no words
+		c = e.channelComposer(ch)
+		c.PasteText("Rota\tTempo\nbusca\t340 ms\n")
+		c.AttachFile("medidas.csv", []byte("busca;340"))
+		e.until("the file is up", 10*time.Second, func() bool { return c.Attached() == 1 })
+		e.settle(300 * time.Millisecond)
+		n = e.loadedMessages(ch)
+		e.press(key.NameReturn, 0)
+		e.until("both sent", 10*time.Second, func() bool { return e.loadedMessages(ch) > n })
+		e.settle(500 * time.Millisecond)
+		tl = e.a.data.core.S.Timeline(ch)
+		if last = tl.Msgs[len(tl.Msgs)-1]; slack.TableOf(last.Blocks) == nil || len(last.Files) != 1 || strings.Contains(c.DocText(), "busca") {
+			t.Errorf("sent %d files with %s", len(last.Files), last.Blocks)
+		}
+		shot("-sent-with-a-file")
 		e.shutdown()
 	}
 }

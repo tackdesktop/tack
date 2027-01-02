@@ -424,6 +424,9 @@ func (a *App) savedDraft(r *draftRaw, o DraftOpts) Draft {
 	if r.FileIDs == nil && len(r.Files) == 0 {
 		r.FileIDs = append([]string{}, o.FileIDs...)
 	}
+	if r.Attachments == nil {
+		r.Attachments = o.Attachments
+	}
 	if o.DateStashed > 0 && r.DateStashed == 0 {
 		r.FromComposer, r.DateStashed = true, o.DateStashed
 	}
@@ -471,10 +474,17 @@ func (a *App) SendDraft(ctx context.Context, id string) (Message, error) {
 			if _, err := a.Upload(ctx, o); err != nil {
 				return Message{}, err
 			}
+			if len(d.Attachments) > len("[]") && !a.NotSlack {
+				// files.share takes none of the draft's GIFs and table: they stay in it, as
+				// in the composer
+				_, _ = a.saveDraft(ctx, DraftOpts{ID: id, Channel: d.Channel, Users: d.Users, ThreadTS: d.ThreadTS,
+					Broadcast: d.Broadcast, Blocks: json.RawMessage(`[]`), Attachments: d.Attachments}, 0)
+				return Message{Channel: ch, ThreadTS: d.ThreadTS, Text: d.Text}, nil
+			}
 			_ = a.DeleteDraft(ctx, id)
 			return Message{Channel: ch, ThreadTS: d.ThreadTS, Text: d.Text}, nil
 		}
-		m, err := a.Send(ctx, SendOpts{Channel: ch, Text: d.Text, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast, Blocks: d.Blocks})
+		m, err := a.Send(ctx, SendOpts{Channel: ch, Text: d.Text, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast, Blocks: d.Blocks, Attachments: d.Attachments})
 		if err != nil {
 			return Message{}, err
 		}
@@ -536,8 +546,12 @@ func (a *App) UnscheduleDraft(ctx context.Context, id string) (Draft, error) {
 		}
 		dest, _ := json.Marshal([]draftDest{{ChannelID: d.Channel, UserIDs: d.Users, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast}})
 		files, _ := json.Marshal(append([]string{}, d.FileIDs...))
+		atts := "[]"
+		if len(d.Attachments) > 0 {
+			atts = string(d.Attachments)
+		}
 		p := url.Values{"draft_id": {id}, "blocks": {string(blocks)}, "destinations": {string(dest)}, "file_ids": {string(files)},
-			"attachments": {"[]"}, "is_from_composer": {"false"}, "date_scheduled": {"0"}, "client_last_updated_ts": {msNow()}}
+			"attachments": {atts}, "is_from_composer": {"false"}, "date_scheduled": {"0"}, "client_last_updated_ts": {msNow()}}
 		var res struct {
 			Draft draftRaw `json:"draft"`
 		}
@@ -548,7 +562,7 @@ func (a *App) UnscheduleDraft(ctx context.Context, id string) (Draft, error) {
 			res.Draft.ID = id
 		}
 		res.Draft.DateScheduled = 0
-		nd := a.savedDraft(&res.Draft, DraftOpts{ID: id, Channel: d.Channel, Users: d.Users, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast, FileIDs: d.FileIDs})
+		nd := a.savedDraft(&res.Draft, DraftOpts{ID: id, Channel: d.Channel, Users: d.Users, ThreadTS: d.ThreadTS, Broadcast: d.Broadcast, FileIDs: d.FileIDs, Attachments: d.Attachments})
 		return nd, nil
 	}
 	return Draft{}, errors.New("core: scheduled message not found")

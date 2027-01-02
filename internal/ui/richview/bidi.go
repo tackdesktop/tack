@@ -59,6 +59,7 @@ func wayOf(s string) way {
 type bidiCell struct {
 	x, w  float32
 	frag  int // -1: between
+	side  int // the padding of a name's or a code's box: 1 before its first word, -1 after its last
 	way   way
 	level int
 	at    float32 // where it goes
@@ -66,7 +67,7 @@ type bidiCell struct {
 
 // bidiLines sets the lines from first on whose words don't all run from the left. right:
 // a paragraph that runs from the right goes against the right of its room.
-func (l *lay) bidiLines(first int, x0, room float32, right bool, runs ...[]placedRun) {
+func (l *lay) bidiLines(items []item, first int, x0, room float32, right bool, runs ...[]placedRun) {
 	d := l.d
 	any, base := false, wayNone
 	for li := first; li < len(d.lines); li++ {
@@ -89,11 +90,11 @@ func (l *lay) bidiLines(first int, x0, room float32, right bool, runs ...[]place
 		b = 1
 	}
 	for li := first; li < len(d.lines); li++ {
-		l.bidiLine(li, b, x0, room, right && b == 1, runs)
+		l.bidiLine(items, li, b, x0, room, right && b == 1, runs)
 	}
 }
 
-func (l *lay) bidiLine(li, base int, x0, room float32, right bool, runs [][]placedRun) {
+func (l *lay) bidiLine(items []item, li, base int, x0, room float32, right bool, runs [][]placedRun) {
 	d := l.d
 	ln := &d.lines[li]
 	if ln.f1 <= ln.f0 {
@@ -142,6 +143,7 @@ func (l *lay) bidiLine(li, base int, x0, room float32, right bool, runs [][]plac
 		cells = append(cells, bidiCell{x: x, w: end - x, frag: -1})
 	}
 
+	cells = bidiPads(cells, items, li, runs)
 	bidiLevels(cells, base)
 	order := bidiOrder(cells)
 	at := start
@@ -181,6 +183,60 @@ func (l *lay) bidiLine(li, base int, x0, room float32, right bool, runs [][]plac
 			}
 		}
 	}
+}
+
+// bidiPads has the padding of the boxes on line li in cells of its own, each with the way of
+// the word it is beside in its box: it goes where that word does, and not to the other side
+// of what comes before the box.
+func bidiPads(cells []bidiCell, items []item, li int, runs [][]placedRun) []bidiCell {
+	const near = 0.01
+	for _, rs := range runs {
+		for i := range rs {
+			r := &rs[i]
+			if r.line != li || r.frag >= 0 || r.w <= near || r.item < 0 || r.item >= len(items) {
+				continue
+			}
+			it, side := &items[r.item], 0
+			switch {
+			case it.kind != itPad:
+			case it.open:
+				side = 1
+			case it.close:
+				side = -1
+			}
+			if side == 0 {
+				continue
+			}
+			for j := range cells {
+				c := cells[j]
+				if c.frag >= 0 || c.side != 0 || r.x < c.x-near || r.x+r.w > c.x+c.w+near {
+					continue
+				}
+				var in []bidiCell
+				if w := r.x - c.x; w > near {
+					in = append(in, bidiCell{x: c.x, w: w, frag: -1})
+				}
+				in = append(in, bidiCell{x: r.x, w: r.w, frag: -1, side: side})
+				if w := c.x + c.w - r.x - r.w; w > near {
+					in = append(in, bidiCell{x: r.x + r.w, w: w, frag: -1})
+				}
+				cells = slices.Replace(cells, j, j+1, in...)
+				break
+			}
+		}
+	}
+	for i := range cells {
+		if cells[i].side == 0 {
+			continue
+		}
+		for j := i + cells[i].side; j >= 0 && j < len(cells); j += cells[i].side {
+			if cells[j].frag >= 0 {
+				cells[i].way = cells[j].way
+				break
+			}
+		}
+	}
+	return cells
 }
 
 // bidiLevels says how deep each is: one that runs from the right is at an odd level, and

@@ -324,3 +324,25 @@ func TestTackSplitAnswers(t *testing.T) {
 		t.Errorf("answered in %q, which is closed", pane)
 	}
 }
+
+// A canvas made from the tab bar of a window of its own is the tab there, once it is listed.
+func TestOwnWindowNewCanvas(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	a := w.a
+	o := takeWindows(t, w.perfEnv, image.Pt(700, 600))
+	for i, s := range w.sides[:2] { // the one of Slack's is the second
+		if i == 1 {
+			w.swap()
+		}
+		w.until("a workspace", 20*time.Second, func() bool { return w.front() == s && w.settled() })
+	}
+	ch := w.sides[1].chans()[0]
+	w.openChannel(ch)
+	a.OpenInWindow("c/" + ch)
+	o.both("", 600*time.Millisecond, nil)
+	a.inWindow(o.w, func() { a.newChannelCanvas(ch) })
+	o.both("its tab", 10*time.Second, func() bool { return o.w.face.pane.chTab[ch] != 0 || a.chTab[ch] != 0 })
+	if a.chTab[ch] != 0 || o.w.face.pane.chTab[ch] == 0 {
+		t.Errorf("the main window is at its tab %d, the other at %d", a.chTab[ch], o.w.face.pane.chTab[ch])
+	}
+}

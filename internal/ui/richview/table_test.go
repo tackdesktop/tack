@@ -138,3 +138,36 @@ func TestTableActions(t *testing.T) {
 		t.Errorf("copied %q", got)
 	}
 }
+
+// A table that scrolls has a view of its own: what is under the pointer in it, and the links
+// of its copy, are found as in one that fits.
+func TestTableLinks(t *testing.T) {
+	st := newTestStyle()
+	b := rt.Block{Kind: rt.Table, Kit: true, Rows: [][][]rt.Span{
+		{{{Kind: rt.Text, Text: "Service"}}, {{Kind: rt.Text, Text: "Where it is written down"}}},
+		{{{Kind: rt.Text, Text: "make", Style: rt.Code}}, {{Kind: rt.Link, URL: "https://contoso.example/", Text: "a page with a long title"}}},
+	}}
+	for _, w := range []int{600, 150} {
+		v := layoutAt(st, doc(b), Options{}, w)
+		d, off := &v.d, image.Point{}
+		if apart := len(v.d.tables) > 0; apart != (w == 150) {
+			t.Fatalf("%d wide, it is apart: %v", w, apart)
+		} else if apart {
+			d, off = &tableView(v).d, v.d.tables[0].r.Min
+		}
+		on := func(word string) f32.Point {
+			f := findFrag(t, d, word)
+			return f32.Pt(f.x+2+float32(off.X), float32(f.top+f.bot)/2+float32(off.Y))
+		}
+		if h := v.HitAt(on("a")); h.Kind != HitLink || h.URL != "https://contoso.example/" {
+			t.Errorf("%d wide, under the pointer is %+v", w, h)
+		}
+		if s, _, ok := v.CodeAt(on("make")); !ok || s != "make" {
+			t.Errorf("%d wide, the code is %q", w, s)
+		}
+		full, clean := v.HTMLRange(0, v.PlainLen())
+		if !strings.Contains(full, `href="https://contoso.example/"`) || !strings.Contains(clean, `href="https://contoso.example/"`) {
+			t.Errorf("%d wide, its copy has no link: %s", w, full)
+		}
+	}
+}

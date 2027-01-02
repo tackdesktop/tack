@@ -107,3 +107,42 @@ func TestPillFromRight(t *testing.T) {
 		t.Errorf("the chip is %v, its word %v", b, r)
 	}
 }
+
+// Each box is around its own words, whatever is beside it on the line.
+func TestBoxesFromRight(t *testing.T) {
+	st := newTestStyle()
+	code := rt.Span{Kind: rt.Text, Text: "npm ci", Style: rt.Code}
+	say := func(s string) rt.Span { return rt.Span{Kind: rt.Text, Text: s} }
+	name := func(id, s string) rt.Span { return rt.Span{Kind: rt.User, ID: id, Text: s} }
+	for what, c := range map[string]struct {
+		spans []rt.Span
+		want  []string
+	}{
+		"code after a Latin word":       {[]rt.Span{say("הרץ את make "), code, say(" עכשיו")}, []string{"npm ci"}},
+		"code before one":               {[]rt.Span{say("הרץ את "), code, say(" again עכשיו")}, []string{"npm ci"}},
+		"code by itself":                {[]rt.Span{say("הרץ את "), code, say(" עכשיו")}, []string{"npm ci"}},
+		"a name after a Latin word":     {[]rt.Span{say("תגיד hello "), name("U1", "@Ana"), say(" עכשיו")}, []string{"@Ana"}},
+		"two names":                     {[]rt.Span{say("תודה "), name("U1", "@Ana"), say(" "), name("U2", "@Bob"), say(" עכשיו")}, []string{"@Ana", "@Bob"}},
+		"a name in Hebrew":              {[]rt.Span{say("hello "), name("U1", "@דנה כהן"), say(" bye")}, []string{"@דנה כהן"}},
+		"a name in Hebrew between them": {[]rt.Span{say("תודה "), name("U1", "@דנה"), say(" רבה")}, []string{"@דנה"}},
+	} {
+		v := layoutAt(st, doc(rt.Block{Kind: rt.Paragraph, Spans: c.spans}), Options{}, 600)
+		var got []string
+		for _, b := range v.d.boxes {
+			under, wide := []string{}, 0
+			for _, f := range textFrags(&v.d) {
+				if r := fragRect(f); r.Min.X < b.r.Max.X-1 && r.Max.X > b.r.Min.X+1 {
+					under, wide = append(under, f.sh.str), wide+r.Dx()
+				}
+			}
+			if s := strings.Join(under, " "); b.r.Dx() < wide+2 || b.r.Dx() > wide+24 {
+				t.Errorf("%s: the box of %q is %d wide, its words %d", what, s, b.r.Dx(), wide)
+			} else {
+				got = append(got, s)
+			}
+		}
+		if slices.Sort(got); !slices.Equal(got, c.want) {
+			t.Errorf("%s: the boxes are around %q", what, got)
+		}
+	}
+}

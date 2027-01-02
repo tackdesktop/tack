@@ -14,6 +14,7 @@ package views
 
 import (
 	"context"
+	"encoding/json"
 	"image"
 	"log"
 	"sort"
@@ -33,6 +34,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -741,7 +743,7 @@ func (d *Drafts) startEdit(dr *core.Draft) {
 	doc := composer.DocFromRichtext(dr.Doc.Blocks)
 	if doc == nil || doc.Len() == 0 {
 		doc = composer.NewDoc()
-		if t := strings.TrimSpace(dr.Text); t != "" {
+		if t := strings.TrimSpace(dr.Text); t != "" && !draftHasMore(dr) { // else they are its table's
 			doc.Insert(0, t, composer.Attr{})
 		}
 	}
@@ -789,8 +791,13 @@ func (d *Drafts) updateEdit(gtx C) {
 	}
 }
 
-// saveEdit writes the editor's document back to the draft (SaveDraft). A
-// scheduled message keeps its send time.
+// draftHasMore: dr has a table or GIFs besides its words.
+func draftHasMore(dr *core.Draft) bool {
+	return slack.TableOf(dr.Blocks) != nil || len(dr.Attachments) > len("[]")
+}
+
+// saveEdit writes the editor's document back to the draft (SaveDraft), in place of its words:
+// its files, its table and its GIFs stay. A scheduled message keeps its send time.
 func (d *Drafts) saveEdit() {
 	e := d.edit
 	dr := d.findDraft(e.id)
@@ -798,31 +805,23 @@ func (d *Drafts) saveEdit() {
 		return
 	}
 	doc := e.ed.Doc()
-	if doc.Empty() {
+	if doc.Empty() && len(dr.FileIDs) == 0 && !draftHasMore(dr) {
 		d.h.Toast("A draft can’t be empty. Delete it instead.")
 		return
 	}
 	o := core.DraftOpts{ID: dr.ID, Channel: dr.Channel, Users: dr.Users, ThreadTS: dr.ThreadTS, Broadcast: dr.Broadcast,
-		Text: doc.Mrkdwn(), Blocks: doc.RichTextBlocks(), FileIDs: dr.FileIDs}
-	at := dr.DateScheduled
-	e.busy = true
-	if at > 0 && dr.Channel != "" {
-		// drafts.update on a scheduled draft without date_scheduled answers
-		// reattaching_not_allowed, so a scheduled message is replaced: the
-		// new text is scheduled for the same time, then the old one goes.
-		old := dr.ID
-		d.remove(old)
-		so := core.SendOpts{Channel: dr.Channel, ThreadTS: dr.ThreadTS, Broadcast: dr.Broadcast, Text: o.Text, Blocks: o.Blocks}
-		d.run(draftsDone{okMsg: "Scheduled message saved", errMsg: "Couldn’t save your scheduled message", unhide: []string{old}},
-			func(ctx context.Context, c *core.App) (*core.Draft, error) {
-				if _, err := c.ScheduleMessage(ctx, so, at); err != nil {
-					return nil, err
-				}
-				return nil, c.DeleteScheduled(ctx, so.Channel, old)
-			})
-		return
+		FileIDs: dr.FileIDs, Attachments: dr.Attachments, DateScheduled: dr.DateScheduled}
+	var words json.RawMessage
+	if !doc.Empty() {
+		o.Text, words = doc.Mrkdwn(), doc.RichTextBlocks()
 	}
-	d.run(draftsDone{okMsg: "Draft saved", errMsg: "Couldn’t save your draft", closeEdit: dr.ID},
+	o.Blocks = slack.WithText(dr.Blocks, words)
+	e.busy = true
+	done := draftsDone{okMsg: "Draft saved", errMsg: "Couldn’t save your draft", closeEdit: dr.ID}
+	if dr.DateScheduled > 0 {
+		done.okMsg, done.errMsg = "Scheduled message saved", "Couldn’t save your scheduled message"
+	}
+	d.run(done,
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			nd, err := c.SaveDraft(ctx, o)
 			if err != nil {

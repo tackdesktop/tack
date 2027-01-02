@@ -63,11 +63,12 @@ type draftTable struct {
 }
 
 // sheetRows reads tab separated text as d3-dsv does: a cell in quotes may have tabs, lines
-// and doubled quotes.
+// and doubled quotes. One that goes on after the quote that closes, or whose quote doesn't
+// close, isn't in quotes: it only begins with one, and has all that is written in it.
 func sheetRows(s string) (rows [][]string) {
 	row := []string{}
 	for {
-		cell, rest := "", ""
+		cell, rest, quoted := "", "", false
 		if strings.HasPrefix(s, `"`) {
 			i := 1
 			for i < len(s) {
@@ -79,15 +80,15 @@ func sheetRows(s string) (rows [][]string) {
 					break
 				}
 			}
-			cell, rest = strings.ReplaceAll(s[1:i], `""`, `"`), s[min(i+1, len(s)):]
-			if j := strings.IndexAny(rest, "\t\n"); j >= 0 {
-				rest = rest[j:]
-			} else {
-				rest = ""
+			if i < len(s) && (i+1 == len(s) || s[i+1] == '\t' || s[i+1] == '\n') {
+				cell, rest, quoted = strings.ReplaceAll(s[1:i], `""`, `"`), s[i+1:], true
 			}
-		} else if i := strings.IndexAny(s, "\t\n"); i >= 0 {
+		}
+		switch i := strings.IndexAny(s, "\t\n"); {
+		case quoted:
+		case i >= 0:
 			cell, rest = s[:i], s[i:]
-		} else {
+		default:
 			cell = s
 		}
 		row = append(row, cell)
@@ -303,12 +304,21 @@ func (c *Composer) pasteTable(text, page string) bool {
 	case rows == nil:
 		return false
 	case big:
-		had := c.ed.Doc().Clone()
 		c.toast("This table is too big to send as an attachment.", "Send a snippet instead?", "", func() {
 			c := c.keeper()
-			c.ed.SetDoc(NewDoc())
-			c.kept()
-			openSnippetDialog(c, snippetSpec{text: text, typ: "tsv", ch: c.ch, ts: c.ts, restore: had})
+			spec := snippetSpec{text: text, typ: "tsv", ch: c.ch, ts: c.ts}
+			// the table leaves the field, and what is written around it stays
+			if d := c.ed.Doc(); d != nil {
+				if at := strings.Index(string(d.Runes), text); at >= 0 {
+					from := utf8.RuneCountInString(string(d.Runes)[:at])
+					d = d.Clone()
+					d.Delete(from, from+utf8.RuneCountInString(text))
+					spec.restore = d.Clone()
+					c.ed.SetDoc(d)
+					c.kept()
+				}
+			}
+			openSnippetDialog(c, spec)
 		})
 		return false
 	case c.att.draftTable() != nil:

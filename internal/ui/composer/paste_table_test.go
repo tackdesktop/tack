@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 )
@@ -25,6 +26,8 @@ func TestSheetOf(t *testing.T) {
 		{name: "blank rows after it", text: "a\tb\nc\td\n\t\n\n", want: [][]string{{"a", "b"}, {"c", "d"}}},
 		{name: "an empty cell", text: "a\tb\n\td", want: [][]string{{"a", "b"}, {"", "d"}}},
 		{name: "quotes", text: "a\t\"b \"\"c\"\"\nd\te\"\nf\tg", want: [][]string{{"a", "b \"c\"\nd\te"}, {"f", "g"}}},
+		{name: "more after a quote", text: "a\tb\n\"A\" big\t10\n\"B\"\t\"\"", want: [][]string{{"a", "b"}, {"\"A\" big", "10"}, {"B", ""}}},
+		{name: "a quote that doesn't close", text: "a\tb\n\"5 in\t2", want: [][]string{{"a", "b"}, {"\"5 in", "2"}}},
 		{name: "one row", text: "a\tb"},
 		{name: "one column", text: "a\nb"},
 		{name: "rows of other widths", text: "a\tb\nc\td\te"},
@@ -202,10 +205,65 @@ func TestPasteBigTable(t *testing.T) {
 	if a.att.draftTable() != nil || wrote(a) != "antes "+big || !strings.HasPrefix(h.said, "This table is too big") {
 		t.Fatalf("%q, and it says %q", wrote(a)[:20], h.said)
 	}
+	a.ed.InsertText(" e depois")
 	h.do()
 	p.turns(3)
-	if d := lastSnippet; d == nil || d.spec.text != big || d.typ != "tsv" || wrote(a) != "" || d.spec.restore.Text() != "antes " {
-		t.Errorf("the snippet has %+v", d)
+	d := lastSnippet
+	if d == nil || d.spec.text != big || d.typ != "tsv" || wrote(a) != "antes  e depois" {
+		t.Fatalf("the snippet has %+v, and the field %q", d, wrote(a))
+	}
+	d.cancel()
+	if p.turns(3); wrote(a) != "antes  e depois" {
+		t.Errorf("given up, the field has %q", wrote(a))
+	}
+}
+
+// A table goes with the files, where it is one of the message's own blocks, with words or not.
+func TestTableWithFiles(t *testing.T) {
+	for _, words := range []string{"", "veja"} {
+		p, a, _ := two(t)
+		a.api.a.NotSlack = true
+		if words != "" {
+			a.ed.InsertText(words)
+		}
+		if !a.att.add("f.txt", []byte("x")) {
+			t.Fatal("no file")
+		}
+		a.ed.paste(twoByTwo)
+		p.turns(50)
+		if a.att.draftTable() == nil || a.att.Len() != 1 {
+			t.Fatalf("the field has %d files, a table %v", a.att.Len(), a.att.draftTable() != nil)
+		}
+		a.submit()
+		p.turns(200)
+		sent := p.e.slack.called("files.share")
+		if len(sent) != 1 {
+			t.Fatalf("with %q: %d shares", words, len(sent))
+		}
+		b, n := sent[0].Get("blocks"), 1
+		if words != "" {
+			n = 2
+		}
+		var bs []json.RawMessage
+		_ = json.Unmarshal([]byte(b), &bs)
+		if slack.TableOf([]byte(b)) == nil || len(bs) != n || !strings.Contains(b, words) {
+			t.Errorf("with %q went %s", words, b)
+		}
+
+		// and what it answers
+		a.Quote(core.Message{TS: "1700000000.000100", Username: "Ana", Text: "what"})
+		if !a.att.add("g.txt", []byte("y")) {
+			t.Fatal("no file")
+		}
+		p.turns(50)
+		a.submit()
+		p.turns(200)
+		if sent = p.e.slack.called("files.share"); len(sent) != 2 {
+			t.Fatalf("%d shares", len(sent))
+		}
+		if ts, rest := slack.CutQuote([]byte(sent[1].Get("blocks"))); ts != "1700000000.000100" || len(rest) != 0 {
+			t.Errorf("the answer went %s", sent[1].Get("blocks"))
+		}
 	}
 }
 

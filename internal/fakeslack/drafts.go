@@ -48,6 +48,7 @@ type Draft struct {
 	Blocks         json.RawMessage `json:"blocks"`
 	Destinations   json.RawMessage `json:"destinations"`
 	FileIDs        []string        `json:"file_ids"`
+	Attachments    json.RawMessage `json:"attachments,omitempty"` // its GIFs and its table
 	DateCreated    int64           `json:"date_created"`
 	DateScheduled  int64           `json:"date_scheduled"`
 	LastUpdatedTS  string          `json:"last_updated_ts"`
@@ -569,6 +570,9 @@ func (s *Server) fillDraft(d *Draft, f url.Values) string {
 	}
 	if v := f.Get("destinations"); v != "" {
 		d.Destinations = json.RawMessage(v)
+	}
+	if v := f.Get("attachments"); json.Valid([]byte(v)) {
+		d.Attachments = json.RawMessage(v)
 	}
 	if v := f.Get("file_ids"); v != "" {
 		var ids []string

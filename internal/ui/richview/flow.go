@@ -1605,7 +1605,7 @@ func (l *lay) flow(x0, y0, maxW int, fs *flowStyle) (h, wmax int) {
 		l.ellipsize(&d.lines[last], last, x0, maxWf, fs, items, kids, &slots, &atoms)
 	}
 	if !fs.pre {
-		l.bidiLines(line0, float32(x0), maxWf, fs.auto, decoRuns, slots, atoms)
+		l.bidiLines(items, line0, float32(x0), maxWf, fs.auto, decoRuns, slots, atoms)
 	}
 
 	// Each deco's first and last line, and whether it goes on past a

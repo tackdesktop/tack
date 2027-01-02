@@ -121,6 +121,9 @@ func (v *View) codeAt(p f32.Point) int {
 // CodeAt reports the code under p (View coordinates): its copy text and
 // whether it is a code block rather than inline code.
 func (v *View) CodeAt(p f32.Point) (text string, block, ok bool) {
+	if t, q := v.tableUnder(p); t != nil {
+		return t.CodeAt(q)
+	}
 	i := v.codeAt(p)
 	if i < 0 {
 		return "", false, false

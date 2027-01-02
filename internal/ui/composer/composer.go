@@ -2053,6 +2053,9 @@ func (j *sendJob) native(ctx context.Context, a prepareSendArgs) (any, error) {
 // deliver is prepareAndSendMessage's native: share the files with the
 // message as their comment, or post the message.
 func (j *sendJob) deliver(ctx context.Context, ch, ts, text string, blocks json.RawMessage, broadcast bool) error {
+	if j.files && j.o.doc.Empty() {
+		text, blocks = "", nil // convertDeltaToBlocks: an empty delta has no blocks, so files.share gets none
+	}
 	if j.o.quote != nil {
 		blocks = slack.WithQuote(j.o.quote, blocks)
 	}
@@ -2060,16 +2063,12 @@ func (j *sendJob) deliver(ctx context.Context, ch, ts, text string, blocks json.
 		blocks = slack.WithTable(blocks, t.raw)
 	}
 	if j.files {
-		comment := text
-		if j.o.doc.Empty() {
-			comment = ""
-		}
 		if j.sent != nil {
 			// sendDraftFiles: appendPlaceholderMessage puts the message in
 			// (no jumpToTimestamp there), then the uploads and files.share
 			j.sent("", true)
 		}
-		err := sendFiles(ctx, j.api, ch, ts, comment, blocks, broadcast, j.prepared, j.pending, j.raw)
+		err := sendFiles(ctx, j.api, ch, ts, text, blocks, broadcast, j.prepared, j.pending, j.raw)
 		j.posted.Store(err == nil)
 		return err
 	}

@@ -36,18 +36,27 @@ func (v *View) HTMLRange(a, b int32) (slackHTML, cleanHTML string) {
 	if a >= b {
 		return "", ""
 	}
-	// each byte's target (-1: plain text)
-	tg := make([]int16, b-a)
-	for i := range tg {
-		tg[i] = -1
+	// each byte's target (no view: plain text). A table that scrolls has its own.
+	type link struct {
+		v *View
+		t int16
 	}
-	for i := range v.d.frags {
-		f := &v.d.frags[i]
-		if f.target < 0 || int(f.target) >= len(v.d.targets) || f.p1 <= a || f.p0 >= b {
-			continue
+	tg := make([]link, b-a)
+	links := func(v *View, at int32) {
+		for i := range v.d.frags {
+			f := &v.d.frags[i]
+			if f.target < 0 || int(f.target) >= len(v.d.targets) {
+				continue
+			}
+			for p := max(f.p0+at, a); p < min(f.p1+at, b); p++ {
+				tg[p-a] = link{v, f.target}
+			}
 		}
-		for p := max(f.p0, a); p < min(f.p1, b); p++ {
-			tg[p-a] = f.target
+	}
+	links(v, 0)
+	for i := range v.d.tables {
+		if s := &v.d.tables[i]; s.p0 < b && s.p1 > a {
+			links(s.st.cards[0], s.p0)
 		}
 	}
 	var s, c strings.Builder
@@ -68,9 +77,9 @@ func (v *View) HTMLRange(a, b int32) (slackHTML, cleanHTML string) {
 			j++
 		}
 		seg := string(v.d.plain[a+i : a+j])
-		t := tg[i]
+		v, t := tg[i].v, tg[i].t
 		i = j
-		if t < 0 {
+		if v == nil {
 			text(seg)
 			continue
 		}

@@ -303,12 +303,10 @@ func postMessage(ctx context.Context, api coreAPI, ch, ts, text string, blocks j
 // sendFiles shares files with the message the way Slack's composer does
 // (files.share with the message's blocks, reason send_composer_message):
 // prepared ones (uploaded at attach) by id, raw ones through uploadFiles.
-// An empty message (comment "") shares the files alone.
+// Without words (comment "") blocks are the message's quote and its table, nil for neither.
 func sendFiles(ctx context.Context, api coreAPI, ch, ts, comment string, blocks json.RawMessage, broadcast bool, prepared []core.PreparedUpload, pending []*core.PendingFile, raw []core.UploadFile) error {
 	if comment != "" {
 		comment, blocks = transformBlocks(ctx, comment, blocks)
-	} else {
-		blocks = nil // convertDeltaToBlocks: an empty delta has no blocks, so files.share gets none
 	}
 	if len(raw) > 0 {
 		if t := currentTaut(); t.ThunkPatched(thUploadFiles) {

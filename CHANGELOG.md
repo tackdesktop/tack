@@ -26,6 +26,8 @@
 **Fixed**
 
 - A GIF sent by itself, with no text, could come back to the message field with a plugin on.
+- Answering with a quote and only a file, with no text, lost the quote.
+- Changing a scheduled message on **Drafts & sent** took its files out.
 - With a plugin or a style of your own on, a file's card didn't say what a click does.
 
 ## 0.9.34
