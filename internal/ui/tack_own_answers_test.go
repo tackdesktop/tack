@@ -273,3 +273,54 @@ func TestNothingWaitsForTheWindow(t *testing.T) {
 		}
 	}
 }
+
+// What was asked for in the split view opens in it, with the conversation beside as it was;
+// with the split view closed by then, in the main one.
+func TestTackSplitAnswers(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1700, 900), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	a := e.a
+	e.openChannel(ids["deploys"])
+	a.OpenSplit("c/" + ids["engenharia-geral"])
+	e.settle(600 * time.Millisecond)
+	ana := ""
+	for _, id := range a.data.core.S.ConvIDs() {
+		if c, ok := a.data.core.Conv(id); ok && c.User != "" && c.User != a.model().SelfID {
+			ana = c.User
+		}
+	}
+	a.inPane(paneSplit, func() { a.OpenProfileCard(image.Pt(1100, 300), ana) })
+	e.until("the person's card", 5*time.Second, func() bool {
+		for _, it := range aloud.Read(&e.r, e.size) {
+			if it.Name == "Mensagem" {
+				e.click(it.At.Min.Add(it.At.Size().Div(2)))
+				return true
+			}
+		}
+		return false
+	})
+	e.until("their conversation in the split view", 5*time.Second, func() bool {
+		c, ok := a.data.core.Conv(a.splitTop().Channel())
+		return ok && c.User == ana
+	})
+	if at := a.router.Current().Channel(); at != ids["deploys"] {
+		t.Errorf("the main view went to %s", at)
+	}
+
+	var here func(func())
+	pane, src := "", srcPrimary
+	note := func() { pane, src = a.pane, a.navSrc }
+	a.inPane(paneSplit, func() {
+		a.navSrc = srcOverlay
+		here = a.here()
+		a.navSrc = srcPrimary
+	})
+	if here(note); pane != paneSplit || src != srcOverlay || a.pane != "" || a.navSrc != srcPrimary {
+		t.Errorf("answered in %q from %v, and left at %q from %v", pane, src, a.pane, a.navSrc)
+	}
+	a.split.stack = nil
+	if here(note); pane != "" {
+		t.Errorf("answered in %q, which is closed", pane)
+	}
+}

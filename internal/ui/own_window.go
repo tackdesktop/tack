@@ -203,15 +203,24 @@ func (a *App) faceOf(w *ownWindow) {
 	}
 }
 
-// here runs what was begun in this window in it, later; where the window is gone by
-// then, in the main one.
+// here runs what was begun in this window in it, later, from the same place of it: the
+// split view, the pane beside, a menu. Where the window is gone by then, in the main one.
 func (a *App) here() func(f func()) {
-	w := a.own
+	w, pane, src := a.own, a.pane, a.navSrc
 	return func(f func()) {
 		if w != nil && !slices.Contains(a.owns, w) {
-			w = nil
+			w, src = nil, srcPrimary
 		}
-		a.inWindow(w, f)
+		a.inWindow(w, func() {
+			at := pane
+			if at == paneSplit && !a.splitOpen() {
+				at = ""
+			}
+			was := a.navSrc
+			a.navSrc = src
+			defer func() { a.navSrc = was }()
+			a.inPane(at, f)
+		})
 	}
 }
 
