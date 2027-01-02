@@ -932,6 +932,9 @@ func (a *App) sidebarRowBody(gtx layout.Context, r *sbRow, btn *widget.Clickable
 		}
 		ix := pad + rs.indent
 		aloud.Current(gtx.Ops, image.Pt(rw, rowH), sel && r.kind != sbHeading)
+		if r.kind == sbHeading && a.sbCollapsed(r) {
+			aloud.Also(gtx.Ops, image.Pt(rw, rowH), i18n.L("Collapsed"))
+		}
 		if r.kind != sbHeading && rs.weight >= theme.Bold && rs.mentions == 0 { // a count says it
 			aloud.Also(gtx.Ops, image.Pt(rw, rowH), i18n.L("Unread"))
 		}

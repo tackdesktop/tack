@@ -130,7 +130,7 @@ func testKitTableWhole(t *testing.T) {
 		}
 		return false
 	}
-	v := layoutAt(st, kitRows(12, false), Options{}, 600)
+	v := tableView(layoutAt(st, kitRows(12, false), Options{}, 600))
 	if !has(v, "s9") || has(v, "s10") || has(v, "s12") {
 		t.Errorf("preview: want the header and rows s1-s9 (10 rows)")
 	}

@@ -34,7 +34,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
-	"gioui.org/io/event"
+	"gioui.org/gesture"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -77,6 +77,9 @@ type carouselState struct {
 	// cardW, gap (px), the content's width and the scroller's, and its
 	// page (pageSize)
 	cardW, gap, contentW, viewW, page int
+	// bar is a table's scroll bar, grab where the pointer took it (table.go)
+	bar  gesture.Drag
+	grab float32
 }
 
 // carouselSlot is a laid out carousel: the scroller's box, view-local.
@@ -196,42 +199,47 @@ func (l *lay) carousel(b *richtext.Block, x, y, w int) int {
 	return yy + tall - y
 }
 
+// wheel takes the sideways wheel over the scroller.
+func (c *carouselState) wheel(gtx layout.Context) {
+	for {
+		ev, ok := gtx.Event(pointer.Filter{Target: &c.obs, Kinds: pointer.Scroll}) // no range: it takes none
+		if !ok {
+			break
+		}
+		if e, ok := ev.(pointer.Event); ok && e.Kind == pointer.Scroll {
+			if c.seenAt.IsZero() || gtx.Now.Sub(c.seenAt) >= WheelLatch {
+				c.seen = e.Time // the first it saw of a gesture
+			}
+			c.seenAt = gtx.Now
+		}
+	}
+	// the gesture going on began elsewhere: it isn't the carousel's
+	// until it ends (one frame asked for then)
+	rng := pointer.ScrollRange{Min: -int(c.scroll), Max: int(c.maxScroll() - c.scroll)}
+	if wheelGoing(gtx.Now) && c.seen != wheelG.start {
+		rng = pointer.ScrollRange{}
+		gtx.Execute(op.InvalidateCmd{At: wheelG.lastAt.Add(WheelLatch)})
+	}
+	for {
+		ev, ok := gtx.Event(pointer.Filter{Target: c, Kinds: pointer.Scroll, ScrollX: rng})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(pointer.Event); ok && e.Kind == pointer.Scroll && e.Scroll.X != 0 {
+			c.on = false
+			c.scroll += e.Scroll.X
+			c.clampScroll()
+		}
+	}
+}
+
 // drawCarousels draws each carousel's visible cards under its scroller's
 // clip, then its arrows, and takes its sideways wheel.
 func (v *View) drawCarousels(gtx layout.Context, st *Style, h Handler) {
 	for i := range v.d.carousels {
 		cs := &v.d.carousels[i]
 		c := cs.st
-		for {
-			ev, ok := gtx.Event(pointer.Filter{Target: &c.obs, Kinds: pointer.Scroll}) // no range: it takes none
-			if !ok {
-				break
-			}
-			if e, ok := ev.(pointer.Event); ok && e.Kind == pointer.Scroll {
-				if c.seenAt.IsZero() || gtx.Now.Sub(c.seenAt) >= WheelLatch {
-					c.seen = e.Time // the first it saw of a gesture
-				}
-				c.seenAt = gtx.Now
-			}
-		}
-		// the gesture going on began elsewhere: it isn't the carousel's
-		// until it ends (one frame asked for then)
-		rng := pointer.ScrollRange{Min: -int(c.scroll), Max: int(c.maxScroll() - c.scroll)}
-		if wheelGoing(gtx.Now) && c.seen != wheelG.start {
-			rng = pointer.ScrollRange{}
-			gtx.Execute(op.InvalidateCmd{At: wheelG.lastAt.Add(WheelLatch)})
-		}
-		for {
-			ev, ok := gtx.Event(pointer.Filter{Target: c, Kinds: pointer.Scroll, ScrollX: rng})
-			if !ok {
-				break
-			}
-			if e, ok := ev.(pointer.Event); ok && e.Kind == pointer.Scroll && e.Scroll.X != 0 {
-				c.on = false
-				c.scroll += e.Scroll.X
-				c.clampScroll()
-			}
-		}
+		c.wheel(gtx)
 		if c.left.Clicked(gtx) {
 			c.scrollBy(-1, gtx.Now, float32(v.px(crSnap)))
 		}
@@ -242,11 +250,7 @@ func (v *View) drawCarousels(gtx layout.Context, st *Style, h Handler) {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		cl := clip.Rect(cs.r).Push(gtx.Ops)
-		func() {
-			defer pointer.PassOp{}.Push(gtx.Ops).Pop()
-			event.Op(gtx.Ops, &c.obs)
-		}()
-		event.Op(gtx.Ops, c)
+		c.takesWheel(gtx)
 		sx := int(c.scroll + 0.5)
 		for k, cv := range c.cards {
 			cx := cs.r.Min.X + k*(c.cardW+c.gap) - sx
@@ -350,6 +354,11 @@ func (v *View) inCarousel(p f32.Point) bool {
 	pt := image.Pt(int(p.X), int(p.Y))
 	for i := range v.d.carousels {
 		if pt.In(v.d.carousels[i].r) {
+			return true
+		}
+	}
+	for i := range v.d.tables {
+		if pt.In(v.d.tables[i].at) {
 			return true
 		}
 	}

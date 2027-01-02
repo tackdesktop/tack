@@ -309,7 +309,7 @@ func Read(w Window, size image.Point) []Item {
 			long := slices.MaxFunc(append(a.words, ""), func(x, y string) int { return cmp.Compare(len(x), len(y)) })
 			a.words = slices.DeleteFunc(a.words, func(s string) bool { return s != long && strings.Contains(long, s) })
 		}
-		if a.Name = strings.Join(a.words, ", "); a.Name == "" {
+		if a.Name = listed(a.words); a.Name == "" {
 			a.Name, a.Help = a.Help, ""
 		}
 		if a.Name == "" {
@@ -381,6 +381,18 @@ func next(a, b image.Rectangle) bool {
 	return middle(b).Y > a.Min.Y && middle(b).Y < a.Max.Y && gap > -4 && gap <= min(a.Dy(), b.Dy())/3
 }
 
+// listed is the words as a list. One may come with its comma, as the first names of a
+// group do.
+func listed(words []string) string {
+	out := make([]string, len(words))
+	for i, w := range words {
+		if out[i] = w; i < len(words)-1 {
+			out[i] = strings.TrimRight(w, ", ")
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 // together joins a row's words: a sentence drawn word by word is one.
 func together(all []word) string {
 	var b strings.Builder
@@ -388,6 +400,8 @@ func together(all []word) string {
 		switch {
 		case i == 0:
 		case next(all[i-1].at, w.at):
+			b.WriteString(" ")
+		case strings.HasSuffix(strings.TrimRight(all[i-1].text, " "), ","):
 			b.WriteString(" ")
 		default:
 			b.WriteString(", ")

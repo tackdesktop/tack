@@ -57,18 +57,16 @@ func (w *blockWriter) table(n *html.Node) bool {
 		all = append(all, cells)
 	}
 	out["rows"] = all
+	// Teams breaks a cell's lines: Slack keeps each on one unless told
 	var columns []any
-	some := false
 	for _, td := range rows[len(rows)-1] {
 		align := "left"
 		if m := aligned.FindStringSubmatch(strings.ToLower(attr(td, "style"))); m != nil {
-			align, some = m[1], some || m[1] != "left"
+			align = m[1]
 		}
-		columns = append(columns, obj{"align": align})
+		columns = append(columns, obj{"align": align, "is_wrapped": true})
 	}
-	if some {
-		out["column_settings"] = columns
-	}
+	out["column_settings"] = columns
 	w.flush()
 	w.out = append(w.out, out)
 	return true

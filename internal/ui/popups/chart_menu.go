@@ -84,12 +84,18 @@ func ChartPreview(dv *richtext.DataViz, dark bool) string {
 // table (the header row, then each series or segment) under the chart's
 // title.
 func OpenChartTable(h Host, dv *richtext.DataViz) {
-	v := richview.New(chartTableDoc(dv), richview.Options{NoHoverCards: true})
 	title := dv.Title
 	if title == "" {
 		title = nsBlockKit.T("Table")
 	}
-	m := NewModal(h, ModalOpts{Title: title, Width: 720, Body: func(gtx layout.Context) layout.Dimensions {
+	openTable(h, title, chartTableDoc(dv).Blocks[0])
+}
+
+// openTable is TableFullscreenModal: every row of a table.
+func openTable(h Host, title string, b richtext.Block) {
+	b.Kit, b.Whole = true, true
+	v := richview.New(richtext.Doc{Blocks: []richtext.Block{b}}, richview.Options{NoHoverCards: true})
+	m := NewModal(h, ModalOpts{Title: title, Width: 960, Body: func(gtx layout.Context) layout.Dimensions {
 		if RichStyle == nil {
 			return layout.Dimensions{}
 		}

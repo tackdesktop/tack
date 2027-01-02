@@ -428,6 +428,8 @@ type display struct {
 	charts []chartPrim
 	// carousels are the carousels' scrollers (carousel.go)
 	carousels []carouselSlot
+	// tables are the tables that scroll or open whole (table.go)
+	tables []tableSlot
 	// busyBtns are the buttons that write to Slack (writes.go)
 	busyBtns []busyBtn
 	// cursorRegions are the card blocks' boxes (the default arrow outside
@@ -500,6 +502,7 @@ func (d *display) reset() {
 	d.bars = d.bars[:0]
 	d.charts = d.charts[:0]
 	d.carousels = d.carousels[:0]
+	d.tables = d.tables[:0]
 	d.busyBtns = d.busyBtns[:0]
 	d.cursorRegions = d.cursorRegions[:0]
 	d.handRects = d.handRects[:0]

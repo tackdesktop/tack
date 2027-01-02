@@ -62,7 +62,8 @@ import (
 // when TableControl.Window, else in the view's plus Origin (the owner maps
 // it). act is "search", "view", "more", "sort" (TableControl.Column) or
 // "clearfilter" (the empty filter's Clear filter, after the view cleared
-// it: an owner's filter field clears too).
+// it: an owner's filter field clears too). For a plain table (TableControl.Block) it
+// is "table" (open it whole) or "download".
 type DataTableHandler interface {
 	DataTableAction(act string, c *TableControl, btn image.Rectangle)
 }
@@ -71,7 +72,8 @@ type DataTableHandler interface {
 // the menus and the fullscreen view see it.
 type TableControl struct {
 	Table  *richtext.DataTable
-	Column int // "sort": the column header clicked
+	Block  *richtext.Block // a plain table's (table.go); Table is nil
+	Column int             // "sort": the column header clicked
 	// Elements is the element host of the view the table is in (its
 	// message's): the fullscreen view draws the action cells' buttons
 	// through it, so they send block_actions as the inline ones do

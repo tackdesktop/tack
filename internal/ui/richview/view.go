@@ -519,7 +519,7 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 		size.X = gtx.Constraints.Min.X
 	}
 	parts := v.opts.Parts && aloud.On()
-	if aloud.On() && !parts {
+	if aloud.On() && !parts && !v.opts.inTable { // a table's text is its message's
 		aloud.Prose(gtx.Ops, size, string(v.d.plain))
 	}
 	// the v1/v2 remove buttons' rail sits left of the View's box
@@ -647,6 +647,7 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 	v.regionCursors(gtx)     // the card blocks' text's I-beam, hands and the charts' items (cursors.go)
 	v.handAreas(gtx, false)
 	v.drawCarousels(gtx, st, v.layH) // the carousels' cards and arrows (carousel.go)
+	v.drawTables(gtx, st, v.layH)    // the tables that scroll or open whole (table.go)
 	v.drawBusy(gtx, st)              // the writing buttons whose call is out (writes.go)
 	v.drawEventRefresh(gtx)          // an event card's next change of state (event.go)
 	// Element runs (Options.Elements) go last: their input areas must be
@@ -680,7 +681,9 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 	}
 	v.barCursors(gtx, true)
 	if parts { // over the area that takes the text's clicks, which now has others in it
-		aloud.Prose(gtx.Ops, size, string(v.d.plain))
+		if !v.opts.inTable {
+			aloud.Prose(gtx.Ops, size, string(v.d.plain))
+		}
 		v.readParts(gtx.Ops)
 	}
 	d := layout.Dimensions{Size: size}
@@ -809,6 +812,9 @@ func (v *View) relayout(st *Style, w int, pxdp, pxsp float32) {
 			h = y
 		}
 	}
+	for i := range v.d.tables { // so are these tables
+		h = max(h, v.d.tables[i].r.Max.Y)
+	}
 	v.d.size = image.Pt(v.d.contentWidth(w), h)
 	v.laidW, v.laidPx, v.laidSp, v.laidGen, v.laidMode = w, pxdp, pxsp, st.gen, mode
 	v.dirty = false
@@ -841,6 +847,14 @@ func (d *display) contentWidth(w int) int {
 	}
 	for i := range d.carousels { // the cards are Views of their own: the scroller is the carousel's box
 		maxX = max(maxX, d.carousels[i].r.Max.X)
+	}
+	for i := range d.tables {
+		maxX = max(maxX, d.tables[i].r.Max.X)
+	}
+	for i := range d.bars { // a table's actions are at the message's right, however narrow it is
+		if d.bars[i].table != nil {
+			maxX = max(maxX, d.bars[i].card.Max.X)
+		}
 	}
 	return min(maxX, w)
 }
@@ -1355,6 +1369,9 @@ func runesIn(s string, n int) int {
 
 // offsetAt maps a point to a plain-text offset.
 func (v *View) offsetAt(p f32.Point) int32 {
+	if s, q := v.tableAt(p); s != nil {
+		return s.p0 + s.st.cards[0].offsetAt(q)
+	}
 	lines := v.d.lines
 	if len(lines) == 0 {
 		return 0
@@ -1494,6 +1511,10 @@ func (v *View) selectWord(off int32) {
 // else the word around p's offset (selectWord), the line's last word when
 // p is after the last word of a line that wraps (lineEndWord).
 func (v *View) wordAtPoint(p f32.Point) (int32, int32) {
+	if s, q := v.tableAt(p); s != nil {
+		a, b := s.st.cards[0].wordAtPoint(q)
+		return s.p0 + a, s.p0 + b
+	}
 	for i := range v.d.frags {
 		if f := &v.d.frags[i]; f.kind != fText && f.p0 >= 0 && f.p1 > f.p0 && fragHas(f, p) {
 			return f.p0, f.p1
@@ -1715,6 +1736,10 @@ func (v *View) events(gtx layout.Context, st *Style, h Handler) {
 				if b := v.barPress; b != 0 {
 					v.barPress = 0
 					if bar, btn, ok := v.barAt(e.Position); ok && b > 0 && barKey(bar, btn) == b {
+						if t := v.d.bars[bar].table; t != nil && v.d.bars[bar].btns[btn].cact == "copy" {
+							copyTable(gtx, t.Block)
+							continue
+						}
 						v.barAction(bar, btn, h)
 					}
 					continue

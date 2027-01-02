@@ -17,6 +17,7 @@ func resolveOne(int, string) string { return "U1" }
 func TestToSlack(t *testing.T) {
 	for _, c := range []struct{ name, in, text, block string }{
 		{"formatting", `<p>a <strong>b</strong> <em>c</em></p>`, "a b c", `"style":{"bold":true}`},
+		{"underline", `<p>a <u>b</u> <strong><u>c</u></strong></p>`, "a b c", `{"style":{"bold":true,"underline":true},"text":"c","type":"text"}`},
 		{"paragraphs", `<p>um</p><p>dois</p>`, "um\ndois", ""},
 		{"mention", `<p><span itemtype="` + mentionType + `" itemid="0">Ana</span> oi</p>`, "<@U1> oi", `"user_id":"U1"`},
 		{"nested list", `<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>`, "• a\n• b\n• c", `"indent":1`},
@@ -42,7 +43,7 @@ func TestToSlack(t *testing.T) {
 // What the composer sends must come back from Teams' HTML unchanged.
 func TestRoundTrip(t *testing.T) {
 	const in = `[{"type":"rich_text","elements":[
-		{"type":"rich_text_section","elements":[{"type":"text","text":"oi "},{"type":"user","user_id":"U1"},{"type":"text","text":" veja "},{"type":"text","text":"isto","style":{"bold":true}},{"type":"text","text":" "},{"type":"link","url":"https://contoso.example/?a=1&b=2","text":"aqui"}]},
+		{"type":"rich_text_section","elements":[{"type":"text","text":"oi "},{"type":"user","user_id":"U1"},{"type":"text","text":" veja "},{"type":"text","text":"isto","style":{"bold":true}},{"type":"text","text":"ali","style":{"italic":true,"underline":true}},{"type":"text","text":" "},{"type":"link","url":"https://contoso.example/?a=1&b=2","text":"aqui"}]},
 		{"type":"rich_text_list","style":"ordered","indent":0,"elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"um"}]},{"type":"rich_text_section","elements":[{"type":"text","text":"dois"}]}]},
 		{"type":"rich_text_quote","elements":[{"type":"text","text":"citado"}]},
 		{"type":"rich_text_preformatted","elements":[{"type":"text","text":"if a < b {\n  x()\n}"}]}]}]`

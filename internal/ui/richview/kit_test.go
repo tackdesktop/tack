@@ -284,13 +284,17 @@ func testKitTable(t *testing.T) {
 		rows += `,[{"type":"raw_text","text":"r` + string(rune('a'+i)) + `"},{"type":"raw_text","text":"v"}]`
 	}
 	rows += "]"
-	v := layoutAt(st, kitDoc(t, `[{"type":"table","rows":`+rows+`}]`), Options{}, 600)
+	msg := layoutAt(st, kitDoc(t, `[{"type":"table","rows":`+rows+`}]`), Options{}, 600)
+	v := tableView(msg) // a view of its own, which opens the whole table
+	if y := msg.d.tables[0].r.Min.Y; y != 4 {
+		t.Errorf("the table is at %d, want its 4px margin", y)
+	}
 	head, ra, rb := findFrag(t, &v.d, "Head"), findFrag(t, &v.d, "ra"), findFrag(t, &v.d, "rb")
 	if ra.top-head.top != 28 || rb.top-ra.top != 28 {
 		t.Errorf("row pitch %d %d, want 28", ra.top-head.top, rb.top-ra.top)
 	}
-	if head.top != 4+1+2 {
-		t.Errorf("first cell text top %d, want 7 (4px table margin, border, 2px padding)", head.top)
+	if head.top != 1+2 {
+		t.Errorf("first cell text top %d, want 3 (border, 2px padding)", head.top)
 	}
 	if head.weight != font.Bold {
 		t.Errorf("header row weight %d", head.weight)
@@ -315,7 +319,7 @@ func testKitTable(t *testing.T) {
 			break
 		}
 	}
-	if frame == nil || frame.radius != 4 || frame.r.Min.Y != 4 || frame.r.Dy() != 1+10*28 {
+	if frame == nil || frame.radius != 4 || frame.r.Min.Y != 0 || frame.r.Dy() != 1+10*28 {
 		t.Errorf("frame %+v, want radius 4, 10 rows of 28 + 1px", frame)
 	}
 }

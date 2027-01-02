@@ -625,11 +625,19 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 		if !known || len(e.Users) == 0 {
 			continue
 		}
-		r := slack.Reaction{Name: name, Count: len(e.Users)}
-		for _, u := range e.Users {
-			r.Users = append(r.Users, b.userID(u.MRI))
+		// two of Teams' may be one here: its own "sad", and the emoji of a crying face
+		at := slices.IndexFunc(out.Reactions, func(r slack.Reaction) bool { return r.Name == name })
+		if at < 0 {
+			at = len(out.Reactions)
+			out.Reactions = append(out.Reactions, slack.Reaction{Name: name})
 		}
-		out.Reactions = append(out.Reactions, r)
+		r := &out.Reactions[at]
+		for _, u := range e.Users {
+			if id := b.userID(u.MRI); !slices.Contains(r.Users, id) {
+				r.Users = append(r.Users, id)
+			}
+		}
+		r.Count = len(r.Users)
 	}
 	return out, true, nil
 }

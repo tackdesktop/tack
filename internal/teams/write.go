@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -454,7 +455,35 @@ func (b *Bridge) React(ch, ts, name string, add bool) error {
 	}
 	ctx, cancel := b.writing()
 	defer cancel()
-	return logged(b.remote.react(ctx, conv, teamsID(ts), key, add))
+	if add {
+		return logged(b.remote.react(ctx, conv, teamsID(ts), key, true))
+	}
+	var errs []error
+	for _, k := range b.reactedAs(ctx, conv, teamsID(ts), name, key) {
+		errs = append(errs, b.remote.react(ctx, conv, teamsID(ts), k, false))
+	}
+	return logged(errors.Join(errs...))
+}
+
+// reactedAs is which of Teams' reactions of the viewer's are name here. In Teams itself
+// another that looks the same may have been picked, or one with a skin tone; key is ours.
+func (b *Bridge) reactedAs(ctx context.Context, conv, id, name, key string) []string {
+	m, err := b.remote.one(ctx, conv, id)
+	if err != nil {
+		return []string{key}
+	}
+	var all []Emotion
+	inner(m.Properties["emotions"], &all)
+	var keys []string
+	for _, e := range all {
+		if n, ok := b.reactionName(e.Key); ok && n == name && slices.ContainsFunc(e.Users, func(u EmotionUser) bool { return b.userID(u.MRI) == demo.SelfID }) {
+			keys = append(keys, e.Key)
+		}
+	}
+	if len(keys) == 0 {
+		return []string{key}
+	}
+	return keys
 }
 
 const readTries = 5

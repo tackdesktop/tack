@@ -138,6 +138,8 @@ type fileBar struct {
 	// event is an event card's actions: Share event, More actions
 	// (event.go)
 	event *richtext.Event
+	// table is a table's Download and Copy (table.go)
+	table *TableControl
 	inset int  // Dp from the card's top and right
 	group bool // a c-message_actions__group (pillows); else gallery_v3's bare group
 	btns  []barBtn
@@ -353,6 +355,9 @@ func (v *View) barShown(i int) bool {
 // barOverMedia reports whether bar i is on a card Options.Media draws (an
 // audio card's player): it draws, and takes its presses, over the player.
 func (v *View) barOverMedia(i int) bool {
+	if v.d.bars[i].table != nil { // it may be in a view of its own
+		return true
+	}
 	c := v.d.bars[i].card
 	for k := range v.d.media {
 		if v.d.media[k].r == c {
@@ -440,6 +445,15 @@ func (v *View) barAction(bar, btn int, h Handler) {
 		if eh, ok := h.(EventHandler); ok {
 			wr, win := v.actionRect(rs[btn])
 			eh.EventAction(b.btns[btn].cact, b.event, v.opts.Channel, v.opts.TS, wr, win)
+		}
+		return
+	}
+	if b.table != nil {
+		if th, ok := h.(DataTableHandler); ok {
+			c := *b.table
+			wr, win := v.actionRect(rs[btn])
+			c.Window = win
+			th.DataTableAction(b.btns[btn].cact, &c, wr)
 		}
 		return
 	}

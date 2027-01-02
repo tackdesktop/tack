@@ -58,6 +58,15 @@ func ActionAnchor(btn image.Rectangle, window bool) image.Rectangle {
 
 // DataTableAction runs a data_table's header button or column header.
 func DataTableAction(h Host, act string, c *richview.TableControl, btn image.Rectangle) {
+	if c != nil && c.Block != nil {
+		switch act {
+		case "table":
+			openTable(h, nsBlockKit.T("Table"), *c.Block)
+		case "download":
+			saveTable(h, "table.tsv", c.Block.TSV())
+		}
+		return
+	}
 	if c == nil || c.Table == nil {
 		return
 	}
@@ -104,8 +113,11 @@ func DownloadDataTable(h Host, t *richtext.DataTable) {
 	if t.Caption == "" {
 		return // filenameSlugFromLabel(undefined) throws
 	}
-	tsv := t.TSV()
-	name := chart.FilenameSlug(t.Caption, "data-table") + ".tsv"
+	saveTable(h, chart.FilenameSlug(t.Caption, "data-table")+".tsv", t.TSV())
+}
+
+// saveTable puts a table's rows among the downloads.
+func saveTable(h Host, name, tsv string) {
 	run(h, func(ctx context.Context) (string, error) {
 		return lbSave(name, "", []byte(tsv))
 	}, func(p string, err error) {

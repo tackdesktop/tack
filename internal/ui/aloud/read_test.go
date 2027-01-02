@@ -181,6 +181,13 @@ func TestRead(t *testing.T) {
 			word(ops, 98, 10, 40, "nós")
 			word(ops, 200, 10, 40, "Hoje")
 		}, []string{"Só entre nós", "Hoje"}},
+		{"names that come with their commas", func(ops *op.Ops) {
+			button(ops, 300, 30, func() {
+				word(ops, 10, 8, 60, "Ana,")
+				word(ops, 100, 8, 60, "Bruno, ")
+				word(ops, 200, 8, 60, "Carla")
+			})
+		}, []string{"Ana, Bruno, Carla"}},
 		{"a row is one thing, and its buttons too", func(ops *op.Ops) {
 			at(ops, 0, 40, func() {
 				at(ops, 10, 4, func() { button(ops, 50, 18, func() { Say(ops, image.Pt(50, 18), "Ana") }) })

@@ -19,11 +19,11 @@ const (
 
 type obj = map[string]any
 
-type style struct{ bold, italic, strike, code bool }
+type style struct{ bold, italic, underline, strike, code bool }
 
 func (s style) obj() obj {
 	o := obj{}
-	for k, on := range map[string]bool{"bold": s.bold, "italic": s.italic, "strike": s.strike, "code": s.code} {
+	for k, on := range map[string]bool{"bold": s.bold, "italic": s.italic, "underline": s.underline, "strike": s.strike, "code": s.code} {
 		if on {
 			o[k] = true
 		}
@@ -172,6 +172,9 @@ func (w *blockWriter) node(n *html.Node, st style, link string) {
 		w.children(n, st, link)
 	case "i", "em":
 		st.italic = true
+		w.children(n, st, link)
+	case "u", "ins":
+		st.underline = true
 		w.children(n, st, link)
 	case "s", "strike", "del":
 		st.strike = true
@@ -614,12 +617,12 @@ func toTeams(blocks json.RawMessage, text string, who func(slackID string) (pers
 					s = html.EscapeString(e.Fallback)
 				}
 			}
-			var st struct{ Bold, Italic, Strike, Code bool }
+			var st struct{ Bold, Italic, Underline, Strike, Code bool }
 			_ = json.Unmarshal(e.Style, &st)
 			for _, t := range []struct {
 				on  bool
 				tag string
-			}{{st.Code, "code"}, {st.Strike, "s"}, {st.Italic, "em"}, {st.Bold, "strong"}} {
+			}{{st.Code, "code"}, {st.Strike, "s"}, {st.Underline, "u"}, {st.Italic, "em"}, {st.Bold, "strong"}} {
 				if t.on {
 					s = "<" + t.tag + ">" + s + "</" + t.tag + ">"
 				}

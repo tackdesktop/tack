@@ -56,6 +56,16 @@ func TestTackNamesOfButtons(t *testing.T) {
 			}
 			e.openChannel(ids["deploys"])
 			e.settle(300 * time.Millisecond)
+			if size.X > 1000 { // a section folded
+				for _, it := range aloud.Read(&e.r, e.size) {
+					if it.Name == "Plantão" {
+						e.click(it.At.Min.Add(it.At.Size().Div(2)))
+						e.settle(300 * time.Millisecond)
+						break
+					}
+				}
+				saying("Plantão, recolhida")
+			}
 			day := time.Date(2027, 3, 10, 9, 0, 0, 0, time.Local)
 			a.ShowOverlay(popups.NewDatePicker(a, image.Rect(300, 200, 400, 230), day, day, func(time.Time) {}))
 			named("the calendar")

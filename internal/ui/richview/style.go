@@ -553,6 +553,8 @@ type Options struct {
 	// gives EditedLabel as editedByUserId (a workflow message's
 	// edited.user): the tooltip reads "{dateTime} by {name}".
 	EditedBy string
+	// inTable: the view is a table's own (table.go)
+	inTable bool
 	// carouselDepth is how many carousels' cards this view is in
 	// (carousel.go's crMaxDepth)
 	carouselDepth int
