@@ -312,7 +312,17 @@ func TestTackOwnWindowsAgain(t *testing.T) {
 		t.Fatalf("the windows are %q, want %q", got, want)
 	}
 
+	var first, thread func(f func()) // what is asked in each as it goes
+	a.inWindow(a.owns[0], func() { first = a.here() })
+	a.inWindow(a.owns[1], func() { thread = a.here() })
+	in := func(here func(f func())) (w *ownWindow) {
+		here(func() { w = a.own })
+		return w
+	}
 	a.closeOwnWindows() // the workspace goes
+	if in(first) != nil {
+		t.Error("with no window, an answer isn't in the main one")
+	}
 	key := WorkspaceKey(a.Core())
 	if len(a.owns) != 0 || len(a.prefs.OwnWindows[key]) != 2 {
 		t.Fatalf("gone with the workspace: %d windows, %d kept", len(a.owns), len(a.prefs.OwnWindows[key]))
@@ -324,6 +334,9 @@ func TestTackOwnWindowsAgain(t *testing.T) {
 	a.reopenOwnWindows(a.data) // and comes back
 	if got := routes(); o.n != n+2 || !slices.Equal(got, want) {
 		t.Errorf("back with it: %q, want %q", got, want)
+	}
+	if in(first) != a.owns[0] || in(thread) != a.owns[1] {
+		t.Error("an answer isn't in the window that is open again")
 	}
 	a.ownGone(a.owns[0]) // the person closes one
 	if got := a.prefs.OwnWindows[key]; len(got) != 1 || got[0].Route != want[1] {

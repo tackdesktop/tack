@@ -28,17 +28,18 @@ func ShareFileIntoFolder(h Host, ch, folder string, f core.File, done func(added
 	if c == nil || !ok {
 		return
 	}
+	post := answers(h)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		ff, err := c.FolderFileInfo(ctx, f)
 		if err != nil {
-			postTo(h, func() { done(false) })
+			post(func() { done(false) })
 			return
 		}
 		if c.FolderShareDirect(ch, ff) {
 			_, err := c.AddFolderFile(ctx, ch, folder, ff, "")
-			postTo(h, func() {
+			post(func() {
 				if err != nil {
 					ph.ShowOverlay(newFolderFileErrorModal(ph, ff))
 				}
@@ -46,7 +47,7 @@ func ShareFileIntoFolder(h Host, ch, folder string, f core.File, done func(added
 			})
 			return
 		}
-		postTo(h, func() { ph.ShowOverlay(newShareIntoFolderModal(h, ph, ch, folder, ff, done)) })
+		post(func() { ph.ShowOverlay(newShareIntoFolderModal(h, ph, ch, folder, ff, done)) })
 	}()
 }
 
@@ -98,11 +99,12 @@ func newShareIntoFolderModal(h Host, ph popups.Host, ch, folder string, f core.F
 		if f.IsCanvas || f.IsList {
 			access = s.access
 		}
+		post := answers(h)
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			_, err := c.AddFolderFile(ctx, ch, folder, f, access)
-			postTo(h, func() {
+			post(func() {
 				s.busy = false
 				s.modal.Dismiss()
 				if err != nil {

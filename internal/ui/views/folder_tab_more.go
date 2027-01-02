@@ -98,20 +98,6 @@ type LinkToaster interface {
 	ToastLink(parts []i18n.Part, href string, d time.Duration)
 }
 
-func (v *FolderTab) post(f func()) {
-	if p, ok := v.h.(interface{ Post(func()) }); ok {
-		p.Post(func() { v.here(f) })
-		return
-	}
-	f()
-}
-
-func (v *FolderTab) show(o popups.Overlay) {
-	if ph, ok := v.popupHost(); ok {
-		v.post(func() { ph.ShowOverlay(o) })
-	}
-}
-
 // fileRowLabel is sUmX Z: the add menu's file row.
 func (v *FolderTab) fileRowLabel() string {
 	c := v.h.Core()
@@ -160,18 +146,25 @@ func (v *FolderTab) pickUpload() {
 	if popups.PickFiles == nil {
 		return
 	}
+	post := answers(v.h) // the tab may be in another window too
 	go func() {
 		fs, err := popups.PickFiles("", true)
 		if err != nil || len(fs) == 0 {
 			return
 		}
-		v.UploadFiles(fs)
+		v.upload(fs, post)
 	}()
 }
 
-// UploadFiles is uploadFilesToChannelFolder for files (Upload file or a
-// drop onto the tab). It may run on any goroutine.
-func (v *FolderTab) UploadFiles(files []core.UploadFile) {
+// Uploads is upload for what is dropped onto the tab now, and read in a while. UI goroutine.
+func (v *FolderTab) Uploads() func(files []core.UploadFile) {
+	post := answers(v.h)
+	return func(files []core.UploadFile) { v.upload(files, post) }
+}
+
+// upload is uploadFilesToChannelFolder for files (Upload file or a drop onto the tab), from
+// any goroutine; post is the window it was asked in.
+func (v *FolderTab) upload(files []core.UploadFile, post func(f func())) {
 	c := v.h.Core()
 	if c == nil || len(files) == 0 {
 		return
@@ -181,12 +174,13 @@ func (v *FolderTab) UploadFiles(files []core.UploadFile) {
 		return
 	}
 	ch, folder := v.ch, v.tab.FolderID
+	show := func(m *popups.Modal) { post(func() { ph.ShowOverlay(m) }) }
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		err := c.CheckFolderUpload(ctx, ch, len(files))
 		cancel()
 		if err != nil {
-			v.show(popups.NewFolderErrorModal(ph, err.Error()))
+			show(popups.NewFolderErrorModal(ph, err.Error()))
 			return
 		}
 		submit := func() {
@@ -194,7 +188,7 @@ func (v *FolderTab) UploadFiles(files []core.UploadFile) {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 				defer cancel()
 				if failed := c.UploadFilesToFolder(ctx, ch, folder, files); len(failed) > 0 {
-					v.show(popups.NewFolderUploadFailedModal(ph, failed))
+					show(popups.NewFolderUploadFailedModal(ph, failed))
 				}
 				v.h.Invalidate()
 			}()
@@ -212,7 +206,7 @@ func (v *FolderTab) UploadFiles(files []core.UploadFile) {
 				kind = popups.FolderShareMPIM
 			}
 		}
-		v.show(popups.NewFolderShareModal(ph, len(files), kind, name, submit))
+		show(popups.NewFolderShareModal(ph, len(files), kind, name, submit))
 	}()
 }
 
@@ -340,17 +334,18 @@ func (v *FolderTab) move(b core.Bookmark, t moveTarget) {
 	}
 	ch := v.ch
 	name := v.fileName(b)
+	post := answers(v.h)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		if err := c.MoveFolderBookmark(ctx, ch, b, t.folderID); err != nil {
 			if ph, ok := v.popupHost(); ok {
-				v.show(popups.NewFolderErrorModal(ph, ""))
+				post(func() { ph.ShowOverlay(popups.NewFolderErrorModal(ph, "")) })
 			}
 			return
 		}
 		parts := nsTabbed.RT("Moved {fileName} to folder <link>{folderName}</link>", "fileName", name, "folderName", t.name)
-		v.post(func() {
+		post(func() {
 			if lt, ok := v.h.(LinkToaster); ok && t.tabID != "" {
 				lt.ToastLink(parts, "slack://channel?id="+ch+"&tab="+t.tabID, 5*time.Second)
 				return

@@ -171,6 +171,7 @@ type ownWindow struct {
 	size          image.Point // dp
 	bounds        image.Rectangle
 	opening       func() []app.Option
+	left          Route // what it showed as its workspace went behind, which opens it again
 	patch         slackc.SubWindow
 	calls         windowCalls
 
@@ -204,12 +205,16 @@ func (a *App) faceOf(w *ownWindow) {
 }
 
 // here runs what was begun in this window in it, later, from the same place of it: the
-// split view, the pane beside, a menu. Where the window is gone by then, in the main one.
+// split view, the pane beside, a menu. Where the window is gone by then, in the one that is
+// open again in its place (the workspace went behind and is back), or else in the main one.
 func (a *App) here() func(f func()) {
-	w, pane, src := a.own, a.pane, a.navSrc
+	begun, pane, from := a.own, a.pane, a.navSrc
 	return func(f func()) {
+		w, src := begun, from
 		if w != nil && !slices.Contains(a.owns, w) {
-			w, src = nil, srcPrimary
+			if w = a.inPlaceOf(w); w == nil {
+				src = srcPrimary
+			}
 		}
 		a.inWindow(w, func() {
 			at := pane
@@ -222,6 +227,19 @@ func (a *App) here() func(f func()) {
 			a.inPane(at, f)
 		})
 	}
+}
+
+// inPlaceOf is the window that shows what w did as its workspace went behind, nil for none.
+func (a *App) inPlaceOf(w *ownWindow) *ownWindow {
+	if w.left == "" || w.data == nil {
+		return nil
+	}
+	for _, o := range a.owns {
+		if o.data != nil && WorkspaceKey(o.data.core) == WorkspaceKey(w.data.core) && o.shows(w.left) {
+			return o
+		}
+	}
+	return nil
 }
 
 // Here is here for what the feature packages begin (popups.Here).
@@ -533,6 +551,7 @@ func (a *App) closeOwnWindows() {
 	a.ownsGoing = true
 	defer func() { a.ownsGoing = false }()
 	for _, w := range slices.Clone(a.owns) {
+		w.left = Route(w.place().Route)
 		w.shut()
 		a.ownGone(w)
 	}

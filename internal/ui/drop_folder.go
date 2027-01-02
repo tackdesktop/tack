@@ -101,6 +101,7 @@ func (a *App) dropToFolder(fd *folderDrop, paths []string) {
 	if t, _ := a.folderDropBlocked(fd.ch); t != "" {
 		return
 	}
+	upload := fd.ft.Uploads()
 	go func() {
 		var files []core.UploadFile
 		for _, p := range paths {
@@ -114,7 +115,7 @@ func (a *App) dropToFolder(fd *folderDrop, paths []string) {
 			n := filepath.Base(p)
 			files = append(files, core.UploadFile{Name: n, Title: n, Data: b})
 		}
-		fd.ft.UploadFiles(files)
+		upload(files)
 	}()
 }
 

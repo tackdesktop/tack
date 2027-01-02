@@ -319,6 +319,7 @@ func (v *FilePicker) createAndInsert(list bool) {
 		return
 	}
 	ch, folder, h := v.ch, v.folder, v.h
+	post := answers(h)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -337,7 +338,7 @@ func (v *FilePicker) createAndInsert(list bool) {
 		if err != nil {
 			return
 		}
-		postTo(h, func() {
+		post(func() {
 			ShareFileIntoFolder(h, ch, folder, f, func(added bool) {
 				if list {
 					if lo, ok := h.(interface{ OpenListFull(id string) }); ok {
@@ -351,12 +352,17 @@ func (v *FilePicker) createAndInsert(list bool) {
 	}()
 }
 
-func postTo(h Host, f func()) {
-	if p, ok := h.(interface{ Post(func()) }); ok {
-		p.Post(f)
-		return
+// answers is how the answer to something asked now runs, from any goroutine: in the window
+// it is asked in (popups.Here). UI goroutine.
+func answers(h Host) func(f func()) {
+	here := popups.Here(h)
+	return func(f func()) {
+		if p, ok := h.(interface{ Post(func()) }); ok {
+			p.Post(func() { here(f) })
+			return
+		}
+		here(f)
 	}
-	f()
 }
 
 // ---- layout ----

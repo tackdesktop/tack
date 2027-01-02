@@ -486,6 +486,7 @@ func (a *App) dropTabInFolder(ch string, src, tgt tabRect) {
 			label = t.rawLabel
 		}
 	}
+	here := a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -494,17 +495,19 @@ func (a *App) dropTabInFolder(ch string, src, tgt tabRect) {
 			name = ns.T("Tab")
 		}
 		a.postTo(c, func() {
-			switch {
-			case err != nil:
-				a.ToastParts([]i18n.Part{{Text: ns.T("Unable to add item to folder")}}, "", color.NRGBA{}, 5*time.Second)
-			case already:
-				a.ToastParts([]i18n.Part{{Text: ns.T("{folderName} already includes {itemName}", "folderName", folderName, "itemName", name)}},
-					"", color.NRGBA{}, 5*time.Second)
-			default:
-				parts := ns.RT("Added {itemName} to <link>{folderName}</link>", "itemName", name, "folderName", folderName)
-				a.ToastLink(parts, "slack://channel?id="+ch+"&tab="+tabID, 5*time.Second)
-				a.TabRemoved(ch, src.id)
-			}
+			here(func() {
+				switch {
+				case err != nil:
+					a.ToastParts([]i18n.Part{{Text: ns.T("Unable to add item to folder")}}, "", color.NRGBA{}, 5*time.Second)
+				case already:
+					a.ToastParts([]i18n.Part{{Text: ns.T("{folderName} already includes {itemName}", "folderName", folderName, "itemName", name)}},
+						"", color.NRGBA{}, 5*time.Second)
+				default:
+					parts := ns.RT("Added {itemName} to <link>{folderName}</link>", "itemName", name, "folderName", folderName)
+					a.ToastLink(parts, "slack://channel?id="+ch+"&tab="+tabID, 5*time.Second)
+					a.TabRemoved(ch, src.id)
+				}
+			})
 		})
 	}()
 }

@@ -108,7 +108,7 @@ func (a *App) addWorkflowBookmark(ch string, t core.WorkflowTrigger, link string
 	if a.data == nil || a.data.core == nil {
 		return
 	}
-	c := a.data.core
+	c, here := a.data.core, a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -118,10 +118,12 @@ func (a *App) addWorkflowBookmark(ch string, t core.WorkflowTrigger, link string
 				log.Printf("workflows: add %s to %s: %v", t.ID, logtag.ID(ch), err)
 				return
 			}
-			a.Navigate("c/" + ch)
-			delete(a.data.fetched, ch)
-			a.data.opened(ch)
-			a.openWorkflowsTab(ch) // workflows_tab.go: selected once the tab bar has it
+			here(func() {
+				a.Navigate("c/" + ch)
+				delete(a.data.fetched, ch)
+				a.data.opened(ch)
+				a.openWorkflowsTab(ch) // workflows_tab.go: selected once the tab bar has it
+			})
 		})
 	}()
 }

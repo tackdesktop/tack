@@ -462,7 +462,7 @@ func TestFolderUploadLikeSlack(t *testing.T) {
 	e := &vaEnv{size: image.Pt(1100, 900)}
 	pfDraw(e, h, v.Layout)
 	e.until(t, "the empty folder", func() bool { return v.Loaded() })
-	v.UploadFiles([]core.UploadFile{{Name: "notes.txt", Title: "notes.txt", Data: []byte("synthetic")}, {Name: "plan.md", Title: "plan.md", Data: []byte("# synthetic")}})
+	v.Uploads()([]core.UploadFile{{Name: "notes.txt", Title: "notes.txt", Data: []byte("synthetic")}, {Name: "plan.md", Title: "plan.md", Data: []byte("# synthetic")}})
 	var m *popups.Modal
 	e.until(t, "the share prompt", func() bool { m = pfModal(h, "Share these files?"); return m != nil })
 	fs.SetFault("upload", fakeslack.Fault{Delay: 1500 * time.Millisecond, Times: 2})

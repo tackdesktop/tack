@@ -193,20 +193,23 @@ func (a *App) newChannelCanvas(ch string) {
 	if c == nil {
 		return
 	}
+	here := a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		id, err := c.CreateCanvas(ctx, ch, "", "")
 		a.Post(func() {
-			if err != nil {
-				popups.FailedToast(a, "ui: canvases.create", err)
-				return
-			}
-			if a.data != nil {
-				delete(a.data.fetched, ch)
-				a.data.opened(ch)
-			}
-			a.pendingCanvasTab(ch, id)
+			here(func() {
+				if err != nil {
+					popups.FailedToast(a, "ui: canvases.create", err)
+					return
+				}
+				if a.data != nil {
+					delete(a.data.fetched, ch)
+					a.data.opened(ch)
+				}
+				a.pendingCanvasTab(ch, id)
+			})
 		})
 	}()
 }

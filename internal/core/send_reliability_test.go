@@ -4,9 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -116,15 +120,68 @@ func TestExtrasKeepEditsMadeMeanwhile(t *testing.T) {
 	}
 }
 
+// They go in the order they are in the list, however close, and one that is given up holds
+// none of the others.
+func TestSendsInOrder(t *testing.T) {
+	a, f := testApp(t)
+	a.S.SetLatest("C1", nil, false)
+	var mu sync.Mutex
+	var sent []string
+	f.hooks["chat.postMessage"] = func(form url.Values) {
+		mu.Lock()
+		defer mu.Unlock()
+		sent = append(sent, form.Get("text"))
+	}
+	for round := range 150 {
+		sent = nil
+		a.mu.Lock()
+		first := a.sendPlaceLocked("C1", "")
+		a.mu.Unlock()
+		var all sync.WaitGroup
+		ctx, cancel := context.WithCancel(context.Background())
+		for _, s := range []string{"one", "two", "three"} {
+			all.Add(1)
+			c := context.Background()
+			if s == "two" {
+				c = ctx
+			}
+			id := fmt.Sprint(s, round)
+			go func() {
+				defer all.Done()
+				_, _ = a.Send(c, SendOpts{Channel: "C1", Text: s, ClientMsgID: id})
+			}()
+			for !slices.ContainsFunc(a.Queued(), func(q QueuedSend) bool { return q.ClientMsgID == id }) {
+				runtime.Gosched()
+			}
+		}
+		if round%2 == 1 {
+			cancel()
+		}
+		first.leave()
+		all.Wait()
+		cancel()
+		mu.Lock()
+		if got := strings.Join(sent, " "); got != "one two three" && (round%2 == 0 || got != "one three") {
+			t.Fatalf("round %d: %s", round, got)
+		}
+		mu.Unlock()
+		a.DiscardPending("C1", fmt.Sprint("two", round))
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.sendLast) != 0 {
+		t.Errorf("%d lines are kept", len(a.sendLast))
+	}
+}
+
 func TestSend(t *testing.T) {
 	t.Run("DiscardQueuedSend", func(t *testing.T) {
 		a, f := testApp(t)
 		a.S.SetLatest("C1", nil, false)
-		unlock, err := a.sendLane(context.Background(), nil, "C1", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer unlock()
+		a.mu.Lock()
+		first := a.sendPlaceLocked("C1", "")
+		a.mu.Unlock()
+		defer first.leave()
 		events, stop := a.Subscribe()
 		defer stop()
 		result := make(chan error, 1)

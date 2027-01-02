@@ -34,6 +34,7 @@ type pendingSend struct {
 	failed    bool
 	confirmed bool
 	done      chan struct{} // closed on confirmation or discard to stop queued posts and retries
+	place     *sendPlace    // in the line (nil with files)
 	// files: a file message's placeholder (Upload): never Failed (Slack
 	// removes it and gives the files back), and release frees its
 	// previews once it is gone.
@@ -153,7 +154,8 @@ func (a *App) Send(ctx context.Context, o SendOpts) (Message, error) {
 	return a.send(ctx, o, cid)
 }
 
-// registerPending reserves a unique timestamp for both text and file sends.
+// registerPending reserves a unique timestamp for both text and file sends, and a text's
+// place in the line, which is the order of the timestamps.
 func (a *App) registerPending(cid string, p *pendingSend) bool {
 	if p.at.IsZero() {
 		p.at = time.Now()
@@ -171,6 +173,9 @@ func (a *App) registerPending(cid string, p *pendingSend) bool {
 		}
 	}
 	a.pending[cid] = p
+	if !p.files {
+		p.place = a.sendPlaceLocked(p.opts.Channel, p.opts.ThreadTS)
+	}
 	return true
 }
 
@@ -195,7 +200,7 @@ func (a *App) sendAs(ctx context.Context, p *pendingSend, cid string) (Message, 
 	a.emit(Event{Type: "message", Channel: o.Channel, TS: p.ts, ThreadTS: o.ThreadTS, UserID: local.User, Msg: &v,
 		ClientMsgID: cid, Reply: !isTopLevel(&local), ConvKind: a.kindOf(o.Channel)})
 
-	m, err := a.postWithRateLimitRetry(ctx, p.done, slack.PostOpts{Channel: o.Channel, Text: o.Text, ThreadTS: o.ThreadTS,
+	m, err := a.postWithRateLimitRetry(ctx, p, slack.PostOpts{Channel: o.Channel, Text: o.Text, ThreadTS: o.ThreadTS,
 		Broadcast: o.Broadcast, Blocks: o.Blocks, Attachments: o.Attachments, ClientMsgID: cid, BlocksOnly: o.BlocksOnly,
 		AgentMessageSourceType: o.AgentMessageSourceType})
 	if err != nil {
@@ -326,56 +331,66 @@ func (a *App) confirmPending(ch string, m *slack.Message) bool {
 	return true
 }
 
-type sendLaneEntry struct {
-	busy chan struct{}
-	refs int
+// sendPlace is a message's place in the line of its conversation or thread: one goes at a
+// time, in the order they are in the list, also when one waits to be tried again.
+type sendPlace struct {
+	a      *App
+	key    string
+	before <-chan struct{} // closed when the one before is done with; nil for the first
+	mine   chan struct{}
 }
 
-// sendLane serializes chat.postMessage per (channel, threadTS) so rapid or
-// ratelimited sends always land in FIFO order, and cleans up idle entries.
-func (a *App) sendLane(ctx context.Context, done <-chan struct{}, ch, threadTS string) (func(), error) {
+// sendPlaceLocked is the next place of the line. a.mu is held.
+func (a *App) sendPlaceLocked(ch, threadTS string) *sendPlace {
 	key := ch + "\x00" + threadTS
-	a.mu.Lock()
-	if a.sendMu == nil {
-		a.sendMu = map[string]*sendLaneEntry{}
+	p := &sendPlace{a: a, key: key, before: a.sendLast[key], mine: make(chan struct{})}
+	if a.sendLast == nil {
+		a.sendLast = map[string]chan struct{}{}
 	}
-	e := a.sendMu[key]
-	if e == nil {
-		e = &sendLaneEntry{busy: make(chan struct{}, 1)}
-		a.sendMu[key] = e
+	a.sendLast[key] = p.mine
+	return p
+}
+
+// wait is for the place's turn to come; leave follows. With an error the place is left.
+func (p *sendPlace) wait(ctx context.Context, done <-chan struct{}) error {
+	if p.before == nil {
+		return nil
 	}
-	e.refs++
-	a.mu.Unlock()
-	release := func() {
-		a.mu.Lock()
-		e.refs--
-		if e.refs == 0 && a.sendMu[key] == e {
-			delete(a.sendMu, key)
-		}
-		a.mu.Unlock()
-	}
+	var err error
 	select {
-	case e.busy <- struct{}{}:
-		return func() { <-e.busy; release() }, nil
+	case <-p.before:
+		return nil
 	case <-ctx.Done():
-		release()
-		return nil, ctx.Err()
+		err = ctx.Err()
 	case <-done:
-		release()
-		return nil, context.Canceled
+		err = context.Canceled
 	}
+	go func() { // the one after waits for the one before
+		<-p.before
+		p.leave()
+	}()
+	return err
+}
+
+func (p *sendPlace) leave() {
+	p.a.mu.Lock()
+	if p.a.sendLast[p.key] == p.mine {
+		delete(p.a.sendLast, p.key)
+	}
+	p.a.mu.Unlock()
+	close(p.mine)
 }
 
 // postWithRateLimitRetry sends chat.postMessage, automatically queuing and
 // retrying on Slack 429 / ratelimited responses and transient 5xx/network
 // errors (respecting Retry-After and ctx cancellation) with the same
 // ClientMsgID so Slack deduplicates.
-func (a *App) postWithRateLimitRetry(ctx context.Context, done <-chan struct{}, opts slack.PostOpts) (*slack.Message, error) {
-	unlock, err := a.sendLane(ctx, done, opts.Channel, opts.ThreadTS)
-	if err != nil {
+func (a *App) postWithRateLimitRetry(ctx context.Context, p *pendingSend, opts slack.PostOpts) (*slack.Message, error) {
+	done := p.done
+	if err := p.place.wait(ctx, done); err != nil {
 		return nil, err
 	}
-	defer unlock()
+	defer p.place.leave()
 	const maxRetries = 5
 	for attempt := 0; ; attempt++ {
 		select {
