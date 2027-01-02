@@ -469,6 +469,12 @@ type App struct {
 	quick         quickMenus       // the menu bar icon and the Dock menu (quickmenu.go)
 	mbar          menuBar          // the macOS menu bar's state (macmenu.go)
 
+	// own is the conversation's window the fields hold the state of (nil: the main
+	// window), owns all of them, ownLive the same for other goroutines (own_window.go)
+	own     *ownWindow
+	owns    []*ownWindow
+	ownLive atomic.Pointer[[]*ownWindow]
+
 	split       splitState // Slack's split view (split.go)
 	pane        string     // the view container being drawn or acted on: "" main, paneSplit
 	navSrc      navSource  // the main window's container being laid out (secondary.go)
@@ -663,6 +669,13 @@ func (a *App) invalidator() {
 			if w := a.winLive.Load(); w != nil {
 				w.Invalidate()
 			}
+			if ws := a.ownLive.Load(); ws != nil {
+				for _, w := range *ws {
+					if ww := w.window(); ww != nil {
+						ww.Invalidate()
+					}
+				}
+			}
 		case <-a.invalDone: // release: the App is done
 			return
 		}
@@ -783,6 +796,9 @@ func (a *App) Run() error {
 			}
 			wd.end()
 			wd.stop()
+			slackc.LockFrame()
+			a.closeOwnWindows() // they don't outlive the app (own_window.go)
+			slackc.UnlockFrame()
 			a.closeVideos()       // no sound after the window is gone (video.go)
 			composer.CloseClips() // nor a microphone recording a clip
 			a.shutdownIntro()     // the introduction's preview renderer and its folder (intro_preview.go)
@@ -1345,6 +1361,9 @@ func (a *App) panelColumnsFor(gtx layout.Context, w int) panelColumns {
 		if a.secondary.expanded && a.secondary.kind == secCode {
 			secW = w // the code channel pane's single-column mode
 		}
+		if a.own != nil && (a.own.thread || w < gtx.Dp(ownColumnsFrom-2*ownInset)) {
+			secW = w // one column (own_window.go)
+		}
 	}
 	mainW := w - secW
 	// With nested_secondary_view (kl02 W7), Slack nests a channel's
@@ -1365,6 +1384,10 @@ func (a *App) layoutPrimary(gtx layout.Context) layout.Dimensions {
 	// the panel's window origin: a.primaryOrigin becomes the body's when a
 	// plugin draws above it, the secondary pane stays at the panel's
 	panelOrigin := a.primaryOrigin
+	if a.own != nil && col.primW <= 0 { // the side column has it all
+		a.layoutSecondaryColumn(gtx, col, panelOrigin)
+		return layout.Dimensions{Size: sz}
+	}
 	atExact(gtx, image.Pt(0, 0), image.Pt(col.primW, sz.Y), func(gtx layout.Context) layout.Dimensions {
 		defer tabstops.Mark(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Max}, &a.nav.inPrimary).Pop()
 		if col.nested { // the channel's messages + composer stop at the nested pane

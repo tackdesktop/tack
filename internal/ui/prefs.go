@@ -168,6 +168,10 @@ type prefs struct {
 	// keeps viewLayoutSplitWidthIntent / Mode in localStorage (split.go).
 	SplitW     int    `json:"split_w,omitempty"`
 	SplitWMode string `json:"split_w_mode,omitempty"`
+	// OwnWindowW and OwnWindowH are the size the last conversation's own window had
+	// (dp; own_window.go).
+	OwnWindowW int `json:"own_window_w,omitempty"`
+	OwnWindowH int `json:"own_window_h,omitempty"`
 	// IntroSeen: the first launch's introduction ran to the sign-in card
 	// (or was skipped there), so later launches go straight to sign-in.
 	// Preferences > Clack > Replay introduction plays it again.

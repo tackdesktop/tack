@@ -123,7 +123,7 @@ type model struct {
 	// drawn is the frame (gtx.Now) a list last drew the model at; the
 	// hub's mu guards it (markDrawn, onScreen)
 	drawn   time.Time
-	drawnIn [2]time.Time // in each window
+	drawnIn [Windows]time.Time // in each window
 
 	// dropped: the hub let the model go (evict) and its list kept it.
 	// Out of the hub it took none of core's events, its "evicted" ones
@@ -210,7 +210,7 @@ type hub struct {
 	stop   func()               // ends its subscription to core's events
 	names  map[string]chanEntry // the channels' it looked up (channels.go, under chanMu)
 	h      Host
-	beside Host // the window beside the main one while it shows a list (beside.go)
+	beside [Windows]Host // the other windows that show a list (beside.go)
 	app    *core.App
 	mu     sync.Mutex
 	chans  map[string]*model
@@ -226,7 +226,7 @@ type hub struct {
 	// frame is the latest frame a list drew at (markDrawn): the models
 	// drawn then are the ones on screen; prevFrame the one before it
 	// (latestFrames). Each window has its own.
-	clocks [2]frameClock
+	clocks [Windows]frameClock
 	// reconvMu runs one reconvertIn at a time (hub.run's, a landed
 	// load's): each converts after the last one wrote, so a conversion
 	// that read the store before a change can't land after the one made
@@ -432,8 +432,10 @@ func (hb *hub) invalidate() {
 	if h != nil {
 		h.Invalidate()
 	}
-	if beside != nil {
-		beside.Invalidate()
+	for _, b := range beside {
+		if b != nil {
+			b.Invalidate()
+		}
 	}
 }
 

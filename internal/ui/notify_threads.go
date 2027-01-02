@@ -268,8 +268,10 @@ func noteThreadOnScreen(a *App, ch, thread string, text *string) bool {
 	if text != nil && containsAtCommand(*text) {
 		return false
 	}
-	return a.focused && a.secondary.kind == secThread && a.secondary.open() &&
-		a.secondary.channel == ch && a.secondary.ts == thread
+	return a.inSomeWindow(func() bool {
+		return a.focused && a.secondary.kind == secThread && a.secondary.open() &&
+			a.secondary.channel == ch && a.secondary.ts == thread
+	})
 }
 
 // atGroup is containsAtCommand's legacy @group (iub5 H).

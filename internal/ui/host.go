@@ -105,6 +105,10 @@ func (a *App) Navigate(route string) {
 	// in the split view, a file channel's toChannel as the split view's
 	// RedirectFileChannel says (OpenSplit); a conversation opened from
 	// inside the split view stays there
+	if r.Channel() != "" && a.windowClick() {
+		a.OpenInWindow(route)
+		return
+	}
 	if split && (a.splitClick() || a.pane == paneSplit) {
 		a.OpenSplit(route)
 		return
@@ -186,6 +190,10 @@ func (a *App) Forward() {
 var onPlace func(id, title, icon string)
 
 func (a *App) afterRoute(prev, r Route) {
+	if a.own != nil {
+		a.afterOwnRoute(prev, r)
+		return
+	}
 	a.leaveJoinBanner(prev, r) // maybeHideChannelJoinBanner (joinbanner.go)
 	// The cached views outlive a visit; a page that keeps state for one
 	// visit (Slack's components unmount on a route change) hears that it

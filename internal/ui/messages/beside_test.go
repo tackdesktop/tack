@@ -11,7 +11,7 @@ import (
 
 type besideHost struct{ askingHost }
 
-func (besideHost) BesideMain() {}
+func (besideHost) WindowID() int { return HuddleWindow }
 
 // The huddle's window shows a conversation beside the main window's, and draws
 // all the time. A message in either is drawn in its own, live, and still is in
@@ -48,7 +48,7 @@ func TestTwoWindows(t *testing.T) {
 	}
 	both("side by side")
 
-	CloseBeside(app)
+	CloseBeside(app, HuddleWindow)
 	b := askedBeside.Load()
 	if hb.invalidate(); askedBeside.Load() != b {
 		t.Error("the closed window is woken")

@@ -59,7 +59,7 @@ func (w *window) toggleChat() {
 func (p *chatPanel) drop() {
 	if p.comp != nil {
 		p.comp.Close()
-		messages.CloseBeside(p.app)
+		messages.CloseBeside(p.app, messages.HuddleWindow)
 	}
 	p.list, p.comp, p.ch, p.ts, p.compH = nil, nil, "", "", 0
 }
@@ -174,8 +174,8 @@ type chatHost struct{ winHost }
 // WindowSize is this window's, for what the composer keeps inside it.
 func (h chatHost) WindowSize() image.Point { return h.w.chat.window }
 
-// BesideMain is messages.BesideHost.
-func (h chatHost) BesideMain() {}
+// WindowID is messages.BesideHost.
+func (h chatHost) WindowID() int { return messages.HuddleWindow }
 
 func (h chatHost) Theme() *theme.Theme { return h.w.panelTheme() }
 

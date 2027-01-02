@@ -323,6 +323,10 @@ func (a *App) CloseSecondary() {
 		a.CloseSplit()
 		return
 	}
+	if a.own != nil && a.own.thread { // opened for the thread
+		a.own.shut()
+		return
+	}
 	was := a.secondary.kind
 	if was == secThread {
 		if ch := a.router.Current().Channel(); ch != "" {

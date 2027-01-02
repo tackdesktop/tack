@@ -177,7 +177,7 @@ func (a *App) codeHeaderTile(gtx layout.Context) layout.Dimensions {
 func init() {
 	blockkit.IndicatorActive = windowActive.Load // agent plans' spinners (blockkit agent.go)
 	composer.ContextBar = func(gtx layout.Context, h composer.Host, ch, ts string) layout.Dimensions {
-		a, ok := h.(*App)
+		a, ok := hostApp(h)
 		if !ok {
 			return layout.Dimensions{}
 		}
@@ -187,7 +187,7 @@ func init() {
 		return a.layoutCodeContextBar(gtx, ch)
 	}
 	composer.ThreadNugget = func(gtx layout.Context, h composer.Host, ch, ts string) layout.Dimensions {
-		if a, ok := h.(*App); ok {
+		if a, ok := hostApp(h); ok {
 			return a.layoutAppThreadNugget(gtx, ch, ts) // agent_nugget.go
 		}
 		return layout.Dimensions{}

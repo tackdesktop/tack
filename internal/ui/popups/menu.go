@@ -40,6 +40,7 @@ type MenuItem struct {
 	// from the label. Plugins find rows by it.
 	Key   string
 	Label string
+	route string // what its "Open in split view" opens (TileRows)
 	Icon  string // icons registry name ("" = no icon column)
 	Hint  string // right-aligned shortcut label: shortcut.Format("Mod+Shift+S"), "L"
 	// Keys are the item's key ids while the menu is open (Slack's

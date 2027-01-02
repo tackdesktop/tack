@@ -56,6 +56,7 @@ func SplitViewItem(h Host, route string, hint bool) (MenuItem, bool) {
 		return it, false
 	}
 	it.Do = func() { sv.OpenSplit(route) }
+	it.route = route
 	return it, sv.SplitViewOK()
 }
 
@@ -131,4 +132,67 @@ func StripSplitView(m *Menu, all bool) {
 	}
 	m.items, m.orig = out, out
 	m.clicks = make([]widget.Clickable, len(out))
+}
+
+// Windower is a Host that can show a conversation in a window of its own.
+type Windower interface {
+	OpenInWindow(route string)
+	CanOpenWindow() bool
+	// InOwnWindow reports that the menu being built is in one of those, and OpenInMain
+	// shows route in the main window.
+	InOwnWindow() bool
+	OpenInMain(route string)
+}
+
+// WindowKey is the "Open in new window" rows' key (Slack's dataQa).
+const WindowKey = "channel_ctx_open_window"
+
+// TileRows puts getTilesTemplate's other rows after m's "Open in split view": "Open in
+// new window" and, in a window of a conversation's own, "Open in main view" in the place
+// of both. It runs before StripSplitView.
+func TileRows(m *Menu, h Windower) {
+	if m == nil || !h.CanOpenWindow() {
+		return
+	}
+	m.items = tileRows(m.items, h)
+}
+
+func tileRows(items []MenuItem, h Windower) []MenuItem {
+	var out []MenuItem
+	for _, it := range items {
+		if it.Key != SplitKey {
+			out = append(out, it)
+			continue
+		}
+		if len(it.Sub) > 0 { // "Open in…"
+			it.Sub = tileRows(it.Sub, h)
+			if h.InOwnWindow() {
+				it.Key = WindowKey // it isn't about a split view any more
+			}
+			out = append(out, it)
+			continue
+		}
+		route := it.route
+		if route == "" {
+			out = append(out, it)
+			continue
+		}
+		short := it.Label == nsMenu.T("Split view")
+		label := func(long, name string) string {
+			if short {
+				return nsMenu.T(name)
+			}
+			return nsMenu.T(long)
+		}
+		if h.InOwnWindow() {
+			out = append(out, MenuItem{Key: "open_in_sidebar_action", Label: label("Open in main view", "Main view"), Icon: "open-in-main-view", Do: func() { h.OpenInMain(route) }})
+			continue
+		}
+		w := MenuItem{Key: WindowKey, Label: label("Open in new window", "New window"), Icon: "open-in-window", Do: func() { h.OpenInWindow(route) }}
+		if it.Hint != "" {
+			w.Hint = nsMenu.T(shortcut.ClickHint("Mod"))
+		}
+		out = append(out, it, w)
+	}
+	return out
 }

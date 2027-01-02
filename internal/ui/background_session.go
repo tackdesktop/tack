@@ -199,7 +199,7 @@ func (a *App) reading(act BGActivation) bool {
 	if act.ThreadTS != "" && act.ThreadTS != act.TS {
 		return noteThreadOnScreen(a, act.Channel, act.ThreadTS, nil)
 	}
-	return a.focused && a.router.Current().Channel() == act.Channel
+	return a.inSomeWindow(func() bool { return a.focused && a.router.Current().Channel() == act.Channel })
 }
 
 // bgNotificationFiltersBlocked reports whether active, starting, or switching
@@ -563,6 +563,7 @@ func (a *App) releaseForeground(key string) *core.App {
 	a.setAside(b.core)
 	b.detachUI(a)
 	a.closeInspectSession() // the session's views, as endSession closes them
+	a.closeOwnWindows()
 	a.closeVideos()
 	composer.CloseClips()
 	a.CloseSplit()

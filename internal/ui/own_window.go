@@ -1,0 +1,724 @@
+package ui
+
+import (
+	"image"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"gioui.org/app"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/io/system"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/messages"
+	"github.com/some-du6e/clack/internal/ui/popups"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
+	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/theme"
+	"github.com/some-du6e/clack/internal/ui/videoplayer"
+)
+
+// Conversations in windows of their own, Slack's child windows: "Open in new window"
+// (client-boot-render openViewInChildWindow; client-boot-shared sCTs the size, EYjN the
+// least one, O3eD the one already open). A conversation or a thread that has a window
+// gets it brought forward. A new one opens at the size the last one had or, the first
+// time, at .8 of the main window's width (a thread, at its column's) and .9 of its
+// height; under 785 the side column takes the conversation's place.
+//
+// A window has all the main window's panel has: a route with its history, a side column,
+// its conversations, menus, a toast, a focus. The App's fields hold those of the window
+// being drawn or acted on (inWindow), as inPane does with the split view's, so what draws
+// a conversation draws it in any of them. It all happens under slackc's frame lock.
+
+const (
+	ownMinW, ownMinH = 380, 400
+	ownColumnsFrom   = 785
+	ownInset         = 4
+	ownMost          = messages.Windows - messages.HuddleWindow - 1
+)
+
+// windowFace is what each window keeps of the App's fields.
+type windowFace struct {
+	pane      paneState
+	split     splitState
+	router    router
+	secondary secondaryState
+	views     map[Route]View
+	viewOrder []Route
+	body      bodyDraw
+
+	searchQuery                                 string
+	primaryOrigin, secondaryOrigin, panelOrigin image.Point
+	pvOrigin, vbOrigin, tpOrigin                originTracker
+	chBodyW                                     int
+	winSize, ptrWin, frameOrg                   image.Point
+	ptrOK                                       bool
+	ptrBtns                                     pointer.Buttons
+	pxPerDp                                     float32
+	winMode                                     app.WindowMode
+	frameNow, prevNow                           time.Time
+
+	overlays      []Overlay
+	overlayLayers map[Overlay]*shellLayer
+	overlayPane   []string
+	singles       map[string]Overlay
+	prefsDlg      *prefsModal
+	toast         toastState
+	hover         profileHover
+	drop          dropState
+	folderDrops   map[string]*folderDrop
+	vids          *videoplayer.Controller
+	vidTips       map[any]*popups.TipState
+	keys          *shortcuts
+
+	paneName                             string
+	navSrc                               navSource
+	clickMods                            key.Modifiers
+	focused                              bool
+	attLost                              uint64
+	secFocused, splitFocus, actPaneFocus bool
+	threadFocus                          threadFocusState
+	shownConvos                          shownConvos
+	nav                                  sectionNav
+	kbMode, kbShows, ringDone            bool
+	kbRelated                            kbRelated
+	kbFocus                              event.Tag
+	ringAt                               image.Rectangle
+	chTabPicked                          map[string]bool
+}
+
+func trade[T any](a, b *T) { *a, *b = *b, *a }
+
+// swapFace exchanges the App's fields with f's.
+func (a *App) swapFace(f *windowFace) {
+	a.swapPane(&f.pane)
+	trade(&a.split, &f.split)
+	trade(&a.router, &f.router)
+	trade(&a.secondary, &f.secondary)
+	trade(&a.views, &f.views)
+	trade(&a.viewOrder, &f.viewOrder)
+	trade(&a.body, &f.body)
+	trade(&a.searchQuery, &f.searchQuery)
+	trade(&a.primaryOrigin, &f.primaryOrigin)
+	trade(&a.secondaryOrigin, &f.secondaryOrigin)
+	trade(&a.panelOrigin, &f.panelOrigin)
+	trade(&a.pvOrigin, &f.pvOrigin)
+	trade(&a.vbOrigin, &f.vbOrigin)
+	trade(&a.tpOrigin, &f.tpOrigin)
+	trade(&a.chBodyW, &f.chBodyW)
+	trade(&a.winSize, &f.winSize)
+	trade(&a.ptrWin, &f.ptrWin)
+	trade(&a.frameOrg, &f.frameOrg)
+	trade(&a.ptrOK, &f.ptrOK)
+	trade(&a.ptrBtns, &f.ptrBtns)
+	trade(&a.pxPerDp, &f.pxPerDp)
+	trade(&a.winMode, &f.winMode)
+	trade(&a.frameNow, &f.frameNow)
+	trade(&a.prevNow, &f.prevNow)
+	trade(&a.overlays, &f.overlays)
+	trade(&a.overlayLayers, &f.overlayLayers)
+	trade(&a.overlayPane, &f.overlayPane)
+	trade(&a.singles, &f.singles)
+	trade(&a.prefsDlg, &f.prefsDlg)
+	trade(&a.toast, &f.toast)
+	trade(&a.hover, &f.hover)
+	trade(&a.drop, &f.drop)
+	trade(&a.folderDrops, &f.folderDrops)
+	trade(&a.vids, &f.vids)
+	trade(&a.vidTips, &f.vidTips)
+	trade(&a.keys, &f.keys)
+	trade(&a.pane, &f.paneName)
+	trade(&a.navSrc, &f.navSrc)
+	trade(&a.clickMods, &f.clickMods)
+	trade(&a.focused, &f.focused)
+	trade(&a.attLost, &f.attLost)
+	trade(&a.secFocused, &f.secFocused)
+	trade(&a.splitFocus, &f.splitFocus)
+	trade(&a.actPaneFocus, &f.actPaneFocus)
+	trade(&a.threadFocus, &f.threadFocus)
+	trade(&a.shownConvos, &f.shownConvos)
+	trade(&a.nav, &f.nav)
+	trade(&a.kbMode, &f.kbMode)
+	trade(&a.kbShows, &f.kbShows)
+	trade(&a.ringDone, &f.ringDone)
+	trade(&a.kbRelated, &f.kbRelated)
+	trade(&a.kbFocus, &f.kbFocus)
+	trade(&a.ringAt, &f.ringAt)
+	trade(&a.chTabPicked, &f.chTabPicked)
+}
+
+// ownWindow is one of them.
+type ownWindow struct {
+	a      *App
+	id     int // messages' number for it
+	host   *ownHost
+	data   *backend // the session it shows
+	thread bool     // opened for a thread, which fills it
+	face   windowFace
+
+	title, titled string      // the one it should have, and has
+	size          image.Point // dp
+	patch         slackc.SubWindow
+
+	mu     sync.Mutex
+	w      *app.Window
+	closed bool
+}
+
+// name tells its lists from the other windows' (messages' container).
+func (w *ownWindow) name() string { return "window" + itoa(w.id) }
+
+// inWindow runs f with the App's fields holding w's (nil: the main window's).
+func (a *App) inWindow(w *ownWindow, f func()) {
+	if a.own == w {
+		f()
+		return
+	}
+	prev := a.own
+	a.faceOf(w)
+	defer a.faceOf(prev)
+	f()
+}
+
+func (a *App) faceOf(w *ownWindow) {
+	if a.own != nil {
+		a.swapFace(&a.own.face)
+	}
+	if a.own = w; w != nil {
+		a.swapFace(&w.face)
+	}
+}
+
+// here runs what was begun in this window in it, later; where the window is gone by
+// then, in the main one.
+func (a *App) here() func(f func()) {
+	w := a.own
+	return func(f func()) {
+		if w != nil && !slices.Contains(a.owns, w) {
+			w = nil
+		}
+		a.inWindow(w, f)
+	}
+}
+
+// inSomeWindow reports whether f says so in the main window or in another.
+func (a *App) inSomeWindow(f func() bool) bool {
+	if f() {
+		return true
+	}
+	yes := false
+	for _, w := range a.owns {
+		a.inWindow(w, func() { yes = yes || f() })
+	}
+	return yes
+}
+
+// shows reports whether r is what the window is for now.
+func (w *ownWindow) shows(r Route) bool {
+	yes := false
+	w.a.inWindow(w, func() {
+		at := w.a.router.Current()
+		if r.Thread() != "" || w.thread {
+			yes = w.thread && at.Channel() == r.Channel() && w.a.secondary.ts == r.Thread()
+			return
+		}
+		yes = at.Channel() == r.Channel()
+	})
+	return yes
+}
+
+// CanOpenWindow is popups.Windower: Slack's simplified layout has one window.
+func (a *App) CanOpenWindow() bool { return !a.bbmOn() && !a.inert }
+
+// InOwnWindow is popups.Windower.
+func (a *App) InOwnWindow() bool { return a.own != nil }
+
+// OpenInMain is popups.Windower: route in the main window, which comes forward.
+func (a *App) OpenInMain(route string) {
+	a.inWindow(nil, func() { a.Navigate(route) })
+	a.Raise()
+}
+
+var _ popups.Windower = (*App)(nil)
+
+// OpenInWindow opens route, a conversation, a message in one or a thread, in a window of
+// its own, or brings forward the one it has.
+func (a *App) OpenInWindow(route string) {
+	r := Route(route)
+	if r.Channel() == "" || a.data == nil || !a.CanOpenWindow() {
+		return
+	}
+	for _, w := range a.owns {
+		if w.data == a.data && w.shows(r) {
+			if r.Message() != "" {
+				a.inWindow(w, func() { a.Navigate(route) })
+			}
+			w.raise()
+			w.invalidate()
+			return
+		}
+	}
+	taken := map[int]bool{}
+	for _, w := range a.owns {
+		taken[w.id] = true
+	}
+	if len(taken) >= ownMost { // the one open for the longest shows it
+		w := a.owns[0]
+		w.thread = r.Thread() != ""
+		a.setOwns(append(slices.Clone(a.owns[1:]), w))
+		a.inWindow(w, func() { a.Navigate(route) })
+		w.raise()
+		w.invalidate()
+		return
+	}
+	w := a.newOwnWindow(r, func() int {
+		id := messages.HuddleWindow + 1
+		for taken[id] {
+			id++
+		}
+		return id
+	}())
+	openOwnWindow(w)
+}
+
+// setOwns is the windows there are. ws is a slice of its own: other goroutines read it.
+func (a *App) setOwns(ws []*ownWindow) {
+	a.owns = ws
+	a.ownLive.Store(&ws)
+}
+
+// openOwnWindow runs the window; tests draw it themselves.
+var openOwnWindow func(*ownWindow)
+
+func init() { openOwnWindow = func(w *ownWindow) { go w.run(w.a.ownPlace(w)) } }
+
+// newOwnWindow makes r's window, its first view mounted.
+func (a *App) newOwnWindow(r Route, id int) *ownWindow {
+	w := &ownWindow{a: a, id: id, data: a.data, thread: r.Thread() != ""}
+	w.host = &ownHost{App: a, w: w}
+	w.face.views = map[Route]View{}
+	w.face.keys = ownShortcuts(a.mainKeys())
+	w.face.secondary.width = a.secondary.width
+	w.face.winSize, w.face.pxPerDp = a.winSize, a.pxPerDp
+	w.patch.SetWake(w.invalidate)
+	a.setOwns(append(slices.Clone(a.owns), w))
+	a.inWindow(w, func() {
+		a.router.Push(r)
+		a.afterRoute("", r)
+	})
+	return w
+}
+
+func (a *App) mainKeys() (k *shortcuts) {
+	a.inWindow(nil, func() { k = a.keys })
+	return k
+}
+
+// ownPlace is where w opens (sCTs).
+func (a *App) ownPlace(w *ownWindow) []app.Option {
+	var main image.Point
+	px := float32(1)
+	a.inWindow(nil, func() {
+		main = a.winSize
+		if f := a.pxPerDp / a.zoomFactor(); f > 0 {
+			px = f
+		}
+	})
+	zoom := a.zoomFactor()
+	least := image.Pt(int(ownMinW*zoom+.5), int(ownMinH*zoom+.5))
+	sz := image.Pt(a.prefs.OwnWindowW, a.prefs.OwnWindowH)
+	if sz.X <= 0 || sz.Y <= 0 {
+		sz = image.Pt(int(float32(main.X)/px*.8+.5), int(float32(main.Y)/px*.9+.5))
+		if w.thread {
+			sz.X = least.X
+		}
+	}
+	sz = image.Pt(max(sz.X, least.X), max(sz.Y, least.Y))
+	opts := []app.Option{
+		app.Title(AppName), app.Size(unit.Dp(sz.X), unit.Dp(sz.Y)), app.MinSize(unit.Dp(least.X), unit.Dp(least.Y)),
+	}
+	return append(opts, ownWindowChrome()...)
+}
+
+func (w *ownWindow) window() *app.Window {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.w
+}
+
+// invalidate asks for a frame, from any goroutine. Never inline: see App.Invalidate.
+func (w *ownWindow) invalidate() {
+	if h := ownInvalidateHook; h != nil {
+		h(w)
+	}
+	if ww := w.window(); ww != nil {
+		go ww.Invalidate()
+	}
+}
+
+// ownInvalidateHook, when set, sees every invalidate (tests).
+var ownInvalidateHook func(*ownWindow)
+
+func (w *ownWindow) raise() {
+	if ww := w.window(); ww != nil {
+		go ww.Perform(system.ActionRaise)
+	}
+}
+
+// shut closes the window, from any goroutine (its DestroyEvent does the rest).
+func (w *ownWindow) shut() {
+	w.mu.Lock()
+	w.closed = true
+	ww := w.w
+	w.mu.Unlock()
+	if ww != nil {
+		go ww.Perform(system.ActionClose)
+	}
+}
+
+// run is the window's event loop.
+func (w *ownWindow) run(opts []app.Option) {
+	a := w.a
+	ww := new(app.Window)
+	ww.Option(opts...)
+	w.mu.Lock()
+	w.w = ww
+	closed := w.closed
+	w.mu.Unlock()
+	if closed {
+		ww.Perform(system.ActionClose)
+	}
+	var ops op.Ops
+	for {
+		switch e := ww.Event().(type) {
+		case app.ConfigEvent:
+			slackc.LockFrame()
+			w.configured(e.Config)
+			slackc.UnlockFrame()
+		case app.FileDropEvent:
+			slackc.LockFrame()
+			a.inWindow(w, func() { a.fileDrop(e) })
+			slackc.UnlockFrame()
+			w.invalidate()
+		case app.DestroyEvent:
+			w.mu.Lock()
+			w.w = nil
+			w.mu.Unlock()
+			slackc.LockFrame()
+			a.ownGone(w)
+			slackc.UnlockFrame()
+			a.Invalidate()
+			return
+		case app.FrameEvent:
+			w.frame(e, &ops)
+			e.Frame(&ops)
+		}
+	}
+}
+
+// configured takes the window's focus and size as a ConfigEvent has them.
+func (w *ownWindow) configured(c app.Config) {
+	a := w.a
+	a.inWindow(w, func() {
+		a.winMode = c.Mode
+		if c.Focused {
+			a.focused = true
+			a.tickle("focus")
+		} else {
+			a.loseFocus()
+		}
+	})
+	w.invalidate()
+}
+
+// ownGone lets go of all w kept: its drafts are saved.
+func (a *App) ownGone(w *ownWindow) {
+	i := slices.Index(a.owns, w)
+	if i < 0 {
+		return
+	}
+	a.inWindow(w, func() {
+		for _, c := range a.convos {
+			if c.comp != nil {
+				c.comp.Close()
+			}
+		}
+		for _, v := range a.views {
+			if l, ok := v.(interface{ PageLeft() }); ok {
+				l.PageLeft()
+			}
+		}
+		a.closeVideos()
+	})
+	a.setOwns(slices.Delete(slices.Clone(a.owns), i, i+1))
+	if w.data != nil {
+		messages.CloseBeside(w.data.core, w.id)
+	}
+	w.face = windowFace{}
+	w.patch.Close()
+	if w.size != (image.Point{}) {
+		a.prefs.OwnWindowW, a.prefs.OwnWindowH = w.size.X, w.size.Y
+		a.savePrefsSoon()
+	}
+}
+
+// closeOwnWindows closes them all: the session they show goes.
+func (a *App) closeOwnWindows() {
+	for _, w := range slices.Clone(a.owns) {
+		w.shut()
+		a.ownGone(w)
+	}
+}
+
+// frame lays out one frame of the window in ops.
+func (w *ownWindow) frame(e app.FrameEvent, ops *op.Ops) {
+	a := w.a
+	slackc.LockFrame()
+	defer slackc.UnlockFrame()
+	w.draw(a.newContext(ops, e))
+	if px := e.Metric.PxPerDp; px > 0 && w.face.winMode == app.Windowed {
+		w.size = image.Pt(int(float32(e.Size.X)/px+.5), int(float32(e.Size.Y)/px+.5))
+	}
+	if t := w.title; t != "" && t != w.titled {
+		if ww := w.window(); ww != nil {
+			w.titled = t
+			go ww.Option(app.Title(t))
+		}
+	}
+}
+
+// draw lays the window out. Under the frame lock.
+func (w *ownWindow) draw(gtx layout.Context) {
+	a := w.a
+	if a.th.Shaper == nil || !slices.Contains(a.owns, w) { // it is closing
+		a.grad.layout(gtx, a.th.C.ChromeA, a.th.C.ChromeB)
+		return
+	}
+	restore := w.patch.FrameBg(gtx, "p-multi_view_window", a.th.C.ChromeText, a.th.C.ChromeA)
+	defer restore()
+	a.inWindow(w, func() { a.ownFrame(gtx, w) })
+}
+
+// ownFrame is App.frame for w, whose fields the App holds.
+func (a *App) ownFrame(gtx layout.Context, w *ownWindow) {
+	sz := gtx.Constraints.Max
+	a.pxPerDp, a.winSize = gtx.Metric.PxPerDp, sz
+	a.prevNow, a.frameNow = a.frameNow, gtx.Now
+	a.dropZonesReset()
+	if v := a.vids; v != nil {
+		v.BeginFrame()
+		defer v.EndFrame()
+	}
+	a.keyboardModeFrame(gtx)
+	a.readRootPointer(gtx)
+	a.hoverBegin(gtx)
+	a.keys.process(gtx, a)
+
+	navH, inset := gtx.Dp(theme.TopNavH), gtx.Dp(ownInset)
+	card := image.Rect(inset, navH, sz.X-inset, sz.Y-inset)
+	rad := gtx.Dp(theme.PanelRadius)
+	a.grad.draw(gtx, sz, image.Point{}, clip.Rect{Max: sz}.Op(), a.th.C.ChromeA, a.th.C.ChromeB)
+	a.th.Chrome = true
+	a.ownTopNav(gtx, w, sz.X, navH)
+	a.th.Chrome = false
+	a.primaryOrigin = card.Min
+	if !a.th.Dark {
+		theme.Shadow(gtx, card.Add(image.Pt(-gtx.Dp(2), -gtx.Dp(2))), rad, gtx.Dp(8), a.th.C.PanelShadow)
+	}
+	func() {
+		rr := clip.UniformRRect(card, rad)
+		defer rr.Push(gtx.Ops).Pop()
+		theme.FillPanel(gtx, rr, a.th.C.Bg)
+		atExact(gtx, card.Min, card.Size(), a.layoutPrimary)
+	}()
+	if b := a.th.C.WorkspaceBorder; b.A > 0 {
+		theme.Border(gtx, card, rad, gtx.Dp(1), theme.Over(b, a.chromeBase(card.Min)))
+	}
+
+	a.ringFocus(gtx, false)
+	a.layoutHoverCard(gtx)
+	a.layoutOverlays(gtx)
+	a.layoutHoverCardOver(gtx)
+	a.layoutToast(gtx)
+	a.ringFocus(gtx, true)
+	a.rootPointer(gtx)
+	a.keys.processGlobal(gtx)
+	a.threadFocusUnmount()
+	a.releaseHidden(gtx)
+	composer.KeepFocus(gtx)
+	a.clickMods = 0
+	w.title = a.windowTitle()
+}
+
+// ownTopNav is the window's title bar: the chrome, back and forward, and the title.
+func (a *App) ownTopNav(gtx layout.Context, w *ownWindow, width, h int) {
+	c := &a.th.C
+	func() {
+		defer clip.Rect{Max: image.Pt(width, h)}.Push(gtx.Ops).Pop()
+		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
+	}()
+	b, gap := gtx.Dp(26), gtx.Dp(6)
+	x := gtx.Dp(unit.Dp(ownNavStart))
+	if a.winMode == app.Fullscreen {
+		x = gtx.Dp(12)
+	}
+	for i, name := range []string{"back", "forward"} {
+		btn, col := a.clicks.get("nav."+name), c.ChromeText
+		off := i == 0 && !a.router.CanBack() || i == 1 && !a.router.CanForward()
+		org := image.Pt(x, (h-b)/2)
+		if off {
+			col = theme.Over(theme.WithAlpha(col, 0x73), a.chromeBase(org.Add(image.Pt(b/2, b/2))))
+		}
+		at(gtx, org, image.Pt(b, b), func(gtx layout.Context) layout.Dimensions {
+			d := a.chromeButtonHover(gtx, org, btn, name, 26, 20, col, 4, !off)
+			aloud.Hint(gtx.Ops, d.Size, i18n.L([]string{"Back in history", "Forward in history"}[i]))
+			return d
+		})
+		if clicked(btn) && !off {
+			a.navigate([]int{-1, 1}[i])
+		}
+		x += b + gap
+	}
+	m := op.Record(gtx.Ops)
+	tg := gtx
+	tg.Constraints = layout.Constraints{Max: image.Pt(max(0, width-2*(x+gtx.Dp(8))), h)}
+	d := a.th.Label(tg, 13, theme.Bold, theme.WithAlpha(c.ChromeText, 0xcc), a.ownTitle())
+	call := m.Stop()
+	place(gtx, call, image.Pt((width-d.Size.X)/2, (h-d.Size.Y)/2))
+}
+
+// ownTitle is the conversation's name, and for a thread whose it is.
+func (a *App) ownTitle() string {
+	t := a.windowTitle()
+	if n := strings.LastIndex(t, " - "+a.teamName()); n > 0 {
+		t = t[:n]
+	}
+	return t
+}
+
+// ownHost is the Host of w's lists and composers: what they ask for later happens in
+// their window.
+type ownHost struct {
+	*App
+	w *ownWindow
+}
+
+func (h *ownHost) in(f func()) {
+	a, w := h.App, h.w
+	if !slices.Contains(a.owns, w) {
+		w = nil // it closed
+	}
+	a.inWindow(w, f)
+}
+
+// WindowID is messages.BesideHost.
+func (h *ownHost) WindowID() int { return h.w.id }
+
+func (h *ownHost) Invalidate() { h.w.invalidate() }
+
+func (h *ownHost) Post(f func()) { h.App.Post(func() { h.in(f) }) }
+
+func (h *ownHost) ShowOverlay(o Overlay) { h.in(func() { h.App.ShowOverlay(o) }) }
+
+func (h *ownHost) Navigate(route string) { h.in(func() { h.App.Navigate(route) }) }
+
+func (h *ownHost) OpenThread(ch, ts string) { h.in(func() { h.App.OpenThread(ch, ts) }) }
+
+func (h *ownHost) CloseSecondary() { h.in(h.App.CloseSecondary) }
+
+func (h *ownHost) Toast(text string) { h.in(func() { h.App.Toast(text) }) }
+
+// afterOwnRoute is afterRoute in a window of a conversation's own: what it does to this
+// window, and none of what the sidebar, the recents or the next start go by.
+func (a *App) afterOwnRoute(prev, r Route) {
+	if old, ok := a.views[prev].(interface{ PageLeft() }); ok && prev != r {
+		old.PageLeft()
+	}
+	a.leavePageSecondary(r)
+	ch := r.Channel()
+	if prev.Channel() != ch && a.secondary.kind != secNone && a.secondary.channel != ch {
+		a.secondary = secondaryState{width: a.secondary.width}
+	}
+	if a.own.thread && r.Thread() == "" {
+		a.own.thread = false // it went on to a conversation
+	}
+	if ch != "" {
+		if ts := r.Message(); ts != "" {
+			if h, ok := a.convoFor(ch, "").list.(interface{ Highlight(string) }); ok {
+				h.Highlight(ts)
+			}
+		} else if prev.Channel() != ch && !a.navHasStart {
+			if e, ok := a.convoFor(ch, "").list.(interface{ Entered() }); ok {
+				e.Entered()
+			}
+		}
+		if ts := r.Thread(); ts != "" {
+			a.OpenThread(ch, ts)
+		}
+		if a.data != nil {
+			a.data.opened(ch)
+		}
+	}
+	a.focusAfterNavigate(prev, r)
+	a.Invalidate()
+}
+
+// listHost is the Host for what this window mounts, and its container's name.
+func (a *App) listHost() (messages.Host, string) {
+	if w := a.own; w != nil {
+		return w.host, w.name()
+	}
+	return a, a.pane
+}
+
+// hostApp is the App behind a Host the ui root made.
+func hostApp(h any) (*App, bool) {
+	switch h := h.(type) {
+	case *App:
+		return h, true
+	case *ownHost:
+		return h.App, true
+	}
+	return nil, false
+}
+
+// ownShortcuts are the main window's shortcuts in a window of its own: the ones about
+// the conversation act in it, the others in the main window, which comes forward (Slack
+// gives its child windows a list of their own).
+func ownShortcuts(main *shortcuts) *shortcuts {
+	out := &shortcuts{}
+	if main == nil {
+		return out
+	}
+	for _, b := range main.list {
+		switch b.desc {
+		case "Search in conversation", "Jump to the first unread reply", "Toggle huddle", "Toggle the right pane",
+			"Keyboard shortcuts", "Actual size", "Zoom", "Back", "Forward", "Close / mark as read":
+		case "Toggle sidebar", "Move focus to the next section", "Move focus to the previous section":
+			continue
+		default:
+			do := b.do
+			b.do = func(a *App) {
+				a.inWindow(nil, func() { do(a) })
+				a.Raise()
+			}
+		}
+		out.list = append(out.list, b)
+	}
+	out.list = append(out.list, keyBinding{name: "W", mods: shortcut.Mod(), desc: "Close window", over: overAny, do: func(a *App) {
+		if a.own != nil {
+			a.own.shut()
+		}
+	}})
+	return out
+}

@@ -186,8 +186,8 @@ func (a *App) splitTop() Route {
 }
 
 // SplitViewOK is popups.SplitViewer: Slack has no split view in
-// Simplified layout mode.
-func (a *App) SplitViewOK() bool { return !a.bbmOn() }
+// Simplified layout mode, nor in a conversation's own window.
+func (a *App) SplitViewOK() bool { return !a.bbmOn() && a.own == nil }
 
 // InSplitView is popups.SplitViewer: whether the view container being
 // drawn (or acted on) is the split view.
@@ -326,6 +326,10 @@ func (a *App) splitClick() bool {
 	m := a.clickMods
 	return m.Contain(shortcut.Mod()) && m.Contain(key.ModAlt) && a.SplitViewOK()
 }
+
+// windowClick reports whether this frame's click was the one that opens what was clicked
+// in a window of its own (⌘ on macOS, Ctrl elsewhere).
+func (a *App) windowClick() bool { return a.clickMods == shortcut.Mod() && a.CanOpenWindow() }
 
 // SplitClick is splitClick for the feature packages (views: Activity's
 // rows open their item in the split view on that click).

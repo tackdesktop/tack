@@ -96,6 +96,7 @@ func (a *App) jumpMessage(ch, ts, thread string, lookup threadLookup, openRoot b
 func (a *App) jumpAfterLookup(c *core.App, ch, ts string, openRoot bool, via string) {
 	fromSplit := a.pane == paneSplit
 	splitClick := !fromSplit && a.splitClick()
+	here := a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -104,15 +105,17 @@ func (a *App) jumpAfterLookup(c *core.App, ch, ts string, openRoot bool, via str
 			if !found {
 				log.Printf("ui: jumpToMessage: %s's thread_ts wasn't found; navigating without it (%s)", logTag(ts), via)
 			}
-			a.withVia(via, func() {
-				switch {
-				case fromSplit && a.splitOpen():
-					a.inPane(paneSplit, func() { a.jumpViaRoutes(ch, ts, t) })
-				case splitClick:
-					a.jumpSplit(ch, ts, t)
-				default:
-					a.jumpViaRoutes(ch, ts, t)
-				}
+			here(func() {
+				a.withVia(via, func() {
+					switch {
+					case fromSplit && a.splitOpen():
+						a.inPane(paneSplit, func() { a.jumpViaRoutes(ch, ts, t) })
+					case splitClick:
+						a.jumpSplit(ch, ts, t)
+					default:
+						a.jumpViaRoutes(ch, ts, t)
+					}
+				})
 			})
 		})
 	}()
@@ -239,20 +242,23 @@ func (a *App) jumpLatest(ch, thread string) {
 	via := a.navVia()
 	fromSplit := a.pane == paneSplit
 	splitClick := !fromSplit && a.splitClick() // the modifier is gone once the reply's known
+	here := a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		latest := c.LatestReply(ctx, ch, thread)
 		a.postTo(c, func() {
-			a.withVia(via, func() {
-				switch {
-				case fromSplit && a.splitOpen():
-					a.inPane(paneSplit, func() { a.jumpViaRoutes(ch, latest, thread) })
-				case splitClick:
-					a.jumpSplit(ch, latest, thread)
-				default:
-					a.jumpViaRoutes(ch, latest, thread)
-				}
+			here(func() {
+				a.withVia(via, func() {
+					switch {
+					case fromSplit && a.splitOpen():
+						a.inPane(paneSplit, func() { a.jumpViaRoutes(ch, latest, thread) })
+					case splitClick:
+						a.jumpSplit(ch, latest, thread)
+					default:
+						a.jumpViaRoutes(ch, latest, thread)
+					}
+				})
 			})
 		})
 	}()
@@ -308,7 +314,7 @@ func (a *App) openLinkIn(u string, p *url.URL, ch string, jump func()) bool {
 	case linkForeign:
 		return false
 	case linkLookup:
-		c, pane, mods := a.Core(), a.pane, a.clickMods
+		c, pane, mods, here := a.Core(), a.pane, a.clickMods, a.here()
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
@@ -318,13 +324,15 @@ func (a *App) openLinkIn(u string, p *url.URL, ch string, jump func()) bool {
 					openURL(u) // jumpToMessage's "Could not find suitable target workspace": a new tab
 					return
 				}
-				a.WithClickMods(mods, func() {
-					a.withVia(via, func() {
-						if pane == paneSplit && a.splitOpen() {
-							a.inPane(paneSplit, jump)
-							return
-						}
-						jump()
+				here(func() {
+					a.WithClickMods(mods, func() {
+						a.withVia(via, func() {
+							if pane == paneSplit && a.splitOpen() {
+								a.inPane(paneSplit, jump)
+								return
+							}
+							jump()
+						})
 					})
 				})
 			})

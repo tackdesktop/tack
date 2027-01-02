@@ -533,6 +533,7 @@ func (a *App) showLogin() {
 // its own workspace. The split view closes first, as it reads the route.
 func (a *App) endSession(keepRoute bool) {
 	a.closeInspectSession() // inspect_wire.go: its records are the account's views
+	a.closeOwnWindows()     // own_window.go
 	a.closeVideos()         // and its videos (video.go)
 	composer.CloseClips()   // a recording in progress goes, never into the next account
 	a.CloseSplit()          // its conversations are the account's views

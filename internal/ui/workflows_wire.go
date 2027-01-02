@@ -46,7 +46,7 @@ func init() {
 	}
 	popups.AddWorkflow = addWorkflow
 	blockkit.TripToasts = func(h blockkit.Host, id string, res core.TripResult, err error) bool {
-		a, ok := h.(*App)
+		a, ok := hostApp(h)
 		if ok {
 			a.tripToast(id, res, err)
 		}
@@ -59,7 +59,7 @@ func init() {
 // triggers; the picked one is bookmarked in the channel (bookmarks.add,
 // type shortcut) and the channel opens.
 func addWorkflow(h popups.Host, ch string) {
-	a, _ := h.(*App)
+	a, _ := hostApp(h)
 	blockkit.OpenWorkflowPicker(h, blockkit.WorkflowPickerOpts{Source: blockkit.PickerChannelWorkflows, ChannelID: ch, IncludeAutomated: true,
 		OnInsert: func(t core.WorkflowTrigger) {
 			if a != nil {

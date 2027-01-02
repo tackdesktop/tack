@@ -36,6 +36,7 @@ func (a *App) release() {
 	popups.ForgetHost(a)
 	views.ForgetHost(a)
 	blockkit.ForgetHost(a)
+	a.closeOwnWindows()
 	a.closeVideos()       // its players and their goroutines (video.go)
 	composer.CloseClips() // and a clip recording's microphone
 	clear(lastClickMods)  // keyed by its widgets (widgets.go; one App at a time here)

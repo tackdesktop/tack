@@ -76,10 +76,12 @@ func (a *App) readRootPointer(gtx layout.Context) {
 				a.notePress()        // a click ends keyboard mode (keyboard_mode.go)
 			}
 			a.navButtons(pe)
-			a.railPeekPointer(pe)  // the More peek's safe area (rail_peek.go)
-			a.tabPeekPointer(pe)   // the tab peeks' (rail_tab_peek.go)
-			a.focusPeekPointer(pe) // the focus mode peek's (focus_peek.go)
-			a.splitPointer(pe)     // click modifiers, the split view's focus (split.go)
+			if a.own == nil {
+				a.railPeekPointer(pe)  // the More peek's safe area (rail_peek.go)
+				a.tabPeekPointer(pe)   // the tab peeks' (rail_tab_peek.go)
+				a.focusPeekPointer(pe) // the focus mode peek's (focus_peek.go)
+			}
+			a.splitPointer(pe) // click modifiers, the split view's focus (split.go)
 			a.globalPointer(gtx, pe)
 		}
 	}
@@ -692,6 +694,11 @@ var _ = f32.Point{}
 // refreshVisible re-reads the conversations on screen (after core resolved
 // names in the background).
 func (a *App) refreshVisible() {
+	if a.own == nil {
+		for _, w := range a.owns {
+			a.inWindow(w, a.refreshVisible)
+		}
+	}
 	type refresher interface{ Refresh() }
 	want := map[string]bool{}
 	if ch := a.router.Current().Channel(); ch != "" {

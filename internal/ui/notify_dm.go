@@ -292,11 +292,14 @@ func (b *backend) noteOnScreen(a *App, ev core.Event, storeCopy bool) bool {
 	if m != nil && containsAtCommand(m.Text) {
 		return false
 	}
-	if !a.focused || a.router.Current().Channel() != ev.Channel {
+	if !a.inSomeWindow(func() bool {
+		if !a.focused || a.router.Current().Channel() != ev.Channel {
+			return false
+		}
+		_, other := a.selectedTab(ev.Channel)
+		return !other // its canvas, files or another tab, not its messages
+	}) {
 		return false
-	}
-	if _, other := a.selectedTab(ev.Channel); other {
-		return false // its canvas, files or another tab, not its messages
 	}
 	return !(storeCopy && m != nil && noteHiddenReply(m))
 }

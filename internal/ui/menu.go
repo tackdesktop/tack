@@ -21,6 +21,7 @@ func (a *App) ShowOverlay(o Overlay) {
 		return
 	}
 	if m, ok := o.(*popups.Menu); ok { // no split rows where Slack has no split view
+		popups.TileRows(m, a)
 		popups.StripSplitView(m, !a.SplitViewOK())
 	}
 	a.overlays = append(a.overlays, o)
