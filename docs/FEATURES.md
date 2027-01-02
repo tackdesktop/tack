@@ -41,7 +41,7 @@
 | A channel's meetings as a card, with **Join** | 🧪 |
 | Emails sent to a channel's address, as Slack's: sender, recipients, subject and text | 🧪 |
 | Take a file out of a message of yours, in Teams too; the file stays in your OneDrive | 🧪 |
-| Pictures and videos attached as documents, in the conversation as Slack's: a video plays as it comes, without downloading it first | 🧪 reading a part of a real one is checked; not WebM or HEIC |
+| Pictures and videos attached as documents, in the conversation as Slack's: a video plays as it comes, without downloading it first | 🧪 reading a part of a real one is checked; not WebM. An iPhone's photos (HEIC) and TIFFs open whole on a Mac only |
 | Recorded meetings play in the conversation | 🧪 those the organization lets you download |
 | The speed of a video or of a voice message, from a quarter to twice | 🧪 checked here with the Mac's own player |
 | What is said in a voice message or a video, written on this computer when it is asked for, and the captions of a video (Apple silicon, macOS 26 or later) | 🧪 the transcriber is checked with made up voices |

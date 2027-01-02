@@ -184,6 +184,49 @@ func TestInlineFiles(t *testing.T) {
 	}
 }
 
+// An iPhone's photo, and a TIFF, are in the conversation by the picture SharePoint makes of them,
+// and whole as a JPEG. One it makes none of is a card.
+func TestInlineFilesOfTheSystem(t *testing.T) {
+	heic := []byte("\x00\x00\x00\x18ftypheic and what isn't a photo")
+	s := inSharePoint(t, map[string][]byte{"mediap.svc.ms": aPNG, "download.aspx": heic})
+	b, p, dm, ts := withFiles(t, `[{"id":"1","fileName":"IMG_0001.HEIC","fileType":"HEIC","fileInfo":{"fileUrl":"`+docs+`IMG_0001.HEIC"}},
+		{"id":"2","fileName":"planta.tif","fileType":"tif","fileInfo":{"fileUrl":"`+docs+`planta.tif"}}]`)
+	p.set("/driveItem", `{"size":500,"@content.downloadUrl":"`+content+`","image":{"width":3024,"height":4032},"thumbnails":[{"large":{"url":"`+look+`"}}]}`)
+	fs := b.filesAt(t, dm, ts)
+	for i, want := range []string{"image/heic", "image/tiff"} {
+		if !slack.FileIsImage(&fs[i]) || fs[i].Mimetype != want {
+			t.Errorf("%s: %+v", want, fs[i])
+		}
+	}
+	if data, kind, ok := b.media(keyOf(b, fs[0].Thumb360)); !ok || !bytes.Equal(data, aPNG) || kind != "image/png" {
+		t.Errorf("it is seen as %q %s %v", data, kind, ok)
+	}
+	if s.count("download.aspx") != 0 {
+		t.Error("the whole of it was read to show it small")
+	}
+	if f := b.filesAt(t, dm, ts)[0]; f.OriginalW != 3024 || f.Thumb720H != 4032 {
+		t.Errorf("once seen: %+v", f)
+	}
+	// this one isn't a photo inside: what is seen whole is what was seen small
+	if data, err := b.Picture(context.Background(), docs+"IMG_0001.HEIC"); err != nil || !bytes.Equal(data, aPNG) {
+		t.Errorf("whole, it is %q: %v", data, err)
+	}
+
+	p.set("/driveItem", `{"size":500,"@content.downloadUrl":"`+content+`"}`)
+	if _, _, ok := b.media(keyOf(b, fs[1].Thumb360)); ok {
+		t.Error("there is a picture of one SharePoint has none of")
+	}
+	if f := b.filesAt(t, dm, ts)[1]; slack.FileIsImage(&f) || f.URLPrivate != docs+"planta.tif" {
+		t.Errorf("it isn't a card: %+v", f)
+	}
+	if f := b.inline(dm, ts, []slack.File{{ID: "F", Filetype: "tif", ExternalType: "onedrive", URLPrivate: docs + "planta.tif"}})[0]; f.Thumb360 != "" {
+		t.Error("read again, it is a picture")
+	}
+	if _, err := b.Picture(context.Background(), docs+"planta.tif"); err == nil {
+		t.Error("it opens whole")
+	}
+}
+
 // A file the viewer can't read is a card, as before; one SharePoint has no
 // picture of still plays; and what it says is checked.
 func TestInlineFileGone(t *testing.T) {

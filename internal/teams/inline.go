@@ -2,6 +2,7 @@ package teams
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/some-du6e/clack/internal/photo"
 	"github.com/some-du6e/clack/internal/slack"
 )
 
@@ -100,7 +102,7 @@ type inlineFile struct {
 }
 
 var (
-	pictureKinds = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
+	pictureKinds = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "heif", "tif", "tiff"}
 	videoKinds   = map[string]string{"mp4": "video/mp4", "mov": "video/quicktime", "m4v": "video/x-m4v"}
 )
 
@@ -126,7 +128,8 @@ func (b *Bridge) inline(ch, ts string, files []slack.File) []slack.File {
 		key := slackID("", "stored:"+ch+ts+f.ID+f.URLPrivate)
 		in := inlineFile{link: f.URLPrivate, ch: ch, ts: ts, id: f.ID, copied: copied, kind: f.Filetype, at: b.base + "img/teams/media/" + key, w: w, h: h, seen: time.Now()}
 		b.keepInline(key, in)
-		if known, gone, noCopy := b.storedKnown(f.URLPrivate); !gone || in.still() && copied != "" && !noCopy {
+		known, gone, noCopy := b.storedKnown(f.URLPrivate)
+		if gone = gone || in.unseen(known); !gone || in.still() && copied != "" && !noCopy {
 			in.show(f, known)
 		}
 	}
@@ -160,10 +163,21 @@ func dropOldest[V any](m map[string]V, when func(V) time.Time) {
 // still reports a picture that Teams' copy shows as well as the file does.
 func (in inlineFile) still() bool { return videoKinds[in.kind] == "" && in.kind != "gif" }
 
+// foreign reports a picture that only the system opens: there is the one that SharePoint, or
+// Teams, makes of it to be seen in the conversation.
+func (in inlineFile) foreign() bool {
+	return slices.Contains([]string{"heic", "heif", "tif", "tiff"}, in.kind)
+}
+
+// unseen is whether there is nothing to be seen of it, as SharePoint said.
+func (in inlineFile) unseen(s storedFile) bool {
+	return in.foreign() && in.copied == "" && s.At != "" && s.Poster == ""
+}
+
 // show makes f one the message shows, as far as it is known.
 func (in inlineFile) show(f *slack.File, known storedFile) {
 	if videoKinds[in.kind] == "" {
-		f.Mimetype = "image/" + strings.Replace(in.kind, "jpg", "jpeg", 1)
+		f.Mimetype = "image/" + cmp.Or(map[string]string{"jpg": "jpeg", "tif": "tiff"}[in.kind], in.kind)
 		f.Thumb360, f.Thumb720 = in.at, in.at
 		known.W, known.H = orSize(known.W, in.w, 480), orSize(known.H, in.h, 320)
 	} else {
@@ -370,13 +384,26 @@ func (b *Bridge) poster(ctx context.Context, in inlineFile) ([]byte, string, boo
 		if data, err := b.remote.stored(ctx, s.Poster, posterMost); err == nil {
 			return data, http.DetectContentType(data), true
 		}
+	} else if in.foreign() && lost { // there is nothing of it to be seen here
+		b.changeInline(in, func(f *slack.File) bool {
+			showed := f.Mimetype != ""
+			asCard(f)
+			return showed
+		})
+		return nil, "", false
 	}
 	return ofTeams()
 }
 
-// Picture is a picture kept in SharePoint as it was sent, or Teams' copy of it.
+// Picture is a picture kept in SharePoint as it was sent, or Teams' copy of it. One that only
+// the system opens is a JPEG, or else what the conversation shows of it.
 func (b *Bridge) Picture(ctx context.Context, link string) ([]byte, error) {
 	data, err := b.Document(ctx, link)
+	if err == nil && photo.Foreign(data) {
+		if data, err = photo.JPEG(ctx, data); err != nil {
+			log.Printf("teams: abrir foto: %v", err)
+		}
+	}
 	if err == nil {
 		return data, nil
 	}
@@ -392,6 +419,13 @@ func (b *Bridge) Picture(ctx context.Context, link string) ([]byte, error) {
 	if allowedMedia(copied) && b.remote != nil {
 		if data, _, e := b.remote.object(ctx, wholeAt(copied)); e == nil && len(data) > 0 {
 			return data, nil
+		}
+	}
+	if b.remote != nil {
+		if s, err := b.stored(ctx, link, false); err == nil && s.Poster != "" {
+			if data, err := b.remote.stored(ctx, s.Poster, posterMost); err == nil {
+				return data, nil
+			}
 		}
 	}
 	return nil, err

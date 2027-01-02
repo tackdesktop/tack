@@ -9,6 +9,10 @@
 - A video has its captions over it, in the conversation and in the viewer. They are turned on once for every video.
 - The start of the transcript of what you recorded can be taken out of the message, with the x beside it.
 
+**Pictures**
+
+- A photo from an iPhone (HEIC), or a TIFF, is a picture in the conversation, as in Slack, and opens whole on a Mac. It was a document to download.
+
 **Fixed**
 
 - VoiceOver finds the x beside the preview of a link, which takes the preview out.

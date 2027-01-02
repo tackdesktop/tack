@@ -13,9 +13,7 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +22,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/exif"
 	"github.com/some-du6e/clack/internal/imgcache"
+	"github.com/some-du6e/clack/internal/photo"
 )
 
 // Made are the ones drawn here, by key, in the order they are offered.
@@ -86,8 +85,8 @@ func valid(key string) bool {
 func cover(raw []byte) (*image.RGBA, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if apples(raw) {
-		jpg, err := fromApple(ctx, raw)
+	if photo.Foreign(raw) {
+		jpg, err := photo.JPEG(ctx, raw)
 		if err != nil {
 			return nil, errors.Join(ErrNotPicture, err)
 		}
@@ -135,33 +134,6 @@ func cover(raw []byte) (*image.RGBA, error) {
 		return nil
 	})
 	return out, err
-}
-
-// apples reports whether raw is what an iPhone's camera makes.
-func apples(raw []byte) bool {
-	return len(raw) > 12 && string(raw[4:8]) == "ftyp" && slices.Contains([]string{"heic", "heix", "heim", "heis", "mif1", "msf1", "avif"}, string(raw[8:12]))
-}
-
-// fromApple has the Mac open what nothing here can.
-func fromApple(ctx context.Context, raw []byte) ([]byte, error) {
-	if runtime.GOOS != "darwin" {
-		return nil, errors.New("backdrop: only a Mac opens these")
-	}
-	dir, err := os.MkdirTemp("", "backdrop-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(dir)
-	from, to := filepath.Join(dir, "in.heic"), filepath.Join(dir, "out.jpg")
-	if err := os.WriteFile(from, raw, 0o600); err != nil {
-		return nil, err
-	}
-	cmd := exec.CommandContext(ctx, "/usr/bin/sips", "-s", "format", "jpeg", "-s", "formatOptions", "95", from, "--out", to)
-	cmd.WaitDelay = time.Second
-	if msg, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("sips: %w: %s", err, strings.TrimSpace(string(msg)))
-	}
-	return os.ReadFile(to)
 }
 
 // Add keeps the picture in r, no larger than a camera's, and returns its key. The
