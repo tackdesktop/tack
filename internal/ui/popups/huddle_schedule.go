@@ -457,7 +457,7 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 	}
 
 	// Title
-	label("Title")
+	label(i18n.L("Title"))
 	at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(w, dp(gtx, 40)))
 		return field(gtx, th, &s.titleEd, hsTitlePrompt, "", 40, 15)
@@ -465,13 +465,13 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 	y += dp(gtx, 40) + gap
 
 	// When: date, then start "to" end + time zone
-	label("When")
+	label(i18n.L("When"))
 	fh := dtHeight(gtx, dtLarge)
 	at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 		return s.day.Layout(gtx, s.h, org.Add(image.Pt(0, y)), w, dtLarge)
 	})
 	y += fh + dp(gtx, 8)
-	toW := textW(gtx, th, 15, theme.Bold, "to")
+	toW := textW(gtx, th, 15, theme.Bold, i18n.L("to"))
 	zw := dp(gtx, 112)
 	tw := (w - zw - toW - 3*dp(gtx, 8)) / 2
 	x := 0
@@ -482,7 +482,7 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 	x += tw + dp(gtx, 8)
 	at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
 		return vcenter(gtx, fh, func(gtx layout.Context) layout.Dimensions {
-			return text(gtx, th, 15, theme.Bold, cl.Fg, "to")
+			return text(gtx, th, 15, theme.Bold, cl.Fg, i18n.L("to"))
 		})
 	})
 	x += toW + dp(gtx, 8)
@@ -500,13 +500,13 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 
 	// Participants
 	if !s.dm {
-		label("Participants")
+		label(i18n.L("Participants"))
 		at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
 			return clickBox(gtx, &s.allBtn, nil, func(gtx layout.Context) layout.Dimensions {
 				at(gtx, image.Pt(0, dp(gtx, 3)), func(gtx layout.Context) layout.Dimensions {
 					return Checkbox(gtx, th, s.inviteAll, false, false)
 				})
-				t := "Invite everyone in " + s.name
+				t := i18n.L("Invite everyone in ") + s.name
 				d := at(gtx, image.Pt(dp(gtx, 24), 0), func(gtx layout.Context) layout.Dimensions {
 					return text(gtx, th, 15, theme.Regular, cl.Fg, t)
 				})
@@ -521,7 +521,7 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 	}
 	hint := hsEveryoneDM
 	if !s.dm && !s.inviteAll {
-		hint = "Anyone in " + s.name + " will see this huddle, and people you add will get an invite."
+		hint = i18n.F("Anyone in {name} will see this huddle, and people you add will get an invite.", "name", s.name)
 	}
 	if !s.dm && s.inviteAll {
 		hint = hsEveryoneDM
@@ -534,7 +534,7 @@ func (s *HuddleScheduleModal) layout(gtx layout.Context) layout.Dimensions {
 
 	// Description (optional)
 	at(gtx, image.Pt(0, y), func(gtx layout.Context) layout.Dimensions {
-		dl := text(gtx, th, 15, theme.Bold, cl.Fg, "Description")
+		dl := text(gtx, th, 15, theme.Bold, cl.Fg, i18n.L("Description"))
 		at(gtx, image.Pt(dl.Size.X+dp(gtx, 4), 0), func(gtx layout.Context) layout.Dimensions {
 			return text(gtx, th, 15, theme.Regular, cl.Fg3, i18n.L("(optional)"))
 		})

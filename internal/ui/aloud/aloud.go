@@ -144,10 +144,24 @@ const state = "\x1b"
 
 // Checked tells whether the box or the switch at the current origin is on. Draw it
 // in its button.
-func Checked(ops *op.Ops, sz image.Point, on bool) { tell(ops, sz, "c", on) }
+func Checked(ops *op.Ops, sz image.Point, on bool) {
+	box(ops, sz, semantic.CheckBox, on)
+	tell(ops, sz, "c", on)
+}
 
 // Chosen is Checked for one choice among others.
-func Chosen(ops *op.Ops, sz image.Point, on bool) { tell(ops, sz, "r", on) }
+func Chosen(ops *op.Ops, sz image.Point, on bool) {
+	box(ops, sz, semantic.RadioButton, on)
+	tell(ops, sz, "r", on)
+}
+
+// box says what the area is, whether somebody has it read or not: the focus shows around
+// it, and Tab and the arrows go by it (Source.BoxIn).
+func box(ops *op.Ops, sz image.Point, class semantic.ClassOp, on bool) {
+	defer clip.Rect{Max: sz}.Push(ops).Pop()
+	class.Add(ops)
+	semantic.SelectedOp(on).Add(ops)
+}
 
 // Current tells that the button is of what is open: a tab, a conversation.
 func Current(ops *op.Ops, sz image.Point, on bool) {

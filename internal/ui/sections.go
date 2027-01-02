@@ -5,12 +5,14 @@ import (
 	"context"
 	"image"
 	"log"
+	"reflect"
 	"slices"
 	"time"
 
 	"gioui.org/gesture"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -37,7 +39,8 @@ import (
 //     their buttons, from end to end and no further, and Home and End to its ends.
 //   - A list is one stop too, and then the buttons of its active row.
 //
-// What covers the window (a dialog, a menu) has its own order and no sections.
+// What is open over the window (a dialog, a menu) has no sections, and Tab to itself
+// (react-modal's scopeTab): one that doesn't say its order goes round what it draws.
 
 // sectionOrder is getFocusableSections' by index.
 var sectionOrder = []string{secTop, secBanner, secSwitcher, secRail, secSidebar, secPrimary, secSecondary, secSplit, secStrip, secDock}
@@ -53,6 +56,7 @@ const (
 	secSplit     = "split"
 	secStrip     = "strip"
 	secDock      = "dock"
+	secOver      = "over" // what is open over the window: none of them, and no F6
 )
 
 // tabRoundsToHelp is ManagedFocusContainer's tabCountToShowContextualHelp.
@@ -71,6 +75,7 @@ type sectionNav struct {
 	pane                   int // where in order the pane at the side ends
 	// what the main pane and those beside it are laid out in (tabstops.Mark)
 	inPrimary, inSecondary, inSplit paneMark
+	over                            *shellLayer // what has Tab to itself
 }
 
 // paneMark is a tag for a pane.
@@ -206,6 +211,7 @@ func (a *App) tabStops(gtx layout.Context) []tabStop {
 		}
 	}
 	var out []tabStop
+	radios := tabstops.Radios(src, n.order, gtx.Dp(tabstops.RadioGap))
 	rows := map[event.Tag]*listAt{} // the lists of what is an active row's
 	var done []*tabstops.Bar
 next:
@@ -220,8 +226,8 @@ next:
 				continue
 			}
 		}
-		if _, text := t.(*richview.View); text || tabstops.Skipped(t) {
-			continue // what a press alone gives the focus to
+		if _, text := t.(*richview.View); text || tabstops.Skipped(t) || tabstops.Passes(radios, t) {
+			continue // what a press alone gives the focus to, or the arrows
 		}
 		full, shown, ok := src.AreaBounds(t)
 		if !ok || full.Empty() {
@@ -236,10 +242,16 @@ next:
 			}
 		}
 		at := onScreen(gtx, full, shown)
-		if a.covered(gtx, t, at) {
+		s := tabStop{t, secOver}
+		if n.over != nil {
+			if !a.inOver(gtx, t, full) {
+				continue
+			}
+		} else if a.covered(gtx, t, at) {
 			continue
+		} else {
+			s.sec = a.sectionOf(gtx, t, at)
 		}
-		s := tabStop{t, a.sectionOf(gtx, t, at)}
 		if b != nil && b.Before != nil {
 			if i := slices.IndexFunc(out, func(o tabStop) bool { return o.tag == b.Before }); i >= 0 {
 				out = slices.Insert(out, i, s)
@@ -299,6 +311,10 @@ func (a *App) navKeys(gtx layout.Context) {
 	focus := gtx.Source.FocusTag()
 	if slackc.ModalOpen() || a.intro != nil || a.overlayOpen() {
 		n.want, n.seen, n.rounds = 0, nil, 0 // what it has isn't kept: it goes with it
+		if !slackc.ModalOpen() && a.intro == nil {
+			a.radioKeys(gtx)
+			a.tabOver(gtx)
+		}
 		return
 	}
 	defer func() { // nor is what the keys went through
@@ -325,6 +341,7 @@ func (a *App) navKeys(gtx layout.Context) {
 		n.want, n.rounds = 0, 0
 		a.goToSection(gtx, by)
 	}
+	a.radioKeys(gtx)
 	for bar != nil {
 		ev, ok := gtx.Event(key.Filter{Focus: focus, Name: key.NameRightArrow}, key.Filter{Focus: focus, Name: key.NameDownArrow},
 			key.Filter{Focus: focus, Name: key.NameLeftArrow}, key.Filter{Focus: focus, Name: key.NameUpArrow},
@@ -361,6 +378,79 @@ func (a *App) navKeys(gtx layout.Context) {
 			a.tabInSection(gtx, e.Modifiers.Contain(key.ModShift))
 		}
 	}
+}
+
+// radioKeys are the arrows in a group of radio buttons, where nothing took them: the next
+// one has the focus, and is chosen.
+func (a *App) radioKeys(gtx layout.Context) {
+	n := &a.nav
+	for {
+		focus := gtx.Source.FocusTag()
+		if b, ok := gtx.Source.BoxIn(focus); !ok || b.Class != semantic.RadioButton {
+			return
+		}
+		ev, ok := gtx.Event(key.Filter{Focus: focus, Name: key.NameRightArrow}, key.Filter{Focus: focus, Name: key.NameDownArrow},
+			key.Filter{Focus: focus, Name: key.NameLeftArrow}, key.Filter{Focus: focus, Name: key.NameUpArrow})
+		if !ok {
+			return
+		}
+		e, ok := ev.(key.Event)
+		if !ok || e.State != key.Press {
+			continue
+		}
+		by := 1
+		if e.Name == key.NameLeftArrow || e.Name == key.NameUpArrow {
+			by = -1
+		}
+		n.order = gtx.Source.AppendFocusOrder(n.order[:0])
+		if c, ok := tabstops.Next(tabstops.Radios(gtx.Source, n.order, gtx.Dp(tabstops.RadioGap)), focus, by).(*widget.Clickable); ok && c != focus {
+			c.Click()
+			a.giveFocus(gtx, c)
+		}
+		clear(n.order)
+		n.order = n.order[:0]
+		return // the next one is from where the focus is then
+	}
+}
+
+// tabOver is Tab in the topmost of what is open over the window, where that didn't take it
+// itself. In one with nowhere to go, as a menu, whose rows are the arrows', the focus stays.
+func (a *App) tabOver(gtx layout.Context) {
+	n := &a.nav
+	for i := len(a.overlays) - 1; i >= 0 && n.over == nil; i-- {
+		if o := a.overlays[i]; !o.Dismissed() && !invisible(o) && !peeking(o) && !companion(o) && reflect.TypeOf(o).Comparable() {
+			n.over = a.overlayLayers[o]
+		}
+	}
+	if n.over == nil {
+		return
+	}
+	at := n.at
+	n.at = secOver
+	for {
+		ev, ok := gtx.Event(key.Filter{Name: key.NameTab, Optional: key.ModShift})
+		if !ok {
+			break
+		}
+		if e, ok := ev.(key.Event); ok && e.State == key.Press {
+			a.tabInSection(gtx, e.Modifiers.Contain(key.ModShift))
+		}
+	}
+	clear(n.order)
+	n.order, n.over, n.at = n.order[:0], nil, at
+}
+
+// inOver reports whether t, drawn in at, is a stop of what has Tab to itself: not what
+// closes it, which is all of the window around it, nor its card, which keeps the presses.
+func (a *App) inOver(gtx layout.Context, t event.Tag, at image.Rectangle) bool {
+	l := a.nav.over
+	if !gtx.Source.Within(t, &l.area) {
+		return false
+	}
+	if card := overlayRect(l.o); !card.Empty() && card.Inset(1).In(at) {
+		return false
+	}
+	return !image.Rectangle{Max: gtx.Constraints.Max}.Inset(1).In(at)
 }
 
 // giveFocus has t take the focus, and come into view.
@@ -485,7 +575,7 @@ func (a *App) sectionStart(gtx layout.Context, stops []tabStop, sec string) even
 // wentRound counts a Tab that came back to the section's first stop.
 func (a *App) wentRound() {
 	n := &a.nav
-	if n.told {
+	if n.told || n.over != nil {
 		return
 	}
 	if n.rounds++; n.rounds < tabRoundsToHelp && !a.sectionHelpDue() {

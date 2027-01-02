@@ -12,10 +12,13 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/demo"
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/tabstops"
 )
 
@@ -161,6 +164,199 @@ func TestTackFocusOnBoxes(t *testing.T) {
 		t.Errorf("Tab got to %d boxes", boxes)
 	}
 	t.Logf("%d boxes, with a line: %v", boxes, lines)
+}
+
+// In the dialogs as well, each of which draws its own.
+func TestTackFocusOnBoxesOfDialogs(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	a, ch := e.a, ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.settle(500 * time.Millisecond)
+	dir := os.Getenv("TACK_RESIZER_SHOTS")
+	for _, d := range []struct {
+		name  string
+		open  func()
+		boxes int
+	}{
+		{"new channel", func() { e.channelToSee() }, 1},
+		{"notifications", func() { a.ShowOverlay(popups.NewChannelNotifyModal(a, ch)) }, 2},
+		{"huddle to come", func() { a.ShowOverlay(popups.NewHuddleScheduleModal(a, ch)) }, 1},
+	} {
+		d.open()
+		e.settle(500 * time.Millisecond)
+		boxes, seen := 0, map[event.Tag]bool{}
+		for i := range 30 {
+			e.tabKey(0)
+			c := e.r.Source().FocusTag()
+			if seen[c] {
+				break
+			}
+			seen[c] = true
+			box, ok := e.r.Source().BoxIn(c)
+			if line, _, _ := e.r.Source().AreaBounds(c); !ok || line.Dx() < 2*box.At.Dx() {
+				continue
+			}
+			if boxes++; a.ringAt != box.At {
+				t.Errorf("%s: the ring of stop %d is at %v, its box at %v", d.name, i, a.ringAt, box.At)
+			}
+			if boxes == 1 {
+				e.shotTo(t, dir, "boxes-"+d.name)
+			}
+		}
+		if boxes < d.boxes {
+			t.Errorf("%s: Tab got to %d boxes, want %d", d.name, boxes, d.boxes)
+		}
+		e.key(key.NameEscape, 0)
+		e.settle(300 * time.Millisecond)
+	}
+}
+
+// channelToSee opens the dialog of a new channel where it asks who sees it.
+func (e *perfEnv) channelToSee() {
+	e.a.OpenCreateChannel()
+	e.frame()
+	m, _ := topOverlay[*popups.CreateChannelModal](e.a)
+	m.SetName("novo-canal")
+	e.until("the name is fine", 10*time.Second, m.CanNext)
+	for range 2 {
+		if m.Next(); m.Step() == "visibility" {
+			break
+		}
+		e.frame()
+	}
+	e.until("who sees it", 5*time.Second, func() bool { return m.Step() == "visibility" })
+	e.settle(300 * time.Millisecond)
+}
+
+// What is open over the window has Tab to itself, whoever draws it: it doesn't get to the
+// buttons under it.
+func TestTackTabStaysInWhatIsOver(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	a, ch := e.a, ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.until("the messages", 20*time.Second, func() bool { return e.loadedMessages(ch) > 0 })
+	for _, d := range []struct {
+		name string
+		open func()
+		most int // of stops; 0: it has none
+	}{
+		{"details", func() { a.OpenDetailsTab(ch, "settings") }, 20},
+		{"members", func() { a.OpenDetailsTab(ch, "members") }, 30},
+		{"preferences", func() { a.openPrefsSection("mark_as_read") }, 30},
+		{"bell", func() { a.openNotifPrefs(ch) }, 10},
+		{"profile card", func() { a.OpenProfileCard(image.Pt(600, 300), demo.SelfID) }, 15},
+	} {
+		d.open()
+		e.settle(600 * time.Millisecond)
+		l := a.overlayLayers[a.overlays[len(a.overlays)-1]]
+		if l == nil {
+			t.Errorf("%s: nothing is open", d.name)
+			continue
+		}
+		for _, mods := range []key.Modifiers{0, key.ModShift} {
+			var first event.Tag
+			n := 0
+			for range d.most + 1 {
+				e.tabKey(mods)
+				to := e.r.Source().FocusTag()
+				if to == nil || !e.r.Source().Within(to, &l.area) {
+					t.Errorf("%s: Tab number %d, %v, goes to %s, under it", d.name, n+1, mods, e.focusName())
+					break
+				}
+				if full, _, _ := e.r.Source().AreaBounds(to); full.Dx() >= e.size.X-2 {
+					t.Errorf("%s: a stop is the whole window, %s", d.name, e.focusName())
+				}
+				if to == first {
+					break
+				}
+				if n++; first == nil {
+					first = to
+				}
+				if n == 2 && mods == 0 {
+					e.shotTo(t, os.Getenv("TACK_RESIZER_SHOTS"), "over-"+d.name)
+				}
+			}
+			if n > d.most {
+				t.Errorf("%s: %d stops, and it isn't round yet", d.name, n)
+			}
+			t.Logf("%s: %d stops", d.name, n)
+		}
+		e.key(key.NameEscape, 0)
+		e.settle(300 * time.Millisecond)
+	}
+}
+
+// Of some radio buttons Tab gets to the one that is on, and the arrows go through them and
+// choose, round from the last one to the first: a browser's.
+func TestTackRadioKeys(t *testing.T) {
+	e, _, _ := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	a := e.a
+	e.channelToSee()
+	on := func() string { // the one that has the focus, and that it is chosen
+		b, ok := e.r.Source().BoxIn(e.r.Source().FocusTag())
+		if !ok || !b.On {
+			return fmt.Sprintf("%s, chosen: %v", e.focusName(), b.On)
+		}
+		name, _, _ := strings.Cut(e.focusName(), ",")
+		return name
+	}
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	for range 6 {
+		if e.tabKey(0); e.r.Source().FocusTag() != nil {
+			if b, ok := e.r.Source().BoxIn(e.r.Source().FocusTag()); ok && b.Class == semantic.RadioButton {
+				break
+			}
+		}
+	}
+	e.frame()
+	first := on()
+	e.press(key.NameDownArrow, 0)
+	e.frame()
+	e.frame()
+	second := on()
+	if first == second || strings.Contains(first+second, "chosen") {
+		t.Errorf("the arrow goes from %q to %q", first, second)
+	}
+	e.press(key.NameDownArrow, 0)
+	e.frame()
+	e.frame()
+	if got := on(); got != first {
+		t.Errorf("down from the last one is %q, want %q", got, first)
+	}
+	e.press(key.NameUpArrow, 0)
+	e.frame()
+	e.frame()
+	if got := on(); got != second {
+		t.Errorf("up from the first one is %q, want %q", got, second)
+	}
+	e.tabKey(0)
+	if b, ok := e.r.Source().BoxIn(e.r.Source().FocusTag()); ok {
+		t.Errorf("Tab goes to another of them, %+v", b)
+	}
+
+	// and on a page of the Preferences
+	e.key(key.NameEscape, 0)
+	e.settle(300 * time.Millisecond)
+	a.openPrefsSection("mark_as_read")
+	e.settle(400 * time.Millisecond)
+	radios, seen := 0, map[event.Tag]bool{}
+	for range 40 {
+		e.tabKey(0)
+		c := e.r.Source().FocusTag()
+		if seen[c] {
+			break
+		}
+		seen[c] = true
+		if b, ok := e.r.Source().BoxIn(c); ok && b.Class == semantic.RadioButton {
+			if radios++; !b.On {
+				t.Errorf("Tab gets to one that isn't on, %s", e.focusName())
+			}
+		}
+	}
+	if radios != 1 {
+		t.Errorf("%d stops among the radio buttons, want 1", radios)
+	}
 }
 
 // Tab in the message field goes on to the buttons, and back with Shift, as in Slack. It

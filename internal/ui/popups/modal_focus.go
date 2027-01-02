@@ -14,6 +14,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/richview"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 )
 
 // Keyboard and focus, as Slack's modals do it (BaseModal/c-sk-modal over
@@ -178,7 +179,12 @@ func (m *Modal) keys(gtx layout.Context) bool {
 // there, as it is drawn. What is scrolled away has no place on screen, and counts.
 func (m *Modal) inside(gtx layout.Context) []event.Tag {
 	var out []event.Tag
-	for _, t := range gtx.Source.FocusOrder(m) {
+	order := gtx.Source.FocusOrder(m)
+	radios := tabstops.Radios(gtx.Source, order, gtx.Dp(tabstops.RadioGap))
+	for _, t := range order {
+		if tabstops.Passes(radios, t) {
+			continue
+		}
 		if t == event.Tag(&m.close) || slices.ContainsFunc(m.o.Buttons, func(b *ModalButton) bool { return t == event.Tag(&b.click) }) {
 			continue
 		}

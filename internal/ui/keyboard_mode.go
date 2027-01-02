@@ -6,6 +6,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -129,12 +130,15 @@ func (a *App) ringFocus(gtx layout.Context, over bool) {
 		return
 	}
 	full, at, ok := gtx.Source.AreaBounds(c) // the last frame's (ringKeepsUp)
+	rad := min(gtx.Dp(8), full.Dx()/2, full.Dy()/2)
+	if box, r, is := ringBox(gtx, c); is && !at.Empty() {
+		at, rad = box, r
+	}
 	a.ringAt = at
 	win := gtx.Constraints.Max
 	if !ok || at.Empty() || at.Dx() > win.X*3/4 && at.Dy() > win.Y*3/4 { // what is behind a dialog, to close it
 		return
 	}
-	rad := min(gtx.Dp(8), full.Dx()/2, full.Dy()/2)
 	if !over && !a.bbmOn() && (at.Min.X < a.primaryOrigin.X || at.Max.Y <= a.primaryOrigin.Y) {
 		ring := a.sbFocusColor() // on the sidebar, the rail and the top, as the sidebar's rows have it
 		popups.FocusRingColors(gtx, ring, theme.LinearAlpha(theme.WithAlpha(ring, 0x4d), a.sbBase), at, rad)
@@ -150,9 +154,31 @@ func (a *App) ringKeepsUp(s input.Source) {
 	if !a.ringDone || a.ringAt.Empty() {
 		return
 	}
-	if _, at, ok := s.AreaBounds(s.FocusTag()); ok && at != a.ringAt {
+	_, at, ok := s.AreaBounds(s.FocusTag())
+	if b, is := s.BoxIn(s.FocusTag()); is {
+		at = b.At
+	}
+	if ok && at != a.ringAt {
 		a.Invalidate()
 	}
+}
+
+// ringBox is the box of button c, and how round its ring is: pressing its words presses it,
+// and it is what has the ring, as a browser draws it. A tile to choose is its own box.
+func ringBox(gtx layout.Context, c event.Tag) (box image.Rectangle, rad int, ok bool) {
+	b, ok := gtx.Source.BoxIn(c)
+	box = b.At
+	switch h := box.Dy(); {
+	case !ok || box.Empty():
+		ok = false
+	case h > gtx.Dp(24):
+		rad = gtx.Dp(8)
+	case b.Class == semantic.RadioButton, box.Dx() > h*5/4: // a switch is as round
+		rad = h / 2
+	default:
+		rad = gtx.Dp(4)
+	}
+	return box, rad, ok
 }
 
 // boxRing is popups.BoxRing.

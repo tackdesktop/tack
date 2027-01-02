@@ -3678,3 +3678,12 @@ one's frame may not wait for another), the window could be gone by then, and a t
 second close took the app down. They look again where they use it.
 
 Test: `app/clack_ending_test.go` (`TestAskedAsItCloses`).
+
+## 78. input: the box in a button
+
+`Source.BoxIn(tag)` is the check box, the radio button or the switch drawn in a button in
+the last frame: where, and whether it is on. The button is the whole line, with its words,
+and the focus shows around the box alone, as in a browser; and the radio buttons of a
+group are one stop, which the arrows go through.
+
+Test: `io/input/clack_box_test.go`.
