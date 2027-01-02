@@ -177,3 +177,26 @@ func TestInstallIdle(t *testing.T) {
 		}
 	}
 }
+
+// A version that is staged takes the place of the older ones, in a Tack that is left open; a
+// newer one that is there already stays.
+func TestStagedTakesThePlace(t *testing.T) {
+	u := &updates{plans: map[string]desktop.Plan{}}
+	stage := func(tag string) string {
+		dir := filepath.Join(t.TempDir(), "stage")
+		if err := os.MkdirAll(filepath.Join(dir, "Tack.app"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		u.staged(tag, desktop.Plan{Tag: tag, Stage: dir})
+		return dir
+	}
+	there := func(dir string) bool { _, err := os.Stat(dir); return err == nil }
+	first, again, next := stage("v0.9.9"), stage("v0.9.9"), stage("v0.9.10")
+	if there(first) || there(again) || !there(next) || len(u.plans) != 1 {
+		t.Errorf("of one version twice and the next: %v %v %v, %d kept", there(first), there(again), there(next), len(u.plans))
+	}
+	late := stage("v0.9.9")
+	if !there(next) || !there(late) || len(u.plans) != 2 {
+		t.Error("an older one took the place of the newer")
+	}
+}

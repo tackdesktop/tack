@@ -31,6 +31,10 @@
 - A table in an app's card is a table, with its links and its alignment, and can be copied and downloaded. It was a line of text for each row.
 - Texts that a card puts side by side stay so: names beside their values, and three columns or more as a table. They came one column after the other.
 
+**Fixed**
+
+- With Tack left open, each new version that was downloaded took another 90 MB beside the app until it was closed. The newest takes the place of the one before.
+
 ## 0.9.35
 
 **Tables**

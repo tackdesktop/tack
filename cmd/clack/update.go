@@ -138,13 +138,26 @@ func (u *updates) stageForQuit(ctx context.Context, tag string, pkg desktop.Pack
 		log.Printf("update: %s not staged to install on quit: %v", tag, err)
 		return
 	}
+	u.staged(tag, plan)
+	log.Printf("update: %s staged to install as Clack quits", tag)
+}
+
+// staged keeps plan for the quit. What was staged of it before goes, and so does what was of an
+// older version: in a Tack that stays open each would take the room of the whole app. What a
+// helper was given isn't here any more.
+func (u *updates) staged(tag string, plan desktop.Plan) {
 	u.mu.Lock()
-	if old, ok := u.plans[tag]; ok && old.Stage != "" && old.Stage != plan.Stage {
-		os.RemoveAll(old.Stage)
+	defer u.mu.Unlock()
+	for t, old := range u.plans {
+		if t != tag && !desktop.Newer(tag, t) {
+			continue
+		}
+		if old.Stage != "" && old.Stage != plan.Stage {
+			os.RemoveAll(old.Stage)
+		}
+		delete(u.plans, t)
 	}
 	u.plans[tag] = plan
-	u.mu.Unlock()
-	log.Printf("update: %s staged to install as Clack quits", tag)
 }
 
 // uiProgress maps the downloader's stages onto the UI's.
@@ -192,16 +205,21 @@ func (u *updates) install(info ui.UpdateInfo) error {
 func (u *updates) installIdle(info ui.UpdateInfo, hidden bool) error {
 	u.mu.Lock()
 	plan, ok := u.plans[info.Tag]
+	if ok = quietKind(u.inst.Kind) && ok && plan.Quietly(hidden); ok {
+		delete(u.plans, info.Tag) // the helper has it: quitting doesn't install it again
+	}
 	u.mu.Unlock()
-	if !quietKind(u.inst.Kind) || !ok || !plan.Quietly(hidden) {
+	if !ok {
 		return errNotOnQuit
 	}
 	if _, err := desktop.StartHelper(plan); err != nil {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if _, again := u.plans[info.Tag]; !again {
+			u.plans[info.Tag] = plan
+		}
 		return err
 	}
-	u.mu.Lock()
-	delete(u.plans, info.Tag) // the helper has it: quitting doesn't install it again
-	u.mu.Unlock()
 	return nil
 }
 
