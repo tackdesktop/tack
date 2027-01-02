@@ -695,7 +695,11 @@ func (p *prefsModal) markReadPage(f *prefsForm) {
 	f.subheading("Keyboard shortcuts")
 	f.para(i18n.L("Mark all messages in current channel as read") + "   " + shortcut.Format("Escape"))
 	f.para(i18n.L("Mark all messages as read") + "   " + shortcut.Format("Shift+Escape"))
-	f.para(i18n.L("Mark a message as unread") + "   " + i18n.F("{key} and click message", "key", shortcut.Format("Alt")))
+	alt := "Alt"
+	if shortcut.GOOS == "darwin" {
+		alt = "Option" // key_Option, as in the shortcuts' pane
+	}
+	f.para(i18n.L("Mark a message as unread") + "   " + i18n.F("{key} and click message", "key", alt))
 	f.para(i18n.F("And that’s just the beginning. To view the full list of keyboard shortcuts, just press {keys}", "keys", shortcut.Format("Mod+/")))
 }
 

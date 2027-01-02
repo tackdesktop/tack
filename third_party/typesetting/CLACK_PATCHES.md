@@ -14,7 +14,7 @@ The changed files are `font/clack_glyf.go` (new), `font/font.go`,
 `font/opentype/reader.go`, `fontscan/clack_mmap.go`,
 `fontscan/clack_mmap_unix.go`, `fontscan/clack_mmap_windows.go`,
 `fontscan/clack_mmap_other.go` (new), `fontscan/fontmap.go`,
-`harfbuzz/unicode.go` and this file. `supply-chain.yml`'s typesetting
+`harfbuzz/unicode.go`, `shaping/shaping.go` and this file. `supply-chain.yml`'s typesetting
 job checks every other file against the module proxy's v0.3.5.
 
 Why: the memory workflow (perf.yml's scale jobs) found the fonts holding
@@ -116,3 +116,19 @@ face change (`shaping`'s `ignoreFaceChange`).
 Test: `internal/ui/theme` `TestMongolianVariationSelectorsHidden`
 (between two letters U+180C..U+180F shape as FVS1 does: hidden, no
 `.notdef`, no advance).
+
+## 6. shaping: a blank glyph is a space only when its text is one
+
+`Shape` in `shaping/shaping.go`.
+
+The line wrapper leaves the last glyph of a line out of its width when it
+is a white space, and takes for one any glyph with no ink (`Width == 0`).
+Clack's labels and editors hold the place of an emoji with a blank glyph
+1.27 em wide (`internal/ui/theme/emojislot.go`), so an emoji that ended a
+line counted for nothing: a label as wide as its words kept it on the
+line, past the edge or cut, and a label of one line, which does count it,
+ended in "…" where the same text had measured one line. A blank glyph
+whose text isn't a white space (`unicode.IsSpace`) now has its advance for
+its width.
+
+Test: `internal/ui/theme` `TestEmojiAtTheEndOfALine`.

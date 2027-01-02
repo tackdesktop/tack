@@ -3,6 +3,8 @@
 package shaping
 
 import (
+	"unicode"
+
 	"github.com/go-text/typesetting/di"
 	ft "github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/harfbuzz"
@@ -148,6 +150,11 @@ func (t *HarfbuzzShaper) shape(input Input, skipExtents bool) Output {
 		glyphs[i].Height = fixed.I(int(extents.Height)) >> scaleShift
 		glyphs[i].XBearing = fixed.I(int(extents.XBearing)) >> scaleShift
 		glyphs[i].YBearing = fixed.I(int(extents.YBearing)) >> scaleShift
+		// Clack patch 6: a blank glyph is a white space (line wrapping leaves
+		// the last one of a line out) only when its text is one.
+		if c := glyphs[i].ClusterIndex; extents.Width == 0 && !isVertical && c >= 0 && c < len(input.Text) && !unicode.IsSpace(input.Text[c]) {
+			glyphs[i].Width = glyphs[i].Advance
+		}
 	}
 	countClusters(glyphs, input.RunEnd, input.Direction.Progression())
 	out := Output{
