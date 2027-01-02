@@ -11,6 +11,7 @@
 **Files**
 
 - A message with two files or more that can be downloaded has **Download all** beside how many they are.
+- In a small window the filters of Files and of Directories take another line, as in Slack, and no longer go under the sort button or past the edge. The **+** of Activity's views is always within reach.
 - The arrows at the sides of a photo say "Previous" and "Next" with the pointer on them, as in Slack.
 
 **Huddles**

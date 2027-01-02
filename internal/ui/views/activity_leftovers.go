@@ -242,8 +242,10 @@ const actMoreReserve = 80
 // it, and the tabs after prev sit past the More tab and the "+" (extra
 // px), as they do in Slack's DOM. When every button is within the strip
 // (right ≤ width + 1) all show; else those whose right edge is within
-// width − 80 (+1), the first at least (Math.max(eo, 0)).
-func actStripLast(bw, mr []int, prev, extra, width, reserve int) int {
+// width − 80 (+1), the first at least (Math.max(eo, 0)). Slack lets the
+// "+" (add px) go past the edge where only the tabs fit, out of reach;
+// here it has to fit as well.
+func actStripLast(bw, mr []int, prev, extra, add, width, reserve int) int {
 	n := len(bw)
 	if n == 0 {
 		return -1
@@ -266,7 +268,7 @@ func actStripLast(bw, mr []int, prev, extra, width, reserve int) int {
 			fit++
 		}
 	}
-	if fit >= n {
+	if fit >= n && (prev < n-1 || rights[n-1]+add <= width+1) { // extra has the "+"
 		return n - 1
 	}
 	c := 0

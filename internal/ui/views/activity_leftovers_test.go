@@ -521,15 +521,16 @@ func testActivityStripMeasureLikeSlack(t *testing.T) {
 		name                     string
 		prev, extra, width, want int
 	}{
-		{"all fit", 2, 100, 200, 2},
+		{"all fit", 2, 100, 230, 2},
 		{"overflow: 80px clear", 2, 100, 150, 0},
 		{"the first at least", 2, 100, 40, 0},
-		{"just fits", 2, 100, 187, 2},
+		{"just fits", 2, 100, 215, 2},
+		{"but not the +", 2, 100, 214, 1},
 		{"shifted past More: stays", 0, 100, 190, 0},
 		{"wide enough with the shift", 0, 100, 290, 2},
 	}
 	for _, c := range cases {
-		if got := actStripLast(bw, mr, c.prev, c.extra, c.width, actMoreReserve); got != c.want {
+		if got := actStripLast(bw, mr, c.prev, c.extra, 32, c.width, actMoreReserve); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}

@@ -992,7 +992,8 @@ func (f *Files) tile(gtx C, t fileTemplate, c *widget.Clickable, sz image.Point)
 }
 
 // filterBar: segment buttons left; Types / sort / Filters right, or under
-// them where there isn't room for both (Slack's row wraps).
+// them where there isn't room for both (Slack's row wraps). Either takes
+// more lines where it is wider than the page.
 func (f *Files) filterBar(gtx C) D {
 	all := nsBrowsers.T("All")
 	switch f.nav {
@@ -1002,19 +1003,15 @@ func (f *Files) filterBar(gtx C) D {
 		all = "All Lists" // no Slack key
 	}
 	segs := [3]string{all, nsBrowsers.T("Created by you"), nsBrowsers.T("Shared with you")}
-	ch := make([]layout.FlexChild, 0, 12)
+	segments := make([]W, 0, len(segs))
 	for i := range segs {
-		i := i
-		ch = append(ch, layout.Rigid(func(gtx C) D {
-			return layout.Inset{Right: 8}.Layout(gtx, func(gtx C) D {
-				return f.segButton(gtx, &f.segClicks[i], f.seg == i, "", segs[i], false)
-			})
-		}))
+		segments = append(segments, func(gtx C) D {
+			return f.segButton(gtx, &f.segClicks[i], f.seg == i, "", segs[i], false)
+		})
 	}
-	segments := ch
-	ch = make([]layout.FlexChild, 0, 5)
+	controls := make([]W, 0, 3)
 	if f.nav == 0 {
-		ch = append(ch, layout.Rigid(func(gtx C) D {
+		controls = append(controls, func(gtx C) D {
 			// filter_file_types_recents: always "{n} Types" (the selected
 			// count), the refine icon, and the active fill only while the
 			// selection isn't the default one (value !== defaultValue)
@@ -1022,31 +1019,27 @@ func (f *Files) filterBar(gtx C) D {
 			d := f.segButton(gtx, &f.typesBtn, !f.defaultTypes(), "filter", label, true)
 			f.dropdown(gtx, &f.typesOpen, &f.typesScrim, image.Pt(0, d.Size.Y+gtx.Dp(4)), 280, f.typesMenu)
 			return d
-		}), hgap(8))
+		})
 	}
-	ch = append(ch,
-		layout.Rigid(func(gtx C) D {
+	controls = append(controls,
+		func(gtx C) D {
 			// the sort select is active off its default (Recently viewed)
 			d := f.segButton(gtx, &f.sortBtn, f.sortBy != "", "", nsBrowsers.T(f.sortLabel()), true)
 			f.dropdown(gtx, &f.sortOpen, &f.sortScrim, image.Pt(0, d.Size.Y+gtx.Dp(4)), 220, f.sortMenu)
 			return d
-		}),
-		hgap(8),
-		layout.Rigid(func(gtx C) D { return f.filtersButton(gtx) }),
+		},
+		f.filtersButton,
 	)
-	lay := func(ch []layout.FlexChild) (op.CallOp, image.Point) {
+	lay := func(items []W) (op.CallOp, image.Point) {
 		m := op.Record(gtx.Ops)
-		g := gtx
-		g.Constraints.Min = image.Point{}
-		g.Constraints.Max.X = 1 << 16
-		d := row(g, layout.Middle, ch...)
+		d := wrapped(gtx, 8, items)
 		return m.Stop(), d.Size
 	}
 	left, ls := lay(segments)
-	right, rs := lay(ch)
+	right, rs := lay(controls)
 	w, at := gtx.Constraints.Max.X, image.Point{}
 	h := max(ls.Y, rs.Y)
-	if ls.X+rs.X <= w {
+	if ls.X+gtx.Dp(8)+rs.X <= w {
 		at.X = w - rs.X
 	} else {
 		at.Y = ls.Y + gtx.Dp(8)

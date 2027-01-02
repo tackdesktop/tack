@@ -508,6 +508,29 @@ func row(gtx C, align layout.Alignment, ch ...layout.FlexChild) D {
 	return layout.Flex{Axis: layout.Horizontal, Alignment: align}.Layout(gtx, ch...)
 }
 
+// wrapped lays items out gap apart, on as many lines as they need (flex-flow: wrap).
+func wrapped(gtx C, gap unit.Dp, items []W) D {
+	g, sp := gtx, gtx.Dp(gap)
+	g.Constraints.Min = image.Point{}
+	var at, size image.Point
+	line := 0
+	for _, w := range items {
+		m := op.Record(gtx.Ops)
+		sz := w(g).Size
+		call := m.Stop()
+		if at.X > 0 && at.X+sz.X > gtx.Constraints.Max.X {
+			at, line = image.Pt(0, at.Y+line+sp), 0
+		}
+		off := op.Offset(at).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		off.Pop()
+		line = max(line, sz.Y)
+		size = image.Pt(max(size.X, at.X+sz.X), at.Y+line)
+		at.X += sz.X + sp
+	}
+	return D{Size: size}
+}
+
 func col(gtx C, ch ...layout.FlexChild) D {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, ch...)
 }

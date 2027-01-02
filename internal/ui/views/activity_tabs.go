@@ -233,8 +233,9 @@ func (v *Activity) viewTabs(gtx C) D {
 		if !lo.measured {
 			prev = n - 1 // eo starts at J.length - 1
 		}
-		extra := v.moreTabWidth(gtx) + plusTabWidth(gtx)
-		last = actStripLast(bw, mr, prev, extra, gtx.Constraints.Max.X, gtx.Dp(actMoreReserve))
+		add := plusTabWidth(gtx)
+		extra := v.moreTabWidth(gtx) + add
+		last = actStripLast(bw, mr, prev, extra, add, gtx.Constraints.Max.X, gtx.Dp(actMoreReserve))
 		lo.last, lo.measured = last, true
 	}
 	x := 0

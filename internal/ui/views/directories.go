@@ -1260,52 +1260,49 @@ func (d *Directories) hero(gtx C, t int) D {
 	return D{Size: image.Pt(w, h+gtx.Dp(30))}
 }
 
-// filterBar: h 28 filter buttons 8px apart, the sort select right-aligned,
-// 16px above the results.
+// filterBar: h 28 filter buttons 8px apart, on as many lines as they need beside the sort
+// select (p_search_filter__block_container: flex-flow wrap), which is at the right of the
+// first, 16px above the results.
 func (d *Directories) filterBar(gtx C, t int) D {
 	return layout.Inset{Left: dirPad, Right: dirPad, Bottom: 16}.Layout(gtx, func(gtx C) D {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		ch := make([]layout.FlexChild, 0, 2*len(dirFilters[t])+2)
+		pills := make([]W, 0, len(dirFilters[t])+1)
 		for i, f := range dirFilters[t] {
 			if d.slackOnlyFilter(f) {
 				continue
 			}
 			if dd := d.filterMenu(t, i); dd != nil {
-				ch = append(ch,
-					layout.Rigid(func(gtx C) D {
-						label := dd.text(min(dd.sel, len(dd.labels)-1))
-						if dd == &d.acct && dd.sel == 0 {
-							label = nsSearch.T(f.label)
-						}
-						dims := dirFilterPill(&d.base, gtx, &dd.btn, dirPill{icon: f.icon, label: label, caret: f.caret, open: dd.open, active: dd.sel != 0})
-						if dd.open {
-							dd.menu(&d.base, gtx, dims.Size, false)
-						}
-						return dims
-					}),
-					hgap(8))
+				pills = append(pills, func(gtx C) D {
+					label := dd.text(min(dd.sel, len(dd.labels)-1))
+					if dd == &d.acct && dd.sel == 0 {
+						label = nsSearch.T(f.label)
+					}
+					dims := dirFilterPill(&d.base, gtx, &dd.btn, dirPill{icon: f.icon, label: label, caret: f.caret, open: dd.open, active: dd.sel != 0})
+					if dd.open {
+						dd.menu(&d.base, gtx, dims.Size, false)
+					}
+					return dims
+				})
 				continue
 			}
 			if pk := d.pickFor(t, f.label); pk != nil {
-				ch = append(ch,
-					layout.Rigid(func(gtx C) D {
-						was := pk.open
-						if o, ok := pk.update(gtx); ok && d.applyPick(t, f.label, o) {
-							d.load(t, d.srch[t].text())
-						}
-						if pk.open && !was { // one menu at a time
-							d.closeMenus()
-							pk.open = true
-						}
-						text, team, active := d.pickTrigger(t, f.label)
-						dims := dirFilterPill(&d.base, gtx, &pk.btn, dirPill{icon: f.icon, team: team, label: text, caret: f.caret, open: pk.open, active: active})
-						if pk.open {
-							opts, sel := d.pickOpts(t, f.label)
-							pk.popover(&d.base, gtx, dims.Size, opts, sel, nsSearch.T("Nothing found"))
-						}
-						return dims
-					}),
-					hgap(8))
+				pills = append(pills, func(gtx C) D {
+					was := pk.open
+					if o, ok := pk.update(gtx); ok && d.applyPick(t, f.label, o) {
+						d.load(t, d.srch[t].text())
+					}
+					if pk.open && !was { // one menu at a time
+						d.closeMenus()
+						pk.open = true
+					}
+					text, team, active := d.pickTrigger(t, f.label)
+					dims := dirFilterPill(&d.base, gtx, &pk.btn, dirPill{icon: f.icon, team: team, label: text, caret: f.caret, open: pk.open, active: active})
+					if pk.open {
+						opts, sel := d.pickOpts(t, f.label)
+						pk.popover(&d.base, gtx, dims.Size, opts, sel, nsSearch.T("Nothing found"))
+					}
+					return dims
+				})
 				continue
 			}
 			c := dirClick(d.fclk, dirTabLabels[t]+"/"+f.label)
@@ -1318,26 +1315,32 @@ func (d *Directories) filterBar(gtx C, t int) D {
 			if toggle && d.exclDisabled {
 				icon = "check"
 			}
-			ch = append(ch,
-				layout.Rigid(func(gtx C) D { return dirFilterBtn(&d.base, gtx, c, icon, nsSearch.T(f.label), f.caret) }),
-				hgap(8))
+			pills = append(pills, func(gtx C) D { return dirFilterBtn(&d.base, gtx, c, icon, nsSearch.T(f.label), f.caret) })
 		}
 		if t != dirTabGroups {
 			// Slack: "Reset", 13px link, 8px after the last filter (shown
 			// with the defaults too; C0CFT52NEGM's browser, 2026-11-08)
-			ch = append(ch, layout.Rigid(func(gtx C) D { return cdLinkReg(&d.base, gtx, &d.reset[t], 13, nsSearch.T("Reset")) }))
+			pills = append(pills, func(gtx C) D {
+				gtx.Constraints.Min.Y = gtx.Dp(28)
+				return layout.W.Layout(gtx, func(gtx C) D { return cdLinkReg(&d.base, gtx, &d.reset[t], 13, nsSearch.T("Reset")) })
+			})
 		}
-		ch = append(ch,
-			layout.Flexed(1, func(gtx C) D { return D{Size: image.Pt(gtx.Constraints.Min.X, 0)} }),
-			layout.Rigid(func(gtx C) D {
-				dd := &d.sorts[t]
-				label := dd.text(dd.sel)
-				if t == dirTabChannels && dd.sel == 0 && d.srch[t].text() != "" {
-					label = nsSearch.T("Most relevant")
-				}
-				return dd.layoutSort(&d.base, gtx, label)
-			}))
-		return row(gtx, layout.Middle, ch...)
+		m := op.Record(gtx.Ops)
+		g := gtx
+		g.Constraints.Min = image.Point{}
+		dd := &d.sorts[t]
+		label := dd.text(dd.sel)
+		if t == dirTabChannels && dd.sel == 0 && d.srch[t].text() != "" {
+			label = nsSearch.T("Most relevant")
+		}
+		sort := dd.layoutSort(&d.base, g, label).Size
+		call := m.Stop()
+		w := gtx.Constraints.Max.X
+		g.Constraints.Max.X = max(0, w-sort.X-gtx.Dp(8))
+		left := wrapped(g, 8, pills).Size
+		defer op.Offset(image.Pt(w-sort.X, 0)).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
+		return D{Size: image.Pt(w, max(left.Y, sort.Y))}
 	})
 }
 
