@@ -148,6 +148,11 @@ func (a *App) sidebarDraftsMoved(moved bool) {
 	}
 }
 
+// DraftLeft hears of a draft that isn't its conversation's any more: it was scheduled, sent or
+// deleted, here or on another device. On any goroutine, before what did it returns. The fields
+// that drafts are written in set it.
+var DraftLeft = func(a *App, id string) {}
+
 func (a *App) putDraft(d Draft) {
 	if d.ID == "" {
 		return
@@ -163,6 +168,9 @@ func (a *App) putDraft(d Draft) {
 	a.drafts.gen++
 	moved := a.sidebarDraftsMovedLocked()
 	a.mu.Unlock()
+	if d.DateScheduled > 0 {
+		DraftLeft(a, d.ID)
+	}
 	a.sidebarDraftsMoved(moved)
 }
 
@@ -183,6 +191,7 @@ func mergeFileInfo(cur, old []DraftFile) []DraftFile {
 }
 
 func (a *App) dropDraft(id string) {
+	DraftLeft(a, id)
 	a.mu.Lock()
 	moved := false
 	if _, ok := a.drafts.byID[id]; ok {
@@ -333,6 +342,11 @@ func (a *App) Drafts(ctx context.Context) ([]Draft, error) {
 	a.drafts.gen++
 	moved := a.sidebarDraftsMovedLocked()
 	a.mu.Unlock()
+	for _, d := range out {
+		if d.DateScheduled > 0 {
+			DraftLeft(a, d.ID)
+		}
+	}
 	a.sidebarDraftsMoved(moved)
 	a.EnsureUsers(ctx, ids)
 	return out, nil

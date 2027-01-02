@@ -67,7 +67,7 @@ func (c *Composer) setServerDraftID(id string) {
 	if id == "" {
 		serverDraftIDs.Delete(c.key())
 	} else {
-		serverDraftIDs.Store(c.key(), id)
+		attachTo(c.key(), id)
 	}
 }
 
@@ -191,7 +191,7 @@ func draftKeyBusy(key string) (saves int, dirty bool) {
 
 func runDraftOp(key string, op draftOp) error {
 	if op.attach != nil {
-		serverDraftIDs.Store(key, *op.attach)
+		attachTo(key, *op.attach)
 		return nil
 	}
 	cur := attachedDraftID(key)
@@ -222,17 +222,24 @@ func runDraftOp(key string, op draftOp) error {
 		}
 		args := *op.del
 		args.Draft.ID = cur
+		had := serverDraftIDs.CompareAndDelete(key, cur) // first: it isn't taken from the field (draftLeft)
 		err := deleteDraft(ctx, op.api, args)
-		if err == nil || strings.Contains(err.Error(), "draft_not_found") {
-			serverDraftIDs.Delete(key)
+		if err != nil && !strings.Contains(err.Error(), "draft_not_found") && had && !letGoOf(cur) {
+			serverDraftIDs.LoadOrStore(key, cur)
 		}
 		return err
 	}
 	args := *op.save
 	args.ID = cur
 	id, err := syncDraft(ctx, op.api, args)
+	if cur != "" && isOf(key, op.api.a) && (err == nil && letGoOf(cur) || err != nil && strings.Contains(err.Error(), "draft_not_found")) {
+		// the field let go of it meanwhile, or it is no more: what is in the field is another
+		serverDraftIDs.CompareAndDelete(key, cur)
+		args.ID = ""
+		id, err = syncDraft(ctx, op.api, args)
+	}
 	if err == nil && id != "" && isOf(key, op.api.a) {
-		serverDraftIDs.Store(key, id)
+		attachTo(key, id)
 	}
 	return err
 }

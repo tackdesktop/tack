@@ -436,9 +436,10 @@ func TestCancelledScheduleNextRun(t *testing.T) {
 }
 
 // While a scheduled message's file is on its way, another time for it waits and is a change of
-// the same one, and one that is deleted doesn't go out.
+// the same one, one that is deleted doesn't go out, and one that is only said again, as its
+// field does, keeps its time.
 func TestScheduleWhileItsFileGoes(t *testing.T) {
-	for _, then := range []string{"another time", "deleted"} {
+	for _, then := range []string{"another time", "deleted", "said again"} {
 		t.Run(then, func(t *testing.T) {
 			b, p, call := serveRemoteAs(t, true)
 			gate := make(chan struct{})
@@ -446,6 +447,7 @@ func TestScheduleWhileItsFileGoes(t *testing.T) {
 			var mu sync.Mutex
 			made := map[string]obj{} // what Teams has, by its id there
 			count := map[string]int{}
+			said := "" // the last change
 			p.mu.Lock()
 			p.hook = func(method, u, body string, _ bool) (int, string) {
 				switch {
@@ -481,6 +483,8 @@ func TestScheduleWhileItsFileGoes(t *testing.T) {
 						"content": d.Message["content"], "draftDetails": d.Details, "properties": obj{}}
 				case "DELETE":
 					delete(made, "d1")
+				case "PUT":
+					said = body
 				}
 				return 200, "null"
 			}
@@ -498,8 +502,12 @@ func TestScheduleWhileItsFileGoes(t *testing.T) {
 			go func() { first <- at(1) }()
 			<-going
 			go func() {
-				if then == "deleted" {
+				switch then {
+				case "deleted":
 					second <- call("drafts.delete", "draft_id", draft)["ok"]
+					return
+				case "said again":
+					second <- call("drafts.update", "draft_id", draft, "blocks", strings.Replace(blocks, "segue", "segue o contrato", 1), "destinations", dest, "file_ids", `["`+x+`"]`, "is_from_composer", "false")["ok"]
 					return
 				}
 				second <- at(2)
@@ -514,8 +522,11 @@ func TestScheduleWhileItsFileGoes(t *testing.T) {
 			if count["POST"] != 1 || len(going) != 0 {
 				t.Errorf("Teams was asked %v, and for the file %d times more", count, len(going))
 			}
-			if want := map[string]int{"another time": 1, "deleted": 0}[then]; len(made) != want || then == "another time" && count["PUT"] != 1 {
+			if want := map[string]int{"another time": 1, "deleted": 0, "said again": 1}[then]; len(made) != want || want == 1 && count["PUT"] != 1 {
 				t.Errorf("Teams has %d of it, asked %v", len(made), count)
+			}
+			if then == "said again" && (!strings.Contains(said, "segue o contrato") || b.sess.FS.KeptDrafts()[0].DateScheduled == 0) {
+				t.Errorf("Teams was told %s, and here it is %+v", said, b.sess.FS.KeptDrafts()[0])
 			}
 		})
 	}

@@ -485,9 +485,15 @@ func TestAVFPlaysFixture(t *testing.T) {
 // At 2x it is through in half the time, with each second's frames as they should be: the
 // speed control of a video.
 func TestAVFVideoAtSpeed(t *testing.T) {
-	r := newRig(t, mediatest.GreyGreyRed, false, image.Pt(320, 180), image.Pt(320, 180))
-	r.p.SetRate(2)
-	samples, _ := r.playThrough()
+	var samples []sample
+	for range 2 { // alone, its first player has the cold start (TestAVFColdStart)
+		r := newRig(t, mediatest.GreyGreyRed, false, image.Pt(320, 180), image.Pt(320, 180))
+		r.p.SetRate(2)
+		if samples, _ = r.playThrough(); len(samples) >= 8 {
+			break
+		}
+		r.p.Close()
+	}
 	if len(samples) < 8 {
 		t.Fatalf("%d frames drawn", len(samples))
 	}

@@ -247,7 +247,7 @@ func (c *Composer) maybeRestoreServerDraft() {
 	if c.noDraft() || c.touched || c.api.a == nil {
 		return
 	}
-	g := c.api.a.DraftsGen()
+	g := c.api.a.DraftsGen() + parted.gen.Load()
 	if g == c.srvGen {
 		return
 	}
@@ -256,7 +256,7 @@ func (c *Composer) maybeRestoreServerDraft() {
 		c.touched = true // local content wins
 		return
 	}
-	d, ok := c.api.a.DraftFor(c.ch, c.ts)
+	d, ok := c.serverDraft()
 	if !ok {
 		return
 	}

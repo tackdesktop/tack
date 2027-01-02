@@ -65,10 +65,18 @@ func (w *World) laterAPI(method string, f url.Values) (out any, handled bool) {
 	id := f.Get("draft_id")
 	if method == "drafts.update" || method == "drafts.delete" {
 		defer w.planning(id)()
+		defer func() { // in its turn too: the next one reads it
+			if !handled {
+				out, handled = w.fs.Handle(method, f), true
+			}
+		}()
 	}
 	switch method {
 	case "drafts.update":
 		at, _ := strconv.ParseInt(f.Get("date_scheduled"), 10, 64)
+		if d, ok := w.fs.DraftOf(id); ok && f.Get("date_scheduled") == "" && l.Scheduled(id) {
+			at = d.DateScheduled // what it says changes, and nothing was said of when it goes
+		}
 		if at <= 0 {
 			if l.Scheduled(id) && l.Unschedule(id) != nil {
 				return failMap("restricted_action"), true

@@ -14,6 +14,7 @@
 - One scheduled on another device, or before Tack was last opened, shows its files and keeps them when its time or its text is changed. Changing its time here took them out.
 - A message that couldn't be scheduled is back in the field whole, or in **Drafts** when the next one is there by now.
 - From **Drafts & sent** too, a file takes the time it takes: after a minute the page said it had failed, and the message could be scheduled twice. One that is deleted while its file goes doesn't go out.
+- A message scheduled, sent or deleted in **Drafts & sent** leaves the field of its conversation, as in Slack, and one that is changed there is in the field as it is now. It stayed in the field, and typing there took its schedule back in Teams, while Tack still showed it as scheduled. Change one on the phone and it is the same.
 
 **Editing a message**
 

@@ -173,7 +173,7 @@ func (c *Composer) keeper() *Composer {
 	c.ed.SetDoc(NewDoc())
 	if gone(c.key(), c.api.a) {
 		take(c.key(), c.api.a)
-		if d, ok := c.api.a.DraftFor(c.ch, c.ts); ok {
+		if d, ok := c.serverDraft(); ok {
 			c.att = attachmentsFor(c.key(), c.h)
 			c.applyServerDraft(d)
 		}

@@ -9,6 +9,7 @@ package fakeslack
 
 import (
 	"encoding/json"
+	"net/url"
 	"strconv"
 	"sync"
 	"time"
@@ -26,6 +27,10 @@ func (s *Server) ext() *extState {
 	v, _ := extStates.LoadOrStore(s, &extState{})
 	return v.(*extState)
 }
+
+// Handle answers a call as the server does without a hook: for a hook that has more to do
+// with what comes of it than to let it pass.
+func (s *Server) Handle(method string, form url.Values) any { return s.handle(method, form, nil) }
 
 // SetEdgeHook makes f see every edge API call (/api/edge/…, method
 // "edge/<path>") with its JSON body, after SetHook's hook passed on it;

@@ -109,6 +109,7 @@ type draftsDone struct {
 	saved         *core.Draft // SaveDraft / RescheduleMessage result
 	closeEdit     string      // close the editor of this draft on success
 	unhide        []string    // ids to show again on failure
+	back          func()      // composer.LetGo's: the draft was the field's of its conversation
 }
 
 // Schedule presets (Slack's composer menu).
@@ -817,7 +818,7 @@ func (d *Drafts) saveEdit() {
 	}
 	o.Blocks = slack.WithText(dr.Blocks, words)
 	e.busy = true
-	done := draftsDone{okMsg: "Draft saved", errMsg: "Couldn’t save your draft", closeEdit: dr.ID}
+	done := draftsDone{okMsg: "Draft saved", errMsg: "Couldn’t save your draft", closeEdit: dr.ID, back: composer.LetGo(d.h, dr.ID)}
 	if dr.DateScheduled > 0 {
 		done.okMsg, done.errMsg = "Scheduled message saved", "Couldn’t save your scheduled message"
 	}
@@ -1172,29 +1173,25 @@ func (p *draftsPicker) body(gtx C) D {
 
 // ---- draft writes (core) ----
 
-// run performs a write off the UI goroutine and reports through drainDone.
-func (d *Drafts) run(dn draftsDone, f func(ctx context.Context, c *core.App) (*core.Draft, error)) {
-	d.runFor(draftsWrite, dn, f)
-}
-
 var draftsWrite = time.Minute
 
-// runWith is run for a draft whose files may go to the service now, which takes what it takes.
+// runWith performs a write off the UI goroutine and reports through drainDone. files are the
+// draft's: they may be on their way to the service, which takes what it takes, and what is
+// asked of the draft meanwhile waits for it.
 func (d *Drafts) runWith(files []string, dn draftsDone, f func(ctx context.Context, c *core.App) (*core.Draft, error)) {
 	limit := draftsWrite
 	if c := d.h.Core(); c != nil && len(files) > 0 {
 		limit = c.ShareLimit()
 	}
-	d.runFor(limit, dn, f)
-}
-
-func (d *Drafts) runFor(limit time.Duration, dn draftsDone, f func(ctx context.Context, c *core.App) (*core.Draft, error)) {
 	c, h := d.h.Core(), d.h
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
 		saved, err := f(ctx, c)
 		dn.saved, dn.err = saved, err
+		if dn.back != nil {
+			dn.back()
+		}
 		d.mu.Lock()
 		d.done = append(d.done, dn)
 		d.mu.Unlock()
@@ -1257,7 +1254,7 @@ func (d *Drafts) deleteDraft(dr *core.Draft) {
 	id, ch, sched := dr.ID, dr.Channel, dr.DateScheduled > 0
 	d.remove(id)
 	tt := d.tt
-	d.run(draftsDone{errMsg: "Couldn’t delete that", unhide: []string{id}},
+	d.runWith(dr.FileIDs, draftsDone{errMsg: "Couldn’t delete that", unhide: []string{id}, back: composer.LetGo(d.h, id)},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			if sched {
 				return nil, c.DeleteScheduled(ctx, ch, id)
@@ -1269,7 +1266,7 @@ func (d *Drafts) deleteDraft(dr *core.Draft) {
 func (d *Drafts) sendDraft(dr *core.Draft) {
 	id := dr.ID
 	d.remove(id)
-	d.runWith(dr.FileIDs, draftsDone{okMsg: "Message sent", errMsg: i18n.T("msg_input", "Message not sent"), unhide: []string{id}},
+	d.runWith(dr.FileIDs, draftsDone{okMsg: "Message sent", errMsg: i18n.T("msg_input", "Message not sent"), unhide: []string{id}, back: composer.LetGo(d.h, id)},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			_, err := c.SendDraft(ctx, id)
 			return nil, err
@@ -1293,7 +1290,7 @@ func (d *Drafts) scheduleDraft(dr *core.Draft, at time.Time) {
 		}
 	}
 	d.place(l)
-	d.runWith(dr.FileIDs, draftsDone{okMsg: i18n.F("Scheduled for {when}", "when", laterWhen(at)), errMsg: "Couldn’t schedule your message"},
+	d.runWith(dr.FileIDs, draftsDone{okMsg: i18n.F("Scheduled for {when}", "when", laterWhen(at)), errMsg: "Couldn’t schedule your message", back: composer.LetGo(d.h, id)},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			_, err := c.RescheduleMessage(ctx, id, ts)
 			return nil, err
@@ -1458,7 +1455,7 @@ func (d *Drafts) unscheduleDraft(dr *core.Draft) {
 		}
 	}
 	d.place(l)
-	d.run(draftsDone{errMsg: "Couldn’t save your draft"},
+	d.runWith(dr.FileIDs, draftsDone{errMsg: "Couldn’t save your draft"},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			nd, err := c.UnscheduleDraft(ctx, id)
 			if err != nil {
@@ -1492,10 +1489,16 @@ func (d *Drafts) deleteSelected() {
 	if len(ids) == 0 {
 		return
 	}
+	var files []string
+	for _, id := range ids {
+		if dr := d.findDraft(id); dr != nil {
+			files = append(files, dr.FileIDs...)
+		}
+	}
 	d.remove(ids...)
 	d.endSelect()
 	tt := d.tt
-	d.run(draftsDone{okMsg: i18n.F("Deleted {count, plural, =1 {# draft} other {# drafts}}", "count", len(ids)), errMsg: "Couldn’t delete every draft", unhide: ids},
+	d.runWith(files, draftsDone{back: composer.LetGo(d.h, ids...), okMsg: i18n.F("Deleted {count, plural, =1 {# draft} other {# drafts}}", "count", len(ids)), errMsg: "Couldn’t delete every draft", unhide: ids},
 		func(ctx context.Context, c *core.App) (*core.Draft, error) {
 			return nil, clearDraftsThunk(ctx, tt, c, ids)
 		})
