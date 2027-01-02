@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.32
+
+**Notifications**
+
+- Your channel keywords (Preferences > Notifications) work with Teams as in Slack: a message with one of them counts in the channel's number and is in Activity, also one that came while Tack was closed. The number used to go away by itself after a while, and Activity never had it.
+- A message to a group of yours, as `@finance-team`, goes on counting in the channel until you read it. Its number went away the same way.
+
 ## 0.9.31
 
 **Screen readers**

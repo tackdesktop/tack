@@ -61,10 +61,11 @@ type World struct {
 	opts Options
 	t0   time.Time // wall clock at newWorld (now() runs opts.Now forward from it)
 
-	custom  *Custom // nil: Quillfeather (custom.go)
-	found   *foundCache
-	scripts *Scripts
-	bots    *engine
+	custom   *Custom  // nil: Quillfeather (custom.go)
+	keywords []string // the viewer's, in a custom workspace (custom_keywords.go)
+	found    *foundCache
+	scripts  *Scripts
+	bots     *engine
 
 	ctx    context.Context // ends at Stop (or when Start's ctx ends)
 	cancel context.CancelFunc

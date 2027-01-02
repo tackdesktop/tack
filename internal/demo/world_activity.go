@@ -125,6 +125,8 @@ func (w *World) activityForPostLocked(ch string, m slack.Message, parent *slack.
 		return w.addActivityLocked("at_channel", ch, m.TS, m.ThreadTS, m.User, "")
 	case w.mentionsMyGroup(m.Text):
 		return w.addActivityLocked("at_user_group", ch, m.TS, m.ThreadTS, m.User, "")
+	case w.custom != nil && w.keywordLocked(ch, &m):
+		return w.addActivityLocked("keyword", ch, m.TS, m.ThreadTS, m.User, "")
 	case parent != nil && w.followsLocked(ch, parent):
 		return w.addActivityLocked("thread_v2", ch, m.TS, parent.TS, m.User, "")
 	case c != nil && c.IsIM && parent == nil:

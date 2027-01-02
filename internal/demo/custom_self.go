@@ -101,6 +101,7 @@ func (w *World) selfAPI(method string, f url.Values) (out any, handled bool) {
 		time.AfterFunc(100*time.Millisecond, w.tellQuiet) // once it is stored
 		return nil, false
 	case "users.prefs.setNotifications":
+		w.keywordsAsked(f)
 		if s == nil || f.Get("global") == "true" {
 			return nil, false
 		}

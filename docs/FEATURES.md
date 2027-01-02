@@ -74,6 +74,7 @@
 | Mute for an hour, or until tomorrow | 🧪 only in Tack |
 | What of a channel notifies (all, mentions, nothing), the same in Teams | 🧪 reading it is checked |
 | Mute a channel | 🧪 silent in Teams too; its level comes back with the sound |
+| Channel keywords: words that call you in a channel, with its number and in Activity | 🧪 |
 | Notifications | 🟡 through macOS; through the browser if macOS cannot ask you. Turned off in System Settings, they stay off |
 | Answer from the notification, of any workspace (macOS); be told of a message that wasn't sent | 🧪 |
 | Notifications with the window closed | 🧪 while Tack runs; after quitting it, none |

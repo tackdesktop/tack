@@ -599,6 +599,7 @@ func (w *World) PutUser(u slack.User) {
 func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]slack.Message) {
 	w.mu.Lock()
 	threads, mentions := w.threadUnreadsLocked()
+	called := false
 	was := map[string]slack.Message{}
 	note := func(ts string) {
 		if p := w.msgPtrLocked(ch, ts); p != nil {
@@ -625,7 +626,7 @@ func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]sla
 		for root := range replies { // the viewer may have answered elsewhere
 			refs = append(refs, w.readUpToLocked(ch, root, w.threadReadLocked(ch, root))...)
 		}
-		if t, m := w.threadUnreadsLocked(); t != threads || m != mentions || len(refs) > 0 {
+		if t, m := w.threadUnreadsLocked(); t != threads || m != mentions || len(refs) > 0 || called {
 			evs = append(evs, w.threadStateLocked(), w.badgesLocked())
 		}
 		w.mu.Unlock()
@@ -683,6 +684,10 @@ func (w *World) Merge(ch string, posts []slack.Message, replies map[string][]sla
 	if tsMicros(w.lastRead[ch]) == 0 { // nothing said where the viewer stopped
 		w.lastRead[ch] = orStr(w.latestLocked(ch), w.lastRead[ch])
 		w.seedRead[ch] = w.lastRead[ch]
+	}
+	called = w.keywordItemsLocked(ch, "", posts)
+	for root, rs := range replies {
+		called = w.keywordItemsLocked(ch, root, rs) || called
 	}
 }
 
@@ -1333,7 +1338,7 @@ func (w *World) Restore(raw []byte) error {
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return err
 	}
-	w.fs.SetPrefs(st.Prefs)
+	w.SetPrefs(st.Prefs)
 	for _, d := range st.Drafts {
 		w.keepDraft(d)
 	}
@@ -1352,6 +1357,12 @@ func (w *World) Restore(raw []byte) error {
 	for id, at := range st.Cleared {
 		w.cleared[id] = at
 	}
+	for ch, ms := range w.hist { // what came before the keywords were known
+		w.keywordItemsLocked(ch, "", ms)
+		for root, rs := range w.replies[ch] {
+			w.keywordItemsLocked(ch, root, rs)
+		}
+	}
 	for _, e := range w.activity { // the start's own list came before
 		e.Archived = e.Archived || w.cleared[e.id] != 0
 		if e.Unread && w.activityReadLocked(e.id, e.Type, e.ch, e.ts, e.thread) {
@@ -1367,7 +1378,10 @@ func (w *World) Restore(raw []byte) error {
 }
 
 // SetPrefs changes the account's preferences before the client starts.
-func (w *World) SetPrefs(p map[string]any) { w.fs.SetPrefs(p) }
+func (w *World) SetPrefs(p map[string]any) {
+	w.fs.SetPrefs(p)
+	w.learnKeywords()
+}
 
 // Pref is one of the viewer's settings, nil when unset.
 func (w *World) Pref(name string) any { return w.fs.Prefs()[name] }

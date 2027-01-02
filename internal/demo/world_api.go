@@ -661,7 +661,7 @@ func (w *World) unreadLocked(c *slack.Conversation) (unread, mentions int) {
 			continue
 		}
 		unread++
-		if !c.IsIM && !c.IsMPIM && (w.custom != nil || tsBefore(w.startTS, m.TS)) && textMentionsSelf(m.Text) {
+		if !c.IsIM && !c.IsMPIM && (w.custom != nil || tsBefore(w.startTS, m.TS)) && w.mineLocked(c.ID, &m) {
 			mentions++
 		}
 	}
@@ -735,7 +735,7 @@ func (w *World) threadUnreadsLocked() (threads, mentions int) {
 			for _, r := range rs {
 				if r.User != SelfID && tsBefore(rd, r.TS) {
 					unread = true
-					if textMentionsSelf(r.Text) {
+					if w.mineLocked(ch, &r) {
 						mentions++
 					}
 				}

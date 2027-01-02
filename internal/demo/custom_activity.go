@@ -68,12 +68,14 @@ func (w *World) readThereLocked(ch, thread, ts string) {
 	}
 }
 
+var mentionTypes = []string{"at_user", "at_channel", "at_user_group", "keyword"}
+
 // mentionItemsLocked counts the unread mentions in the Activity list, of
 // channels and of threads: the numbers on its tab and on Threads. Counted
 // from the messages they could tell of one the list shows as read.
 func (w *World) mentionItemsLocked() (channels, threads int) {
 	for _, e := range w.activity {
-		if !e.Unread || e.Archived || e.Type != "at_user" && e.Type != "at_channel" && e.Type != "at_user_group" {
+		if !e.Unread || e.Archived || !slices.Contains(mentionTypes, e.Type) {
 			continue
 		}
 		if e.thread != "" {
@@ -110,7 +112,7 @@ func (w *World) activityReadLocked(id, typ, ch, ts, thread string) bool {
 		return true
 	}
 	switch typ {
-	case "at_user", "at_channel", "at_user_group", "thread_v2":
+	case "at_user", "at_channel", "at_user_group", "keyword", "thread_v2":
 		if thread == "" || thread == ts {
 			return !tsBefore(w.lastRead[ch], ts)
 		}
