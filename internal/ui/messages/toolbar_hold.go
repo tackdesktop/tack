@@ -17,6 +17,7 @@ import "weak"
 type toolbarHold struct {
 	key  string      // the row's item key
 	open func() bool // the popover is still up (false once it's dismissed or gone)
+	ends bool        // it closed: one frame more, for the button to take the focus back
 }
 
 // dismissable is a popover the hold can watch.
@@ -44,10 +45,11 @@ func (h *toolbarHold) row(s *listState) (int, bool) {
 	if h.open == nil {
 		return -1, false
 	}
-	if !h.open() {
+	if h.ends {
 		*h = toolbarHold{}
 		return -1, false
 	}
+	h.ends = !h.open()
 	i, ok := s.sel.keyIdx[h.key]
 	return i, ok
 }

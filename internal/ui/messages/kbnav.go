@@ -423,9 +423,7 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 	}
 	event.Op(gtx.Ops, &s.kb)
 	over := gtx.Dp(16) // its actions go past the row's top
-	tabstops.AddList(&s.kb, s.kbRowAt(over, func(r laidRow) bool { return r.key == s.kb.ts }), func(y int) image.Rectangle {
-		return s.kbRowAt(over, func(r laidRow) bool { return y < r.y+r.h })
-	}, &s.laid, &s.tbFor)
+	tabstops.AddList(&s.kb, s.kbRowAt(s.kb.ts, over), func(p image.Point) image.Rectangle { return s.kbRowAt(s.keyUnder(p), over) }, &s.laid, &s.tbFor)
 	tabstops.Skip(s) // a press in a text gives it the focus
 }
 
@@ -439,15 +437,43 @@ func (s *listState) kbInView() bool {
 	return false
 }
 
-// kbRowAt is where the first message laid out that is asked for is, from the list's
-// corner, and over more above it.
-func (s *listState) kbRowAt(over int, is func(laidRow) bool) image.Rectangle {
+// kbRowAt is where the message key is, from the list's corner, and over more above it.
+func (s *listState) kbRowAt(key string, over int) image.Rectangle {
 	for _, r := range s.laid {
-		if is(r) {
+		if r.key == key {
 			return image.Rect(0, r.y-over, s.size.X, r.y+r.h)
 		}
 	}
 	return image.Rectangle{}
+}
+
+// keyUnder is the message at p in the last frame, or the one whose toolbar is there:
+// Slack's is in its row.
+func (s *listState) keyUnder(p image.Point) string {
+	if s.tbKey != "" && p.In(s.tbRect) {
+		return s.tbKey
+	}
+	for _, r := range s.laid {
+		if p.Y >= r.y && p.Y < r.y+r.h {
+			return r.key
+		}
+	}
+	return ""
+}
+
+// kbWithin is the message that has in it what the keyboard gave the focus to: a
+// reaction, the thread's line, one of its toolbar's buttons.
+func (s *listState) kbWithin(gtx layout.Context, h Host) string {
+	f := gtx.Source.FocusTag()
+	if f == nil || s.kb.on || !focusShows(h) || !gtx.Source.Within(f, &s.kb) {
+		return ""
+	}
+	at, _, ok := gtx.Source.AreaBounds(f)
+	list, _, ok2 := gtx.Source.AreaBounds(&s.kb)
+	if !ok || !ok2 {
+		return ""
+	}
+	return s.keyUnder(at.Min.Add(at.Max).Div(2).Sub(list.Min))
 }
 
 // kbRun runs key id's action on the selected message, if it has one.

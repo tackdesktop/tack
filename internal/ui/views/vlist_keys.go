@@ -592,7 +592,7 @@ func (k *vkList) area(gtx C, r image.Rectangle, rows *widget.List) {
 		}
 		return image.Rect(0, y, r.Dx(), y+k.height(key))
 	}
-	tabstops.AddList(k, row(cmp.Or(k.active, k.initial)), func(y int) image.Rectangle { return row(k.at(y)) }, rows)
+	tabstops.AddList(k, row(cmp.Or(k.active, k.initial)), func(p image.Point) image.Rectangle { return row(k.at(p.Y)) }, rows)
 }
 
 // after resolves a page scroll's focus once the list has moved.
@@ -617,6 +617,12 @@ func (k *vkList) after() {
 func (b *base) byKeyboard() bool {
 	km, ok := b.h.(interface{ KeyboardMode() bool })
 	return ok && km.KeyboardMode()
+}
+
+// focusShows is whether what has the focus shows it.
+func (b *base) focusShows() bool {
+	fv, ok := b.h.(interface{ FocusVisible() bool })
+	return ok && fv.FocusVisible()
 }
 
 func (b *base) vkRing(gtx C, r image.Rectangle, rad int) {

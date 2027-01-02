@@ -31,6 +31,10 @@ import (
 // handler, where Slack's roving focus moves between row elements, so a
 // nav key with a non-input focused counts as a focus move there. A press
 // in the window turns keyboard mode off at once (notePress).
+//
+// Whether what has the focus shows it is something else, the browser's :focus-visible:
+// any key counts, and not only those that go around, so the button a menu gives the
+// focus back to with Escape has its ring.
 
 // kbRelated is relatedEvent: what came last before the focus moved.
 type kbRelated uint8
@@ -61,7 +65,7 @@ func (a *App) noteKeyboardNav(e key.Event) {
 // mode ends, and a thread's list waiting for the focus (threadListFocus)
 // doesn't get it: the press put the focus somewhere of its own.
 func (a *App) notePress() {
-	a.kbMode = false
+	a.kbMode, a.kbShows = false, false
 	a.kbRelated = kbRelPress
 	a.threadFocus.list = ""
 }
@@ -80,6 +84,14 @@ func (a *App) keyboardModeFrame(gtx layout.Context) {
 	}
 	if f == nil || isTextInput(f) {
 		return // no focus event, or an input's: onDocumentFocus returns early
+	}
+	switch a.kbRelated {
+	case kbRelNav:
+		a.kbShows = true
+	case kbRelKey:
+		a.kbShows = a.kbShows || moved
+	case kbRelPress:
+		a.kbShows = a.kbShows && !moved
 	}
 	switch {
 	case moved:
@@ -108,7 +120,7 @@ func (a *App) ringFocus(gtx layout.Context, over bool) {
 	default:
 		c = nil
 	}
-	if c == nil || !a.kbMode || !gtx.Source.AskedFocus(c) {
+	if c == nil || !a.kbShows || !gtx.Source.AskedFocus(c) {
 		return // it isn't a button, or wasn't laid out yet
 	}
 	a.ringDone = true
@@ -146,7 +158,7 @@ func (a *App) ringKeepsUp(s input.Source) {
 // boxRing is the ring of a checkbox or a radio at p, which its label presses as well: the
 // box has it, and not the line. It goes past the line's edge, so draw it outside.
 func (a *App) boxRing(gtx layout.Context, b *widget.Clickable, p image.Point) {
-	if a.kbMode && gtx.Focused(b) {
+	if a.kbShows && gtx.Focused(b) {
 		s := gtx.Dp(theme.NativeCheckSize)
 		popups.FocusRing(gtx, a.th, image.Rectangle{Min: p, Max: p.Add(image.Pt(s, s))}, s/2)
 	}
@@ -189,6 +201,9 @@ func (a *App) focusInThread(gtx layout.Context, k string) bool {
 
 // KeyboardMode reports keyboard mode (messages.KeyboardModer).
 func (a *App) KeyboardMode() bool { return a.kbMode }
+
+// FocusVisible reports whether what has the focus shows it (messages.FocusShower).
+func (a *App) FocusVisible() bool { return a.kbShows }
 
 // FocusInput gives the conversation's input the focus: the channel's
 // message input (thread "") or the thread's reply box

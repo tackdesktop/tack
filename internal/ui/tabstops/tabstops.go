@@ -94,8 +94,8 @@ type List struct {
 	// Row is the active row, or the one that is to be when the list takes the
 	// focus, from the list's corner; empty: none.
 	Row image.Rectangle
-	// At is the row y is in, or the one under it; nil: no row has anything Tab goes to.
-	At func(y int) image.Rectangle
+	// At is the row p is in, from the list's corner too, or the one under it; nil: no row has anything Tab goes to.
+	At func(p image.Point) image.Rectangle
 	// In are the areas what the rows have is in (Mark). What is drawn over them, or in
 	// them in no row, is in Tab's way like anything else.
 	In []event.Tag
@@ -116,7 +116,7 @@ var (
 )
 
 // AddList says where a list is.
-func AddList(t event.Tag, row image.Rectangle, at func(y int) image.Rectangle, in ...event.Tag) {
+func AddList(t event.Tag, row image.Rectangle, at func(p image.Point) image.Rectangle, in ...event.Tag) {
 	if open {
 		lists = append(lists, List{t, row, at, in})
 	}

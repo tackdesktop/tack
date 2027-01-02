@@ -287,7 +287,7 @@ func (v *Calendar) Layout(gtx C) D {
 	} else {
 		part(top, func(gtx C) { v.hours(gtx, now) })
 	}
-	if gtx.Focused(&v.keyTag) && v.byKeyboard() {
+	if gtx.Focused(&v.keyTag) && v.focusShows() {
 		in := gtx.Dp(4)
 		v.vkRing(gtx, image.Rect(in, top+in, size.X-in, size.Y-in), gtx.Dp(8))
 	}

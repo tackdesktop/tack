@@ -512,6 +512,7 @@ type App struct {
 	// last key or press, kbFocus the focus it saw last (keyboard_mode.go)
 	kbMode    bool
 	kbRelated kbRelated
+	kbShows   bool // what has the focus shows it (FocusVisible)
 	kbFocus   event.Tag
 	ringDone  bool            // the focused button was laid out, and has its ring (ringFocus)
 	ringAt    image.Rectangle // where it is drawn; empty: the button draws its own

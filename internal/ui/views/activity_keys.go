@@ -108,7 +108,7 @@ func (v *Activity) keys(gtx C) {
 		switch e := ev.(type) {
 		case key.FocusEvent:
 			v.kbFocused = e.Focus
-			if e.Focus && v.byKeyboard() {
+			if e.Focus && v.focusShows() {
 				v.kbMode = true
 				v.focusInView()
 				v.h.Invalidate()

@@ -147,6 +147,23 @@ func TestTackSections(t *testing.T) {
 	e.goKey(key.NameTab, key.ModShift)
 	at(secPrimary, "Itálico")
 
+	// a message: what is in it, and then its toolbar
+	e.goKey(key.NameTab, key.ModShift)
+	e.goKey(key.NameUpArrow, 0)
+	e.goKey(key.NameUpArrow, 0)
+	e.goKey(key.NameUpArrow, 0)
+	got = nil
+	for range 20 {
+		e.goKey(key.NameTab, 0)
+		if got = append(got, e.focusName()); got[len(got)-1] == "Negrito" || got[len(got)-1] == "Itálico" {
+			break
+		}
+	}
+	if all := strings.Join(got, ", "); !strings.Contains(all, "3 respostas") || !strings.Contains(all, "Mais ações") {
+		t.Errorf("a message's stops: %s", all)
+	}
+	t.Logf("a message's stops: %q", got)
+
 	// round and round: it says how to leave
 	for i := 0; i < 200 && !e.a.overlayOpen(); i++ {
 		e.goKey(key.NameTab, 0)
@@ -453,7 +470,7 @@ func TestTackFocusIsSeen(t *testing.T) {
 				e.frame()
 				_, n := e.pixels(t, with)
 				e.r.Source().Execute(key.FocusCmd{Tag: f})
-				e.a.kbMode = true
+				e.a.kbMode, e.a.kbShows = true, true
 				e.frame()
 				e.frame()
 				if n < 20 {
@@ -464,5 +481,37 @@ func TestTackFocusIsSeen(t *testing.T) {
 			e.goKey(key.NameTab, 0)
 		}
 		t.Logf("%s: %d stops", page, len(seen))
+	}
+}
+
+// A menu opened with the keyboard gives the focus back to its button, which shows it.
+func TestTackMenuGivesFocusBack(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1280, 800), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	e.openChannel(ids["engenharia-geral"])
+	e.settle(500 * time.Millisecond)
+	e.goKey(key.NameTab, key.ModShift)
+	e.goKey(key.NameTab, key.ModShift) // the messages, and then the toolbar of one
+	for _, name := range []string{"Mais ações", "Notificações", "Criar novo"} {
+		if name == "Criar novo" {
+			e.goKey(key.NameF6, 0)
+		}
+		for i := 0; i < 40 && e.focusName() != name; i++ {
+			e.goKey(key.NameTab, 0)
+		}
+		if e.focusName() != name {
+			t.Fatalf("Tab never gets to %q", name)
+		}
+		e.press(key.NameReturn, 0)
+		e.settle(300 * time.Millisecond)
+		if !e.a.overlayOpen() {
+			t.Fatalf("Enter on %q opens nothing", name)
+		}
+		e.press(key.NameEscape, 0)
+		e.settle(300 * time.Millisecond)
+		if e.a.overlayOpen() || e.focusName() != name || !e.a.ringDone {
+			t.Errorf("after the menu of %q the focus is at %q, and shows: %v", name, e.focusName(), e.a.ringDone)
+		}
 	}
 }

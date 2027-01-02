@@ -185,7 +185,7 @@ func (a *App) tabStops(gtx layout.Context) []tabStop {
 		}
 		full, _, ok := src.AreaBounds(t)
 		mid := full.Min.Add(full.Max).Div(2).Sub(l.at)
-		if r = l.At(mid.Y); ok && mid.In(r) {
+		if r = l.At(mid); ok && mid.In(r) {
 			return r.Add(l.at), true
 		}
 		// out of view it is a row's all the same, which the list has no place for

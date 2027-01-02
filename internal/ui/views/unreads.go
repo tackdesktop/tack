@@ -908,8 +908,8 @@ func (v *Unreads) body(gtx C) D {
 		return image.Rectangle{}
 	}
 	v.activeAt = rowIn(func(i, _ int) bool { return i == v.active })
-	tabstops.AddList(v, v.activeAt, func(at int) image.Rectangle {
-		return rowIn(func(_, bottom int) bool { return at < bottom })
+	tabstops.AddList(v, v.activeAt, func(at image.Point) image.Rectangle {
+		return rowIn(func(_, bottom int) bool { return at.Y < bottom })
 	}, &v.list)
 	func() {
 		defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
@@ -1577,7 +1577,7 @@ func (v *Unreads) keys(gtx C) {
 		switch e := ev.(type) {
 		case key.FocusEvent:
 			v.focused = e.Focus
-			if e.Focus && v.byKeyboard() {
+			if e.Focus && v.focusShows() {
 				v.kbMode = true
 				if r := v.activeAt; r.Empty() || r.Max.Y <= 0 || r.Min.Y >= v.listH {
 					v.page = vkPageFirst // on the first that shows

@@ -1350,24 +1350,21 @@ func (s *listState) layoutList(gtx layout.Context, h Host, origin image.Point) l
 	// the row stays hovered over it), found by key in this frame's items
 	s.hoverIdx = -1
 	if s.pointerIn {
-		p := image.Pt(int(s.pointer.X), int(s.pointer.Y))
-		key := ""
-		if s.tbKey != "" && p.In(s.tbRect) {
-			key = s.tbKey
-		} else {
-			for _, r := range s.laid {
-				if p.Y >= r.y && p.Y < r.y+r.h {
-					key = r.key
-					break
-				}
-			}
-		}
+		key := s.keyUnder(image.Pt(int(s.pointer.X), int(s.pointer.Y)))
 		if i, ok := s.sel.keyIdx[key]; ok && key != "" {
 			s.hoverIdx = i
 		}
 	}
+	if key := s.kbWithin(gtx, h); key != "" {
+		if i, ok := s.sel.keyIdx[key]; ok {
+			s.hoverIdx = i // its toolbar stays, for Tab to get to
+		}
+	}
 	if i, ok := s.tbHold.row(s); ok {
 		s.hoverIdx = i // a popover the row's toolbar opened holds its hover
+		if s.tbHold.ends {
+			h.Invalidate()
+		}
 	}
 	if k := s.kbIndex(); k >= 0 {
 		s.hoverIdx = k // the keyboard-selected message draws as hovered
@@ -2939,6 +2936,17 @@ type InputFocuser interface {
 // or an arrow pressed since the last click).
 type KeyboardModer interface {
 	KeyboardMode() bool
+}
+
+// FocusShower is a Host that knows whether what has the focus shows it: a key gave it
+// the focus, or nothing but one came since (:focus-visible).
+type FocusShower interface {
+	FocusVisible() bool
+}
+
+func focusShows(h Host) bool {
+	f, ok := h.(FocusShower)
+	return ok && f.FocusVisible()
 }
 
 func keyboardMode(h Host) bool {
