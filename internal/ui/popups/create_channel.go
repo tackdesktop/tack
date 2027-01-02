@@ -18,6 +18,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -472,6 +473,7 @@ func (c *CreateChannelModal) layoutName(gtx layout.Context, th *theme.Theme, cl 
 // radio draws Slack's 18px radio (c-input_radio).
 func radio(gtx layout.Context, cl *Colors, on bool) layout.Dimensions {
 	sz := dp(gtx, 18)
+	aloud.Chosen(gtx.Ops, image.Pt(sz, sz), on)
 	c := image.Pt(sz/2, sz/2)
 	if on {
 		theme.Circle(gtx, c, sz, cl.Highlight)

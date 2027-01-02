@@ -21,6 +21,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
@@ -717,6 +718,7 @@ func checkboxComp(gtx layout.Context, h *slackc.Host) layout.Dimensions {
 	size := image.Pt(s, s)
 	draw := func(gtx layout.Context) layout.Dimensions {
 		r := image.Rectangle{Max: size}
+		aloud.Checked(gtx.Ops, size, checked)
 		rad := dp(gtx, 4)
 		on := checked || ind
 		switch {

@@ -18,6 +18,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/huddleui"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -930,6 +931,10 @@ func (a *App) sidebarRowBody(gtx layout.Context, r *sbRow, btn *widget.Clickable
 			icon = "caret-down"
 		}
 		ix := pad + rs.indent
+		aloud.Current(gtx.Ops, image.Pt(rw, rowH), sel && r.kind != sbHeading)
+		if r.kind != sbHeading && rs.weight >= theme.Bold && rs.mentions == 0 { // a count says it
+			aloud.Also(gtx.Ops, image.Pt(rw, rowH), i18n.L("Unread"))
+		}
 		iy := (rowH - gtx.Dp(16) + 1) / 2 // align-items center, rounded (35px rows at 1.25x put a 20px icon at 8)
 		right := rw - gtx.Dp(6)
 		if rs.edit {

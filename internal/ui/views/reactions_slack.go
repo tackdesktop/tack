@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -143,7 +144,11 @@ func (a *actBar) layout(gtx C, p slackc.Props) D {
 		}
 		return a.b.actFlow(gtx, all, func(gtx C, i int) D {
 			if i < n {
-				return a.b.actReaction(gtx, a.m, a.groups[i], a.can)
+				d := a.b.actReaction(gtx, a.m, a.groups[i], a.can)
+				if aloud.On() {
+					aloud.Say(gtx.Ops, d.Size, aloud.Emoji(a.groups[i].Name))
+				}
+				return d
 			}
 			return slackc.Component(gtx, "ReactionAddButton", a, (*actBar).addProps, (*actBar).layoutAdd)
 		})

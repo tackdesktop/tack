@@ -20,6 +20,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/lists"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -557,6 +558,7 @@ func people(gtx layout.Context, h Host, ids []string, names bool, w, hh int, siz
 // checked (p-field_renderer__checkbox--checked), a ring when not.
 func checkbox(gtx layout.Context, th *theme.Theme, checked bool) layout.Dimensions {
 	s := gtx.Constraints.Max
+	aloud.Checked(gtx.Ops, s, checked)
 	ctr := image.Pt(s.X/2, s.Y/2)
 	if checked {
 		theme.Circle(gtx, ctr, s.X, shade(th, "jade-50"))

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"image"
 	"image/color"
 	"log"
@@ -678,6 +679,7 @@ func (a *App) Run() error {
 	setFrameMode()           // partial frames, unless CLACK_FULL_FRAMES (partial_frames.go)
 	startCaretBlinkWatcher() // Linux: GTK's caret blink, as Chromium's (caretblink_linux.go)
 	a.win = new(app.Window)
+	a.readAloud()                   // VoiceOver (aloud_wire.go)
 	nativemenu.SetRunner(a.win.Run) // TrackPopupMenuEx runs on the window's thread
 	a.win.Option(mainWindowOptions()...)
 	// Where it was: Slack's mainWindowSettings (winbounds.go). On macOS
@@ -1517,6 +1519,7 @@ func (a *App) layoutOverlays(gtx layout.Context) {
 
 type toastState struct {
 	text  string
+	said  bool // a screen reader was told
 	until time.Time
 	undo  func()            // ToastUndo's action ("" button when nil)
 	btn   *widget.Clickable // its "Undo"
@@ -1670,6 +1673,10 @@ func (a *App) layoutToast(gtx layout.Context) {
 		return
 	}
 	gtx.Execute(op.InvalidateCmd{At: a.toast.until})
+	if aloud.On() && !a.toast.said {
+		a.toast.said = true
+		announce(a.toast.text)
+	}
 	if slackc.Inspecting() {
 		// a layer of the inspect tool's record, boxed by the toast: a pick
 		// on it is the toast's, not the message or the column under it

@@ -25,6 +25,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"github.com/some-du6e/clack/assets/fonts"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 
 	"github.com/some-du6e/clack/internal/i18n"
 )
@@ -402,6 +403,13 @@ func (t *Theme) Editor(gtx layout.Context, e *widget.Editor, size unit.Sp, col, 
 	scanEditor(gtx, t.Shaper, e, f, size)
 	d := e.Layout(gtx, t.Shaper, f, size, TextMaterial(gtx, col), Material(gtx, selection))
 	EditorEmoji(gtx, t.Shaper, e, size, d)
+	if aloud.On() {
+		text := e.Text()
+		if e.Mask != 0 { // a password
+			text = ""
+		}
+		aloud.Written(gtx.Ops, d.Size, text, gtx.Focused(e))
+	}
 	return d
 }
 

@@ -62,6 +62,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/expandable"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -1045,6 +1046,11 @@ func (v *Unreads) header(gtx C, f *unrFrame, count int) D {
 				return layout.Inset{Right: 4}.Layout(gtx, func(gtx C) D {
 					return f.toggle.Layout(gtx, func(gtx C) D {
 						pointerCursor(gtx)
+						does := "Collapse channel"
+						if f.collapsed {
+							does = "Expand channel"
+						}
+						aloud.Stands(gtx.Ops, box, i18n.L(does))
 						return fixed(gtx, box, func(gtx C) D {
 							return layout.Center.Layout(gtx, func(gtx C) D { return v.icon(gtx, icon, 16, fg) })
 						})

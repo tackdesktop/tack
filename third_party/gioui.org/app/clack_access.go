@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Unlicense OR MIT
+
+package app
+
+import (
+	"image"
+
+	"gioui.org/io/input"
+)
+
+// AccessRole is what an AccessItem is to a screen reader.
+type AccessRole int
+
+const (
+	AccessText AccessRole = iota
+	AccessButton
+	AccessField
+	AccessCheck
+	AccessRadio
+)
+
+// AccessItem is one thing in a window, for the system's screen reader (Clack
+// patch, CLACK_PATCHES.md §75).
+type AccessItem struct {
+	Role     AccessRole
+	Name     string
+	Help     string
+	Value    string          // what is written in a field
+	Bounds   image.Rectangle // in the window's pixels
+	On       bool            // a check or a radio is ticked
+	Selected bool
+	Disabled bool
+	Focused  bool
+}
+
+// Access reads what is in a window of size from its router, in the order it is
+// to be read. It is called on the UI's thread after a frame, and only while a
+// screen reader is at work. Set it before Main; macOS only.
+var Access func(q *input.Router, size image.Point) []AccessItem
+
+// AccessChanged is told when a screen reader starts and stops, and once as the
+// app starts with one. UI thread; macOS only.
+var AccessChanged func(on bool)
+
+// ForceAccess has the app read as if a screen reader were at work, for a program
+// that reads the screen without being one, and for tests. macOS only.
+func ForceAccess(on bool) {
+	if force != nil {
+		force(on)
+	}
+}
+
+var force func(on bool)
+
+// Announce has the screen reader at work say text, after what it is saying. With
+// none it does nothing. macOS only.
+func Announce(text string) {
+	if announce != nil && text != "" {
+		announce(text)
+	}
+}
+
+var announce func(text string)
+
+// accessFrame is the platform's part, after each frame.
+var accessFrame func(w *Window, size image.Point)
+
+// accessIDs gives each of now's items the number it had in before: the one of
+// the same name, in order, else the one in its place. A reader stays where it is
+// when something else in the window changes.
+func accessIDs(before []AccessItem, ids []int, now []AccessItem, next *int) []int {
+	type name struct {
+		role AccessRole
+		name string
+	}
+	type place struct {
+		role AccessRole
+		at   image.Rectangle
+	}
+	named, placed := map[name][]int{}, map[place]int{}
+	for i, it := range before {
+		named[name{it.Role, it.Name}] = append(named[name{it.Role, it.Name}], i)
+		placed[place{it.Role, it.Bounds}] = i
+	}
+	out, used := make([]int, len(now)), make([]bool, len(before))
+	take := func(i, old int) { out[i], used[old] = ids[old], true }
+	for i, it := range now {
+		if old, ok := placed[place{it.Role, it.Bounds}]; ok && before[old].Name == it.Name && !used[old] {
+			take(i, old)
+		}
+	}
+	for i, it := range now {
+		k := name{it.Role, it.Name}
+		for out[i] == 0 && len(named[k]) > 0 {
+			old := named[k][0]
+			named[k] = named[k][1:]
+			if !used[old] {
+				take(i, old)
+			}
+		}
+	}
+	for i, it := range now {
+		if out[i] != 0 {
+			continue
+		}
+		if old, ok := placed[place{it.Role, it.Bounds}]; ok && !used[old] {
+			take(i, old)
+			continue
+		}
+		*next++
+		out[i] = *next
+	}
+	return out
+}

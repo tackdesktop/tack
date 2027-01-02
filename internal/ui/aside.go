@@ -106,7 +106,7 @@ func (a *App) WhenInFront(c *core.App, f func()) {
 	case c == nil || c == a.Core():
 		f()
 	case c.Released():
-		if a.data == nil && a.login == nil || a.openWorkspaceIs(c.C.Creds) {
+		if a.openWorkspaceIs(c.C.Creds) {
 			f()
 		}
 	default:

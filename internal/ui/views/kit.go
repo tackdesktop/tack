@@ -27,6 +27,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/taut"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -736,6 +737,7 @@ func (b *base) tabStripIcons(gtx C, t *tabs, icons []string, badges []int) D {
 					fill(gtx, image.Rect(0, d.Size.Y-h, d.Size.X, d.Size.Y), b.p.TabLine)
 				}
 				mk.End(gtx, d.Size)
+				aloud.Current(gtx.Ops, d.Size, sel)
 				return d
 			})
 		}))
@@ -781,6 +783,7 @@ func (b *base) pillRow(gtx C, p *pills) D {
 				g := gtx
 				g.Constraints = layout.Exact(sz)
 				layout.Center.Layout(g, func(gtx C) D { return b.label(gtx, 13, wBold, fg, p.label(i)) })
+				aloud.Current(gtx.Ops, sz, sel)
 				return D{Size: sz}
 			})
 		}))
@@ -803,6 +806,7 @@ func (b *base) toggleSwitch(gtx C, t *toggle, label string) D {
 			hgap(8),
 			layout.Rigid(func(gtx C) D {
 				w, h := gtx.Dp(28), gtx.Dp(16)
+				aloud.Checked(gtx.Ops, image.Pt(w, h), t.Value)
 				r := image.Rect(0, 0, w, h)
 				if t.Value {
 					rrect(gtx, r, h/2, b.p.Green)
@@ -1762,6 +1766,7 @@ func (b *base) menuItem(gtx C, c *widget.Clickable, icon, label string, checkabl
 						}
 						s := gtx.Dp(20)
 						if on {
+							aloud.Current(gtx.Ops, image.Pt(gtx.Dp(20), gtx.Dp(20)), true)
 							b.icon(gtx, "check", 20, b.p.Link)
 						}
 						return D{Size: image.Pt(s+gtx.Dp(8), s)}

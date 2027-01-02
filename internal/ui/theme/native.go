@@ -8,6 +8,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 // Native form controls. Slack's Preferences checkboxes and radios are
@@ -74,6 +76,11 @@ func NativeCheck(gtx layout.Context, dark bool, s NativeCheckState) layout.Dimen
 		nc = nativeDark
 	}
 	sz := gtx.Dp(NativeCheckSize)
+	if s.Radio {
+		aloud.Chosen(gtx.Ops, image.Pt(sz, sz), s.On)
+	} else {
+		aloud.Checked(gtx.Ops, image.Pt(sz, sz), s.On)
+	}
 	if s.Opacity > 0 && s.Opacity < 1 {
 		defer paint.PushOpacity(gtx.Ops, s.Opacity).Pop()
 	}

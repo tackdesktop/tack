@@ -20,6 +20,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -163,6 +164,7 @@ func (d *def) draw(gtx layout.Context, size unit.Dp, col color.NRGBA) layout.Dim
 	if DrawHook != nil {
 		DrawHook(d.name)
 	}
+	aloud.Icon(gtx.Ops, image.Pt(gtx.Dp(size), gtx.Dp(size)), d.name)
 	d.once.Do(func() {
 		d.segs = make([][]seg, len(d.parts))
 		for i, p := range d.parts {

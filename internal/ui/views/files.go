@@ -24,6 +24,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -1416,6 +1417,12 @@ func (f *Files) clicksOf(id string) *fileClicks {
 // outer corners only, 65px tall (66 for the last); 36px type tile, 15px
 // bold name, 13px #616061 meta; owner avatar, star, kebab.
 func (f *Files) card(gtx C, it *fileItem, first, last bool) D {
+	d := f.drawCard(gtx, it, first, last)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
+}
+
+func (f *Files) drawCard(gtx C, it *fileItem, first, last bool) D {
 	c := f.clicksOf(it.ID)
 	return c.row.Layout(gtx, func(gtx C) D {
 		pointerCursor(gtx)
@@ -1442,7 +1449,11 @@ func (f *Files) card(gtx C, it *fileItem, first, last bool) D {
 						return D{}
 					}
 					u, _ := f.user(it.User)
-					return c.owner.Layout(gtx, func(gtx C) D { return f.avatar(gtx, u.Avatar, 20) })
+					return c.owner.Layout(gtx, func(gtx C) D {
+						d := f.avatar(gtx, u.Avatar, 20)
+						aloud.Stands(gtx.Ops, d.Size, u.Name)
+						return d
+					})
 				}),
 				hgap(4),
 				layout.Rigid(func(gtx C) D {

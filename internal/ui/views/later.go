@@ -44,6 +44,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/expandable"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -567,6 +568,12 @@ func (s *savedBase) write1(it core.SavedItem, remove bool, okMsg string, f func(
 // rowSelected (the message shown beside the page: selectedKey):
 // .rowSelected__pKHOV, surf-hgl-3 with no hover blend.
 func (s *savedBase) itemRow(gtx C, it *core.SavedItem, todo bool, rs laterRowSt) D {
+	d := s.drawItemRow(gtx, it, todo, rs)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
+}
+
+func (s *savedBase) drawItemRow(gtx C, it *core.SavedItem, todo bool, rs laterRowSt) D {
 	r := s.rowState(laterKey(it))
 	var bar, below W
 	if it.Channel != "" {
@@ -1285,7 +1292,9 @@ func (l *Later) todoHeader(gtx C) D {
 				}),
 				hgap(8),
 				layout.Rigid(func(gtx C) D {
-					return l.todoOutline(gtx, &l.cleanBtn, "sparkle", "", 28, 8, 13, l.p.Border, true)
+					d := l.todoOutline(gtx, &l.cleanBtn, "sparkle", "", 28, 8, 13, l.p.Border, true)
+					aloud.Stands(gtx.Ops, d.Size, i18n.L("Clean up"))
+					return d
 				}),
 			)
 		})

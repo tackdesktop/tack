@@ -16,6 +16,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/taut"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
@@ -1007,6 +1008,7 @@ func (m *Menu) itemRow(gtx layout.Context, th *theme.Theme, cl *Colors, st slack
 		if it.Checked {
 			right -= dp(gtx, 16)
 			at(gtx, image.Pt(right, (sz.Y-dp(gtx, 16))/2), func(gtx layout.Context) layout.Dimensions {
+				aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
 				return icon(gtx, "check", 16, fg)
 			})
 			right -= dp(gtx, 8)
@@ -1088,6 +1090,7 @@ func (m *Menu) radioRow(gtx layout.Context, th *theme.Theme, cl *Colors, it *Men
 		})
 	case it.Checked:
 		at(gtx, image.Pt(dp(gtx, 8), top+dp(gtx, 3)), func(gtx layout.Context) layout.Dimensions {
+			aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
 			return icon(gtx, "check", 16, fg)
 		})
 	}

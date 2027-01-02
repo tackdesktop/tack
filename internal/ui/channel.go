@@ -16,6 +16,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
@@ -1017,6 +1018,7 @@ func (a *App) layoutChannelTabs(gtx layout.Context, ch string) layout.Dimensions
 // tabContent is a tab's icon (filled when active), unread dot and label
 // (lw wide), h tall.
 func (a *App) tabContent(gtx layout.Context, t chTab, lw, h int, active bool) {
+	aloud.Current(gtx.Ops, image.Pt(lw, h), active)
 	c := &a.th.C
 	col := c.FgMuted
 	if active {

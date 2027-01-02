@@ -42,6 +42,7 @@ import (
 	"github.com/some-du6e/clack/internal/expandable"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/chanent"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
@@ -1639,6 +1640,12 @@ func (v *Threads) newLine(gtx C, w int, key string, ghost bool) {
 // after it, 15px/22px body. Hover paints #f8f8f8 (the hover overlay in
 // dark mode).
 func (v *Threads) msg(gtx C, s *thrMsg, m *core.Message, top unit.Dp) D {
+	d := v.drawMsg(gtx, s, m, top)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
+}
+
+func (v *Threads) drawMsg(gtx C, s *thrMsg, m *core.Message, top unit.Dp) D {
 	s.time.Begin() // a time this frame doesn't draw holds no hover
 	hv := &s.hv
 	hovered := hv.Update(gtx.Source)

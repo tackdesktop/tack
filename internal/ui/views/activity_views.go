@@ -49,6 +49,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -1180,6 +1181,7 @@ func (v *Activity) radioRow(gtx C, c *widget.Clickable, label string, on bool) D
 			fg = v.p.Link
 			func() {
 				defer op.Offset(image.Pt(gtx.Dp(8), (h-gtx.Dp(16))/2)).Push(gtx.Ops).Pop()
+				aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
 				v.icon(gtx, "check", 16, fg)
 			}()
 		}
@@ -1988,6 +1990,7 @@ func (m *actViewModal) radio(gtx C, c *widget.Clickable, label string, on bool) 
 				layout.Rigid(func(gtx C) D {
 					s := gtx.Dp(16)
 					r := image.Rect(0, 0, s, s)
+					aloud.Chosen(gtx.Ops, r.Max, on)
 					if on {
 						rrect(gtx, r, s/2, v.p.Link)
 						d := gtx.Dp(6)
@@ -2009,6 +2012,7 @@ func (m *actViewModal) radio(gtx C, c *widget.Clickable, label string, on bool) 
 // uses (kit toggleSwitch's track).
 func (b *base) switchKnob(gtx C, on bool) D {
 	w, h := gtx.Dp(28), gtx.Dp(16)
+	aloud.Checked(gtx.Ops, image.Pt(w, h), on)
 	r := image.Rect(0, 0, w, h)
 	if on {
 		rrect(gtx, r, h/2, b.p.Green)

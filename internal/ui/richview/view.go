@@ -19,6 +19,7 @@ import (
 	"gioui.org/op/paint"
 
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -516,6 +517,9 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 	size := v.d.size
 	if gtx.Constraints.Min.X > size.X {
 		size.X = gtx.Constraints.Min.X
+	}
+	if aloud.On() {
+		aloud.Prose(gtx.Ops, size, string(v.d.plain))
 	}
 	// the v1/v2 remove buttons' rail sits left of the View's box
 	v.drawRails(gtx, st)

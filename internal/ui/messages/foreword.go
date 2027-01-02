@@ -63,6 +63,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
@@ -238,6 +239,7 @@ func (s *listState) imForewordLayout(gtx layout.Context, h Host, c *colors, w in
 	fw.rects["avatar"] = image.Rect(x0, avTop, x0+av, avTop+av)
 	at(gtx, x0, avTop, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints = layout.Exact(image.Pt(av, av))
+		aloud.Stands(gtx.Ops, image.Pt(av, av), i18n.L("Profile photo"))
 		return fw.avatar.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			url := u.Avatar192
 			if av > 192 && u.Avatar512 != "" {

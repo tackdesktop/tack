@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -199,6 +200,7 @@ func (a *App) setBBMPersistActions(persist bool) {
 // bbmRadio draws a 20px radio (checked: the accent ring with a dot).
 func bbmRadio(gtx layout.Context, th *theme.Theme, on bool) layout.Dimensions {
 	s := gtx.Dp(20)
+	aloud.Chosen(gtx.Ops, image.Pt(s, s), on)
 	ctr := image.Pt(s/2, s/2)
 	if on {
 		theme.Circle(gtx, ctr, gtx.Dp(18), th.C.Accent)

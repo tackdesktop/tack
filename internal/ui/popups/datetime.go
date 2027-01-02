@@ -11,6 +11,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -1204,6 +1205,7 @@ func (t *dtTimeList) Layout(gtx layout.Context) layout.Dimensions {
 						// 18px left of the label (margin 0 2px 0 -18px)
 						fg = cl.Link
 						at(gtx, image.Pt(dp(gtx, 24-18), (rowH-dp(gtx, 16))/2), func(gtx layout.Context) layout.Dimensions {
+							aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
 							return icon(gtx, "check", 16, fg)
 						})
 					}

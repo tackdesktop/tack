@@ -1505,6 +1505,7 @@ func gio_onDestroy(h C.uintptr_t) {
 	w.displayLink.Close()
 	w.displayLink = nil
 	cgo.Handle(h).Delete()
+	forgetAccess(w.view) // Clack patch (CLACK_PATCHES.md §75)
 	w.view = 0
 }
 
@@ -1611,6 +1612,7 @@ func newWindow(win *callbacks, options []Option) {
 	open := func() {
 		startupWindowCreate.mark() // Clack patch (CLACK_PATCHES.md §56)
 		setCaretBlinkFromOS()      // Clack patch (CLACK_PATCHES.md §47)
+		watchAccess()              // Clack patch (CLACK_PATCHES.md §75)
 		w := &window{
 			redraw: make(chan struct{}, 1),
 			w:      win,

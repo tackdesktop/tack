@@ -63,6 +63,15 @@ int cocoatest_drawable_timeout(uintptr_t view);
 void cocoatest_hold_drawables(void);
 void cocoatest_release_drawables(void);
 int cocoatest_held_calls(void);
+
+typedef struct {
+	char role[32], label[512], value[512], help[256];
+	cocoatest_rect at;
+	int focused, enabled;
+} cocoatest_access;
+
+int cocoatest_access_read(uintptr_t view, cocoatest_access *out, int limit);
+int cocoatest_access_press(uintptr_t view, int i);
 */
 import "C"
 
@@ -122,6 +131,35 @@ type Window struct {
 
 func rect(r C.cocoatest_rect) Rect {
 	return Rect{float64(r.x), float64(r.y), float64(r.w), float64(r.h)}
+}
+
+// Access is one of the things a screen reader finds in a window.
+type Access struct {
+	Role, Label, Value, Help string
+	At                       Rect // in the window
+	Focused, Enabled         bool
+}
+
+// ReadAccess is what AppKit tells a screen reader of view (Clack patch,
+// CLACK_PATCHES.md §75). Main thread.
+func ReadAccess(view uintptr) []Access {
+	out := make([]C.cocoatest_access, 400)
+	n := C.cocoatest_access_read(C.uintptr_t(view), &out[0], C.int(len(out)))
+	all := make([]Access, n)
+	for i := range all {
+		o := &out[i]
+		all[i] = Access{
+			Role: C.GoString(&o.role[0]), Label: C.GoString(&o.label[0]), Value: C.GoString(&o.value[0]), Help: C.GoString(&o.help[0]),
+			At: rect(o.at), Focused: o.focused != 0, Enabled: o.enabled != 0,
+		}
+	}
+	return all
+}
+
+// PressAccess does what the reader's press of the i-th of them does, and reports
+// whether it took it. Main thread.
+func PressAccess(view uintptr, i int) bool {
+	return C.cocoatest_access_press(C.uintptr_t(view), C.int(i)) != 0
 }
 
 // State reads the window of view (an NSView, Gio's AppKitViewEvent.View).

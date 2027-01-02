@@ -27,6 +27,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -146,6 +147,7 @@ func (a *App) layoutHeaderStar(gtx layout.Context, ch string, conv *convInfo, po
 			d = iconButton(gtx, a.clicks.get("hdr.star"), icon, 28, 20, col, c.BgHover, 8)
 		}
 		org.track(gtx, a)
+		aloud.Hint(gtx.Ops, d.Size, i18n.L("Move channel"))
 		return d
 	})
 	if clicked(a.clicks.get("hdr.star")) {

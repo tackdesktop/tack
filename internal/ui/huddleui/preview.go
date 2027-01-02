@@ -16,6 +16,7 @@ import (
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/huddle/avperm"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -787,7 +788,10 @@ func layoutPreview(gtx C, th *theme.Theme, c *Controller, v previewView, cl *pre
 					}
 				}, func(gtx C) D {
 					if it.Checked {
-						at(gtx, image.Pt(dp(10), (r.Dy()-dp(16))/2), image.Pt(dp(16), dp(16)), func(gtx C) D { return icons.Get("check")(gtx, 16, ink) })
+						at(gtx, image.Pt(dp(10), (r.Dy()-dp(16))/2), image.Pt(dp(16), dp(16)), func(gtx C) D {
+							aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
+							return icons.Get("check")(gtx, 16, ink)
+						})
 					}
 					txt := ellipsize(gtx, th, 15, theme.Regular, it.Label, r.Dx()-dp(44))
 					ls := labelSize(gtx, th, 15, theme.Regular, txt)

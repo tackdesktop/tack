@@ -830,6 +830,53 @@ func TestTwoEditsGoOnAfterASwitch(t *testing.T) {
 
 // What was asked of a session that connects again is answered to the dialog that waits for
 // it; of one that ended, to nobody.
+// What was written in a message that is being changed stays while the list doesn't know of
+// the message: it came back with more than a page unread, under one of yours that failed.
+func TestEditGoesOnPastAGap(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	w.bring(1)
+	s := w.sides[1]
+	ch := s.chans()[slices.IndexFunc(s.chans(), func(id string) bool { c, _ := s.core.Conv(id); return c.Kind == "channel" })]
+	w.openChannel(ch)
+	s.fs.SetHook(func(m string, _ url.Values) (any, bool) {
+		return map[string]any{"ok": false, "error": "cannot_post"}, m == "chat.postMessage"
+	})
+	if _, err := s.core.Send(t.Context(), core.SendOpts{Channel: ch, Text: "não foi"}); err == nil {
+		t.Fatal("it was sent")
+	}
+	s.fs.SetHook(nil)
+	ts, ev := s.fs.PostQuiet(ch, fakeslack.SelfID, "a pauta")
+	s.fs.Push(ev)
+	w.until("the message", 20*time.Second, func() bool { return s.core.S.Holds(ch, ts, "") })
+	w.settle(300 * time.Millisecond)
+	list := w.a.convos[ch+"/"].list.(interface {
+		Edit(string)
+		EditingMessage() *composer.Composer
+	})
+	list.Edit(ts)
+	w.until("its editor", 5*time.Second, func() bool { return list.EditingMessage() != nil && list.EditingMessage().Focused() })
+	w.typeText(" de hoje")
+	w.swap()
+	w.settle(300 * time.Millisecond)
+	for i := range 130 {
+		s.fs.PostQuiet(ch, "", fmt.Sprint("depois ", i))
+	}
+	if _, err := s.core.Refresh(t.Context(), ch); err != nil {
+		t.Fatal(err)
+	}
+	w.swap()
+	w.openChannel(ch)
+	w.settle(1500 * time.Millisecond)
+	e, _ := w.a.convos[ch+"/"].list.(interface{ EditingMessage() *composer.Composer })
+	if e.EditingMessage() == nil && composer.EditLeft(s.core, ch, "", func(string) bool { return false }) != ts {
+		t.Error("what was written is gone")
+	}
+	if ed := e.EditingMessage(); ed != nil {
+		ed.Close()
+	}
+	composer.ForgetCore(s.core)
+}
+
 func TestAnsweredAfterConnectingAgain(t *testing.T) {
 	w := newTradingPlaces(t, image.Pt(1200, 800))
 	w.bring(0)

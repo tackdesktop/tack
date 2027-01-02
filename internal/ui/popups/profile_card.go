@@ -20,6 +20,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/openurl"
@@ -524,7 +525,9 @@ func (p *ProfileCard) header(gtx layout.Context, th *theme.Theme, cl *Colors, u 
 	if ok {
 		at(gtx, image.Pt(pad, pad), func(gtx layout.Context) layout.Dimensions {
 			return clickBox(gtx, &p.avatarBtn, nil, func(gtx layout.Context) layout.Dimensions {
-				return avatar(gtx, p.h, pfAvatarURL(u, false), 72)
+				d := avatar(gtx, p.h, pfAvatarURL(u, false), 72)
+				aloud.Stands(gtx.Ops, d.Size, i18n.L("Profile photo"))
+				return d
 			})
 		})
 	} else {

@@ -44,6 +44,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -698,6 +699,7 @@ func sidebarFileIcon(it *fileItem) string {
 // sbCheckbox is Bulk manage's row checkbox (QG0J Checkbox, 16px, radius 4).
 func (f *Files) sbCheckbox(gtx C, on bool, sc sbColors) D {
 	sz := gtx.Dp(16)
+	aloud.Checked(gtx.Ops, image.Pt(sz, sz), on)
 	r := image.Rect(0, 0, sz, sz)
 	if on {
 		rrect(gtx, r, gtx.Dp(4), f.lt(rgb(0x1264a3), rgb(0x1d9bd1)))

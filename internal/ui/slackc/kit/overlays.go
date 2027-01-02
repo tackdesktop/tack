@@ -14,6 +14,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -75,6 +76,7 @@ func tooltip(gtx layout.Context, h *slackc.Host) layout.Dimensions {
 	}
 	o.offX, o.hasX = h.Props.Num("offsetX")
 	o.offY, o.hasY = h.Props.Num("offsetY")
+	aloud.Hint(gtx.Ops, d.Size, h.Props.StrOr("tip", ""))
 	st.show(gtx, h, d.Size, hovered, o)
 	return d
 }

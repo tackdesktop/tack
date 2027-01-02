@@ -37,6 +37,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -887,6 +888,7 @@ func (d *ChannelDetails) toggleMemberSuggest(on bool) {
 // checked, #1264a3 with a white check.
 func cdCheckbox(b *base, gtx C, checked, disabled bool) D {
 	s := gtx.Dp(16)
+	aloud.Checked(gtx.Ops, image.Pt(s, s), checked)
 	r := image.Rect(0, 0, s, s)
 	rad := gtx.Dp(4)
 	if checked {
@@ -2119,6 +2121,7 @@ func cdJoinNames(ns []string) string {
 // cdRadio is a 16px radio: a 1px ring, or #1264a3 with a white dot.
 func cdRadio(b *base, gtx C, on bool) D {
 	s := gtx.Dp(16)
+	aloud.Chosen(gtx.Ops, image.Pt(s, s), on)
 	c := image.Pt(s/2, s/2)
 	if on {
 		theme.Circle(gtx, c, s, b.p.Link)

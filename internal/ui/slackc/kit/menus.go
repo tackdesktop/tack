@@ -11,6 +11,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -172,6 +173,7 @@ func describedRow(mi popups.MenuItem, desc string) func(gtx layout.Context, hl b
 			})
 		case mi.Checked:
 			at(gtx, image.Pt(w-padX-dp(gtx, 16), padY+(dp(gtx, 22)-dp(gtx, 16))/2), func(gtx layout.Context) layout.Dimensions {
+				aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
 				return drawIcon(gtx, "check", 16, fg)
 			})
 		}

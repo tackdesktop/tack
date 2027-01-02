@@ -14,6 +14,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 )
 
@@ -369,7 +370,11 @@ func (r *dmsRow) itemProps() slackc.Props {
 		"isSelected": dm.Channel == r.v.sel, "isUnread": dmsUnread(dm)}
 }
 
-func (r *dmsRow) layoutItem(gtx C, _ slackc.Props) D { return r.v.dmRow(gtx, r.dm) }
+func (r *dmsRow) layoutItem(gtx C, _ slackc.Props) D {
+	d := r.v.dmRow(gtx, r.dm)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
+}
 
 // channelProps: DmsChannel {channelId, channel}, the row's content.
 func (r *dmsRow) channelProps() slackc.Props {

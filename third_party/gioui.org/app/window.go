@@ -268,6 +268,9 @@ func (w *Window) processFrame(frame *op.Ops, ack chan<- struct{}) {
 	}
 	w.updateState()
 	w.updateCursor()
+	if accessFrame != nil { // Clack patch (CLACK_PATCHES.md §75)
+		accessFrame(w, w.lastFrame.size)
+	}
 }
 
 func (w *Window) updateState() {

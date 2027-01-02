@@ -19,6 +19,7 @@ import (
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -834,7 +835,10 @@ func (m *selectMenu) Layout(gtx C) D {
 				right := fw - dp(gtx, 24)
 				if m.selected(it) {
 					right -= dp(gtx, 20)
-					at(gtx, image.Pt(right, (rh-dp(gtx, 16))/2), func(gtx C) D { return icon(gtx, "check", 16, fg) })
+					at(gtx, image.Pt(right, (rh-dp(gtx, 16))/2), func(gtx C) D {
+						aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
+						return icon(gtx, "check", 16, fg)
+					})
 					right -= dp(gtx, 8)
 				}
 				at(gtx, image.Pt(x, 0), func(gtx C) D {

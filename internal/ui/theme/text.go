@@ -22,6 +22,7 @@ import (
 	"golang.org/x/image/math/fixed"
 
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 // Embolden is the outline stroke, in device pixels (not dp), added to dark
@@ -284,7 +285,9 @@ func (t *Theme) Text(gtx layout.Context, o LabelOpts, txt string) layout.Dimensi
 	if DrawHookOpts != nil {
 		DrawHookOpts(txt, o)
 	}
-	return t.text(gtx, o, txt, true)
+	d := t.text(gtx, o, txt, true)
+	aloud.Say(gtx.Ops, d.Size, txt)
+	return d
 }
 
 // DrawHook, when set (tests: the "no English left" checks), sees every

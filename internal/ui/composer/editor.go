@@ -28,6 +28,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/refocus"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -295,6 +296,9 @@ type Editor struct {
 	// plainText is Slack's plain_text_mode ("Format messages with
 	// markup"): no live markup, the characters stay as typed.
 	plainText bool
+	// spoken is the field's name for a screen reader: its placeholder, also while
+	// something is written in it.
+	spoken string
 	// textOnly is a plain Texty input (TextyInputWithAutocomplete without
 	// rich text: a topic or a description, texty_input.go): no formatting
 	// keys, Tab moves the focus on, and Enter adds a line (their onEnter,
@@ -1725,6 +1729,10 @@ func (e *Editor) Layout(gtx layout.Context, st EditorStyle) layout.Dimensions {
 		fillRect(gtx, image.Rect(cx, cbase-casc, cx+cw, cbase+cdesc), st.Caret)
 	}
 	t.Pop()
+	if aloud.On() {
+		aloud.Say(gtx.Ops, size, e.spoken)
+		aloud.Written(gtx.Ops, size, e.doc.Text(), focused)
+	}
 	return layout.Dimensions{Size: size}
 }
 

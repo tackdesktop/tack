@@ -19,6 +19,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/chanent"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -234,7 +235,10 @@ func (p *dirPick) row(b *base, gtx C, o dirPickOpt, sz image.Point, selected, ac
 	}
 	if selected && !p.multi {
 		// ::before "\e285" (check), margin 0 2px 0 -18px, at the 15px size
-		dirAt(gtx, image.Pt(x-gtx.Dp(18), (sz.Y-gtx.Dp(15))/2), func(gtx C) D { return b.icon(gtx, "check", 15, fg) })
+		dirAt(gtx, image.Pt(x-gtx.Dp(18), (sz.Y-gtx.Dp(15))/2), func(gtx C) D {
+			aloud.Current(gtx.Ops, image.Pt(gtx.Dp(15), gtx.Dp(15)), true)
+			return b.icon(gtx, "check", 15, fg)
+		})
 	}
 	if p.multi {
 		// p-search_filter__list_item--checkbox::before: 13px, 12px gap

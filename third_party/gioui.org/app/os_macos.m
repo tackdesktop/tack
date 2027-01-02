@@ -399,7 +399,21 @@ static void handleMouse(GioView *view, NSEvent *event, int typ, CGFloat dx, CGFl
 	gio_onMouse(view.handle, (__bridge CFTypeRef)event, typ, btn, p.x, height - p.y, dx, dy, [event timestamp], [event modifierFlags], clicks, [NSEvent pressedMouseButtons], moved);
 }
 
+// Clack patch (CLACK_PATCHES.md §75): what VoiceOver reads, clack_access_macos.m.
+extern NSArray *gio_accessChildren(NSView *view);
+extern id gio_accessFocused(NSView *view);
+extern id gio_accessAt(NSView *view, NSPoint p);
+
 @implementation GioView
+- (NSArray *)accessibilityChildren {
+	return gio_accessChildren(self) ?: [super accessibilityChildren];
+}
+- (id)accessibilityFocusedUIElement {
+	return gio_accessFocused(self) ?: [super accessibilityFocusedUIElement];
+}
+- (id)accessibilityHitTest:(NSPoint)p {
+	return gio_accessAt(self, p) ?: [super accessibilityHitTest:p];
+}
 - (void)setFrameSize:(NSSize)newSize {
 	[super setFrameSize:newSize];
 	[self setNeedsDisplay:YES];

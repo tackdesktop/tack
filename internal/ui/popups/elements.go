@@ -14,6 +14,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
@@ -56,6 +57,7 @@ var (
 // Highlight box with a check when on, a dash when indeterminate, dimmed
 // when disabled. Clicks are the caller's.
 func Checkbox(gtx layout.Context, th *theme.Theme, on, indeterminate, disabled bool) layout.Dimensions {
+	aloud.Checked(gtx.Ops, image.Pt(dp(gtx, 12), dp(gtx, 12)), on)
 	var state css.State
 	if on {
 		state |= css.StateChecked
@@ -109,6 +111,7 @@ func Checkbox(gtx layout.Context, th *theme.Theme, on, indeterminate, disabled b
 // Toggle draws Slack's small switch (28×16dp track, Presence green when
 // on, white knob).
 func Toggle(gtx layout.Context, th *theme.Theme, on, disabled bool) layout.Dimensions {
+	aloud.Checked(gtx.Ops, image.Pt(dp(gtx, 12), dp(gtx, 12)), on)
 	var state css.State
 	var mods uint64
 	if on {

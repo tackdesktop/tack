@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -220,6 +221,7 @@ func layoutWorkspaceRow(gtx layout.Context, h Host, e WorkspaceEntry, hl bool) l
 			checkCol = cl.HighText
 		}
 		at(gtx, image.Pt(rightX, (sz.Y-cs)/2), func(gtx layout.Context) layout.Dimensions {
+			aloud.Current(gtx.Ops, image.Pt(gtx.Dp(15), gtx.Dp(15)), true)
 			return icon(gtx, "check", 15, checkCol)
 		})
 		rightX -= dp(gtx, 8)

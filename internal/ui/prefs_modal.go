@@ -13,6 +13,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/pluginlib"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -575,6 +576,7 @@ func (p *prefsModal) navItem(gtx layout.Context, y, navW int, id, label string, 
 					theme.RRect(gtx, image.Rectangle{Max: s}, gtx.Dp(4), st.Background(pc.tabHover))
 				}
 			}, func(gtx layout.Context) layout.Dimensions {
+				aloud.Current(gtx.Ops, image.Pt(navW-gtx.Dp(16), ih), cur)
 				fg, ic := pc.tabText, pc.tabIcon
 				if cur {
 					fg, ic = pc.tabActiveText, pc.tabActiveText

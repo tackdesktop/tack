@@ -19,6 +19,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -381,6 +382,7 @@ func drawField(gtx C, th *theme.Theme, sz image.Point, lead, text string, ph, ac
 func drawCheckbox(gtx C, th *theme.Theme, on, hovered bool) {
 	cl := colorsOf(th)
 	s := dp(gtx, 14)
+	aloud.Checked(gtx.Ops, image.Pt(s, s), on)
 	r := image.Rect(0, 0, s, s)
 	rad := dp(gtx, 4)
 	if on {
@@ -399,6 +401,7 @@ func drawCheckbox(gtx C, th *theme.Theme, on, hovered bool) {
 func drawRadio(gtx C, th *theme.Theme, on, hovered bool) {
 	cl := colorsOf(th)
 	s := dp(gtx, 13)
+	aloud.Chosen(gtx.Ops, image.Pt(s, s), on)
 	ctr := image.Pt(s/2, s/2)
 	if on {
 		theme.Circle(gtx, ctr, s, cl.Check)

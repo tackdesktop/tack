@@ -7,6 +7,7 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/op/clip"
 	"github.com/some-du6e/clack/internal/imgcache"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"image"
 	"image/color"
@@ -901,6 +902,12 @@ func (r *row) huddleInfo(rc *rowCtx) (huddleMsg, bool) {
 
 // layout draws the row at full width and returns its size.
 func (r *row) layout(gtx layout.Context, rc *rowCtx) layout.Dimensions {
+	d := r.layoutWhole(gtx, rc)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
+}
+
+func (r *row) layoutWhole(gtx layout.Context, rc *rowCtx) layout.Dimensions {
 	r.rc = rc
 	// Slack's sender reads its member through getMemberById on every
 	// render, so the members cache keeps whoever is on screen
@@ -1759,6 +1766,7 @@ func (r *row) avatarButton(gtx layout.Context, url string, size image.Point) lay
 		}
 		return layout.Dimensions{Size: size}
 	})
+	aloud.Stands(gtx.Ops, d.Size, r.name)
 	contextArea(gtx, &r.avatarCtx, d.Size)
 	r.avatarHov.LayoutBotFn(gtx, r.hoverUser(), r.askedBotFn(), d.Size)
 	return d
@@ -3054,7 +3062,11 @@ func (r *row) reactionPills(gtx layout.Context) layout.Dimensions {
 		switch {
 		case i < shown:
 			pl := r.pills[i]
-			return slackc.Component(gtx, "Reaction", pl, (*reactPill).props, (*reactPill).layout)
+			d := slackc.Component(gtx, "Reaction", pl, (*reactPill).props, (*reactPill).layout)
+			if aloud.On() {
+				aloud.Say(gtx.Ops, d.Size, aloud.Emoji(r.groups[i].name))
+			}
+			return d
 		case i < shown+extra:
 			return r.expandButton(gtx, more, n-shown, sel)
 		}

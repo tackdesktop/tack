@@ -234,6 +234,10 @@ func TestDialogOfAClosedField(t *testing.T) {
 		if e.has() != "" {
 			t.Errorf("scheduled, and it is in the field still: %q", e.has())
 		}
+		e.until("it to be scheduled", func() bool {
+			ds := e.fs.LiveDrafts()
+			return len(ds) == 1 && ds[0].DateScheduled > 0
+		})
 	})
 	// the workspace is back at another conversation
 	nowhere := func(e *behindEnv) *Composer {
@@ -275,6 +279,56 @@ func TestDialogOfAClosedField(t *testing.T) {
 		})
 		if e.open(); e.has() != "veja a pauta hoje" || e.c.ed.Doc().rangeLink(5, 12) != "https://example.com/pauta" {
 			t.Errorf("the field has %q", e.has())
+		}
+	})
+	t.Run("a link, and away again at once", func(t *testing.T) {
+		e := newBehindEnv(t)
+		e.open()
+		e.write("veja isto hoje")
+		e.until("it", func() bool { return e.saved() != "" })
+		var d *crLinkDlg
+		linkDialogTap = func(x *crLinkDlg) { d = x }
+		defer func() { linkDialogTap = nil }()
+		e.c.openLinkForm(linkForm{lo: 5, hi: 9, text: "isto", editable: true})
+		nowhere(e)
+		syncsAfter(t, 300*time.Millisecond)
+		d.text.SetText("a pauta")
+		d.link.SetText("https://example.com/pauta")
+		d.save()
+		Behind(e.app)
+		linked := func() (n int) {
+			for _, d := range e.fs.LiveDrafts() {
+				if strings.Contains(string(d.Blocks), "example.com/pauta") {
+					n++
+				}
+			}
+			return n
+		}
+		e.until("it to be saved", func() bool { return linked() > 0 })
+		for end := time.Now().Add(600 * time.Millisecond); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+			runRestores()
+		}
+		if n := len(e.fs.LiveDrafts()); n != 1 || linked() != 1 {
+			t.Errorf("%d drafts of it, %d with the link", n, linked())
+		}
+	})
+	t.Run("a link in a message being changed", func(t *testing.T) {
+		e := newBehindEnv(t)
+		h := &slickHost{app: e.app, th: theme.New(false)}
+		m := core.Message{Channel: tChGen, TS: "1700000000.000100", User: e.app.Self().ID, Text: "veja isto hoje"}
+		was := NewEdit(h, m, func() {})
+		var d *crLinkDlg
+		linkDialogTap = func(x *crLinkDlg) { d = x }
+		defer func() { linkDialogTap = nil }()
+		was.openLinkForm(linkForm{lo: 5, hi: 9, text: "isto", editable: true})
+		Behind(e.app)
+		now := NewEdit(h, m, func() {})
+		defer now.Close()
+		d.text.SetText("a pauta")
+		d.link.SetText("https://example.com/pauta")
+		d.save()
+		if got := strings.TrimSpace(now.DocText()); got != "veja a pauta hoje" {
+			t.Errorf("the message has %q", got)
 		}
 	})
 	for _, c := range []struct{ name, since, want string }{

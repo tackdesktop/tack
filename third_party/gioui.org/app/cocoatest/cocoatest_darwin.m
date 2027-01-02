@@ -731,3 +731,36 @@ static void runMain(void *h) {
 void cocoatest_on_main(uintptr_t h) {
 	dispatch_async_f(dispatch_get_main_queue(), (void *)h, runMain);
 }
+
+// Clack patch (CLACK_PATCHES.md §75): what a screen reader is told of a view.
+int cocoatest_access_read(uintptr_t viewRef, cocoatest_access *out, int limit) {
+	@autoreleasepool {
+		NSView *view = (__bridge NSView *)(void *)viewRef;
+		int n = 0;
+		for (NSAccessibilityElement *it in [view accessibilityChildren]) {
+			if (n == limit) {
+				break;
+			}
+			cocoatest_access *o = &out[n++];
+			memset(o, 0, sizeof(*o));
+			strlcpy(o->role, (it.accessibilityRole ?: @"").UTF8String, sizeof(o->role));
+			strlcpy(o->label, (it.accessibilityLabel ?: @"").UTF8String, sizeof(o->label));
+			id value = it.accessibilityValue;
+			strlcpy(o->value, ([value isKindOfClass:[NSString class]] ? (NSString *)value : @"").UTF8String, sizeof(o->value));
+			strlcpy(o->help, (it.accessibilityHelp ?: @"").UTF8String, sizeof(o->help));
+			NSRect screen = it.accessibilityFrame;
+			o->at = topLeft(view.window, [view.window convertRectFromScreen:screen]);
+			o->focused = it.accessibilityFocused;
+			o->enabled = it.accessibilityEnabled;
+		}
+		return n;
+	}
+}
+
+int cocoatest_access_press(uintptr_t viewRef, int i) {
+	@autoreleasepool {
+		NSView *view = (__bridge NSView *)(void *)viewRef;
+		NSArray *all = [view accessibilityChildren];
+		return i >= 0 && i < (int)all.count && [all[i] accessibilityPerformPress];
+	}
+}

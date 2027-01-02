@@ -17,6 +17,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -1479,6 +1480,10 @@ func actAlert(gtx layout.Context, th *theme.Theme, cl *Colors, x, y, w int, msg 
 // actCheckbox draws a 16px Slack checkbox at p.
 func actCheckbox(gtx layout.Context, cl *Colors, p image.Point, on bool) {
 	sz := dp(gtx, 16)
+	at(gtx, p, func(gtx layout.Context) layout.Dimensions {
+		aloud.Checked(gtx.Ops, image.Pt(sz, sz), on)
+		return layout.Dimensions{}
+	})
 	r := image.Rectangle{Min: p, Max: p.Add(image.Pt(sz, sz))}
 	rad := dp(gtx, 4)
 	if on {

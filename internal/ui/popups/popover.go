@@ -14,6 +14,7 @@ import (
 	gtext "gioui.org/text"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 
 	"github.com/some-du6e/clack/internal/i18n"
@@ -330,6 +331,7 @@ func HideTooltips() { theme.HideTooltips() }
 // draws via op.Defer, above everything.
 func Tooltip(gtx layout.Context, th *theme.Theme, st *TipState, hovered bool, sz image.Point, side Side, label, shortcut string) {
 	label = i18n.L(label)
+	aloud.Hint(gtx.Ops, sz, label)
 	tooltipWith(gtx, th, st, hovered, sz, side, func(gtx layout.Context) layout.Dimensions {
 		return tipBox(gtx, th, label, shortcut, st.MaxWidth)
 	})
@@ -346,6 +348,13 @@ type TipLine struct {
 // TooltipLines is Tooltip for content of several styled lines, the way
 // Slack's tooltips stack plain divs and TooltipSubtitles.
 func TooltipLines(gtx layout.Context, th *theme.Theme, st *TipState, hovered bool, sz image.Point, side Side, lines []TipLine) {
+	if aloud.On() {
+		var all []string
+		for _, l := range lines {
+			all = append(all, l.Text)
+		}
+		aloud.Hint(gtx.Ops, sz, strings.Join(all, "\n"))
+	}
 	tooltipWith(gtx, th, st, hovered, sz, side, func(gtx layout.Context) layout.Dimensions {
 		return tipLinesBox(gtx, th, lines, st.MaxWidth)
 	})

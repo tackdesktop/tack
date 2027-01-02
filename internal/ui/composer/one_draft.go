@@ -153,6 +153,11 @@ func (c *Composer) share() {
 // keeper is the field to change the draft in: this one, or when it was closed another that
 // is open, or else this one again, with what the conversation keeps.
 func (c *Composer) keeper() *Composer {
+	if c.closed && c.edit != nil {
+		if o := editing(c.api.a, c.edit.Channel, c.edit.TS); o != nil {
+			return o
+		}
+	}
 	if !c.closed || c.edit != nil || c.field != nil {
 		return c
 	}
@@ -184,5 +189,5 @@ func (c *Composer) kept() {
 	c.lastVer = c.ed.Version()
 	c.saveDraft()
 	c.touched = true
-	c.syncDraftSoon()
+	c.syncDraftNow() // not in a while: the workspace may go behind again first, and begin another
 }

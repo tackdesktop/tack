@@ -41,6 +41,7 @@ import (
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -860,6 +861,10 @@ func (s *srFacetSelect) row(gtx layout.Context, th *theme.Theme, cl *Colors, i, 
 // (#4d89f5 with a white check), both radius 3 at 14px.
 func srFacetCheckbox(gtx layout.Context, p image.Point, on bool) {
 	sz := dp(gtx, 13)
+	at(gtx, p, func(gtx layout.Context) layout.Dimensions {
+		aloud.Checked(gtx.Ops, image.Pt(sz, sz), on)
+		return layout.Dimensions{}
+	})
 	r := image.Rectangle{Min: p, Max: p.Add(image.Pt(sz, sz))}
 	rad := dp(gtx, 3)
 	if on {

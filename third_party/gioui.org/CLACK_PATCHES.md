@@ -3619,3 +3619,28 @@ ordered in at all, and is hidden as `Window.Hide` leaves one (§24).
 
 Checked by `packaging/ci/quiet-start.sh`, which opens the app both ways on a
 Mac of GitHub's.
+
+## 75. app: what is in a window, for a screen reader (macOS)
+
+`app/clack_access.go` (new: `Access`, `AccessChanged`, `ForceAccess`),
+`app/clack_access_macos.go` and `app/clack_access_macos.m` (new),
+`app/os_macos.m` (`GioView`'s `accessibilityChildren`,
+`accessibilityFocusedUIElement` and `accessibilityHitTest:`),
+`app/os_macos.go` (`newWindow`, `gio_onDestroy`), `app/window.go`
+(`processFrame`), `io/input/clack_semantic.go` (new: `Router.SemanticHit`),
+`app/cocoatest/` (`ReadAccess`, `PressAccess`). An addition: nothing is read
+while `Access` is nil or VoiceOver is off.
+
+Gio's semantic tree goes to Android only; on macOS a window was
+one view with nothing in it. After each frame, while VoiceOver is at work
+(`NSWorkspace.voiceOverEnabled`, followed), the program says what is in the
+window, and each thing is an `NSAccessibilityElement` under the view. It keeps
+its element from frame to frame (`accessIDs`), which is where the reader's
+cursor is. A press clicks the middle of it, through the same pointer events as
+the mouse's.
+
+`SemanticHit` is for what the tree doesn't say: how much of an area shows, and
+whether something drawn after it, as a dialog, takes its presses.
+
+Tests: `app/clack_access_test.go`; `internal/ui` (`TestTackReadAloud`, and
+`TestMacReadAloud` with `CLACK_MACOS_WINDOW_TESTS=1`).

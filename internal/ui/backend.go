@@ -905,6 +905,7 @@ func (b *backend) handle(a *App, ev core.Event) {
 			changed = b.setCount(ev.Channel, *ev.Count)
 		}
 		b.maybeNotify(a, ev)
+		b.readOut(a, ev)
 		a.noteForFiles(ev)
 	case "sent": // the viewer's own
 		a.noteForFiles(ev)

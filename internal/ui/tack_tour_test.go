@@ -19,6 +19,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -29,7 +30,9 @@ import (
 //
 //	TACK_TOUR=/tmp/tour TACK_TOUR_LANG=pt-BR go test ./internal/ui -run TestTackTour/pages
 //
-// TACK_TOUR_DARK=1 takes them in dark mode. The parts can run side by side.
+// TACK_TOUR_DARK=1 takes them in dark mode. TACK_TOUR_ALOUD=1 also writes what a
+// screen reader says of each, with the buttons that have no words. The parts can
+// run side by side.
 func TestTackTour(t *testing.T) {
 	dir := os.Getenv("TACK_TOUR")
 	if dir == "" {
@@ -70,6 +73,11 @@ func TestTackTour(t *testing.T) {
 			}
 			e, _, ids := tackWindow(t, lang, size, 1)
 			e.setDark(dark)
+			if os.Getenv("TACK_TOUR_ALOUD") != "" {
+				aloud.Set(true)
+				aloud.Nameless = true
+				defer func() { aloud.Set(false); aloud.Nameless = false }()
+			}
 			name := AppName
 			SetAppName("Tack")
 			i18n.SetBrand("Tack")
@@ -184,6 +192,23 @@ func (tr *tour) shot(name string, do func()) {
 	}
 	tr.e.settle(700 * time.Millisecond)
 	tr.e.shotTo(tr.t, tr.dir, name)
+	if aloud.On() {
+		var b strings.Builder
+		for _, it := range aloud.Read(&tr.e.r, tr.e.size) {
+			kind := [...]string{"text", "button", "field", "check", "choice"}[it.Kind]
+			if it.On {
+				kind += " on"
+			}
+			if it.Selected {
+				kind += " open"
+			}
+			if it.Name == "" {
+				kind = "NAMELESS " + kind
+			}
+			fmt.Fprintf(&b, "%s %v %q %q\n", kind, it.At, it.Name, it.Help)
+		}
+		_ = os.WriteFile(filepath.Join(tr.dir, "aloud-"+name+".txt"), []byte(b.String()), 0o644)
+	}
 }
 
 func (tr *tour) direct() (ch, user string) {

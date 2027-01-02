@@ -37,6 +37,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/expandable"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/chanent"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
@@ -2019,6 +2020,7 @@ func (v *Activity) selAllGroup(gtx C) D {
 			} else {
 				v.actCheck(gtx, 16, len(v.picked) > 0)
 			}
+			aloud.Stands(gtx.Ops, image.Pt(cb, cb), i18n.L("Select all"))
 			return D{Size: image.Pt(cw, sz.Y)}
 		})
 	}()
@@ -2035,6 +2037,7 @@ func (v *Activity) selAllGroup(gtx C) D {
 			cs := gtx.Dp(16)
 			defer op.Offset(image.Pt((bw-cs)/2-gtx.Dp(1), (sz.Y-cs)/2)).Push(gtx.Ops).Pop()
 			v.icon(gtx, "caret-down", 16, v.p.Sec)
+			aloud.Stands(gtx.Ops, image.Pt(cs, cs), i18n.L("More options"))
 			return D{Size: image.Pt(bw, sz.Y)}
 		})
 	}()
@@ -2730,6 +2733,12 @@ func (r *actRow) itemProps() slackc.Props {
 // className (the known StreamerMode classes, for CSS) and msg (the sender's
 // name and avatar, e.g. ShowRealUser).
 func (r *actRow) layoutItem(gtx C, p slackc.Props) D {
+	d := r.drawItem(gtx, p)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
+}
+
+func (r *actRow) drawItem(gtx C, p slackc.Props) D {
 	v, it := r.v, r.it
 	r.cur = &r.d
 	sel := v.selOK && v.selKey == r.key

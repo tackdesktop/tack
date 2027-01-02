@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.31
+
+**Screen readers**
+
+- VoiceOver reads Tack on the Mac. It found one empty window. Each message is read whole, with who wrote it, when, and the reactions by name; each button says what it does, also those that are only an icon; the message field says what is written in it. What a dialog covers isn't read. It is new, and was checked with what the Mac tells VoiceOver, not yet by somebody who uses it: tell us how it goes.
+
+**Workspaces**
+
+- A message of yours that you are changing is there when you come back to the workspace, also with many unread messages after it and one above it that failed. What you had written was lost.
+- A link that you put in a draft, or in a message you are changing, goes to the field that is on the screen after you have been in another workspace. In a message it went nowhere, and a draft could be in Slack twice.
+
 ## 0.9.30
 
 **Huddles**

@@ -14,6 +14,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 var (
@@ -54,7 +55,7 @@ func init() { richtext.Time24 = func() bool { return Get().Time24 } }
 // out text (jumbomoji, swatches, link underlines, inline media) does.
 // The locale counts too: a new catalog changes every label's width; and the day,
 // which turns "Tomorrow" into "Today".
-func Gen() uint32 { return gen.Load() + uint32(i18n.Gen()) + today() }
+func Gen() uint32 { return gen.Load() + uint32(i18n.Gen()) + today() + aloud.Gen() }
 
 // today numbers the days where the user is.
 func today() uint32 {

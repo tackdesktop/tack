@@ -14,6 +14,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -130,7 +131,9 @@ func (p *prefsModal) keywordsField(f *prefsForm) {
 		at(gtx, image.Pt(gtx.Dp(12), 0), image.Pt(f.w-gtx.Dp(24), bh), func(gtx layout.Context) layout.Dimensions {
 			return vcenter(gtx, bh, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return a.th.Editor(gtx, r.kw, 15, c.Fg, c.Link)
+				d := a.th.Editor(gtx, r.kw, 15, c.Fg, c.Link)
+				aloud.Say(gtx.Ops, d.Size, pt("Channel keywords"))
+				return d
 			})
 		})
 		return layout.Dimensions{Size: rr.Max}
@@ -369,6 +372,7 @@ func (p *prefsModal) skinTonePicker(f *prefsForm) {
 				}
 				theme.Border(gtx, r, gtx.Dp(6), max(1, gtx.Dp(1)), bc)
 			}, func(gtx layout.Context) layout.Dimensions {
+				aloud.Stands(gtx.Ops, image.Pt(h, h), l)
 				at(gtx, image.Pt((h-es)/2, (h-es)/2), image.Pt(es, es), func(gtx layout.Context) layout.Dimensions {
 					if url != "" {
 						if img, ok := a.images.Get(url, es); ok {

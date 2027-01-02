@@ -40,6 +40,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -875,6 +876,7 @@ func srSourceRow(th *theme.Theme, label, count string, sel bool) func(gtx layout
 		}
 		if sel {
 			at(gtx, image.Pt(dp(gtx, 6), (sz.Y-dp(gtx, 16))/2), func(gtx layout.Context) layout.Dimensions {
+				aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
 				return icon(gtx, "check", 16, fg)
 			})
 		}
@@ -1794,8 +1796,10 @@ func srOpenFile(h Host, f core.File) {
 // MessageListItem{result: {messages}} around SearchResult{…message}.
 func (v *SearchView) card(gtx layout.Context, th *theme.Theme, cl *Colors, i, w int) layout.Dimensions {
 	v.refreshCard(i)
-	return slackc.Component(gtx, "MessageListItem", srCardArgs{v: v, th: th, cl: cl, i: i, w: w},
+	d := slackc.Component(gtx, "MessageListItem", srCardArgs{v: v, th: th, cl: cl, i: i, w: w},
 		srCardArgs.listItemProps, srCardArgs.layoutListItem)
+	aloud.Row(gtx.Ops, d.Size)
+	return d
 }
 
 // srCardArgs carry a result card through its boundaries.
@@ -1984,6 +1988,9 @@ func (v *SearchView) cardNative(gtx layout.Context, th *theme.Theme, cl *Colors,
 	}
 	at(gtx, image.Pt(padL, padT+dp(gtx, 2)), func(gtx layout.Context) layout.Dimensions {
 		d := srAvatar(gtx, v.h, m, avURL, 36, rp)
+		if u, ok := v.h.Core().User(m.User); ok {
+			aloud.Stands(gtx.Ops, d.Size, u.Name)
+		}
 		c.avHov.LayoutBotFn(gtx, m.User, func() string { return srHoverBot(v.h, m, true) }, d.Size)
 		return d
 	})

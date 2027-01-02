@@ -3537,7 +3537,16 @@ func (s *listState) editAgain(h Host) {
 	}
 	whole := n.loaded && !n.loading && !n.refresh && !n.older && !n.newestMissing && n.err == nil && len(n.msgs) > 0
 	ts := composer.EditLeft(h.Core(), s.ch, thread, func(ts string) bool {
-		return whole && !has(ts) && (!n.hasMore || !s.thread && ts > n.msgs[0].m.TS)
+		if !whole || has(ts) {
+			return false
+		}
+		if !n.hasMore {
+			return true
+		}
+		// the list goes back to its first message from Slack: one that failed, or that only
+		// you see, stays above what wasn't read
+		i := slices.IndexFunc(n.msgs, func(e entry) bool { return !e.m.Pending && !e.m.Failed && !e.m.Ephemeral })
+		return !s.thread && i >= 0 && ts > n.msgs[i].m.TS
 	})
 	if ts != "" && ts != s.editBack && has(ts) {
 		s.editBack = ts // asked once: a plugin may take a while to say what it edits

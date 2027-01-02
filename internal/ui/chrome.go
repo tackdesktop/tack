@@ -22,6 +22,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -225,7 +226,9 @@ func (a *App) layoutTopNav(gtx layout.Context, width int) {
 			} else {
 				defer insNavButton.Inspect(1<<i).End(gtx, image.Pt(b, b)) // -back, -forward
 			}
-			return a.chromeButtonHover(gtx, org, btn, icon, 26, 20, col, 4, !disabled)
+			d := a.chromeButtonHover(gtx, org, btn, icon, 26, 20, col, 4, !disabled)
+			aloud.Hint(gtx.Ops, d.Size, i18n.L([...]string{"Back in history", "Forward in history", "History"}[i]))
+			return d
 		})
 		x -= b + gap
 	}
@@ -783,6 +786,7 @@ func (a *App) layoutRail(gtx layout.Context, top, height int) {
 	}
 	at(gtx, teamOrg, image.Pt(ws, ws), func(gtx layout.Context) layout.Dimensions {
 		return clickArea(gtx, teamBtn, nil, func(gtx layout.Context) layout.Dimensions {
+			aloud.Say(gtx.Ops, image.Pt(ws, ws), i18n.L("Workspaces"))
 			return a.teamIcon(gtx, ws)
 		})
 	})
@@ -852,6 +856,7 @@ func (a *App) layoutRail(gtx layout.Context, top, height int) {
 		at(gtx, org, image.Pt(gtx.Dp(52), th), func(gtx layout.Context) layout.Dimensions {
 			return clickArea(gtx, btn, nil, func(gtx layout.Context) layout.Dimensions {
 				sel := active == t.key
+				aloud.Current(gtx.Ops, image.Pt(gtx.Dp(52), th), sel)
 				tile := image.Rect(gtx.Dp(8), gtx.Dp(8), gtx.Dp(44), gtx.Dp(44))
 				defer insRailIcon.Inspect(0).EndAt(gtx, tile)
 				// .p-tab_rail__button__icon: hover, :active, --active and a
@@ -939,7 +944,9 @@ func (a *App) layoutRail(gtx layout.Context, top, height int) {
 		}
 		org := image.Pt(x0, by-lift)
 		at(gtx, org, image.Pt(cs, cs), func(gtx layout.Context) layout.Dimensions {
-			return a.createButton(gtx, org, cs)
+			d := a.createButton(gtx, org, cs)
+			aloud.Say(gtx.Ops, d.Size, i18n.L("Create new"))
+			return d
 		})
 		by += gtx.Dp(52)
 	}
@@ -957,6 +964,7 @@ func (a *App) layoutRail(gtx layout.Context, top, height int) {
 		return clickArea(gtx, a.clicks.get("rail.me"), nil, func(gtx layout.Context) layout.Dimensions {
 			defer op.Offset(image.Pt(0, lift)).Push(gtx.Ops).Pop()
 			a.avatar(gtx, a.selfAvatar(), a.selfName(), cs, gtx.Dp(8))
+			aloud.Say(gtx.Ops, image.Pt(cs, cs), a.selfName())
 			// presence ring: 20px circle at the bottom-right, chrome-colored ring.
 			pc := image.Pt(cs-gtx.Dp(4), cs-gtx.Dp(4))
 			theme.Circle(gtx, pc, gtx.Dp(14), c.ChromeB)

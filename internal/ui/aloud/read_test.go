@@ -1,0 +1,168 @@
+package aloud
+
+import (
+	"image"
+	"slices"
+	"testing"
+
+	"gioui.org/gesture"
+	"gioui.org/io/event"
+	"gioui.org/io/input"
+	"gioui.org/io/pointer"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+)
+
+var size = image.Pt(400, 300)
+
+// clicks are the buttons of the window being drawn.
+var clicks []*gesture.Click
+
+// window draws what f does and reads it.
+func window(t *testing.T, f func(*op.Ops)) []Item {
+	t.Helper()
+	Set(true)
+	t.Cleanup(func() { Set(false) })
+	var (
+		r   input.Router
+		ops op.Ops
+	)
+	clicks = nil
+	f(&ops)
+	for _, c := range clicks { // a button is what asks for clicks
+		for {
+			if _, ok := c.Update(r.Source()); !ok {
+				break
+			}
+		}
+	}
+	r.Frame(&ops)
+	return Read(&r, size)
+}
+
+func at(ops *op.Ops, x, y int, f func()) {
+	defer op.Offset(image.Pt(x, y)).Push(ops).Pop()
+	f()
+}
+
+func button(ops *op.Ops, w, h int, f func()) {
+	defer clip.Rect{Max: image.Pt(w, h)}.Push(ops).Pop()
+	c := new(gesture.Click)
+	c.Add(ops)
+	clicks = append(clicks, c)
+	if f != nil {
+		f()
+	}
+}
+
+// cover takes the clicks of an area and has no words, as the card of a menu does.
+func cover(ops *op.Ops, w, h int) {
+	defer clip.Rect{Max: image.Pt(w, h)}.Push(ops).Pop()
+	event.Op(ops, new(int))
+	pointer.CursorDefault.Add(ops)
+}
+
+func named(items []Item) (out []string) {
+	for _, it := range items {
+		out = append(out, it.Name)
+	}
+	return out
+}
+
+func TestRead(t *testing.T) {
+	word := func(ops *op.Ops, x, y, w int, s string) {
+		at(ops, x, y, func() { Say(ops, image.Pt(w, 18), s) })
+	}
+	for _, c := range []struct {
+		what string
+		draw func(*op.Ops)
+		want []string
+	}{
+		{"a button's words are in it or over it, its number last", func(ops *op.Ops) {
+			button(ops, 100, 30, func() { word(ops, 80, 4, 8, "2") })
+			word(ops, 10, 4, 50, "DMs")
+		}, []string{"DMs, 2"}},
+		{"what there is besides its name is after it", func(ops *op.Ops) {
+			button(ops, 100, 30, func() {
+				Also(ops, image.Pt(100, 30), "não lida")
+				word(ops, 10, 4, 50, "geral")
+			})
+		}, []string{"geral, não lida"}},
+		{"what it does names one without words", func(ops *op.Ops) {
+			button(ops, 30, 30, func() { Hint(ops, image.Pt(30, 30), "Fechar") })
+		}, []string{"Fechar"}},
+		{"its picture names one without that either", func(ops *op.Ops) {
+			button(ops, 30, 30, func() { Stands(ops, image.Pt(30, 30), "Ana") })
+			at(ops, 100, 0, func() {
+				button(ops, 90, 30, func() {
+					Stands(ops, image.Pt(20, 20), "Ana")
+					word(ops, 24, 4, 50, "Perfil")
+				})
+			})
+		}, []string{"Ana", "Perfil"}},
+		{"a sentence drawn word by word", func(ops *op.Ops) {
+			word(ops, 10, 10, 40, "Só")
+			word(ops, 54, 10, 40, "entre")
+			word(ops, 98, 10, 40, "nós")
+			word(ops, 200, 10, 40, "Hoje")
+		}, []string{"Só entre nós", "Hoje"}},
+		{"a row is one thing, and its buttons too", func(ops *op.Ops) {
+			at(ops, 0, 40, func() {
+				at(ops, 10, 4, func() { button(ops, 50, 18, func() { Say(ops, image.Pt(50, 18), "Ana") }) })
+				word(ops, 80, 4, 40, "9h30")
+				at(ops, 10, 24, func() { Prose(ops, image.Pt(300, 20), "Bom dia") })
+				Row(ops, image.Pt(400, 60))
+			})
+		}, []string{"Ana, 9h30, Bom dia", "Ana"}},
+		{"what a menu covers is not there", func(ops *op.Ops) {
+			word(ops, 20, 20, 60, "embaixo")
+			word(ops, 200, 20, 60, "ao lado")
+			at(ops, 10, 10, func() {
+				cover(ops, 120, 100)
+				button(ops, 120, 30, func() { word(ops, 10, 8, 60, "Copiar") })
+			})
+		}, []string{"ao lado", "Copiar"}},
+		{"what is scrolled away is not there", func(ops *op.Ops) {
+			defer clip.Rect{Max: image.Pt(200, 50)}.Push(ops).Pop()
+			word(ops, 0, 10, 60, "aqui")
+			word(ops, 0, 80, 60, "abaixo")
+		}, []string{"aqui"}},
+	} {
+		if got := named(window(t, c.draw)); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+	how := window(t, func(ops *op.Ops) {
+		for i, mark := range []func(){
+			func() { Checked(ops, image.Pt(10, 10), true) },
+			func() { Checked(ops, image.Pt(10, 10), false) },
+			func() { Chosen(ops, image.Pt(10, 10), true) },
+			func() { Current(ops, image.Pt(10, 10), true) },
+			func() { Current(ops, image.Pt(10, 10), false) },
+		} {
+			at(ops, 0, i*30, func() {
+				button(ops, 100, 30, func() {
+					mark()
+					word(ops, 20, 4, 50, string(rune('a'+i)))
+				})
+			})
+		}
+	})
+	for i, want := range []Item{{Name: "a", Kind: Check, On: true}, {Name: "b", Kind: Check}, {Name: "c", Kind: Choice, On: true}, {Name: "d", Kind: Button, Selected: true}, {Name: "e", Kind: Button}} {
+		want.At = image.Rect(0, i*30, 100, i*30+30)
+		if i >= len(how) || how[i] != want {
+			t.Errorf("how a button is: %+v, want %+v at %d", how, want, i)
+			break
+		}
+	}
+	Set(false)
+	var ops op.Ops
+	Say(&ops, size, "ninguém")
+	Hint(&ops, size, "ninguém")
+	Row(&ops, size)
+	var r input.Router
+	r.Frame(&ops)
+	if got := Read(&r, size); len(got) > 0 {
+		t.Errorf("with nobody to read it: %v", got)
+	}
+}

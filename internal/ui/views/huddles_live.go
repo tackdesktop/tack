@@ -17,6 +17,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/imgcache"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
@@ -955,6 +956,7 @@ func (v *Huddles) speedbumpBody(gtx C, body string, check *widget.Bool) D {
 // when on, a 1px otl-sec box when off.
 func (v *Huddles) checkbox(gtx C, on bool) D {
 	s := gtx.Dp(16)
+	aloud.Checked(gtx.Ops, image.Pt(s, s), on)
 	r := image.Rect(0, 0, s, s)
 	if on {
 		rrect(gtx, r, gtx.Dp(4), v.tok("dt_color-base-inv-hgl-1"))

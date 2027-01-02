@@ -20,6 +20,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -1060,6 +1061,11 @@ func (c *chrome) tooltip(gtx layout.Context, th *theme.Theme, st *chromeState, i
 		hov = false
 	}
 	label, keys := crInfo[id].tip, crInfo[id].keys
+	if id == crPara {
+		t := op.Offset(r.Min).Push(gtx.Ops)
+		aloud.Stands(gtx.Ops, r.Size(), i18n.L("Paragraph"))
+		t.Pop()
+	}
 	if id == crAa {
 		label = "Show formatting"
 		if st.ShowFormatting {
@@ -1550,6 +1556,14 @@ func (c *chrome) layoutSend(gtx layout.Context, p *crPal, st *chromeState) layou
 	if sched {
 		c.hit(gtx, crSchedule, rc, en)
 	}
+	if aloud.On() {
+		aloud.Stands(gtx.Ops, rs.Size(), draftsNS.T("Send now"))
+		if sched {
+			t := op.Offset(rc.Min).Push(gtx.Ops)
+			aloud.Stands(gtx.Ops, rc.Size(), draftsNS.T("Schedule for later"))
+			t.Pop()
+		}
+	}
 	if en { // disabled, the halves take no pointer (pointer-events: none)
 		// SendButton's tooltips: "Send now" with its key (Return, or
 		// CmdOrCtrl+Return under "Enter starts a new line") and "Schedule
@@ -1657,6 +1671,9 @@ func (c *chrome) layoutBroadcast(gtx layout.Context, th *theme.Theme, p *crPal, 
 
 // crCheckbox draws Chrome's default checkbox (radius 2).
 func crCheckbox(gtx layout.Context, r image.Rectangle, on, hov bool, p *crPal) {
+	t := op.Offset(r.Min).Push(gtx.Ops)
+	aloud.Checked(gtx.Ops, r.Size(), on)
+	t.Pop()
 	rad := gtx.Dp(2)
 	if on {
 		col := p.check

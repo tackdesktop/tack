@@ -54,6 +54,18 @@ func (c *Composer) goesOn() {
 	c.att, c.wAtt = l.files, l.files.Layout
 }
 
+// editing is the open field where a's message ts of ch is being changed.
+func editing(a *core.App, ch, ts string) *Composer {
+	edits.Lock()
+	defer edits.Unlock()
+	for _, p := range edits.open {
+		if c := p.Value(); c != nil && !c.done && !c.closed && c.api.a == a && c.edit.Channel == ch && c.edit.TS == ts {
+			return c
+		}
+	}
+	return nil
+}
+
 // leaveEdits keeps what a has of the messages being changed, as it goes behind.
 func leaveEdits(a *core.App) {
 	edits.Lock()

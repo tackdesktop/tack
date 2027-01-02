@@ -31,6 +31,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -2759,7 +2760,10 @@ func (dd *dirDropdown) menu(b *base, gtx C, btn image.Point, right bool) {
 						fg = rgb(0xffffff)
 					}
 					if i == dd.sel {
-						dirAt(gtx, image.Pt(gtx.Dp(4), (itemH-gtx.Dp(16))/2), func(gtx C) D { return b.icon(gtx, "check", 16, fg) })
+						dirAt(gtx, image.Pt(gtx.Dp(4), (itemH-gtx.Dp(16))/2), func(gtx C) D {
+							aloud.Current(gtx.Ops, image.Pt(gtx.Dp(16), gtx.Dp(16)), true)
+							return b.icon(gtx, "check", 16, fg)
+						})
 					}
 					dirAt(gtx, image.Pt(gtx.Dp(24), 0), func(gtx C) D {
 						gtx.Constraints = layout.Exact(image.Pt(w-gtx.Dp(48), itemH))
