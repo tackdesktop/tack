@@ -177,7 +177,7 @@
 "github.com/some-du6e/clack/internal/ui TestEscapeKeepsDirtyEditProfile": 1.95,
 "github.com/some-du6e/clack/internal/ui TestEscapeKeepsGuardedModal": 1.25,
 "github.com/some-du6e/clack/internal/ui TestEscapeOwners": 0.0,
-"github.com/some-du6e/clack/internal/ui TestEscapeWithThePumpUp": 1.94,
+"github.com/some-du6e/clack/internal/ui TestEscapeWhileAnActionRuns": 1.94,
 "github.com/some-du6e/clack/internal/ui TestEveryExecSetsWaitDelay": 0.52,
 "github.com/some-du6e/clack/internal/ui TestEvictedMembersComeBack": 17.71,
 "github.com/some-du6e/clack/internal/ui TestExitReason": 0.01,

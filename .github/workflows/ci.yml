@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, others]
+        part: [0, 1, 2, 3, 4, 5, others]
     steps:
       - uses: actions/checkout@v4
         with:

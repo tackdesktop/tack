@@ -758,11 +758,11 @@ func TestEscapeClosesPluginPopoverFirst(t *testing.T) {
 	e.until("Escape's conversations.mark with no popover open", 10*time.Second, func() bool { return e.fs.Marked(e.ch) == fakeLatest })
 }
 
-// While an async action is in flight its pump (an invisible overlay) is
-// in the shell's stack. It isn't a layer: Escape still closes the
-// popover, and with no layer open it marks the channel read (the pump
-// took every Escape and passed it on to no popup).
-func TestEscapeWithThePumpUp(t *testing.T) {
+// While an async action is in flight nothing of it is in the shell's
+// stack, where it took every Escape and passed it on to no popup: its
+// answer goes to the window by itself. Escape still closes the popover,
+// and with no layer open it marks the channel read.
+func TestEscapeWhileAnActionRuns(t *testing.T) {
 	e := newLayerEnv(t, "HelpButton")
 	root := e.rootOf("HelpButton")
 	e.fs.SetFault("saved.add", fakeslack.Fault{Delay: 12 * time.Second})
@@ -771,34 +771,24 @@ func TestEscapeWithThePumpUp(t *testing.T) {
 		t.Fatal("no messages in the channel")
 	}
 	popups.RunSaveAction(e.a, core.Message{Channel: e.ch, TS: tl.Msgs[len(tl.Msgs)-1].TS})
+	e.until("saved.add on its way", 10*time.Second, func() bool { return e.fs.CallCount("saved.add") > 0 })
 	e.settle(200 * time.Millisecond)
-	pump := func() bool {
-		for _, o := range e.a.overlays {
-			if invisible(o) && !o.Dismissed() {
-				return true
-			}
-		}
-		return false
-	}
-	if !pump() {
-		t.Fatal("no pump up while saved.add is in flight")
+	if n := len(e.a.overlays); n != 0 {
+		t.Fatalf("%d overlays up while saved.add is in flight", n)
 	}
 	e.deliver(root, popoverTree("HelpButton", `"Filter"`, false))
 	e.unread()
 	e.escape()
 	if !e.fb.called(onPopClose) {
-		t.Error("with the pump up, Escape didn't close the plugin's popover")
+		t.Error("with the action running, Escape didn't close the plugin's popover")
 	}
 	if e.fs.Marked(e.ch) == fakeLatest {
 		t.Fatal("Escape marked the channel read under the open popover")
 	}
 	e.deliver(root, `[{"t":"@","n":"HelpButton","k":1}]`)
-	if !pump() {
-		t.Fatal("the pump went before the test's last Escape")
-	}
 	e.unread()
 	e.escape()
-	e.until("Escape's conversations.mark with only the pump up", 5*time.Second, func() bool { return e.fs.Marked(e.ch) == fakeLatest })
+	e.until("Escape's conversations.mark with the action still running", 5*time.Second, func() bool { return e.fs.Marked(e.ch) == fakeLatest })
 }
 
 // A Popover a plugin draws inside the Edit profile modal (its
