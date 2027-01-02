@@ -27,6 +27,7 @@ import (
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/aloud"
+	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/theme/pixeltest"
@@ -337,6 +338,8 @@ func (m *monkey) does() {
 		e.a.Navigate(string(p))
 	case n < 98:
 		m.arrives()
+	case n < 99:
+		m.attaches()
 	default:
 		a, _ := m.point()
 		b, _ := m.point()
@@ -356,6 +359,37 @@ func (m *monkey) does() {
 	}
 	if m.rnd.IntN(3) == 0 {
 		m.frames(time.Duration(m.rnd.IntN(400)) * time.Millisecond)
+	}
+}
+
+// attaches puts a file or a table in the field of the conversation that is open, or in the
+// edit of a message there.
+func (m *monkey) attaches() {
+	var in *composer.Composer
+	for _, cv := range m.e.a.convos {
+		if b, ok := cv.comp.(composerBox); ok && cv == m.e.a.convos[m.e.a.router.Current().Channel()+"/"] {
+			in = b.Composer
+		}
+		if l, ok := cv.list.(interface{ EditComposer() *composer.Composer }); ok && l.EditComposer() != nil {
+			in = l.EditComposer()
+		}
+	}
+	if in == nil {
+		return
+	}
+	switch m.rnd.IntN(4) {
+	case 0:
+		m.did("attach a picture")
+		in.AttachFile("tela.png", sendSynthPNG(m.t, 120, 80))
+	case 1:
+		m.did("attach a video")
+		in.AttachFile("tela.mp4", []byte("a video"))
+	case 2:
+		m.did("paste a table")
+		in.PasteText("Serviço\tErros\npedidos\t12\nbusca\t0")
+	default:
+		m.did("attach a document")
+		in.AttachFile("plano.pdf", []byte("%PDF-1.4"))
 	}
 }
 
@@ -454,6 +488,19 @@ func (m *monkey) arrives() {
 	w := monkeyWords[m.rnd.IntN(len(monkeyWords))]
 	m.did("a message of %s in %s: %q", u, ch, w)
 	msg := slack.Message{User: u, Text: w}
+	switch m.rnd.IntN(8) {
+	case 0, 1: // one that can be edited, with files
+		msg.User = demo.SelfID
+		for i := range m.rnd.IntN(3) + 1 {
+			id := "F0MONKEY" + strconv.Itoa(m.step) + "N" + strconv.Itoa(i)
+			msg.Files = append(msg.Files, slack.File{ID: id, Name: id + ".pdf", Title: id + ".pdf", Mimetype: "application/pdf", Filetype: "pdf", PrettyType: "PDF", Mode: "hosted", URLPrivate: m.s.FS.URL + "x/" + id, Size: 2048})
+		}
+	case 2:
+		said, _ := json.Marshal(w)
+		cell := `{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":` + string(said) + `}]}]}`
+		row := `[` + strings.Repeat(cell+",", m.rnd.IntN(8)) + cell + `]`
+		msg.Blocks = json.RawMessage(`[{"type":"table","rows":[` + strings.Repeat(row+",", m.rnd.IntN(14)) + row + `]}]`)
+	}
 	if tl := svc.S.Timeline(ch); tl != nil && len(tl.Msgs) > 0 && strings.HasPrefix(ch, "C") && m.rnd.IntN(2) == 0 {
 		msg.ThreadTS = tl.Msgs[m.rnd.IntN(len(tl.Msgs))].TS
 	}
