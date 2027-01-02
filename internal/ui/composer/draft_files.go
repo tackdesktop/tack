@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"cmp"
 	"context"
 	"sync"
 	"time"
@@ -278,6 +279,9 @@ func (c *Composer) applyServerDraft(d core.Draft) {
 	if c.serverDraftID() == "" {
 		c.setServerDraftID(d.ID)
 	}
+	if q := cmp.Or(answersOf(d), answered(d.ID)); q != nil {
+		c.one.quote = q
+	}
 	c.att.restoreFiles(d.FileInfo)
 	if gs := gifsFromDraft(d.Attachments); len(gs) > 0 {
 		c.att.mu.Lock()
@@ -295,12 +299,13 @@ func (c *Composer) applyServerDraft(d core.Draft) {
 	c.h.Invalidate()
 }
 
-// draftDoc is a draft's text, without its table.
+// draftDoc is a draft's text, without its table and what it answers.
 func draftDoc(d core.Draft, table *draftTable) *Doc {
-	doc := DocFromRichtext(d.Doc.Blocks)
-	if (doc == nil || doc.Len() == 0) && d.Text != "" && table == nil {
+	said, text := d.Words()
+	doc := DocFromRichtext(said.Blocks)
+	if (doc == nil || doc.Len() == 0) && text != "" && table == nil {
 		doc = NewDoc()
-		doc.Insert(0, d.Text, Attr{})
+		doc.Insert(0, text, Attr{})
 	}
 	return doc
 }

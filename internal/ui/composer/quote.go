@@ -55,6 +55,15 @@ func (c *Composer) Quote(m core.Message) {
 	c.h.Invalidate()
 }
 
+// answersOf is the message a draft answers, nil for none.
+func answersOf(d core.Draft) *quoting {
+	ts, who, text := slack.Quoted(d.Blocks)
+	if ts == "" {
+		return nil
+	}
+	return &quoting{ts: ts, who: who, text: text}
+}
+
 // takeQuote is the quote for the message being sent, which leaves the bar.
 func (c *Composer) takeQuote() json.RawMessage {
 	q := c.one.quote

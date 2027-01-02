@@ -51,3 +51,29 @@ func CutQuote(blocks json.RawMessage) (ts string, rest json.RawMessage) {
 	rest, _ = json.Marshal(bs[1:])
 	return ts, rest
 }
+
+// Quoted is the message that a message's blocks begin with the quote of, "" for none, who
+// wrote it and what it said (QuoteBlock).
+func Quoted(blocks json.RawMessage) (ts, who, text string) {
+	if ts, _ = CutQuote(blocks); ts == "" {
+		return "", "", ""
+	}
+	var bs []struct {
+		Elements []struct {
+			Elements []struct {
+				Text string `json:"text"`
+			} `json:"elements"`
+		} `json:"elements"`
+	}
+	_ = json.Unmarshal(blocks, &bs)
+	if len(bs) > 0 && len(bs[0].Elements) > 0 {
+		for i, e := range bs[0].Elements[0].Elements {
+			if i == 0 {
+				who = e.Text
+			} else {
+				text += e.Text
+			}
+		}
+	}
+	return ts, who, strings.TrimPrefix(text, "\n")
+}

@@ -214,6 +214,7 @@ func takeSlot(h Host, live *Composer, ch, ts string, d core.Draft) {
 		return
 	}
 	live.one.gen = gen
+	live.one.quote = answersOf(d)
 	if doc == nil {
 		doc = NewDoc()
 	}

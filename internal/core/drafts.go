@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,6 +53,10 @@ func (a *App) draftOf(d *draftRaw) Draft {
 		Attachments: d.Attachments}
 	v.Doc = richtext.FromMessage(a.S, &slack.Message{Blocks: d.Blocks})
 	v.Text = richtext.PlainText(v.Doc)
+	if answers, rest := slack.CutQuote(d.Blocks); answers != "" {
+		said := richtext.FromMessage(a.S, &slack.Message{Blocks: rest})
+		v.said = &said
+	}
 	if len(d.Destinations) > 0 {
 		dst := d.Destinations[0]
 		v.Channel, v.Users, v.ThreadTS, v.Broadcast = dst.ChannelID, dst.UserIDs, dst.ThreadTS, dst.Broadcast
@@ -82,6 +87,15 @@ func (a *App) draftOf(d *draftRaw) Draft {
 	return v
 }
 
+// Words is what a draft says, as Doc and Text have it, without the quote of the message it
+// answers: what there is to change in it.
+func (d *Draft) Words() (richtext.Doc, string) {
+	if d.said == nil {
+		return d.Doc, d.Text
+	}
+	return *d.said, richtext.PlainText(*d.said)
+}
+
 // ---- the viewer's drafts, as last seen (memory only) ----
 
 // draftCache mirrors the server drafts: filled by Drafts (drafts.list),
@@ -91,6 +105,9 @@ func (a *App) draftOf(d *draftRaw) Draft {
 type draftCache struct {
 	byID map[string]Draft
 	gen  uint64
+	// gone are the ones that were sent or deleted: a list that was asked before, or that
+	// Slack is late with, doesn't bring one back
+	gone map[string]bool
 	// sidebar is sidebarDrafts' conversations when they last changed,
 	// sorted and joined: the sections are rebuilt when they move
 	sidebar string
@@ -158,6 +175,10 @@ func (a *App) putDraft(d Draft) {
 		return
 	}
 	a.mu.Lock()
+	if a.drafts.gone[d.ID] {
+		a.mu.Unlock()
+		return
+	}
 	if a.drafts.byID == nil {
 		a.drafts.byID = map[string]Draft{}
 	}
@@ -191,8 +212,11 @@ func mergeFileInfo(cur, old []DraftFile) []DraftFile {
 }
 
 func (a *App) dropDraft(id string) {
-	DraftLeft(a, id)
 	a.mu.Lock()
+	if a.drafts.gone == nil {
+		a.drafts.gone = map[string]bool{}
+	}
+	a.drafts.gone[id] = true
 	moved := false
 	if _, ok := a.drafts.byID[id]; ok {
 		delete(a.drafts.byID, id)
@@ -200,6 +224,7 @@ func (a *App) dropDraft(id string) {
 		moved = a.sidebarDraftsMovedLocked()
 	}
 	a.mu.Unlock()
+	DraftLeft(a, id) // after: its field is free to take another, and this isn't one
 	a.sidebarDraftsMoved(moved)
 }
 
@@ -330,6 +355,12 @@ func (a *App) Drafts(ctx context.Context) ([]Draft, error) {
 		byID[v.ID] = v
 	}
 	a.mu.Lock()
+	out = slices.DeleteFunc(out, func(d Draft) bool { return a.drafts.gone[d.ID] })
+	for id := range byID {
+		if a.drafts.gone[id] {
+			delete(byID, id)
+		}
+	}
 	if a.drafts.gen != startGen {
 		// Preserve concurrent local SaveDraft mutations that landed while drafts.list was in flight.
 		for id, local := range a.drafts.byID {

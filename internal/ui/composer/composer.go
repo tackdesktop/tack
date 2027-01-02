@@ -305,12 +305,12 @@ func New(h Host, channelID, threadTS string) *Composer {
 	c.init()
 	if d := loadDraft(channelID, threadTS); d != nil {
 		c.ed.SetDoc(d)
-		if c.serverDraftID() != "" {
-			c.dsync.synced = c.ed.Version() // the field that was closed saved it
-		}
 	}
 	c.lastVer = c.ed.Version()
 	c.join()
+	if saves, _ := draftKeyBusy(c.key()); saves > 0 || c.serverDraftID() != "" || len(c.others()) > 0 {
+		c.dsync.synced = c.lastVer // the field that was closed saved it, or the one that is open does
+	}
 	if _, dirty := draftKeyBusy(c.key()); dirty {
 		c.dsync.synced = unsyncedVer
 		c.syncDraftSoon() // the text an earlier composer couldn't save

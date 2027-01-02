@@ -864,6 +864,7 @@ type SavedUpdate struct {
 // Draft is a server-side draft (synced across clients). DateScheduled > 0
 // makes it a scheduled message.
 type Draft struct {
+	said                  *richtext.Doc // Doc without the quote it begins with, nil when it has none (Words)
 	ID, Channel, ThreadTS string
 	ClientMsgID           string
 	Users                 []string // DM / group DM destination without a channel yet

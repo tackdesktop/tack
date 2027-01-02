@@ -2,6 +2,7 @@ package composer
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/slack"
 )
 
 // fieldWith is an open field of e's conversation with text, which Slack has in draft id.
@@ -205,5 +207,161 @@ func TestFieldOfADeadDraft(t *testing.T) {
 	e.until(t, "it was never saved", c, func() bool { return attachedDraftID(c.key()) != id && attachedDraftID(c.key()) != "" })
 	if got := c.DocText(); got != "segue o contrato" {
 		t.Errorf("the field has %q", got)
+	}
+}
+
+// A message that was scheduled as an answer isn't anymore, and is in the field: what it
+// answers is over the box, and not among its words.
+func TestFieldTakesAnAnswer(t *testing.T) {
+	soonDrafts(t)
+	e := newRefusals(t)
+	blocks := slack.WithQuote(slack.QuoteBlock("1700000000.000100", "Ana", "quando sobe?\nhoje?"),
+		json.RawMessage(`[{"type":"rich_text","elements":[{"type":"rich_text_section","elements":[{"type":"text","text":"amanhã"}]}]}]`))
+	d, err := e.app.SaveDraft(context.Background(), core.DraftOpts{Channel: e.ch, Blocks: blocks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(e.h, e.ch, "")
+	defer c.Close()
+	e.until(t, "the field never took it", c, func() bool { return c.DocText() != "" })
+	if got := c.DocText(); got != "amanhã" {
+		t.Errorf("the field has %q", got)
+	}
+	if q := c.one.quote; q == nil || *q != (quoting{ts: "1700000000.000100", who: "Ana", text: "quando sobe?\nhoje?"}) {
+		t.Errorf("it answers %+v", q)
+	}
+	if got := attachedDraftID(c.key()); got != d.ID {
+		t.Errorf("it is attached to %q, not to %q", got, d.ID)
+	}
+	sent := make(chan json.RawMessage, 1)
+	e.fs.SetHook(func(method string, f url.Values) (any, bool) {
+		if method == "chat.postMessage" {
+			sent <- json.RawMessage(f.Get("blocks"))
+		}
+		return nil, false
+	})
+	defer e.fs.SetHook(nil)
+	c.submit()
+	var went json.RawMessage
+	e.until(t, "it never went", c, func() bool {
+		select {
+		case went = <-sent:
+			return true
+		default:
+			return false
+		}
+	})
+	if of, rest := slack.CutQuote(went); of != "1700000000.000100" || slack.Said("", rest) != "amanhã" {
+		t.Errorf("what goes is %s", went)
+	}
+}
+
+// A list of the drafts that was asked before one was sent, or deleted, and is answered after:
+// that one isn't in the field again, nor in a list.
+func TestFieldAndALateList(t *testing.T) {
+	soonDrafts(t)
+	e := newRefusals(t)
+	c, id := e.fieldWith(t, "segue o contrato")
+	asked, answer := make(chan bool), make(chan bool)
+	e.fs.SetHook(func(method string, f url.Values) (any, bool) {
+		if method != "drafts.list" {
+			return nil, false
+		}
+		was := e.fs.Handle(method, f)
+		asked <- true
+		<-answer
+		return was, true
+	})
+	listed := make(chan []core.Draft)
+	go func() {
+		ds, _ := e.app.Drafts(context.Background())
+		listed <- ds
+	}()
+	<-asked
+	e.fs.SetHook(nil)
+	back := LetGo(e.h, id)
+	if err := e.app.DeleteDraft(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	back()
+	close(answer)
+	if ds := <-listed; len(ds) != 0 {
+		t.Errorf("the list has %d", len(ds))
+	}
+	e.turn(c, 200*time.Millisecond)
+	if got := c.DocText(); got != "" || attachedDraftID(c.key()) != "" {
+		t.Errorf("the field has %q, of %q", got, attachedDraftID(c.key()))
+	}
+}
+
+// One is deleted on another device, and the window draws as the field hears of it.
+func TestFieldDrawnAsItLetsGo(t *testing.T) {
+	soonDrafts(t)
+	e := newRefusals(t)
+	c, id := e.fieldWith(t, "segue o contrato")
+	was := core.DraftLeft
+	defer func() { core.DraftLeft = was }()
+	core.DraftLeft = func(a *core.App, id string) {
+		was(a, id)
+		e.frame(c)
+	}
+	if err := e.app.DeleteDraft(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	e.turn(c, 200*time.Millisecond)
+	if got := c.DocText(); got != "" {
+		t.Errorf("the field has %q", got)
+	}
+}
+
+// The conversation is open twice, the second time before what was written in the first is
+// saved: both let go of it.
+func TestTwoFieldsLetGo(t *testing.T) {
+	soonDrafts(t)
+	draftSyncDelay = 300 * time.Millisecond
+	e := newRefusals(t)
+	a := New(e.h, e.ch, "")
+	defer a.Close()
+	e.frame(a)
+	a.ed.InsertText("segue o contrato")
+	e.turn(a, 50*time.Millisecond)
+	b := New(e.h, e.ch, "")
+	defer b.Close()
+	e.frame(b)
+	e.saved(t, a)
+	id := attachedDraftID(a.key())
+	back := LetGo(e.h, id)
+	if _, err := e.app.RescheduleMessage(context.Background(), id, time.Now().Add(time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	back()
+	e.turn(a, 100*time.Millisecond)
+	e.turn(b, 100*time.Millisecond)
+	if a.DocText() != "" || b.DocText() != "" {
+		t.Errorf("they have %q and %q", a.DocText(), b.DocText())
+	}
+	b.ed.InsertText("outra")
+	e.turn(b, 50*time.Millisecond)
+	e.saved(t, b)
+	if n := len(e.fs.LiveDrafts()); n != 2 {
+		t.Errorf("there are %d drafts", n)
+	}
+}
+
+// An answer that the page couldn't schedule is an answer still.
+func TestFieldTakesItsAnswerBack(t *testing.T) {
+	soonDrafts(t)
+	e := newRefusals(t)
+	c, id := e.fieldWith(t, "amanhã")
+	c.Quote(core.Message{TS: "1700000000.000100", Username: "Ana", Text: "quando sobe?"})
+	back := LetGo(e.h, id)
+	e.turn(c, 50*time.Millisecond)
+	if c.DocText() != "" || c.one.quote != nil {
+		t.Fatalf("it has %q, answering %v", c.DocText(), c.one.quote)
+	}
+	back()
+	e.until(t, "the field never took it back", c, func() bool { return c.DocText() == "amanhã" })
+	if q := c.one.quote; q == nil || q.ts != "1700000000.000100" {
+		t.Errorf("it answers %+v", q)
 	}
 }

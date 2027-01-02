@@ -741,10 +741,11 @@ func (d *Drafts) startEdit(dr *core.Draft) {
 	}
 	d.closeEdit()
 	d.closeSched()
-	doc := composer.DocFromRichtext(dr.Doc.Blocks)
+	said, text := dr.Words() // what it answers stays as it is (slack.WithText)
+	doc := composer.DocFromRichtext(said.Blocks)
 	if doc == nil || doc.Len() == 0 {
 		doc = composer.NewDoc()
-		if t := strings.TrimSpace(dr.Text); t != "" && !draftHasMore(dr) { // else they are its table's
+		if t := strings.TrimSpace(text); t != "" && !draftHasMore(dr) { // else they are its table's
 			doc.Insert(0, t, composer.Attr{})
 		}
 	}
