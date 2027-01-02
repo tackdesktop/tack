@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"gioui.org/gesture"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -65,13 +66,17 @@ type sectionNav struct {
 	rounds                 int // Tabs in a row that went round the section
 	told                   bool
 	order                  []event.Tag
+	// what the main pane and those beside it are laid out in (tabstops.Mark)
+	inPrimary, inSecondary, inSplit paneMark
 }
+
+// paneMark is a tag for a pane.
+type paneMark struct{ _ byte }
 
 // tabStop is somewhere Tab gets to.
 type tabStop struct {
 	tag event.Tag
 	sec string
-	mid image.Point
 }
 
 // stepSection is F6.
@@ -98,24 +103,53 @@ func (a *App) sectionOf(gtx layout.Context, t event.Tag, r image.Rectangle) stri
 	p := r.Min.Add(r.Max).Div(2)
 	sz := gtx.Constraints.Max
 	switch {
+	case gtx.Source.Within(t, &a.nav.inSecondary):
+		return secSecondary
+	case gtx.Source.Within(t, &a.nav.inSplit):
+		return secSplit
 	case p.Y < gtx.Dp(theme.TopNavH):
 		return secTop
 	case p.Y >= sz.Y-a.calling().DockHeight(gtx):
 		return secDock
-	case p.X < gtx.Dp(theme.RailW):
+	case a.bbmOn() && p.Y >= a.primaryOrigin.Y: // it has no rail, and one container
+		return secPrimary
+	case !a.bbmOn() && p.X < gtx.Dp(theme.RailW):
 		return secRail
 	case p.Y < a.primaryOrigin.Y:
 		return secBanner
-	case a.bbmOn():
-		return secPrimary
 	case p.X < a.primaryOrigin.X:
 		return secSidebar
-	case p.In(a.split.col):
-		return secSplit
-	case a.secondary.open() && p.X >= a.secondaryOrigin.X && p.Y >= a.secondaryOrigin.Y:
-		return secSecondary
+	}
+	for _, rz := range []event.Tag{&a.sbWide.rz.drag, &a.sbXWide.rz.drag} {
+		if edge, _, ok := gtx.Source.AreaBounds(rz); ok && p.X < edge.Max.X {
+			return secSidebar // the list of a page that has its own (DMs, Activity)
+		}
 	}
 	return secPrimary
+}
+
+// covered reports whether t, drawn in at, isn't there to be seen in a narrow window: it
+// is under the pane at the side, which takes the conversation's place, or in a pane that
+// has no room.
+func (a *App) covered(gtx layout.Context, t event.Tag, at image.Rectangle) bool {
+	src := gtx.Source
+	of := func(mark *paneMark) (in, room bool, shown image.Rectangle) {
+		_, shown, _ = src.AreaBounds(mark)
+		return src.Within(t, mark), shown.Dx() >= gtx.Dp(16), shown
+	}
+	if _, edge := t.(*gesture.Drag); edge {
+		_, shown, _ := src.AreaBounds(t)
+		return shown.Empty()
+	}
+	in, room, pane := of(&a.nav.inSecondary)
+	if in {
+		return !room
+	}
+	if in, room, _ := of(&a.nav.inPrimary); in && !room {
+		return true
+	}
+	pane.Min.X -= gtx.Dp(2) // its border
+	return room && !at.Empty() && at.In(pane)
 }
 
 // tabStops are where Tab gets to, in order: as they were drawn, a bar at once and
@@ -125,29 +159,43 @@ func (a *App) tabStops(gtx layout.Context) []tabStop {
 	src := gtx.Source
 	n.order = src.AppendFocusOrder(n.order[:0])
 	focus := src.FocusTag()
-	var at image.Point // its middle
-	if full, _, ok := src.AreaBounds(focus); ok {
-		at = full.Min.Add(full.Max).Div(2)
-	}
 	can := func(t event.Tag) bool { return slices.Contains(n.order, t) }
 	type listAt struct {
-		tag     event.Tag
-		all, in image.Rectangle
+		tabstops.List
+		at     image.Point
+		h      int
+		active image.Rectangle
 	}
-	var lists []listAt
+	// rowOf is the row of l that has t, and none for what the rows don't have
+	rowOf := func(l *listAt, t event.Tag) (r image.Rectangle, ok bool) {
+		if l.Tag == t || !slices.ContainsFunc(l.In, func(in event.Tag) bool { return src.Within(t, in) }) {
+			return r, false
+		}
+		if l.At == nil {
+			return r, true
+		}
+		full, _, ok := src.AreaBounds(t)
+		mid := full.Min.Add(full.Max).Div(2).Sub(l.at)
+		if r = l.At(mid.Y); ok && mid.In(r) {
+			return r.Add(l.at), true
+		}
+		// out of view it is a row's all the same, which the list has no place for
+		return image.Rectangle{}, mid.Y < 0 || mid.Y >= l.h
+	}
+	var lists []*listAt
 	for _, l := range tabstops.Lists() {
 		if full, _, ok := src.AreaBounds(l.Tag); ok && !full.Empty() {
-			la := listAt{tag: l.Tag, all: full}
-			switch { // of no row, while the focus isn't in one
-			case focus == l.Tag:
-				la.in = l.Row.Add(full.Min)
-			case l.At != nil && at.In(full):
-				la.in = l.At(at.Y - full.Min.Y).Add(full.Min)
+			la := &listAt{List: l, at: full.Min, h: full.Dy()}
+			if focus == l.Tag {
+				la.active = l.Row.Add(la.at)
+			} else if focus != nil { // of no row, while the focus isn't in one
+				la.active, _ = rowOf(la, focus)
 			}
 			lists = append(lists, la)
 		}
 	}
 	var out []tabStop
+	rows := map[event.Tag]*listAt{} // the lists of what is an active row's
 	var done []*tabstops.Bar
 next:
 	for _, t := range n.order {
@@ -168,13 +216,19 @@ next:
 		if !ok || full.Empty() {
 			continue
 		}
-		mid := full.Min.Add(full.Max).Div(2)
 		for _, l := range lists {
-			if l.tag != t && (mid.In(l.all) || shown.Empty() && mid.X >= l.all.Min.X && mid.X < l.all.Max.X) && !mid.In(l.in) {
-				continue next
+			if r, ok := rowOf(l, t); ok {
+				if r.Empty() || r != l.active {
+					continue next
+				}
+				rows[t] = l
 			}
 		}
-		s := tabStop{t, a.sectionOf(gtx, t, onScreen(gtx, full, shown)), mid}
+		at := onScreen(gtx, full, shown)
+		if a.covered(gtx, t, at) {
+			continue
+		}
+		s := tabStop{t, a.sectionOf(gtx, t, at)}
 		if b != nil && b.Before != nil {
 			if i := slices.IndexFunc(out, func(o tabStop) bool { return o.tag == b.Before }); i >= 0 {
 				out = slices.Insert(out, i, s)
@@ -184,8 +238,8 @@ next:
 		out = append(out, s)
 	}
 	for _, l := range lists { // some have theirs drawn over the rows: first the list, then its row
-		at := slices.IndexFunc(out, func(s tabStop) bool { return s.tag == l.tag })
-		row := slices.IndexFunc(out, func(s tabStop) bool { return s.tag != l.tag && s.mid.In(l.in) })
+		at := slices.IndexFunc(out, func(s tabStop) bool { return s.tag == l.Tag })
+		row := slices.IndexFunc(out, func(s tabStop) bool { return rows[s.tag] == l })
 		if row >= 0 && at > row {
 			s := out[at]
 			out = slices.Insert(slices.Delete(out, at, at+1), row, s)
@@ -209,8 +263,15 @@ func (a *App) navKeys(gtx layout.Context) {
 	n := &a.nav
 	focus := gtx.Source.FocusTag()
 	if slackc.ModalOpen() || a.intro != nil || a.overlayOpen() {
-		n.want, n.seen, n.rounds = 0, focus, 0
+		n.want, n.seen, n.rounds = 0, nil, 0 // what it has isn't kept: it goes with it
 		return
+	}
+	defer func() { // nor is what the keys went through
+		clear(n.order)
+		n.order = n.order[:0]
+	}()
+	if focus == nil {
+		n.seen = nil
 	}
 	bar := tabstops.BarOf(focus)
 	if focus != nil && (focus != n.seen || bar != nil) {
@@ -270,7 +331,9 @@ func (a *App) navKeys(gtx layout.Context) {
 // giveFocus has t take the focus, and come into view.
 func (a *App) giveFocus(gtx layout.Context, t event.Tag) {
 	gtx.Execute(key.FocusCmd{Tag: t})
-	gtx.Source.RevealFocus(image.Rectangle{Max: gtx.Constraints.Max})
+	if !tabstops.ShowTail(func(in event.Tag) bool { return gtx.Source.Within(t, in) }) {
+		gtx.Source.RevealFocus(image.Rectangle{Max: gtx.Constraints.Max})
+	}
 	a.Invalidate()
 }
 
@@ -364,7 +427,7 @@ func (a *App) goToSection(gtx layout.Context, by int) {
 // sectionStart is where sec takes the focus.
 func (a *App) sectionStart(gtx layout.Context, stops []tabStop, sec string) event.Tag {
 	if t := a.nav.last[sec]; t != nil && slices.Contains(a.nav.order, t) {
-		if full, shown, ok := gtx.Source.AreaBounds(t); ok && !shown.Empty() && a.sectionOf(gtx, t, shown) == sec && !full.Empty() {
+		if full, shown, ok := gtx.Source.AreaBounds(t); ok && !shown.Empty() && a.sectionOf(gtx, t, shown) == sec && !full.Empty() && !a.covered(gtx, t, shown) {
 			return t
 		}
 	}
@@ -373,7 +436,7 @@ func (a *App) sectionStart(gtx layout.Context, stops []tabStop, sec string) even
 		if s.sec != sec {
 			continue
 		}
-		if first == nil {
+		if first == nil || sec == secSidebar && slices.ContainsFunc(tabstops.Lists(), func(l tabstops.List) bool { return l.Tag == s.tag }) {
 			first = s.tag
 		}
 		switch s.tag.(type) {

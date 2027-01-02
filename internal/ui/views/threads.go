@@ -980,7 +980,7 @@ func (v *Threads) body(gtx C) D {
 		v.sizes[i] = d.Size.Y
 		return v.kb.elem(i, d)
 	})
-	v.kb.area(gtx, image.Rectangle{Max: d.Size})
+	v.kb.area(gtx, image.Rectangle{Max: d.Size}, &v.list)
 	v.kb.after()
 	if p := v.list.Position; v.mounting && p.First == 0 {
 		// the "global-loading" row (threads_order.go), in the list

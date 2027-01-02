@@ -351,7 +351,7 @@ func (a *App) sbListEvents(gtx layout.Context) {
 			}
 		}
 	}
-	tabstops.AddList(&a.sidebar.kb.tag, image.Rectangle{}, nil) // its rows are the arrows'
+	tabstops.AddList(&a.sidebar.kb.tag, image.Rectangle{}, nil, &a.sidebar.kb.tag) // its rows are the arrows'
 	filters := a.sbFilters()
 	for {
 		ev, ok := gtx.Event(filters...)

@@ -10,6 +10,9 @@ import (
 	"slices"
 
 	"gioui.org/io/event"
+	"gioui.org/io/pointer"
+	"gioui.org/op"
+	"gioui.org/op/clip"
 )
 
 // Bar is a row or a column of buttons. Its owner keeps it between frames.
@@ -91,23 +94,61 @@ type List struct {
 	// Row is the active row, or the one that is to be when the list takes the
 	// focus, from the list's corner; empty: none.
 	Row image.Rectangle
-	// At is the row y is in, for what of it has the focus; nil: no row has
-	// anything Tab goes to.
+	// At is the row y is in, or the one under it; nil: no row has anything Tab goes to.
 	At func(y int) image.Rectangle
+	// In are the areas what the rows have is in (Mark). What is drawn over them, or in
+	// them in no row, is in Tab's way like anything else.
+	In []event.Tag
+}
+
+// tail is what is laid out as a list's last row by someone else.
+type tail struct {
+	tag  event.Tag
+	show func()
 }
 
 var (
 	bars  []*Bar
 	lists []List
 	skips []event.Tag
+	tails []tail
 	open  bool // the window lays out (Reset, Done)
 )
 
 // AddList says where a list is.
-func AddList(t event.Tag, row image.Rectangle, at func(y int) image.Rectangle) {
+func AddList(t event.Tag, row image.Rectangle, at func(y int) image.Rectangle, in ...event.Tag) {
 	if open {
-		lists = append(lists, List{t, row, at})
+		lists = append(lists, List{t, row, at, in})
 	}
+}
+
+// Mark has what is laid out in r until the area is popped be in t (List.In, AddTail,
+// input.Source.Within). Presses go through it.
+func Mark(ops *op.Ops, r image.Rectangle, t event.Tag) clip.Stack {
+	area := clip.Rect(r).Push(ops)
+	pass := pointer.PassOp{}.Push(ops)
+	event.Op(ops, t)
+	pass.Pop()
+	return area
+}
+
+// AddTail says that what is in t (Mark) is a list's last row, which show brings into
+// view: it may be far from where the list is.
+func AddTail(t event.Tag, show func()) {
+	if open {
+		tails = append(tails, tail{t, show})
+	}
+}
+
+// ShowTail brings into view the last row that in reports, and false when there is none.
+func ShowTail(in func(event.Tag) bool) bool {
+	for _, t := range tails {
+		if in(t.tag) {
+			t.show()
+			return true
+		}
+	}
+	return false
 }
 
 // Skip leaves t out: it takes the focus from a press, and isn't somewhere to
@@ -128,7 +169,8 @@ func Reset() {
 	clear(bars)
 	clear(lists)
 	clear(skips)
-	bars, lists, skips = bars[:0], lists[:0], skips[:0]
+	clear(tails)
+	bars, lists, skips, tails = bars[:0], lists[:0], skips[:0], tails[:0]
 }
 
 // Done ends the frame. What it had can be read until the next one.

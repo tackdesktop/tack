@@ -580,8 +580,8 @@ func (k *vkList) at(y int) string {
 
 // area registers the list's tag over r, above the rows (presses pass
 // through to them), so a press focuses the list; call after the list's
-// layout.
-func (k *vkList) area(gtx C, r image.Rectangle) {
+// layout (scrollList's, of rows).
+func (k *vkList) area(gtx C, r image.Rectangle, rows *widget.List) {
 	defer clip.Rect(r).Push(gtx.Ops).Pop()
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, k)
@@ -592,7 +592,7 @@ func (k *vkList) area(gtx C, r image.Rectangle) {
 		}
 		return image.Rect(0, y, r.Dx(), y+k.height(key))
 	}
-	tabstops.AddList(k, row(cmp.Or(k.active, k.initial)), func(y int) image.Rectangle { return row(k.at(y)) })
+	tabstops.AddList(k, row(cmp.Or(k.active, k.initial)), func(y int) image.Rectangle { return row(k.at(y)) }, rows)
 }
 
 // after resolves a page scroll's focus once the list has moved.

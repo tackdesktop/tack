@@ -915,7 +915,7 @@ func (v *FolderTab) results(gtx C) D {
 			return d
 		}))
 	})
-	v.kb.area(gtx, image.Rectangle{Max: d.Size})
+	v.kb.area(gtx, image.Rectangle{Max: d.Size}, &v.list)
 	v.kb.after()
 	return d
 }

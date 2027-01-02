@@ -1561,7 +1561,7 @@ func (d *Drafts) layoutList(gtx C) D {
 		return kb.elem(i, dd)
 	})
 	if kb != nil {
-		kb.area(gtx, image.Rectangle{Max: dims.Size})
+		kb.area(gtx, image.Rectangle{Max: dims.Size}, l)
 		kb.after()
 	}
 	if sel == draftsTabSent {

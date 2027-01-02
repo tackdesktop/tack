@@ -1,18 +1,23 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"gioui.org/gesture"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/widget"
 
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/shortcut"
 )
 
 // focusName is what has the focus, in a word.
@@ -66,7 +71,11 @@ func TestTackSections(t *testing.T) {
 		}
 	}
 	at(secPrimary, "message field")
-	for _, s := range [][2]string{{secStrip, "Criar novo"}, {secTop, "Voltar no histórico"}, {secSwitcher, "Workspaces"}, {secRail, "Início"}, {secSidebar, "sidebar"}, {secPrimary, "message field"}} {
+	first := "Voltar no histórico"
+	if shortcut.GOOS != "darwin" {
+		first = "Menu"
+	}
+	for _, s := range [][2]string{{secStrip, "Criar novo"}, {secTop, first}, {secSwitcher, "Workspaces"}, {secRail, "Início"}, {secSidebar, "sidebar"}, {secPrimary, "message field"}} {
 		e.goKey(key.NameF6, 0)
 		at(s[0], s[1])
 	}
@@ -140,6 +149,193 @@ func TestTackSections(t *testing.T) {
 	}
 }
 
+// toSection goes to sec with F6.
+func (e *perfEnv) toSection(t *testing.T, sec string) {
+	t.Helper()
+	for range len(sectionOrder) + 1 {
+		if e.goKey(key.NameF6, 0); e.a.nav.at == sec {
+			return
+		}
+	}
+	t.Fatalf("F6 never gets to %q", sec)
+}
+
+// tabRound is what Tab goes through from where the focus is until it is there again.
+func (e *perfEnv) tabRound(t *testing.T) (tags []event.Tag, names []string) {
+	t.Helper()
+	e.a.nav.told = true
+	sec, from := e.a.nav.at, e.r.Source().FocusTag()
+	for range 80 {
+		e.goKey(key.NameTab, 0)
+		f := e.r.Source().FocusTag()
+		if tags, names = append(tags, f), append(names, e.focusName()); f == from {
+			return tags, names
+		}
+		if e.a.nav.at != sec {
+			t.Errorf("Tab left %q for %q, at %q", sec, e.a.nav.at, e.focusName())
+			return tags, names
+		}
+	}
+	t.Errorf("Tab doesn't come back to where it was in %q: %q", sec, names)
+	return tags, names
+}
+
+// What is over a list, or beside it, is in Tab's way: only what its rows have isn't.
+func TestTackTabGetsThere(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	ch := ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.settle(500 * time.Millisecond)
+	round := func(what string, want ...any) {
+		t.Helper()
+		tags, names := e.tabRound(t)
+		for _, w := range want {
+			if name, ok := w.(string); ok && !slices.Contains(names, name) || !ok && !slices.Contains(tags, event.Tag(w)) {
+				t.Errorf("%s: Tab doesn't get to %v: %q", what, w, names)
+			}
+		}
+	}
+	msgs := e.a.data.core.S.Timeline(ch).Msgs
+	root := msgs[slices.IndexFunc(msgs, func(m slack.Message) bool { return m.ReplyCount > 0 })].TS
+
+	e.toSection(t, secSidebar)
+	round("the sidebar", "sidebar", &e.a.sidebar.rz.drag)
+
+	// a thread beside: its field is a row of its list
+	e.a.OpenThread(ch, root)
+	e.settle(700 * time.Millisecond)
+	reply := e.a.convos[ch+"/"+root].comp.(composerBox).FocusTag()
+	e.toSection(t, secPrimary)
+	e.a.nav.last = nil // opened from the keyboard, it was at the list
+	e.toSection(t, secSecondary)
+	if e.r.Source().FocusTag() != event.Tag(reply) {
+		t.Errorf("F6 to the thread gets to %q", e.focusName())
+	}
+	round("the thread", reply, "Negrito", "Anexar", "Mais ações", "Fechar", "messages.kbNav", "Ana Modelo", &e.a.secondary.rz.drag)
+	e.goKey(key.NameTab, key.ModShift) // and back
+	e.goKey(key.NameTab, 0)
+	if e.r.Source().FocusTag() != event.Tag(reply) {
+		t.Errorf("one back and one on, the focus is at %q", e.focusName())
+	}
+	e.typeText("x")
+	e.settle(200 * time.Millisecond)
+	if in, beside := e.a.convos[ch+"/"+root].comp.(composerBox).DocText(), e.channelComposer(ch).DocText(); in != "x" || beside != "" {
+		t.Errorf("a letter for the thread: the thread's field has %q, the channel's %q", in, beside)
+	}
+	e.a.CloseSecondary()
+
+	// beside the conversation
+	e.a.OpenSplit("c/" + ids["deploys"])
+	e.settle(700 * time.Millisecond)
+	e.toSection(t, secSplit)
+	round("the split view", "message field", "messages.kbNav", "Fechar", &e.a.split.rz.drag)
+	e.a.CloseSplit()
+	e.settle(300 * time.Millisecond)
+
+	// over the messages: the days, and what is unread
+	if _, err := e.a.data.core.MarkUnread(context.Background(), ch, msgs[1].TS); err != nil {
+		t.Fatal(err)
+	}
+	e.settle(2 * time.Second)
+	e.toSection(t, secPrimary)
+	round("the conversation", "message field", "Hoje", "Ontem", "Marcar como lida", "messages.kbNav")
+
+	// past the last message, the field again
+	for i := 0; e.focusName() != "messages.kbNav"; i++ {
+		if i > 20 {
+			t.Fatal("no list")
+		}
+		e.goKey(key.NameTab, key.ModShift)
+	}
+	for i := 0; i < 20 && e.focusName() == "messages.kbNav"; i++ {
+		e.goKey(key.NameDownArrow, 0)
+	}
+	if e.focusName() != "message field" {
+		t.Errorf("past the last message, the focus is at %q", e.focusName())
+	}
+
+	// a page's own list is the sidebar
+	e.a.Navigate("dms")
+	e.settle(900 * time.Millisecond)
+	e.toSection(t, secSidebar)
+	round("the DMs' list", "views.vkList", &e.a.sbWide.rz.drag)
+
+	// a toast over a page of rows
+	e.a.Navigate("threads")
+	e.settle(900 * time.Millisecond)
+	e.a.ToastUndo("Canal silenciado", func() {})
+	e.a.toast.until = time.Now().Add(time.Minute)
+	e.frame()
+	e.toSection(t, secPrimary)
+	round("a toast", e.a.toast.btn)
+}
+
+// In a narrow window the pane at the side is over the conversation, whose field isn't
+// somewhere to go to.
+func TestTackTabUnderThePane(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(533, 600), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	ch := ids["engenharia-geral"]
+	e.openChannel(ch)
+	e.settle(500 * time.Millisecond)
+	mine := e.channelComposer(ch).FocusTag()
+	e.a.OpenProfile(image.Point{}, e.a.Core().Self().ID)
+	e.settle(900 * time.Millisecond)
+	for range 2 * len(sectionOrder) {
+		e.goKey(key.NameF6, 0)
+		if f := e.r.Source().FocusTag(); f == event.Tag(mine) {
+			if _, shown, _ := e.r.Source().AreaBounds(f); shown.Min.X >= e.a.secondaryOrigin.X {
+				t.Fatalf("F6 to %q gives the focus to the field under the pane, %v", e.a.nav.at, shown)
+			}
+		}
+	}
+}
+
+// With no room for the conversation at all, what is beside it is still there to go to.
+func TestTackTabNoRoom(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(533, 400), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	e.openChannel(ids["engenharia-geral"])
+	e.settle(500 * time.Millisecond)
+	e.a.OpenProfile(image.Point{}, e.a.Core().Self().ID)
+	e.a.OpenSplit("c/" + ids["deploys"])
+	e.settle(1200 * time.Millisecond)
+	var got []string
+	for range sectionOrder {
+		e.goKey(key.NameF6, 0)
+		got = append(got, e.a.nav.at)
+		if _, shown, _ := e.r.Source().AreaBounds(e.r.Source().FocusTag()); shown.Empty() {
+			t.Errorf("F6 to %q gives the focus to what doesn't show, %q", e.a.nav.at, e.focusName())
+		}
+	}
+	for _, want := range []string{secStrip, secTop, secSwitcher, secRail, secSidebar, secSplit} {
+		if !slices.Contains(got, want) {
+			t.Errorf("F6 never gets to %q: %q", want, got)
+		}
+	}
+}
+
+// The simplified layout has no rail: what is where it would be is the conversation's.
+func TestTackTabSimplified(t *testing.T) {
+	e, _, ids := tackWindow(t, "pt-BR", image.Pt(853, 533), 1)
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	e.a.startBBM("")
+	e.openChannel(ids["engenharia-geral"])
+	e.settle(900 * time.Millisecond)
+	e.toSection(t, secPrimary)
+	_, names := e.tabRound(t)
+	for _, want := range []string{"message field", "Negrito", "Anexar", "messages.kbNav"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("Tab doesn't get to %q: %q", want, names)
+		}
+	}
+}
+
 // pixels is how many of the window's pixels differ from was.
 func (e *perfEnv) pixels(t *testing.T, was *image.RGBA) (*image.RGBA, int) {
 	t.Helper()
@@ -193,6 +389,9 @@ func TestTackFocusIsSeen(t *testing.T) {
 				e.r.Source().Execute(key.FocusCmd{})
 				e.a.notePress()
 				e.frame()
+				if _, edge := f.(*gesture.Drag); edge {
+					e.settle(400 * time.Millisecond) // it goes out slowly
+				}
 				e.frame()
 				_, n := e.pixels(t, with)
 				e.r.Source().Execute(key.FocusCmd{Tag: f})

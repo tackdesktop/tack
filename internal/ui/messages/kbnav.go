@@ -220,7 +220,7 @@ func (s *listState) inputRow() (i int, topIn, whole bool) {
 // box the focus once the row is in (jumpToReplyCallback, onJumpToReply).
 // false: neither (no row and no latest reply, or no box to focus).
 func (s *listState) focusInput(gtx layout.Context) bool {
-	if !s.thread || !s.inputOn || s.kb.leave == nil {
+	if !s.thread || !s.inputOn || s.kb.leave == nil && s.kb.steal == nil {
 		return false
 	}
 	if i, topIn, _ := s.inputRow(); i >= 0 {
@@ -236,25 +236,6 @@ func (s *listState) focusInput(gtx layout.Context) bool {
 	}
 	s.kb.jumpTo(r.LatestReply, true)
 	s.kb.inputWant = true
-	return true
-}
-
-// tabToInput is Tab from the thread list: the browser moves the focus to
-// the next tabbable element, the reply box's editor in the "input" row
-// (the other rows are out of the roving tab order), and Chromium scrolls
-// what it focuses into view (Element::focus without preventScroll:
-// CenterIfNeeded, the closest edge for a box partly in view). The box is
-// the list's last row, so either way a box not wholly in view brings the
-// list to its end. false: no row (Gio's own Tab order then).
-func (s *listState) tabToInput(gtx layout.Context) bool {
-	i, _, whole := s.inputRow()
-	if i < 0 || s.kb.leave == nil {
-		return false
-	}
-	if !whole {
-		s.toEnd()
-	}
-	s.kbLeave(gtx)
 	return true
 }
 
@@ -299,7 +280,7 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 		// End's jump to the latest reply is done: the box takes the focus
 		// (onJumpToReply's focusInputIfAvailable), its row in the list now
 		s.kb.inputWant = false
-		if i, topIn, _ := s.inputRow(); i >= 0 && s.kb.leave != nil {
+		if i, topIn, _ := s.inputRow(); i >= 0 && (s.kb.leave != nil || s.kb.steal != nil) {
 			if !topIn {
 				s.toEnd()
 			}
@@ -336,11 +317,6 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 		key.Filter{Focus: &s.kb, Name: "B", Required: key.ModShortcut, Optional: key.ModShift},
 		key.Filter{Focus: &s.kb, Name: "I", Required: key.ModShortcut, Optional: key.ModShift},
 		key.Filter{Focus: &s.kb, Name: "V", Required: key.ModShortcut, Optional: key.ModShift}}
-	if i, _, _ := s.inputRow(); i >= 0 {
-		// Tab to the thread's reply box (tabToInput); Shift+Tab and a
-		// list with no box row keep Gio's own focus order
-		filters = append(filters, key.Filter{Focus: &s.kb, Name: key.NameTab})
-	}
 	for {
 		ev, ok := gtx.Event(filters...)
 		if !ok {
@@ -412,8 +388,6 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 				if !s.focusInput(gtx) {
 					s.pageKey(e.Name)
 				}
-			case key.NameTab:
-				s.tabToInput(gtx)
 			case key.NamePageUp, key.NamePageDown, key.NameHome:
 				s.pageKey(e.Name)
 			case key.NameEscape:
@@ -451,7 +425,7 @@ func (s *listState) kbKeys(gtx layout.Context, h Host) {
 	over := gtx.Dp(16) // its actions go past the row's top
 	tabstops.AddList(&s.kb, s.kbRowAt(over, func(r laidRow) bool { return r.key == s.kb.ts }), func(y int) image.Rectangle {
 		return s.kbRowAt(over, func(r laidRow) bool { return y < r.y+r.h })
-	})
+	}, &s.laid, &s.tbFor)
 	tabstops.Skip(s) // a press in a text gives it the focus
 }
 
@@ -580,10 +554,18 @@ func (s *listState) pageSelect() {
 
 func (s *listState) kbLeave(gtx layout.Context) {
 	s.kb.on = false
-	gtx.Execute(key.FocusCmd{Tag: nil})
-	if s.kb.leave != nil {
-		s.kb.leave()
+	if s.kb.leave == nil { // Tab came to it: the conversation's input
+		if s.kb.steal != nil {
+			if t := s.kb.steal(gtx, "", nil); t != nil {
+				gtx.Execute(key.FocusCmd{Tag: t})
+				return
+			}
+		}
+		gtx.Execute(key.FocusCmd{Tag: nil})
+		return
 	}
+	gtx.Execute(key.FocusCmd{Tag: nil})
+	s.kb.leave()
 }
 
 // kbWant selects FocusMessage's message once the jump to it is done (the

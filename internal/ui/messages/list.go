@@ -34,6 +34,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/slackc/css"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uipref"
 
@@ -1502,7 +1503,9 @@ func (s *listState) layoutList(gtx layout.Context, h Host, origin image.Point) l
 	if s.holdOpen(gtx, now, slackc.Awaiting() != awaiting) {
 		skeletonRows(gtx, c, size) // the rows are laid out and mounted, not shown
 	} else {
+		rows := tabstops.Mark(gtx.Ops, image.Rectangle{Max: size}, &s.laid)
 		call.Add(gtx.Ops)
+		rows.Pop()
 	}
 	s.endGap = s.gapToEnd(s.list.Position)
 	s.laidOut, s.laidPos, s.laidBuilt, s.laidAt, s.laidH = true, s.list.Position, s.built, gtx.Now, size.Y
@@ -2318,6 +2321,7 @@ func (s *listState) overlays(gtx layout.Context, h Host, rc *rowCtx, size image.
 	// a row this layout put on screen: one that left it took its toolbar
 	// along (Slack's is in the row)
 	s.tbFor, s.tbKey = -1, ""
+	bar := tabstops.Mark(gtx.Ops, image.Rectangle{Max: size}, &s.tbFor)
 	if rc.persist {
 		s.persistentActions(gtx, h, rc, size)
 	} else if s.hoverIdx >= s.visible[0] && s.hoverIdx < s.visible[1] && s.hoverIdx < len(s.items) && s.items[s.hoverIdx].kind == itMsg {
@@ -2328,6 +2332,7 @@ func (s *listState) overlays(gtx layout.Context, h Host, rc *rowCtx, size image.
 			s.toolbar(gtx, h, rc, r, s.hoverIdx, size)
 		}
 	}
+	bar.Pop()
 	if s.tbFor < 0 { // no toolbar: the next one mounts at rest
 		s.tilt = toolbarTilt{}
 	}

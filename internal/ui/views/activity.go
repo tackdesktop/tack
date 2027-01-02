@@ -2239,7 +2239,7 @@ func (v *Activity) items(gtx C) D {
 	})
 	tabstops.AddList(&v.kbTag, v.rowIn(d.Size.X, func(k string, _, _ int) bool { return k == v.focusKey }), func(at int) image.Rectangle {
 		return v.rowIn(d.Size.X, func(_ string, y, h int) bool { return at < y+h })
-	})
+	}, &v.list)
 	// the VIP sort's sticky section header over the list (activity_rows.go)
 	v.stickyHeader(gtx, d.Size)
 	area.Pop()

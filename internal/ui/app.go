@@ -1365,7 +1365,7 @@ func (a *App) layoutPrimary(gtx layout.Context) layout.Dimensions {
 	// plugin draws above it, the secondary pane stays at the panel's
 	panelOrigin := a.primaryOrigin
 	atExact(gtx, image.Pt(0, 0), image.Pt(col.primW, sz.Y), func(gtx layout.Context) layout.Dimensions {
-		defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+		defer tabstops.Mark(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Max}, &a.nav.inPrimary).Pop()
 		if col.nested { // the channel's messages + composer stop at the nested pane
 			a.chBodyW = col.mainW
 			defer func() { a.chBodyW = 0 }()
@@ -1393,7 +1393,7 @@ func (a *App) layoutSecondaryColumn(gtx layout.Context, col panelColumns, panelO
 		theme.Fill(gtx, pane, a.th.C.Bg)
 		a.secondaryOrigin = panelOrigin.Add(pane.Min)
 		atExact(gtx, pane.Min, pane.Size(), func(gtx layout.Context) layout.Dimensions {
-			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+			defer tabstops.Mark(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Max}, &a.nav.inSecondary).Pop()
 			sv := clsSecondary.Enter(gtx, 0, 0)
 			defer sv.Leave()
 			return a.layoutSecondary(gtx)
@@ -1412,7 +1412,7 @@ func (a *App) layoutSecondaryColumn(gtx layout.Context, col panelColumns, panelO
 		theme.Fill(gtx, image.Rect(x, 0, x+gtx.Dp(1), sz.Y), a.th.C.Border)
 		a.secondaryOrigin = panelOrigin.Add(image.Pt(x+gtx.Dp(1), 0))
 		atExact(gtx, image.Pt(x+gtx.Dp(1), 0), image.Pt(secW-gtx.Dp(1), sz.Y), func(gtx layout.Context) layout.Dimensions {
-			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+			defer tabstops.Mark(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Max}, &a.nav.inSecondary).Pop()
 			sv := clsSecondary.Enter(gtx, 0, 0)
 			defer sv.Leave()
 			return a.layoutSecondary(gtx)

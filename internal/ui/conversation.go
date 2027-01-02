@@ -14,6 +14,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/ui/composer"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 )
 
 // originTracker learns a widget's window position from pointer events:
@@ -574,7 +575,12 @@ func (a *App) placeInputRow(gtx layout.Context, c *convo, pl *boxPlace, ir threa
 	comp.SetOrigin(origin.Add(image.Pt(mx, y))) // BoxRect, popups
 	top := origin.Add(image.Pt(0, y))
 	c.compRect = image.Rectangle{Min: top, Max: top.Add(image.Pt(sz.X, compH))}
-	cl := clip.Rect(view).Push(gtx.Ops)
+	cl := tabstops.Mark(gtx.Ops, view, pl)
+	tabstops.AddTail(pl, func() {
+		if !pl.inputVis {
+			ir.ScrollToBottom()
+		}
+	})
 	t := op.Offset(image.Pt(0, y)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
 	t.Pop()

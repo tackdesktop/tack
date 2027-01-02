@@ -910,7 +910,7 @@ func (v *Unreads) body(gtx C) D {
 	v.activeAt = rowIn(func(i, _ int) bool { return i == v.active })
 	tabstops.AddList(v, v.activeAt, func(at int) image.Rectangle {
 		return rowIn(func(_, bottom int) bool { return at < bottom })
-	})
+	}, &v.list)
 	func() {
 		defer clip.Rect{Max: d.Size}.Push(gtx.Ops).Pop()
 		defer pointer.PassOp{}.Push(gtx.Ops).Pop()

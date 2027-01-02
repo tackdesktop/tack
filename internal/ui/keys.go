@@ -61,8 +61,10 @@ func (a *App) defaultShortcuts() *shortcuts {
 	add("F6", "Move focus to the next section", func(a *App) { a.stepSection(1) })
 	add("Shift+F6", "Move focus to the previous section", func(a *App) { a.stepSection(-1) })
 	if shortcut.GOOS == "darwin" {
-		add("Ctrl+Mod+Right", "Move focus to the next section", func(a *App) { a.stepSection(1) })
-		add("Ctrl+Mod+Left", "Move focus to the previous section", func(a *App) { a.stepSection(-1) })
+		both := key.ModShortcut | key.ModCtrl
+		s.list = append(s.list,
+			keyBinding{name: key.NameRightArrow, mods: both, desc: "Move focus to the next section", do: func(a *App) { a.stepSection(1) }},
+			keyBinding{name: key.NameLeftArrow, mods: both, desc: "Move focus to the previous section", do: func(a *App) { a.stepSection(-1) }})
 	}
 	add("Mod+G", "Search", func(a *App) { a.openSearch("") })
 	add("Mod+F", "Search in conversation", func(a *App) { a.findInConversation() })

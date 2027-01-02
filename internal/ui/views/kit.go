@@ -30,6 +30,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/uipref"
 )
@@ -1662,7 +1663,12 @@ func opOffset(gtx C, pt image.Point) op.TransformStack { return op.Offset(pt).Pu
 // overlay scrollbar (8px wide, draggable, shown when content overflows).
 func (b *base) scrollList(gtx C, l *widget.List, n int, el layout.ListElement) D {
 	l.Axis = layout.Vertical
+	m := op.Record(gtx.Ops)
 	d := l.List.Layout(gtx, n, el)
+	call := m.Stop()
+	rows := tabstops.Mark(gtx.Ops, image.Rectangle{Max: d.Size}, l)
+	call.Add(gtx.Ops)
+	rows.Pop()
 	if n == 0 {
 		return d
 	}

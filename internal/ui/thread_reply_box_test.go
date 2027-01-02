@@ -402,6 +402,19 @@ func boxAway(t *testing.T, drag bool) (*rfEnv, *convo, *messages.ThreadView) {
 	return x, c, tv
 }
 
+// tabToBox is Tab from the thread's list: past what the selected reply has, and the
+// formatting over the box, to the box.
+func (x *rfEnv) tabToBox(t *testing.T, c *convo) {
+	t.Helper()
+	for range 20 {
+		x.key(key.NameTab, 0)
+		if x.focusWithin(c, 150*time.Millisecond) {
+			return
+		}
+	}
+	t.Fatal("Tab from the thread's list never gets to the reply box")
+}
+
 // TestThreadsAuditReplyBoxKeysBringItBack: with the reply box scrolled out
 // of view and the thread list focused, End, ↓ past the last reply and Tab
 // each give the box the focus and bring the list to the thread's end, the
@@ -414,7 +427,11 @@ func TestThreadsAuditReplyBoxKeysBringItBack(t *testing.T) {
 	}{{"End", key.NameEnd, false}, {"↓ past the last reply", key.NameDownArrow, true}, {"Tab", key.NameTab, false}} {
 		t.Run(k.what, func(t *testing.T) {
 			x, c, tv := boxAway(t, k.drag)
-			x.key(k.key, 0)
+			if k.key == key.NameTab {
+				x.tabToBox(t, c)
+			} else {
+				x.key(k.key, 0)
+			}
 			if !x.focusWithin(c, time.Second) {
 				t.Fatalf("%s from the thread list left the reply box unfocused (the list's keyboard focus: %v)", k.what, tv.KeyboardSelected() != "")
 			}
@@ -482,10 +499,7 @@ func testThreadsAuditReplyBoxEndKeepsItsTop(t *testing.T) {
 	}
 
 	cut("Tab")
-	x.key(key.NameTab, 0)
-	if !x.focusWithin(c, time.Second) {
-		t.Fatal("Tab left the reply box unfocused")
-	}
+	x.tabToBox(t, c)
 	x.holdBox(t, "Tab into the box cut at the pane's bottom", 500*time.Millisecond)
 }
 

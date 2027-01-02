@@ -915,7 +915,7 @@ func (v *ChannelFiles) results(gtx C) D {
 		r := rows[i]
 		return v.kb.elem(i, v.contained(gtx, func(gtx C) D { return v.row(gtx, i, &r) }))
 	})
-	v.kb.area(gtx, image.Rectangle{Max: d.Size})
+	v.kb.area(gtx, image.Rectangle{Max: d.Size}, &v.list)
 	v.kb.after()
 	return d
 }

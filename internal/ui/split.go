@@ -49,6 +49,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 	"github.com/some-du6e/clack/internal/ui/slackc"
+	"github.com/some-du6e/clack/internal/ui/tabstops"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/views"
 )
@@ -532,6 +533,7 @@ func (a *App) layoutSplit(gtx layout.Context, col image.Rectangle) {
 			a.primaryOrigin, a.chBodyW = card.Min, 0
 			defer func() { a.primaryOrigin, a.chBodyW = prevOrigin, prevBodyW }()
 			atExact(gtx, card.Min, card.Size(), func(gtx layout.Context) layout.Dimensions {
+				defer tabstops.Mark(gtx.Ops, image.Rectangle{Max: gtx.Constraints.Max}, &a.nav.inSplit).Pop()
 				sv := clsSplitView.Enter(gtx, 0, 0)
 				defer sv.Leave()
 				return a.layoutSplitView(gtx, route)

@@ -1420,7 +1420,7 @@ func (l *Later) layoutList(gtx C) D {
 		}
 		return l.kb.elem(i, d)
 	})
-	l.kb.area(gtx, image.Rectangle{Max: dims.Size})
+	l.kb.area(gtx, image.Rectangle{Max: dims.Size}, &l.list)
 	if p := l.list.Position; p.First+p.Count >= n-3 {
 		for _, f := range feeds {
 			l.loadMore(f)
@@ -1599,7 +1599,7 @@ func (s *Saved) layoutList(gtx C) D {
 		}
 		return s.kb.elem(i, d)
 	})
-	s.kb.area(gtx, image.Rectangle{Max: dims.Size})
+	s.kb.area(gtx, image.Rectangle{Max: dims.Size}, &s.list)
 	s.kb.after()
 	if p := s.list.Position; p.First+p.Count >= n-3 {
 		s.loadMore(&s.feed)

@@ -1171,7 +1171,7 @@ func (d *DMs) layoutRows(gtx C, p slackc.Props) D {
 		}
 	})
 	d.listH = dims.Size.Y
-	d.kb.area(gtx, image.Rectangle{Max: dims.Size})
+	d.kb.area(gtx, image.Rectangle{Max: dims.Size}, &d.list)
 	d.kb.after()
 	if p := d.list.Position; p.First+p.Count >= n-3 {
 		d.loadMore()
