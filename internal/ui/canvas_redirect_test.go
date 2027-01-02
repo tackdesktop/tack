@@ -370,6 +370,7 @@ func TestFileChannelThreadHeaderLeadingEmoji(t *testing.T) {
 // Primary.
 func TestCommentThreadBesidePaneCanvas(t *testing.T) {
 	e := newActShell(t)
+	e.sz.X = 1600 // the canvas and the thread, side by side (one_column.go)
 	e.fs.AddCanvasCommentActivity()
 	cmSeedComments(e)
 	crPersistent(e)

@@ -18,12 +18,14 @@ opens() {
   local home=$work/$1 what=$2; shift 2
   mkdir -p "$home"
   CLACK_TEAMS_HOME=$home CLACK_LOG_DIR=$home/logs "$tack" "$@" > "$home/out" 2>&1 & pid=$!
+  local held=0 # twice in a row: a program that is being replaced by another has no name for an instant
   for _ in $(seq 120); do
-    HOME_DIR=$home bash -c "$what" && break
+    if HOME_DIR=$home bash -c "$what"; then held=$((held + 1)); else held=0; fi
+    [ $held -ge 2 ] && break
     kill -0 $pid 2>/dev/null || break
     sleep 0.5
   done
-  if ! HOME_DIR=$home bash -c "$what"; then
+  if [ $held -lt 2 ]; then
     echo "it didn't get there: $what"; tail -n 40 "$home/out" "$home"/logs/*.log; return 1
   fi
   sleep 2
