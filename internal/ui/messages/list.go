@@ -27,6 +27,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/taut"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/composer"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/icons"
@@ -2811,6 +2812,7 @@ func (s *listState) toolbarIcon(gtx layout.Context, btn *widget.Clickable, i int
 			return icons.Get(ic)(gtx, unit.Dp(isz), col)
 		})
 		tr.Pop()
+		aloud.Hint(gtx.Ops, rr.Size(), s.tbLabel[i])
 		return layout.Dimensions{Size: rr.Size()}
 	})
 }

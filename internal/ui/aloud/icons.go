@@ -36,6 +36,7 @@ var iconWords = map[string]string{
 	"external-link":     "Open in browser",
 	"filter":            "Filter",
 	"filter-sliders":    "Filter",
+	"headphones":        "Huddle",
 	"help":              "Help",
 	"kebab":             "More actions",
 	"more":              "More actions",

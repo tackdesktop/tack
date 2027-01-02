@@ -12,6 +12,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/emoji"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/uipref"
 )
 
@@ -158,6 +159,7 @@ func (s *listState) quickButton(gtx layout.Context, i int) layout.Dimensions {
 				return label(gtx, s.rc.th, textStyle{size: 11, col: c.Text, lineH: 18}, ":"+name+":")
 			})
 		}
+		aloud.Hint(gtx.Ops, rr.Max, s.quick.tip(i))
 		return layout.Dimensions{Size: rr.Max}
 	})
 }

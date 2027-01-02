@@ -4162,6 +4162,8 @@ func (v *Activity) actActionBtn(gtx C, r *actRow, b actBtn, icon string, disable
 		g := gtx
 		g.Constraints = layout.Exact(image.Pt(s, s))
 		layout.Center.Layout(g, func(gtx C) D { return v.icon(gtx, icons.Slack(icon), 18, col) })
+		_, label := actBtnIcon(b)
+		aloud.Hint(gtx.Ops, image.Pt(s, s), label)
 		return D{Size: image.Pt(s, s)}
 	})
 	_, label := actBtnIcon(b)

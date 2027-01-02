@@ -59,6 +59,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -296,6 +297,10 @@ func (a *App) focusButton(gtx layout.Context, org image.Point, cs int) {
 				star(1, 4, .1)
 				star(6, 1, .2)
 				ost.Pop()
+			}
+			if active {
+				aloud.Hint(gtx.Ops, image.Pt(cs, cs), i18n.L("Focus mode"))
+				aloud.Current(gtx.Ops, image.Pt(cs, cs), true)
 			}
 			return layout.Dimensions{Size: image.Pt(cs, cs)}
 		})
