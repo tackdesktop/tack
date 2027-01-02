@@ -49,14 +49,14 @@ func (b *backend) readOut(a *App, ev core.Event) {
 
 // accessItems is what is in a window, as the system wants it.
 func accessItems(q *input.Router, size image.Point) []app.AccessItem {
-	roles := map[aloud.Kind]app.AccessRole{aloud.Button: app.AccessButton, aloud.Field: app.AccessField, aloud.Check: app.AccessCheck, aloud.Choice: app.AccessRadio}
+	roles := map[aloud.Kind]app.AccessRole{aloud.Button: app.AccessButton, aloud.Field: app.AccessField, aloud.Check: app.AccessCheck, aloud.Choice: app.AccessRadio, aloud.Slide: app.AccessSlider}
 	items := aloud.Read(q, size)
 	out := make([]app.AccessItem, len(items))
 	for i, it := range items {
 		out[i] = app.AccessItem{
 			Role: roles[it.Kind], Name: it.Name, Help: it.Help, Value: it.Value, Bounds: it.At,
 			On: it.On, Selected: it.Selected, Disabled: it.Off, Focused: it.Focused,
-			Key: it.ID, In: it.In,
+			Along: it.Along, Key: it.ID, In: it.In,
 		}
 	}
 	return out

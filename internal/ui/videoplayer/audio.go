@@ -362,10 +362,13 @@ func (r *Row) layoutAudio(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 	}
 	c.mu.Unlock()
 	r.audioInput(gtx, t, s)
+	r.audioKeys(gtx, t, s)
 	r.drawAudio(gtx, t, s, sz)
 	area := clip.Rect(image.Rectangle{Max: sz}).Push(gtx.Ops)
 	event.Op(gtx.Ops, t)
 	area.Pop()
+	r.audioFocusAreas(gtx, t, s)
+	r.readAudio(gtx, t, s)
 	return layout.Dimensions{Size: sz}
 }
 

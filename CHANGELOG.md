@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.33
+
+**Screen readers**
+
+- The windows of a huddle are read: each button of the bar, the people with whether they are muted, the screens and their pages, the invitation, and the window before you join. Most of them were buttons with no name.
+- So are the players: play and pause with how long it lasts, where it is and the volume, which VoiceOver moves with its own up and down. A voice message answers the keyboard as a video does: Tab goes to it, Space plays it, the arrows move it.
+- The zoom of a photo or of a shared screen moves the same way.
+
+**Photos**
+
+- The arrows at the sides of a photo say "Previous" and "Next" with the pointer on them, as in Slack.
+
+**Huddles**
+
+- One that began before Tack was opened says when it did, and not when Tack was.
+- After a while with no network, a huddle that goes on comes back with it. It stayed away until somebody joined or left.
+- Try to go back to one you left and give up, and it goes on showing who stayed.
+
+**Videos**
+
+- The speed doesn't jump for a moment when you change it up and down quickly.
+
 ## 0.9.32
 
 **Huddles**

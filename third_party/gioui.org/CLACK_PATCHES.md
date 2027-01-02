@@ -3628,7 +3628,7 @@ Mac of GitHub's.
 `accessibilityFocusedUIElement` and `accessibilityHitTest:`),
 `app/os_macos.go` (`newWindow`, `gio_onDestroy`), `app/window.go`
 (`processFrame`), `io/input/clack_semantic.go` (new: `Router.SemanticHit`),
-`app/cocoatest/` (`ReadAccess`, `PressAccess`). An addition: nothing is read
+`app/cocoatest/` (`ReadAccess`, `PressAccess`, `StepAccess`). An addition: nothing is read
 while `Access` is nil or VoiceOver is off.
 
 Gio's semantic tree goes to Android only; on macOS a window was
@@ -3639,7 +3639,10 @@ its element from frame to frame (`accessIDs`), which is where the reader's
 cursor is: by its `Key`, else by its name among what is `In` the same row, so that
 a button of one message never becomes the next one's as the list goes up. A press
 clicks the middle of it, through the same pointer events as the mouse's; a text
-takes none. Of what is focused, a row or a suggestion goes before the field.
+takes none. Of what is focused, a row or a suggestion goes before the field. An
+`AccessSlider` is as far along as `Along` says, and a step of the reader
+(`accessibilityPerformIncrement` and `Decrement`) clicks it a twentieth of its
+width further on or back (`accessStepAt`).
 
 `SemanticHit` is for what the tree doesn't say: how much of an area shows, and
 whether something drawn after it, as a dialog, takes its presses.

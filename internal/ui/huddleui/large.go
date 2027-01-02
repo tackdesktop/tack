@@ -19,6 +19,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -420,7 +422,11 @@ func (w *window) resizeButton(gtx C, titleH int) {
 			if hov {
 				theme.RRect(gtx, image.Rectangle{Max: r.Size()}, gtx.Dp(4), theme.WithAlpha(ink, 0x26))
 			}
-		}, func(gtx C) D { iconAt(gtx, r.Size(), icon, 20, ink); return D{} })
+		}, func(gtx C) D {
+			iconAt(gtx, r.Size(), icon, 20, ink)
+			aloud.Stands(gtx.Ops, r.Size(), tip)
+			return D{}
+		})
 	})
 	if cl.Hovered() {
 		w.hintBelow(tip, r)
@@ -503,7 +509,10 @@ func (w *window) presented(gtx C, s *huddle.Session, st huddle.State, v *huddle.
 				centerLabel(gtx, w.th, box, 13, theme.Bold, hudWhite, label)
 				return D{}
 			})
-		}, nil)
+		}, func(gtx C) D {
+			aloud.Part(gtx.Ops, r.Size(), nsHuddles.T("View shared screen"))
+			return D{}
+		})
 	})
 	if p := speaks(ps); p != nil {
 		d := min(gtx.Dp(90), r.Dy()/2)
@@ -514,9 +523,9 @@ func (w *window) presented(gtx C, s *huddle.Session, st huddle.State, v *huddle.
 	if i := slices.Index(w.shares, v.Key); len(w.shares) > 1 {
 		b := image.Pt(gtx.Dp(24), gtx.Dp(24))
 		for k, d := range []struct {
-			key, icon string
-			by        int
-		}{{"share-prev", "chevron-left", -1}, {"share-next", "chevron-right", 1}} {
+			key, icon, name string
+			by              int
+		}{{"share-prev", "chevron-left", i18n.L("Previous screen"), -1}, {"share-next", "chevron-right", i18n.L("Next screen"), 1}} {
 			cl, to := w.click(d.key), i+d.by
 			on := to >= 0 && to < len(w.shares)
 			if cl.Clicked(gtx) && on {
@@ -530,6 +539,8 @@ func (w *window) presented(gtx C, s *huddle.Session, st huddle.State, v *huddle.
 						ink = theme.WithAlpha(hudWhite, 0x66)
 					}
 					iconAt(gtx, b, d.icon, 16, ink)
+					aloud.Unusable(gtx.Ops, b, !on)
+					aloud.Stands(gtx.Ops, b, d.name)
 					return D{}
 				})
 			})
@@ -720,7 +731,11 @@ func (w *window) pages(gtx C, g gallery, n int, r image.Rectangle) {
 					ink = hudWhite
 				}
 				theme.RRect(gtx, image.Rect(m, m, m+dot, m+dot), dot/2, ink)
-			}, nil)
+			}, func(gtx C) D {
+				aloud.Current(gtx.Ops, b, i == page)
+				aloud.Stands(gtx.Ops, b, i18n.F("Page {page} of {total}", "page", i+1, "total", n))
+				return D{}
+			})
 		})
 	}
 	before := page * gridPage
@@ -792,6 +807,7 @@ func (w *window) pageButton(gtx C, key, tip string, n int, who []string, r image
 			if by > 0 {
 				at(gtx, image.Pt(sz.X-gtx.Dp(2)-ic.X, 0), ic, func(gtx C) D { iconAt(gtx, ic, "chevron-right", 20, hudInk); return D{} })
 			}
+			aloud.Part(gtx.Ops, sz, tip)
 			return D{}
 		})
 	})
@@ -845,6 +861,7 @@ func (w *window) shareTile(gtx C, s *huddle.Session, v huddle.Video, r image.Rec
 	}
 	sz, rad := r.Size(), gtx.Dp(tileRadius)
 	name := w.c.displayName(v.UserID)
+	tip := nsHuddles.T("View {member}’s screen", "member", name)
 	at(gtx, r.Min, sz, func(gtx C) D {
 		return button(gtx, cl, sz, func(gtx C, _ bool) {
 			tileEdge(gtx, sz, rad)
@@ -884,10 +901,13 @@ func (w *window) shareTile(gtx C, s *huddle.Session, v huddle.Video, r image.Rec
 			at(gtx, image.Pt(tx, sz.Y-fh+gtx.Dp(30)), image.Pt(lw, gtx.Dp(22)), func(gtx C) D {
 				return w.th.Label(gtx, 15, theme.Regular, color.NRGBA{R: 0x61, G: 0x60, B: 0x61, A: 0xff}, nsHuddles.T("Screen share"))
 			})
-		}, nil)
+		}, func(gtx C) D {
+			aloud.Part(gtx.Ops, sz, tip)
+			return D{}
+		})
 	})
 	if cl.Hovered() {
-		w.hint(nsHuddles.T("View {member}’s screen", "member", name), r)
+		w.hint(tip, r)
 	}
 }
 
@@ -913,6 +933,7 @@ func (w *window) layoutShare(gtx C, s *huddle.Session, v *huddle.Video, r image.
 			w.expanded, w.awake = !w.expanded, gtx.Now
 			gtx.Execute(op.InvalidateCmd{})
 		}
+		aloud.Part(gtx.Ops, r.Size(), i18n.F("Screen of {name}", "name", w.c.displayName(v.UserID)))
 		drawP := slackc.Props{"$key": "huddle-draw-" + v.Key, "huddleId": s.RoomID(), "screenShareId": v.Key,
 			"isScreenSharing": true, "width": r.Dx(), "height": r.Dy()}
 		return slackc.Render(gtx, "BaseDrawRenderer", drawP, noNative)
@@ -958,6 +979,7 @@ func (w *window) shareBar(gtx C, st huddle.State, v *huddle.Video, r image.Recta
 					ink = theme.WithAlpha(hudWhite, 0x80)
 				}
 				iconAt(gtx, b, icon, 20, ink)
+				aloud.Stands(gtx.Ops, b, tip)
 				return D{}
 			})
 		})

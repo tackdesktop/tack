@@ -80,6 +80,7 @@ type Lightbox struct {
 	dlBtn, threadBtn, winBtn, moreBtn         widget.Clickable
 	prevBtn, nextBtn                          widget.Clickable
 	tips                                      [9]TipState
+	turnTips                                  [2]TipState // the arrows'
 	moreRect                                  image.Rectangle
 
 	// vid is the video item's player and footer (lightbox_video.go)
@@ -408,7 +409,7 @@ func (lb *Lightbox) Layout(gtx layout.Context) layout.Dimensions {
 
 	lb.header(gtx, th, panel)
 	lb.footer(gtx, th, panel)
-	lb.arrows(gtx, panel)
+	lb.arrows(gtx, th, panel)
 	return layout.Dimensions{Size: win}
 }
 
@@ -728,6 +729,8 @@ func (lb *Lightbox) drawImage(gtx layout.Context, th *theme.Theme, panel, area i
 	}
 	if !r.Empty() {
 		lbArea(gtx, r, &lb.imgTag, cur)
+		defer op.Offset(r.Min).Push(gtx.Ops).Pop()
+		aloud.Prose(gtx.Ops, r.Size(), lb.cur().title())
 	}
 }
 
@@ -927,7 +930,9 @@ func (lb *Lightbox) zoomControls(gtx layout.Context, btn func(int, *widget.Click
 	func() {
 		defer op.Offset(sr.Min).Push(gtx.Ops).Pop()
 		lbArea(gtx, image.Rectangle{Max: sr.Size()}, &lb.sliderTag, pointer.CursorPointer)
-		aloud.Stands(gtx.Ops, sr.Size(), i18n.L("Zoom"))
+		// what is beside the track has no value of its own
+		defer op.Offset(image.Pt(tx0-sr.Min.X, 0)).Push(gtx.Ops).Pop()
+		aloud.Slider(gtx.Ops, image.Pt(tw, sr.Dy()), i18n.L("Zoom"), strconv.Itoa(int(lb.zoom*100+.5))+"%", float64(t))
 	}()
 	x += sw
 	btn(x, &lb.inBtn, "plus", &lb.tips[2], nsViewer.T("Zoom in"), "+")
@@ -938,15 +943,15 @@ func (lb *Lightbox) zoomControls(gtx layout.Context, btn func(int, *widget.Click
 }
 
 // arrows draws the ‹ › buttons when the message has several images.
-func (lb *Lightbox) arrows(gtx layout.Context, panel image.Rectangle) {
+func (lb *Lightbox) arrows(gtx layout.Context, th *theme.Theme, panel image.Rectangle) {
 	if len(lb.items) < 2 {
 		return
 	}
 	sz := dp(gtx, 40)
 	y := panel.Min.Y + (panel.Dy()-sz)/2
-	draw := func(x int, c *widget.Clickable, ic string) {
+	draw := func(x int, c *widget.Clickable, ic string, tip *TipState, name, says string) {
 		at(gtx, image.Pt(x, y), func(gtx layout.Context) layout.Dimensions {
-			return clickBox(gtx, c, func(gtx layout.Context, s image.Point, hovered bool) {
+			d := clickBox(gtx, c, func(gtx layout.Context, s image.Point, hovered bool) {
 				a := float32(.5)
 				if hovered {
 					a = .75
@@ -959,13 +964,17 @@ func (lb *Lightbox) arrows(gtx layout.Context, panel image.Rectangle) {
 				})
 				return layout.Dimensions{Size: image.Pt(sz, sz)}
 			})
+			aloud.Part(gtx.Ops, d.Size, says)
+			tip.Delay = 300 * time.Millisecond
+			Tooltip(gtx, th, tip, c.Hovered(), d.Size, Above, name, "")
+			return d
 		})
 	}
 	if lb.idx > 0 {
-		draw(panel.Min.X+dp(gtx, 12), &lb.prevBtn, "chevron-left")
+		draw(panel.Min.X+dp(gtx, 12), &lb.prevBtn, "chevron-left", &lb.turnTips[0], nsViewer.T("Previous"), nsViewer.T("Previous media item"))
 	}
 	if lb.idx < len(lb.items)-1 {
-		draw(panel.Max.X-dp(gtx, 12)-sz, &lb.nextBtn, "chevron-right")
+		draw(panel.Max.X-dp(gtx, 12)-sz, &lb.nextBtn, "chevron-right", &lb.turnTips[1], nsViewer.T("Next"), nsViewer.T("Next media item"))
 	}
 }
 

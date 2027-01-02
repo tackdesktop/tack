@@ -4,6 +4,7 @@ package ui
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,8 +16,10 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/fakeslack"
 	"github.com/some-du6e/clack/internal/imgcache"
+	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
+	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // TestMacReadAloud is what VoiceOver is told of the real main window
@@ -121,6 +124,35 @@ func TestMacReadAloud(t *testing.T) {
 	}
 	press(box("1"))
 	box("0")
+	press(button("Close"))
+	button("New message")
+
+	// a step along a slider is a press a bit further on
+	a.Post(func() {
+		a.ShowOverlay(popups.NewLightbox(a, richtext.Image{URL: "https://files.slack.com/files-pri/T1-F1/a.png", W: 400, H: 300, Proxy: true}, core.Message{}))
+	})
+	zoom := func(what string, ok func(percent int) bool) (i, percent int) {
+		t.Helper()
+		i = find("the zoom "+what, func(it cocoatest.Access) bool {
+			n, err := strconv.Atoi(strings.TrimSuffix(it.Value, "%"))
+			percent = n
+			return err == nil && it.Role == "AXSlider" && it.Label == "Zoom" && ok(n)
+		})
+		return i, percent
+	}
+	step := func(i int, up bool) {
+		t.Helper()
+		took := false
+		onMain(func() { took = cocoatest.StepAccess(view, i, up) })
+		if !took {
+			t.Fatal("the step went nowhere")
+		}
+	}
+	all, _ := zoom("of all of it", func(n int) bool { return n == 100 })
+	step(all, true)
+	larger, was := zoom("a step up", func(n int) bool { return n > 100 })
+	step(larger, false)
+	zoom("a step down", func(n int) bool { return n < was })
 	press(button("Close"))
 	button("New message")
 

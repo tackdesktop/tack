@@ -14,9 +14,10 @@ import (
 // Item is one thing a screen reader stops at.
 type Item struct {
 	Kind     Kind
-	Name     string // what it says, or what it does
-	Help     string // what its hint adds to that
-	Value    string // what is written in a field
+	Name     string  // what it says, or what it does
+	Help     string  // what its hint adds to that
+	Value    string  // what is written in a field, or where a Slide is
+	Along    float64 // and how far that is, from 0 to 1
 	At       image.Rectangle
 	On       bool   // a Check or a Choice: it is ticked
 	Selected bool   // it is of what is open
@@ -35,6 +36,7 @@ const (
 	Field
 	Check  // a box, or a switch
 	Choice // one of a few
+	Slide  // a Slider
 )
 
 type turned struct {
@@ -62,6 +64,7 @@ type area struct {
 	row             bool // all that is in it is read together
 	holds           bool // other areas are inside: it is a place, not a button
 	line            bool // a row nobody said is one: it has buttons of its own, which say their words
+	part            bool // a Part, whose name is all it says
 	words, also     []string
 	icon            string
 	lines           []word // a row's
@@ -106,10 +109,17 @@ func Read(w Window, size image.Point) []Item {
 			d := c.Desc
 			id, isRow := strings.CutPrefix(d.Label, row)
 			isOff := d.Label == off
+			part, isPart := strings.CutPrefix(d.Label, press)
+			of := strings.Split(d.Label, slider) // "", how far, its name and its value
+			if len(of) == 4 && of[0] == "" {
+				part, isPart = of[2], true
+			} else {
+				of = nil
+			}
 			if d.Gestures != 0 || d.Label != "" || d.Description != "" {
 				var over []input.SemanticID
 				d.Bounds, over = w.SemanticHit(c, window)
-				if (d.Gestures != 0 || isRow || isOff) && !d.Bounds.Empty() && len(over) == 0 {
+				if (d.Gestures != 0 || isRow || isOff || isPart) && !d.Bounds.Empty() && len(over) == 0 {
 					a := at[d.Bounds]
 					if a == nil {
 						a = &area{Item: Item{Kind: Button, At: d.Bounds}, turn: turn}
@@ -117,16 +127,25 @@ func Read(w Window, size image.Point) []Item {
 					}
 					owner[c.ID] = a
 					a.row = a.row || isRow
-					a.ID = cmp.Or(a.ID, id)
-					a.clicks = a.clicks || isOff || d.Gestures&input.ClickGesture != 0
+					if isRow {
+						a.ID = cmp.Or(a.ID, id)
+					}
+					a.clicks = a.clicks || isOff || isPart || d.Gestures&input.ClickGesture != 0
 					a.scrolls = a.scrolls || d.Gestures&input.ScrollGesture != 0
 					if d.Class == semantic.Editor {
 						a.Kind = Field
 					}
 					a.Selected = a.Selected || d.Selected
 					a.Off = a.Off || isOff || d.Disabled
+					if of != nil {
+						a.Kind, a.Value = Slide, of[3]
+						a.Along, _ = strconv.ParseFloat(of[1], 64)
+					}
+					if isPart && part != "" {
+						a.words, a.part = []string{part}, true
+					}
 				}
-				if (d.Label != "" && !isRow && !isOff || d.Description != "") && !d.Bounds.Empty() {
+				if (d.Label != "" && !isRow && !isOff && !isPart || d.Description != "") && !d.Bounds.Empty() {
 					all = append(all, words{d, over, turn})
 				}
 			}
@@ -247,6 +266,7 @@ func Read(w Window, size image.Point) []Item {
 		case of == nil:
 		case n.Label == "":
 			of.Help = n.Description
+		case of.part:
 		case !slices.Contains(of.words, n.Label):
 			of.words = append(of.words, n.Label)
 		}

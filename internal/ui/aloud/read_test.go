@@ -292,3 +292,32 @@ func TestRead(t *testing.T) {
 		t.Errorf("with nobody to read it: %v", got)
 	}
 }
+
+// The parts of a place that takes the clicks itself are buttons of their own, a slider
+// has where it is, and both are told when the keys are on them.
+func TestReadParts(t *testing.T) {
+	items := window(t, func(ops *op.Ops) {
+		at(ops, 20, 20, func() {
+			at(ops, 10, 60, func() { Say(ops, image.Pt(40, 18), "1:23") }) // drawn under it: the parts say it
+			button(ops, 300, 100, nil)
+			at(ops, 10, 60, func() { Part(ops, image.Pt(50, 30), "Reproduzir\x1e") })
+			at(ops, 70, 60, func() {
+				Slider(ops, image.Pt(200, 30), "Posição", "31 segundos", 0.25)
+				Reached(ops, image.Pt(200, 30), true)
+			})
+		})
+	})
+	want := []Item{
+		{Kind: Button, Name: "Reproduzir", At: image.Rect(30, 80, 80, 110)},
+		{Kind: Slide, Name: "Posição", Value: "31 segundos", Along: 0.25, At: image.Rect(90, 80, 290, 110), Focused: true},
+	}
+	if !slices.Equal(items, want) {
+		t.Errorf("read %+v, want %+v", items, want)
+	}
+	if got := window(t, func(ops *op.Ops) {
+		button(ops, 300, 100, nil)
+		Slider(ops, image.Pt(200, 30), "Posição", "fim", 7)
+	}); len(got) != 1 || got[0].Along != 1 {
+		t.Errorf("past its end: %+v", got)
+	}
+}

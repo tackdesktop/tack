@@ -15,6 +15,8 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -182,6 +184,8 @@ func (z *zoom) bar(gtx C, w *window, x, top, h int) int {
 					ink = theme.WithAlpha(hudWhite, 0xb3)
 				}
 				iconAt(gtx, b, icon, 20, ink)
+				aloud.Unusable(gtx.Ops, b, !on)
+				aloud.Stands(gtx.Ops, b, tip)
 				return D{}
 			})
 		})
@@ -214,6 +218,7 @@ func (z *zoom) slider(gtx C, w *window, r image.Rectangle) {
 			z.sliding = false
 		}
 	}
+	says := itoa(int(math.Round(float64(z.level()*100)))) + "%"
 	at(gtx, r.Min, r.Size(), func(gtx C) D {
 		defer clip.Rect{Max: r.Size()}.Push(gtx.Ops).Pop()
 		z.slide.Add(gtx.Ops)
@@ -223,9 +228,13 @@ func (z *zoom) slider(gtx C, w *window, r image.Rectangle) {
 		theme.RRect(gtx, image.Rect(0, mid-th/2, r.Dx(), mid-th/2+th), th/2, color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0x4d})
 		theme.RRect(gtx, image.Rect(0, mid-th/2, k+knob/2, mid-th/2+th), th/2, hudWhite)
 		theme.RRect(gtx, image.Rect(k, mid-knob/2, k+knob, mid-knob/2+knob), knob/2, hudWhite)
+		// a step of a screen reader is a click along the area: the knob's half at each end
+		// has no value of its own
+		defer op.Offset(image.Pt(knob/2, 0)).Push(gtx.Ops).Pop()
+		aloud.Slider(gtx.Ops, image.Pt(r.Dx()-knob, r.Dy()), i18n.L("Zoom"), says, float64(z.level()))
 		return D{}
 	})
 	if z.sliding {
-		w.hintBelow(itoa(int(math.Round(float64(z.level()*100))))+"%", r)
+		w.hintBelow(says, r)
 	}
 }

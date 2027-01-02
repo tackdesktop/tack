@@ -14,6 +14,8 @@ import (
 	"gioui.org/unit"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -120,15 +122,33 @@ func (w *window) tileR(gtx C, s *huddle.Session, p huddle.Participant, cam strin
 			if over && !p.Self {
 				w.namePill(gtx, sz, w.c.userName(p.UserID), p.Muted, speaking, ink, now)
 			}
-		}, nil)
+		}, func(gtx C) D {
+			aloud.Part(gtx.Ops, sz, w.tileSaid(p))
+			return D{}
+		})
 	})
 	if over && p.Self {
 		at(gtx, r.Min, sz, func(gtx C) D {
 			nr := w.namePill(gtx, sz, w.c.userName(p.UserID), p.Muted, speaking, w.ink(), now)
-			return at(gtx, nr.Min, nr.Size(), func(gtx C) D { return button(gtx, w.click(key+":name"), nr.Size(), nil, nil) })
+			return at(gtx, nr.Min, nr.Size(), func(gtx C) D {
+				return button(gtx, w.click(key+":name"), nr.Size(), nil, func(gtx C) D {
+					aloud.Part(gtx.Ops, nr.Size(), micTip(p.Muted))
+					return D{}
+				})
+			})
 		})
 	}
 	w.tileOver(gtx, w.st, p, r, key, over, now)
+}
+
+// tileSaid is p's tile for a screen reader: whose it is, and that we don't hear them.
+// Who speaks is not in it, it would change with every word.
+func (w *window) tileSaid(p huddle.Participant) string {
+	s := w.c.userName(p.UserID)
+	if p.Muted {
+		s += ", " + i18n.L("Muted")
+	}
+	return s
 }
 
 // activeSpeaker is .p-huddle_peer_tile__active_speaker around r: a 3px
@@ -348,7 +368,10 @@ func (w *window) stickerPill(gtx C, p huddle.Participant, sz image.Point) {
 	}
 	at(gtx, r.Min, r.Size(), func(gtx C) D {
 		if p.Self { // "Click to remove sticker"
-			return button(gtx, w.click("sticker:self"), r.Size(), draw, nil)
+			return button(gtx, w.click("sticker:self"), r.Size(), draw, func(gtx C) D {
+				aloud.Part(gtx.Ops, r.Size(), nsHuddles.T("Remove sticker"))
+				return D{}
+			})
 		}
 		draw(gtx, false)
 		return D{Size: r.Size()}
@@ -411,7 +434,10 @@ func (w *window) inviteTileR(gtx C, inv huddle.Invite, r image.Rectangle, rad in
 				})
 				tc.Pop()
 			}
-		}, nil)
+		}, func(gtx C) D {
+			aloud.Part(gtx.Ops, sz, w.c.userName(inv.UserID)+", "+label)
+			return D{}
+		})
 	})
 }
 

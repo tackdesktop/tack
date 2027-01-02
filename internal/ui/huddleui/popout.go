@@ -9,6 +9,8 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
 
@@ -153,7 +155,11 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 	topH, barH := gtx.Dp(56), gtx.Dp(56)
 	vr := image.Rect(0, topH, sz.X, max(topH, sz.Y-barH))
 	if img, ok := w.vids.get(s, share.Key); ok && vr.Dx() > 0 && vr.Dy() > 0 {
-		at(gtx, vr.Min, vr.Size(), func(gtx C) D { w.zoom.layout(gtx, w, share.Key, img, vr.Size(), 0); return D{} })
+		at(gtx, vr.Min, vr.Size(), func(gtx C) D {
+			w.zoom.layout(gtx, w, share.Key, img, vr.Size(), 0)
+			aloud.Prose(gtx.Ops, vr.Size(), i18n.F("Screen of {name}", "name", w.c.displayName(share.UserID))) // a click does nothing
+			return D{}
+		})
 	}
 	// the top toolbar: the presenter, then the buttons at the right
 	pad := gtx.Dp(12)
@@ -198,7 +204,11 @@ func (w *window) layoutPopout(gtx C, s *huddle.Session, st huddle.State) {
 				if hov {
 					theme.RRect(gtx, image.Rectangle{Max: image.Pt(bs, bs)}, gtx.Dp(8), hudBtnHover)
 				}
-			}, func(gtx C) D { iconAt(gtx, image.Pt(bs, bs), b.icon, 20, hudWhite); return D{} })
+			}, func(gtx C) D {
+				iconAt(gtx, image.Pt(bs, bs), b.icon, 20, hudWhite)
+				aloud.Stands(gtx.Ops, image.Pt(bs, bs), b.tip)
+				return D{}
+			})
 		})
 		x += bs + gtx.Dp(4)
 	}
@@ -246,6 +256,10 @@ func (w *window) popoutButton(gtx C, share *huddle.Video, sr image.Rectangle) {
 			box := image.Rectangle{Max: image.Pt(bs, bs)}
 			theme.RRect(gtx, box, gtx.Dp(8), color.NRGBA{R: 0x1d, G: 0x1c, B: 0x1d, A: 0x99}) // the screen may be white
 			theme.RRect(gtx, box, gtx.Dp(8), bg)
-		}, func(gtx C) D { iconAt(gtx, image.Pt(bs, bs), "open-in-window", 20, hudWhite); return D{} })
+		}, func(gtx C) D {
+			iconAt(gtx, image.Pt(bs, bs), "open-in-window", 20, hudWhite)
+			aloud.Stands(gtx.Ops, image.Pt(bs, bs), nsHuddles.T("Open in new window"))
+			return D{}
+		})
 	})
 }

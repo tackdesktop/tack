@@ -27,13 +27,21 @@ import (
 // A pick goes to SelectAudioDevices and the session reopens that side of
 // the sound card mid-huddle (huddle.Session.SwitchAudio).
 
+// micTip is what a click on the microphone does.
+func micTip(muted bool) string {
+	if muted {
+		return nsHuddles.T("Unmute mic")
+	}
+	return nsHuddles.T("Mute mic")
+}
+
 // micCtls is the segmented mute button: its two halves.
 func (c *Controller) micCtls(st huddle.State, menuOpen bool) []ctl {
 	denied := c.micDenied(st)
 	enabled := !st.Muted // isMicrophoneEnabled
-	main := ctl{id: "mic", icon: "mic", on: enabled, tip: nsHuddles.T("Mute mic"), seg: segMain}
+	main := ctl{id: "mic", icon: "mic", on: enabled, tip: micTip(false), seg: segMain}
 	if !enabled {
-		main.icon, main.tip = "mic-off", nsHuddles.T("Unmute mic")
+		main.icon, main.tip = "mic-off", micTip(true)
 	}
 	if denied { // micDisabled, the warning badge, "Microphone permission denied"
 		main.icon, main.on, main.warn, main.dim, main.tip = "mic-off", false, true, true, nsHuddles.T("Microphone permission denied")

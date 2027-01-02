@@ -174,6 +174,32 @@ func tell(ops *op.Ops, sz image.Point, what string, on bool) {
 	mark(ops, sz, state+what)
 }
 
+// press is before the name of a Part, and slider before what a Slider is: how far along,
+// its name and its value.
+const (
+	press  = "\x18"
+	slider = "\x17"
+)
+
+// Part has an area read as the button name, whatever words are drawn in it: where what
+// takes the clicks is bigger than it and has others, or where they aren't its name. Draw
+// it over what takes them.
+func Part(ops *op.Ops, sz image.Point, name string) {
+	if On() {
+		mark(ops, sz, press+plain(name))
+	}
+}
+
+// Slider is Part for what goes from one end of the area to the other: along is where it
+// is, from 0 to 1, and value is how that is said. A step of the reader is a click a bit
+// further on.
+func Slider(ops *op.Ops, sz image.Point, name, value string, along float64) {
+	if On() {
+		along = min(max(along, 0), 1)
+		mark(ops, sz, slider+strconv.FormatFloat(along, 'f', 3, 64)+slider+plain(name)+slider+plain(value))
+	}
+}
+
 // off is the label of a button that can't be used now.
 const off = "\x19"
 

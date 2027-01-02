@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/inspect"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -422,6 +423,8 @@ func layoutInviteWindow(gtx C, th *theme.Theme, c *Controller, v inviteView, dec
 				at(gtx, image.Pt((bd-s)/2, (bd-s)/2), image.Pt(s, s), func(gtx C) D {
 					return icons.Get(b.icon)(gtx, 20, col)
 				})
+				aloud.Unusable(gtx.Ops, image.Pt(bd, bd), v.Busy && !b.join)
+				aloud.Stands(gtx.Ops, image.Pt(bd, bd), b.label)
 				return D{Size: image.Pt(bd, bd)}
 			})
 		})

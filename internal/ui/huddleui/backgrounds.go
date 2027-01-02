@@ -21,6 +21,7 @@ import (
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/huddle/backdrop"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -328,6 +329,8 @@ func (b *backgroundPicker) option(gtx C, th *theme.Theme, cl *popups.Colors, key
 		name := ellipsize(gtx, th, 12, theme.Bold, backgroundName(key), sz.X)
 		ls := labelSize(gtx, th, 12, theme.Bold, name)
 		at(gtx, image.Pt((sz.X-ls.X)/2, dp(8+bgThumb+8+4)), ls, func(gtx C) D { return th.Label(gtx, 12, theme.Bold, cl.Fg, name) })
+		aloud.Chosen(gtx.Ops, sz, picked)
+		aloud.Part(gtx.Ops, sz, backgroundName(key))
 		return D{Size: sz}
 	})
 }

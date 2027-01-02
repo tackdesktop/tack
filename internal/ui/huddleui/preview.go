@@ -617,7 +617,7 @@ func layoutPreview(gtx C, th *theme.Theme, c *Controller, v previewView, cl *pre
 		bd := dp(48)
 		bx := (vs.X - (2*bd + dp(12))) / 2
 		byy := vs.Y - dp(16) - bd
-		toggle := func(cb *widget.Clickable, x int, on, bad bool, onIcon, offIcon string) {
+		toggle := func(cb *widget.Clickable, x int, on, bad bool, onIcon, offIcon, says string) {
 			at(gtx, image.Pt(x, byy), image.Pt(bd, bd), func(gtx C) D {
 				return button(gtx, cb, image.Pt(bd, bd), func(gtx C, hov bool) {
 					ctr := image.Pt(bd/2, bd/2)
@@ -644,12 +644,17 @@ func layoutPreview(gtx C, th *theme.Theme, c *Controller, v previewView, cl *pre
 							return D{Size: image.Pt(b, b)}
 						})
 					}
+					aloud.Stands(gtx.Ops, image.Pt(bd, bd), says)
 					return D{Size: image.Pt(bd, bd)}
 				})
 			})
 		}
-		toggle(&cl.mic, bx, v.MicOn, v.MicBad, "mic", "mic-off")
-		toggle(&cl.cam, bx+bd+dp(12), v.CamOn, v.CamBad, "video", "video-off")
+		toggle(&cl.mic, bx, v.MicOn, v.MicBad, "mic", "mic-off", micTip(!v.MicOn))
+		camera := nsHuddles.T("Turn on camera")
+		if v.CamOn {
+			camera = nsHuddles.T("Turn off camera")
+		}
+		toggle(&cl.cam, bx+bd+dp(12), v.CamOn, v.CamBad, "video", "video-off", camera)
 		if v.Talking { // the talking pill, bottom left
 			ps := image.Pt(dp(35), dp(27))
 			at(gtx, image.Pt(dp(12), vs.Y-dp(12)-ps.Y), ps, func(gtx C) D {
@@ -753,6 +758,7 @@ func layoutPreview(gtx C, th *theme.Theme, c *Controller, v previewView, cl *pre
 					col = k.joinInk
 				}
 				iconAt(gtx, image.Pt(bd, bd), b.icon, 20, col)
+				aloud.Stands(gtx.Ops, image.Pt(bd, bd), b.label)
 				return D{Size: image.Pt(bd, bd)}
 			})
 		})

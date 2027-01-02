@@ -166,16 +166,39 @@ func gio_onAccessPress(h C.uintptr_t, id, second C.int) C.int {
 	if i < 0 || v.items[i].Disabled || v.items[i].Role == AccessText && second == 0 {
 		return 0 // a text has nothing to press: a link in its middle is there by itself
 	}
-	at := v.items[i].Bounds
-	e := pointer.Event{
-		Source:   pointer.Mouse,
-		Position: f32.Pt(float32(at.Min.X+at.Max.X)/2, float32(at.Min.Y+at.Max.Y)/2),
-		Clicks:   1,
+	if v.items[i].Role == AccessSlider && second == 0 {
+		return 0 // its middle is a place as any other: it goes by steps
 	}
+	at := v.items[i].Bounds
 	btn := pointer.ButtonPrimary
 	if second != 0 {
 		btn = pointer.ButtonSecondary
 	}
+	w.accessClick(f32.Pt(float32(at.Min.X+at.Max.X)/2, float32(at.Min.Y+at.Max.Y)/2), btn)
+	return 1
+}
+
+// gio_onAccessStep has a slider go a step up or down.
+//
+//export gio_onAccessStep
+func gio_onAccessStep(h C.uintptr_t, id, up C.int) C.int {
+	w := windowFor(h)
+	v := accessed[w.view]
+	if v == nil {
+		return 0
+	}
+	i := slices.Index(v.ids, int(id))
+	if i < 0 || v.items[i].Disabled || v.items[i].Role != AccessSlider {
+		return 0
+	}
+	at := accessStepAt(v.items[i], up != 0)
+	w.accessClick(f32.Pt(float32(at.X), float32(at.Y)), pointer.ButtonPrimary)
+	return 1
+}
+
+// accessClick is a click of the pointer at p.
+func (w *window) accessClick(p f32.Point, btn pointer.Buttons) {
+	e := pointer.Event{Source: pointer.Mouse, Position: p, Clicks: 1}
 	for _, kind := range []pointer.Kind{pointer.Move, pointer.Press, pointer.Release} {
 		e.Kind, e.Buttons = kind, 0
 		if kind == pointer.Press {
@@ -183,5 +206,4 @@ func gio_onAccessPress(h C.uintptr_t, id, second C.int) C.int {
 		}
 		w.ProcessEvent(e)
 	}
-	return 1
 }

@@ -16,6 +16,7 @@
 @property (weak) NSView *view;
 @property NSRect inView; // from its top left
 @property BOOL focused;
+@property BOOL stepped; // a slider that the reader has just moved
 @end
 
 id gio_accessFocused(NSView *view);
@@ -26,6 +27,15 @@ static int pressAccess(GioAccessItem *it, int second) {
 		return 0;
 	}
 	return gio_onAccessPress([[view valueForKey:@"handle"] unsignedLongValue], it.number, second);
+}
+
+static BOOL stepAccess(GioAccessItem *it, int up) {
+	NSView *view = it.view;
+	if (view == nil) {
+		return NO;
+	}
+	it.stepped = YES;
+	return gio_onAccessStep([[view valueForKey:@"handle"] unsignedLongValue], it.number, up) != 0;
 }
 
 @implementation GioAccessItem
@@ -41,13 +51,23 @@ static int pressAccess(GioAccessItem *it, int second) {
 	return [view.window convertRectToScreen:[view convertRect:r toView:nil]];
 }
 - (BOOL)isAccessibilitySelectorAllowed:(SEL)what {
-	if (what == @selector(accessibilityPerformPress) && [self.accessibilityRole isEqualToString:NSAccessibilityStaticTextRole]) {
+	BOOL slides = [self.accessibilityRole isEqualToString:NSAccessibilitySliderRole];
+	if (what == @selector(accessibilityPerformPress) && (slides || [self.accessibilityRole isEqualToString:NSAccessibilityStaticTextRole])) {
+		return NO;
+	}
+	if ((what == @selector(accessibilityPerformIncrement) || what == @selector(accessibilityPerformDecrement)) && !slides) {
 		return NO;
 	}
 	return [super isAccessibilitySelectorAllowed:what];
 }
 - (BOOL)accessibilityPerformPress {
 	return pressAccess(self, 0) != 0;
+}
+- (BOOL)accessibilityPerformIncrement {
+	return stepAccess(self, 1);
+}
+- (BOOL)accessibilityPerformDecrement {
+	return stepAccess(self, 0);
 }
 - (BOOL)accessibilityPerformShowMenu {
 	return pressAccess(self, 1) != 0;
@@ -140,6 +160,9 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 			case 4:
 				it.accessibilityRole = NSAccessibilityRadioButtonRole;
 				break;
+			case 5:
+				it.accessibilityRole = NSAccessibilitySliderRole;
+				break;
 			default:
 				it.accessibilityRole = NSAccessibilityStaticTextRole;
 			}
@@ -152,13 +175,14 @@ void gio_setAccess(CFTypeRef viewRef, gio_access_item *items, int n) {
 				}
 				it.accessibilityLabel = name;
 				id says = nil; // a button has none
-				if (s->role == 2) {
+				if (s->role == 2 || s->role == 5) {
 					says = value ?: @"";
 				} else if (s->role > 2) {
 					says = @(s->on);
 				}
-				if (says != nil && it.accessibilityValue != nil && ![says isEqual:it.accessibilityValue]) {
-					written = it;
+				if (says != nil && it.accessibilityValue != nil && ![says isEqual:it.accessibilityValue] && (s->role != 5 || it.stepped)) {
+					written = it; // what plays moves its slider too, and doesn't have it said
+					it.stepped = NO;
 				}
 				it.accessibilityValue = says;
 			}

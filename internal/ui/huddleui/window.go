@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/inspect"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -981,6 +982,9 @@ func (w *window) toolbar(gtx C, st huddle.State, r image.Rectangle) {
 				if c.warn {
 					warnBadge(gtx, image.Pt(cw, 0), gtx.Dp(14), ink.bgA)
 				}
+				if c.tip != "" {
+					aloud.Part(gtx.Ops, image.Pt(cw, h), c.tip) // the hand is an emoji
+				}
 				return D{}
 			})
 		})
@@ -1011,6 +1015,7 @@ func (w *window) toolbar(gtx C, st huddle.State, r image.Rectangle) {
 			segFill(gtx, image.Rectangle{Max: image.Pt(lw, h)}, seg, gtx.Dp(8), bg)
 		}, func(gtx C) D {
 			centerLabel(gtx, w.th, image.Pt(lw, h), 15, theme.Bold, hudWhite, nsHuddles.T("Leave"))
+			aloud.Hint(gtx.Ops, image.Pt(lw, h), nsHuddles.T("Leave Huddle"))
 			return D{}
 		})
 	})

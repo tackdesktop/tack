@@ -17,6 +17,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -407,6 +408,8 @@ func (p *screenPicker) tile(gtx C, th *theme.Theme, ink pickerInk, t *pickTile, 
 				call.Add(gtx.Ops)
 				return d
 			})
+			aloud.Chosen(gtx.Ops, sz, on)
+			aloud.Stands(gtx.Ops, sz, sourceName(t.src))
 			return D{}
 		})
 	})

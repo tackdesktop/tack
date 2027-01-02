@@ -189,6 +189,7 @@ func (r *Row) LayoutMedia(gtx layout.Context, s richview.MediaSlot) layout.Dimen
 	pointer.CursorPointer.Add(gtx.Ops)
 	area.Pop()
 	r.focusAreas(gtx, t) // the controls' focus, over it
+	r.readControls(gtx, t)
 	if more || expand {
 		r.keyAction(gtx, t, s, more)
 	}

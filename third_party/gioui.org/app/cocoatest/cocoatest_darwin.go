@@ -72,6 +72,7 @@ typedef struct {
 
 int cocoatest_access_read(uintptr_t view, cocoatest_access *out, int limit);
 int cocoatest_access_press(uintptr_t view, int i);
+int cocoatest_access_step(uintptr_t view, int i, int up);
 */
 import "C"
 
@@ -160,6 +161,16 @@ func ReadAccess(view uintptr) []Access {
 // whether it took it. Main thread.
 func PressAccess(view uintptr, i int) bool {
 	return C.cocoatest_access_press(C.uintptr_t(view), C.int(i)) != 0
+}
+
+// StepAccess has the i-th of them, a slider, go a step up or down, and reports whether
+// it can.
+func StepAccess(view uintptr, i int, up bool) bool {
+	n := C.int(0)
+	if up {
+		n = 1
+	}
+	return C.cocoatest_access_step(C.uintptr_t(view), C.int(i), n) != 0
 }
 
 // State reads the window of view (an NSView, Gio's AppKitViewEvent.View).

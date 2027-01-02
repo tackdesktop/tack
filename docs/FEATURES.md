@@ -210,7 +210,7 @@ Off until you turn them on in Preferences › Tack. They use the Claude Code and
 | Signed updates | ✅ from 0.7.16 on; an older one is updated by hand once |
 | Updates by itself while nobody is at the computer, if you ask for it | 🧪 on macOS |
 | Sign out of Teams, deleting all it left | 🧪 Tack asks for a Teams sign-in next, also when there are Slack workspaces |
-| Read by VoiceOver on the Mac: messages, buttons, fields and dialogs | 🧪 |
+| Read by VoiceOver on the Mac: messages, buttons, fields, dialogs, huddles and players | 🧪 |
 | The whole interface in English and Brazilian Portuguese, starting in the system's | 🧪 [another language is one file](TRANSLATING.md) |
 | Choose the microphone, the speakers and the camera | 🧪 |
 | Test huddle: hear yourself before you call anybody | 🧪 |

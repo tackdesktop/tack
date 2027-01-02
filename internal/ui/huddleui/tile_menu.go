@@ -13,6 +13,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -256,6 +257,7 @@ func (w *window) tileOver(gtx C, st huddle.State, p huddle.Participant, r image.
 			theme.RRect(gtx, box, gtx.Dp(8), bg)
 		}, func(gtx C) D {
 			iconAt(gtx, br.Size(), "ellipsis-vertical-filled", 20, color.NRGBA{A: 0xff})
+			aloud.Stands(gtx.Ops, br.Size(), nsHuddles.T("More actions"))
 			return D{}
 		})
 	})
@@ -296,6 +298,7 @@ func (w *window) pinPill(gtx C, r image.Rectangle, key string, hov bool) int {
 				defer clip.Rect{Max: pr.Size()}.Push(gtx.Ops).Pop()
 				at(gtx, image.Pt(iw, (h-ls.Y)/2), ls, func(gtx C) D { return w.th.Label(gtx, 13, theme.Bold, color.NRGBA{A: 0xff}, label) })
 			}
+			aloud.Part(gtx.Ops, pr.Size(), nsHuddles.T("Unpin"))
 			return D{}
 		})
 	})

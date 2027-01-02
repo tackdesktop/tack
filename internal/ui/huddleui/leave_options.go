@@ -12,6 +12,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/huddle"
 	"github.com/some-du6e/clack/internal/taut"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -148,6 +149,7 @@ func leaveCaret(gtx C, cl *widget.Clickable, sz image.Point, open bool) D {
 			icon = "caret-down"
 		}
 		iconAt(gtx, sz, icon, 20, hudWhite)
+		aloud.Stands(gtx.Ops, sz, nsHuddles.T("Leave options"))
 		return D{}
 	})
 }

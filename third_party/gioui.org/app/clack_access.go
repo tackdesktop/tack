@@ -17,6 +17,7 @@ const (
 	AccessField
 	AccessCheck
 	AccessRadio
+	AccessSlider
 )
 
 // AccessItem is one thing in a window, for the system's screen reader (Clack
@@ -25,7 +26,8 @@ type AccessItem struct {
 	Role     AccessRole
 	Name     string
 	Help     string
-	Value    string          // what is written in a field
+	Value    string          // what is written in a field, or where a slider is
+	Along    float64         // and how far that is, from 0 to 1
 	Bounds   image.Rectangle // in the window's pixels
 	On       bool            // a check or a radio is ticked
 	Selected bool
@@ -63,6 +65,20 @@ func Announce(text string) {
 }
 
 var announce func(text string)
+
+// accessStep is how much of a slider one step of the reader goes.
+const accessStep = 0.05
+
+// accessStepAt is where to click on a slider to have it go a step up or down.
+func accessStepAt(it AccessItem, up bool) image.Point {
+	to := it.Along - accessStep
+	if up {
+		to = it.Along + accessStep
+	}
+	at, w := it.Bounds, it.Bounds.Dx()
+	x := int(float64(w)*min(max(to, 0), 1) + 0.5)
+	return image.Pt(at.Min.X+min(x, w-1), (at.Min.Y+at.Max.Y)/2)
+}
 
 // accessFrame is the platform's part, after each frame.
 var accessFrame func(w *Window, size image.Point)

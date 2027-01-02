@@ -16,6 +16,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/theme"
 	"github.com/some-du6e/clack/internal/ui/videoplayer"
 )
@@ -568,7 +569,7 @@ func (lb *Lightbox) videoChrome(gtx layout.Context, th *theme.Theme, panel image
 	func() {
 		o := paint.PushOpacity(gtx.Ops, a)
 		defer o.Pop()
-		lb.arrows(gtx, panel)
+		lb.arrows(gtx, th, panel)
 	}()
 	// the watch for the auto-hide, passing every event on
 	pass := pointer.PassOp{}.Push(gtx.Ops)
@@ -623,6 +624,10 @@ func (lb *Lightbox) videoFooter(gtx layout.Context, th *theme.Theme, panel image
 		defer clip.Rect(hit).Push(gtx.Ops).Pop()
 		pointer.CursorPointer.Add(gtx.Ops)
 		event.Op(gtx.Ops, &v.barTag)
+		if st.Duration > 0 && aloud.On() {
+			defer op.Offset(hit.Min).Push(gtx.Ops).Pop()
+			aloud.Slider(gtx.Ops, hit.Size(), nsViewer.T("Time scrubber"), videoplayer.SpokenTime(elapsed), float64(barFrac(elapsed, st.Duration)))
+		}
 	}()
 
 	// MediaViewerControls: 12px apart, from the footer's 12px padding

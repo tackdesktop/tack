@@ -17,6 +17,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
 	"github.com/some-du6e/clack/internal/ui/theme"
@@ -498,6 +499,7 @@ func (p *miniPanel) content(gtx C, th *theme.Theme, s *huddle.Session, st huddle
 				}
 				if !b.stop {
 					iconAt(gtx, image.Pt(b.w, bh), b.icon, 20, ink)
+					aloud.Stands(gtx.Ops, image.Pt(b.w, bh), b.tip)
 					return D{}
 				}
 				at(gtx, image.Pt(gtx.Dp(12), (bh-gtx.Dp(20))/2), image.Pt(gtx.Dp(20), gtx.Dp(20)), func(gtx C) D {

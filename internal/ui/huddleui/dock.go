@@ -11,6 +11,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -359,6 +360,9 @@ func (c *Controller) layoutDock(gtx C, th *theme.Theme, sz image.Point) D {
 				}
 				if k.warn {
 					warnBadge(gtx, image.Pt(cw, 0), gtx.Dp(14), theme.Over(ink.bg, th.C.ChromeA)) // the card over the window
+				}
+				if k.tip != "" {
+					aloud.Part(gtx.Ops, image.Pt(cw, h), k.tip) // the hand is an emoji
 				}
 				return D{}
 			})

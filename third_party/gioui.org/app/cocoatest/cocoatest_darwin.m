@@ -764,3 +764,18 @@ int cocoatest_access_press(uintptr_t viewRef, int i) {
 		return i >= 0 && i < (int)all.count && [all[i] accessibilityPerformPress];
 	}
 }
+
+int cocoatest_access_step(uintptr_t viewRef, int i, int up) {
+	@autoreleasepool {
+		NSView *view = (__bridge NSView *)(void *)viewRef;
+		NSArray *all = [view accessibilityChildren];
+		if (i < 0 || i >= (int)all.count) {
+			return 0;
+		}
+		SEL what = up ? @selector(accessibilityPerformIncrement) : @selector(accessibilityPerformDecrement);
+		if (![all[i] isAccessibilitySelectorAllowed:what]) {
+			return 0;
+		}
+		return up ? [all[i] accessibilityPerformIncrement] : [all[i] accessibilityPerformDecrement];
+	}
+}

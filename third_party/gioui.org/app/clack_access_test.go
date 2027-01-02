@@ -48,3 +48,17 @@ func TestAccessIDs(t *testing.T) {
 		before, ids = step.now, got
 	}
 }
+
+func TestAccessStepAt(t *testing.T) {
+	it := AccessItem{Role: AccessSlider, Bounds: image.Rect(100, 10, 300, 30), Along: 0.5}
+	for _, c := range []struct {
+		along float64
+		up    bool
+		x     int
+	}{{0.5, true, 210}, {0.5, false, 190}, {0, false, 100}, {0.02, false, 100}, {1, true, 299}} {
+		it.Along = c.along
+		if got := accessStepAt(it, c.up); got != image.Pt(c.x, 20) {
+			t.Errorf("from %v, up %v: a click at %v, want it at %d", c.along, c.up, got, c.x)
+		}
+	}
+}
