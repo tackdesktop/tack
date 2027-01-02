@@ -33,11 +33,19 @@ var edits struct {
 	left map[weak.Pointer[core.App]][]*leftEdit // the conversation's, and its thread's
 	any  atomic.Bool                            // whether left has one, for what asks at each frame
 	last map[editOf]int                         // how many times each message was saved
+	owed map[editOf]owedFiles
 }
 
 type editOf struct {
 	app    weak.Pointer[core.App]
 	ch, ts string
+}
+
+// owedFiles are those that a change added to a message, and was refused with once another
+// change had been saved: the nth, which opens again with them if it is refused too.
+type owedFiles struct {
+	n     int
+	chips []*attChip
 }
 
 func (c *Composer) editOf() editOf { return editOf{weak.Make(c.api.a), c.edit.Channel, c.edit.TS} }
@@ -133,6 +141,37 @@ func leaveEdit(c *Composer, doc *Doc, under *bool) {
 	edits.any.Store(true)
 }
 
+// owe keeps the files among chips that the message didn't have (had) for its last change.
+func owe(of editOf, chips []*attChip, had []string) {
+	added := slices.DeleteFunc(slices.Clone(chips), func(c *attChip) bool { return c.prepared != nil && slices.Contains(had, c.prepared.ID) })
+	if len(added) == 0 {
+		return
+	}
+	edits.Lock()
+	defer edits.Unlock()
+	if edits.owed == nil {
+		edits.owed = map[editOf]owedFiles{}
+	}
+	o := edits.owed[of]
+	if n := edits.last[of]; o.n != n {
+		o = owedFiles{n: n}
+	}
+	o.chips = append(o.chips, added...)
+	edits.owed[of] = o
+}
+
+// owed takes what owe kept for the last change, which ended.
+func owed(of editOf) []*attChip {
+	edits.Lock()
+	defer edits.Unlock()
+	o := edits.owed[of]
+	delete(edits.owed, of)
+	if o.n != edits.last[of] {
+		return nil
+	}
+	return o.chips
+}
+
 // editRefused is the end of a change that wasn't saved (saveMessageEdit's catch): it is in
 // its message's place again as it was written, was and its files, and a dialog says why. One
 // whose message is gone has no place. One that was begun meanwhile goes on: it started from
@@ -142,8 +181,13 @@ func (c *Composer) editRefused(was *Doc, chips []*attChip, still func() bool, er
 	c.later(func() {
 		under := true
 		a, ch, ts := c.api.a, c.edit.Channel, c.edit.TS
-		if a != nil && popups.APICode(err) != "message_not_found" && editing(a, ch, ts) == nil && still() {
+		last := still()
+		if a != nil && !last {
+			owe(c.editOf(), chips, c.editFiles0)
+		}
+		if a != nil && popups.APICode(err) != "message_not_found" && editing(a, ch, ts) == nil && last {
 			c.att.putBack(chips)
+			c.att.putAfter(owed(c.editOf()))
 			edits.Lock()
 			leaveEdit(c, was, &under)
 			edits.Unlock()
@@ -216,5 +260,6 @@ func forgetEdits(a *core.App) {
 	w := weak.Make(a)
 	delete(edits.left, w)
 	maps.DeleteFunc(edits.last, func(of editOf, _ int) bool { return of.app == w })
+	maps.DeleteFunc(edits.owed, func(of editOf, _ owedFiles) bool { return of.app == w })
 	edits.any.Store(len(edits.left) > 0)
 }

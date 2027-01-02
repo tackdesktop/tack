@@ -18,6 +18,7 @@
 - Giving up a snippet that had failed to be sent took out what was written in the message field after it.
 - An answer with only a file, that the app closed before sending, was a draft with the quote as text of one's own.
 - A scheduled answer that came from another device is still an answer once its time or its text is changed here. The quote became plain text.
+- Two changes to a message in a row, both refused: the file added in the first one is there when the message opens for editing again.
 - VoiceOver read a submenu that opens over its menu as part of the rows under it.
 
 ## 0.9.36

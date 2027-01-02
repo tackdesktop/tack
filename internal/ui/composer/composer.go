@@ -1716,6 +1716,8 @@ func (c *Composer) submit() {
 			then(taut.UserAction(context.Background()), m.Channel, m.TS, text, blocks, nil, func(err error) {
 				if err != nil {
 					c.editRefused(was, nil, still, err)
+				} else if still() {
+					owed(c.editOf())
 				}
 			})
 			c.finishEdit()
@@ -1735,6 +1737,8 @@ func (c *Composer) submit() {
 			}
 			if err != nil {
 				c.editRefused(was, nil, still, err)
+			} else if still() {
+				owed(c.editOf())
 			}
 		}()
 		c.finishEdit()
@@ -2564,6 +2568,8 @@ func (c *Composer) saveEditWithFiles(doc *Doc) {
 		}
 		if err != nil {
 			c.editRefused(was, chips, still, err)
+		} else if still() {
+			owed(c.editOf())
 		}
 	}()
 	c.finishEdit()

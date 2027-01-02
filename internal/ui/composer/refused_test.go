@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"fmt"
 	"image"
 	"net/url"
 	"strconv"
@@ -293,5 +294,81 @@ func TestRefusedEditOfBefore(t *testing.T) {
 			t.Fatal("the first is open again")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A file is added to a message, whose text is changed again meanwhile. The first is refused, and
+// then the second: it is open again with the file too. When the second is taken the file isn't
+// kept for a later one.
+func TestRefusedEditsKeepTheFile(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the second is taken %v", taken), func(t *testing.T) {
+			e := newRefusals(t)
+			gates := []chan struct{}{make(chan struct{}), make(chan struct{}), make(chan struct{})}
+			var mu sync.Mutex
+			began, ended := 0, 0
+			e.fs.SetHook(func(method string, f url.Values) (any, bool) {
+				if method != "chat.update" {
+					return nil, false
+				}
+				mu.Lock()
+				i := began
+				began++
+				mu.Unlock()
+				<-gates[i]
+				defer func() { mu.Lock(); ended++; mu.Unlock() }()
+				if i == 1 && taken {
+					return map[string]any{"ok": true, "channel": e.ch, "ts": "1762700000.000300", "text": "segunda"}, true
+				}
+				return map[string]any{"ok": false, "error": "cant_update_message"}, true
+			})
+			t.Cleanup(func() { e.fs.SetHook(nil) })
+			is := func(n *int, k int) func() bool { return func() bool { mu.Lock(); defer mu.Unlock(); return *n >= k } }
+			m := core.Message{Channel: e.ch, TS: "1762700000.000300", User: e.app.Self().ID, Text: "original"}
+			m.Doc.Blocks = []richtext.Block{{Kind: richtext.Paragraph, Spans: []richtext.Span{{Kind: richtext.Text, Text: "original"}}}, {Kind: richtext.FileBlock, File: &richtext.File{ID: "F0A", Name: "a.png"}}}
+			other := New(e.h, e.ch, "")
+			t.Cleanup(other.Close)
+			t.Cleanup(func() { forgetEdits(e.app) })
+			change := func(text string, file bool, n int) {
+				t.Helper()
+				c := NewEdit(e.h, m, func() {})
+				e.frame(c)
+				c.ed.InsertText(text)
+				if file {
+					c.att.add("contrato.txt", []byte("x"))
+					e.until(t, "the file never went", c, func() bool {
+						c.att.mu.Lock()
+						defer c.att.mu.Unlock()
+						return len(c.att.chips) == 2 && c.att.chips[1].prepared != nil
+					})
+				}
+				c.submit()
+				e.until(t, "it was never saved", other, is(&began, n))
+			}
+			change("primeira ", true, 1)
+			change("segunda ", false, 2)
+			close(gates[0])
+			e.until(t, "the first never ended", other, is(&ended, 1))
+			e.turn(other, 100*time.Millisecond)
+			if AnyEditLeft() {
+				t.Fatal("the first is open again, over the second")
+			}
+			close(gates[1])
+			files := 2
+			if taken {
+				e.until(t, "the second never ended", other, is(&ended, 2))
+				e.turn(other, 100*time.Millisecond)
+				change("terceira ", false, 3)
+				close(gates[2])
+				files = 1
+			}
+			e.until(t, "it never opened again", other, AnyEditLeft)
+			c := NewEdit(e.h, m, func() {})
+			e.frame(c)
+			if got := c.att.Len(); got != files {
+				t.Errorf("it has %d files, and not %d, with %q", got, files, wrote(c))
+			}
+			c.finishEdit()
+		})
 	}
 }

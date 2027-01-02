@@ -411,6 +411,18 @@ func (a *attachments) putBack(chips []*attChip) {
 	a.notify()
 }
 
+// putAfter is putBack for files that go after those there are.
+func (a *attachments) putAfter(chips []*attChip) {
+	if len(chips) == 0 {
+		return
+	}
+	a.mu.Lock()
+	all := append(slices.Clone(a.chips), chips...)
+	a.chips = nil
+	a.mu.Unlock()
+	a.putBack(all)
+}
+
 // Clear removes every attached file.
 func (a *attachments) Clear() {
 	a.mu.Lock()
