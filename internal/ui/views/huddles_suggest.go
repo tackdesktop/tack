@@ -234,6 +234,10 @@ func (v *Huddles) suggestionTile(gtx C, uid, bgURL string) D {
 						)
 					}),
 					layout.Rigid(func(gtx C) D {
+						if !hov && w < gtx.Dp(300) {
+							// Slack keeps its room, and a narrow card has no name left
+							return D{Size: image.Pt(0, gtx.Dp(22)+2*gtx.Dp(6))}
+						}
 						return layout.Inset{Left: 12}.Layout(gtx, func(gtx C) D { return v.startDisplay(gtx, hov, bg) })
 					}),
 				)

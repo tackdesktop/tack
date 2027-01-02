@@ -19,6 +19,7 @@
 **Huddles**
 
 - One that began before Tack was opened says when it did, and not when Tack was.
+- In a narrow window the cards of the Huddles page keep the person's name.
 - After a while with no network, a huddle that goes on comes back with it. It stayed away until somebody joined or left.
 - Try to go back to one you left and give up, and it goes on showing who stayed.
 

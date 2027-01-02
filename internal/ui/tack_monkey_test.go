@@ -497,6 +497,11 @@ func (m *monkey) hearing() {
 	if len(all) == 0 {
 		m.find("aloud: nothing, in "+where, "", 0)
 	}
+	if len(m.e.a.overlays) == 0 {
+		for what, at := range misplaced(all, m.e.size, where == "a conversation") {
+			m.find("placed: "+what+", in "+where, at, 0)
+		}
+	}
 	seen := map[aloud.Item]bool{}
 	for _, it := range all {
 		holds := func(f aloud.Item) bool { return f.Kind == aloud.Field && f.At.In(it.At) && f.At != it.At }
