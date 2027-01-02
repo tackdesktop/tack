@@ -13,15 +13,12 @@ import (
 // readAloud lets the system's screen reader read every window, and has them
 // drawn again with their words as one starts. Call it before the first opens.
 func (a *App) readAloud() {
-	app.Access = accessItems
+	app.Access, aloud.Voice = accessItems, app.Announce
 	app.AccessChanged = func(on bool) {
 		aloud.Set(on)
 		a.Invalidate()
 	}
 }
-
-// announce has the screen reader say something by itself (tests listen to it).
-var announce = app.Announce
 
 // readOut has a screen reader at work say the message ev brings to the conversation
 // on screen, or to the thread: "Automatically read new messages in the current
@@ -40,7 +37,7 @@ func (b *backend) readOut(a *App, ev core.Event) {
 	if name := b.notifyFrom(ev); name != "" {
 		text = name + ": " + text
 	}
-	announce(text)
+	aloud.Announce(text)
 }
 
 // accessItems is what is in a window, as the system wants it.

@@ -3,11 +3,14 @@ package huddleui
 import (
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/some-du6e/clack/internal/huddle"
+	"github.com/some-du6e/clack/internal/slack"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 // soundsHeard has the app's sounds written down in place of played.
@@ -116,4 +119,64 @@ func TestCallSounds(t *testing.T) {
 	e.c.Close()
 	e.c.ended(nil)
 	want("the app closes")
+}
+
+// A reaction sounds, and is said, with Preferences > Accessibility: once each, as
+// people react together, and not what was there before you came.
+func TestReactionHeard(t *testing.T) {
+	installAVHooks(t)
+	take := soundsHeard(t)
+	e := newShotEnv(t, false)
+	setPrefs(e.h.app, map[string]any{"huddles_play_music_when_last": false})
+	users := []string{huddle.FakeSelfUser, "UANA", "UBOB", "UCAT"}
+	e.h.app.S.PutUsers([]slack.User{{ID: "UANA", RealName: "Ana"}, {ID: "UBOB", RealName: "Bob"}, {ID: "UCAT", RealName: "Cat"}})
+	var said []string
+	aloud.Voice = func(s string) { said = append(said, s) }
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false); aloud.Voice = nil })
+	s := avJoin(t, e)
+	at := time.Now()
+	reacts := func(who ...string) {
+		at = at.Add(time.Second)
+		st := huddle.State{Phase: huddle.Connected}
+		for _, id := range users {
+			p := huddle.Participant{UserID: id, Self: id == huddle.FakeSelfUser, InMedia: true}
+			if slices.Contains(who, id) {
+				p.Reaction, p.ReactedAt = "tada", at
+			}
+			st.Participants = append(st.Participants, p)
+		}
+		e.c.peersTick(s, st)
+		e.c.peersTick(s, st) // seen again, it is the same one
+	}
+	want := func(what string, sounds int, words string) {
+		t.Helper()
+		n := 0
+		for _, f := range take() {
+			if f == reactedSound {
+				n++
+			}
+		}
+		if got := strings.Join(said, "|"); n != sounds || got != words {
+			t.Errorf("%s: %d sounds and %q, want %d and %q", what, n, got, sounds, words)
+		}
+		said = nil
+	}
+	me, ana, bob, cat := users[0], users[1], users[2], users[3]
+	reacts(ana)
+	want("both settings are off at first", 0, "")
+	setPrefs(e.h.app, map[string]any{"huddles_reactions_play_sound": true, "huddles_reactions_read_out_loud": true})
+	reacts(ana)
+	want("one", 1, "Ana reacted with tada")
+	reacts(me)
+	want("you, right after", 0, "You reacted with tada")
+	e.c.sounds.mu.Lock()
+	e.c.sounds.reacted = e.c.sounds.reacted.Add(-6 * time.Second)
+	e.c.sounds.mu.Unlock()
+	reacts(ana, bob)
+	want("two", 1, "Ana and Bob reacted with tada")
+	reacts(me, bob)
+	want("you and another", 0, "You and Bob reacted with tada")
+	reacts(ana, bob, cat)
+	want("many", 0, "Several people reacted with tada")
 }

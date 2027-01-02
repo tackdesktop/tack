@@ -89,7 +89,8 @@ func TestMacReadAloud(t *testing.T) {
 	app.ForceAccess(true)
 	defer app.ForceAccess(false)
 
-	help := read()[button("Help")]
+	i := button("Help")
+	help := read()[i]
 	var size cocoatest.Rect
 	onMain(func() { size = cocoatest.State(view).Content })
 	if help.At.X < size.W-60 || help.At.Y > 20 || help.At.W < 20 || help.At.W > 40 {

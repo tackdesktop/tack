@@ -34,6 +34,17 @@ func Set(v bool) {
 // Gen changes with On: what is kept drawn from before has no words.
 func Gen() uint32 { return gen.Load() }
 
+// Voice is what the system says something with.
+var Voice func(text string)
+
+// Announce has the screen reader at work say text by itself: what came, what was
+// done. Any goroutine.
+func Announce(text string) {
+	if text = strings.TrimSpace(text); text != "" && On() && Voice != nil {
+		Voice(text)
+	}
+}
+
 // Say has the area of size sz at the current origin read as what.
 func Say(ops *op.Ops, sz image.Point, what string) {
 	if !On() {

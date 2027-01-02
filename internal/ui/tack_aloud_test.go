@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"gioui.org/app"
-
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/ui/aloud"
 )
@@ -18,8 +16,8 @@ import (
 // covers isn't there, and a click on the item does what it says.
 func TestTackReadAloud(t *testing.T) {
 	said := make(chan string, 16)
-	announce = func(s string) { said <- s }
-	defer func() { announce = app.Announce }()
+	aloud.Voice = func(s string) { said <- s }
+	defer func() { aloud.Voice = nil }()
 	e, s, ids := tackWindow(t, "pt-BR", image.Pt(1440, 900), 1)
 	e.a.focused = true
 	e.openChannel(ids["engenharia-geral"])

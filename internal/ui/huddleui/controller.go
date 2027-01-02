@@ -154,6 +154,7 @@ type sessionTick struct {
 	connected bool
 	entered   bool // in it, or ringing whoever was called
 	remote    int
+	reacted   time.Time // the last reaction that was told of
 }
 
 // New builds the controller. Call Handle with core events.
@@ -694,7 +695,7 @@ func (c *Controller) peersTick(s *huddle.Session, st huddle.State) {
 	c.mu.Lock()
 	t := &c.tick
 	if t.s != s {
-		*t = sessionTick{s: s}
+		*t = sessionTick{s: s, reacted: time.Now()}
 	}
 	joined := !t.connected && st.Phase == huddle.Connected
 	if joined {
@@ -718,6 +719,7 @@ func (c *Controller) peersTick(s *huddle.Session, st huddle.State) {
 	case inside && n < was:
 		c.callSound(s, theyLeftSound)
 	}
+	c.reactionsTick(s, st)
 	if joined {
 		c.startAloneTimer(s)
 		c.startMicChecks(s)

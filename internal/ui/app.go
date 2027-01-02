@@ -1675,7 +1675,7 @@ func (a *App) layoutToast(gtx layout.Context) {
 	gtx.Execute(op.InvalidateCmd{At: a.toast.until})
 	if aloud.On() && !a.toast.said {
 		a.toast.said = true
-		announce(a.toast.text)
+		aloud.Announce(a.toast.text)
 	}
 	if slackc.Inspecting() {
 		// a layer of the inspect tool's record, boxed by the toast: a pick

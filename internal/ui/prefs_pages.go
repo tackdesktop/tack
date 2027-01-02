@@ -616,6 +616,12 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 	// Slack keeps this client-side (localStorage composerUpArrowShortcutBehavior);
 	// Clack keeps it in ui.json. The composer reads it (composer/editor_keys.go upArrow).
 	up := p.a.prefs.ComposerUpArrow
+	if up == 0 { // never chosen: what the key does then (composer's upArrow)
+		up = 3
+		if p.prefBool("up_to_browse_kb_shortcut", false) {
+			up = 1
+		}
+	}
 	for _, o := range []struct {
 		v           int
 		label, hint string
@@ -644,13 +650,12 @@ func (p *prefsModal) accessibilityPage(f *prefsForm) {
 	f.hr()
 	f.subheading("Screen reader")
 	f.para("Customize your screen reader experience")
-	f.subheading("Message verbosity")
-	f.para("Choose which parts of a message to include and the order in which they are announced.")
-	f.button("verbosity_reset", "Reset to Default", false, nil)
+	if c := p.a.Core(); c == nil || !c.NotSlack { // the parts aren't here to choose
+		f.subheading("Message verbosity")
+		f.para("Choose which parts of a message to include and the order in which they are announced.")
+		f.button("verbosity_reset", "Reset to Default", false, nil)
+	}
 	f.subheading("Screen reader announcements")
-	// a11y_dm_read_out: only the prefs dialog reads it; the huddle two:
-	// Slack's screen-reader announcer and its reaction sound (boot-shared,
-	// client-boot), which Clack's huddles don't have
 	f.check("a11y_dm_read_out", "Automatically read new messages in the current conversation", "", true, false)
 	f.check("huddles_reactions_read_out_loud", "Read emoji reactions received in a huddle", "", false, false)
 	f.check("huddles_reactions_play_sound", "Play a sound when an emoji is sent or received in a huddle", "", false, false)
