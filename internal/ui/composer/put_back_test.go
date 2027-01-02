@@ -38,32 +38,34 @@ func (p *paneSend) refused(t *testing.T, words string) (cid string) {
 // when the list's Retry sends the message. One with something else keeps it.
 func TestPutBackInAnotherComposer(t *testing.T) {
 	for _, c := range []struct{ more, want string }{{"", ""}, {" and more", "look at this and more"}} {
-		p := newPaneSend(t)
-		cid, a := p.refused(t, "look at this"), p.c.api.a
-		if c.more != "" {
-			n := p.c.ed.Doc().Len()
-			p.c.ed.SetSelection(n, n)
-			p.c.ed.InsertText(c.more)
+		t.Run(c.want, func(t *testing.T) { // each with its workspace, the other's closed
+			p := newPaneSend(t)
+			cid, a := p.refused(t, "look at this"), p.c.api.a
+			if c.more != "" {
+				n := p.c.ed.Doc().Len()
+				p.c.ed.SetSelection(n, n)
+				p.c.ed.InsertText(c.more)
+				p.frame()
+			}
+			old := p.c
+			p.c.Close()
+			p.c = New(p.e.h, tChGen, "")
+			t.Cleanup(p.c.Close)
 			p.frame()
-		}
-		old := p.c
-		p.c.Close()
-		p.c = New(p.e.h, tChGen, "")
-		t.Cleanup(p.c.Close)
-		p.frame()
-		if p.c == old || p.c.ed.Empty() {
-			t.Fatal("the text isn't in the new one")
-		}
-		if _, err := a.Resend(t.Context(), tChGen, cid); err != nil {
-			t.Fatal(err)
-		}
-		for range 50 {
-			p.frame()
-			time.Sleep(10 * time.Millisecond)
-		}
-		if got := strings.TrimSpace(p.c.ed.Doc().Text()); got != c.want {
-			t.Errorf("it went, and the field has %q, want %q", got, c.want)
-		}
+			if p.c == old || p.c.ed.Empty() {
+				t.Fatal("the text isn't in the new one")
+			}
+			if _, err := a.Resend(t.Context(), tChGen, cid); err != nil {
+				t.Fatal(err)
+			}
+			for range 50 {
+				p.frame()
+				time.Sleep(10 * time.Millisecond)
+			}
+			if got := strings.TrimSpace(p.c.ed.Doc().Text()); got != c.want {
+				t.Errorf("it went, and the field has %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
