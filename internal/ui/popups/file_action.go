@@ -1,11 +1,14 @@
 package popups
 
 import (
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/richview"
 )
 
 // FileAction is getMainFileAction (boot-shared XAF4) for a file card's
@@ -51,6 +54,46 @@ func FileAction(f *richtext.File) string {
 		return "window"
 	}
 	return "download"
+}
+
+// FileActionText is what a press on f's card does, which the card reads in place of the
+// file's type while the pointer is on it (getActionText); *…* is bold. "": nothing to say.
+func FileActionText(h Host, f *richtext.File) string {
+	if f == nil || f.IsImage || f.IsAudio || f.IsVideo { // their own viewers
+		return ""
+	}
+	kind := richview.FileKind(f)
+	switch action := FileAction(f); {
+	case kind == "" || action == "open":
+		return ""
+	case fileIsPDF(f) && canLook(h, f):
+		return i18n.F("View *{type}* in {app}", "type", kind, "app", i18n.Brand())
+	case action == "download":
+		return i18n.F("Download *{type}*", "type", kind)
+	case action == "remote", action == "external":
+		if where := fileHome(f.URL); where != "" {
+			return i18n.F("Open *{type}* in *{app}*", "type", kind, "app", where)
+		}
+	}
+	return i18n.L("Open in browser")
+}
+
+// fileHome is the service a linked file is in, "" where its address doesn't tell.
+func fileHome(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	for _, s := range [...]struct{ host, name string }{
+		{"-my.sharepoint.com", "OneDrive"}, {".sharepoint.com", "SharePoint"}, {"onedrive.live.com", "OneDrive"}, {"1drv.ms", "OneDrive"},
+		{"docs.google.com", "Google Drive"}, {"drive.google.com", "Google Drive"}, {"dropbox.com", "Dropbox"}, {"box.com", "Box"},
+	} {
+		host := strings.ToLower(u.Hostname())
+		if host == s.host || strings.HasSuffix(host, s.host) && (s.host[0] == '.' || s.host[0] == '-') || strings.HasSuffix(host, "."+s.host) {
+			return s.name
+		}
+	}
+	return ""
 }
 
 // fileHosted is mode "hosted" (an older answer without a mode: a file

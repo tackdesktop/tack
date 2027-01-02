@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -95,7 +96,11 @@ func TestMacOwnWindow(t *testing.T) {
 		}
 	}
 	slackc.UnlockFrame()
-	a.Post(func() { a.OpenInWindow("c/" + ch) })
+	a.Post(func() {
+		sz, least := a.ownSize(false)
+		t.Logf("the main window is %v at %v px per dp, its own is to be %v, at least %v", a.winSize, a.pxPerDp, sz, least)
+		a.OpenInWindow("c/" + ch)
+	})
 	view := wait("the conversation's window", views)
 	until("its composer", func() bool {
 		return len(a.owns) == 1 && a.owns[0].face.pane.convos[ch+"/"] != nil && a.owns[0].face.pane.convos[ch+"/"].comp != nil
@@ -155,6 +160,11 @@ func TestMacOwnWindow(t *testing.T) {
 	case <-done:
 	case <-time.After(30 * time.Second):
 		t.Error("Run didn't return")
+		if dir := os.Getenv("TACK_SHOTS"); dir != "" {
+			buf := make([]byte, 4<<20)
+			_ = os.WriteFile(filepath.Join(dir, "goroutines.txt"), buf[:runtime.Stack(buf, true)], 0o644)
+		}
+		return
 	}
 	if got := a.prefs.OwnWindows[WorkspaceKey(a.Core())]; len(got) != 1 || got[0].Route != "c/"+ch || got[0].Bounds == nil {
 		t.Errorf("to open again with the app: %+v", got)

@@ -11,6 +11,7 @@ import (
 	"gioui.org/op/paint"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/richtext"
 	"github.com/some-du6e/clack/internal/ui/blockkit"
 	"github.com/some-du6e/clack/internal/ui/hovercard"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -375,6 +376,7 @@ func (a *App) installAppCardHooks() {
 		c := a.Core()
 		return c != nil && c.FileStarred(id)
 	}
+	richview.FileActionText = func(f *richtext.File) string { return popups.FileActionText(a, f) }
 	richview.TabSlugCard = func(ch, tab string) bool {
 		c := a.Core()
 		return c != nil && c.ChannelTabSlugCard(ch, tab)

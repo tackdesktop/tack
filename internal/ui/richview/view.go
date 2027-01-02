@@ -626,9 +626,9 @@ func (v *View) draw(gtx layout.Context, st *Style) layout.Dimensions {
 	v.drawCopyButtons(gtx, st)
 	v.drawFileSecs(gtx, st)
 	v.drawExpands(gtx, st)
-	v.drawPills(gtx, st)           // snippet.go
-	v.drawFileBars(gtx, st, false) // file_actions.go
+	v.drawPills(gtx, st) // snippet.go
 	v.drawHoverLayers(gtx, st)
+	v.drawFileBars(gtx, st, false) // file_actions.go
 	v.drawRemoves(gtx, st)
 	v.pendSpinTip(gtx, st) // pending.go
 	if v.opts.Dim {

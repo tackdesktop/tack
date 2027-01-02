@@ -1343,7 +1343,10 @@ func (l *lay) pillowGrid(files []*richtext.File, x, y, w int) int {
 // pillowMeta is FileSize's line under a file pillow's name: the
 // pretty_type ("PDF", "Zip", "Plain Text"; Slack's "Arugula" posts read
 // "Post"). Slack shows no size here.
-func pillowMeta(f *richtext.File) string {
+func pillowMeta(f *richtext.File) string { return FileKind(f) }
+
+// FileKind is the name of f's type.
+func FileKind(f *richtext.File) string {
 	t := f.PrettyType
 	if t == "" {
 		t = strings.ToUpper(f.Type)
@@ -1352,6 +1355,43 @@ func pillowMeta(f *richtext.File) string {
 		t = "Post"
 	}
 	return t
+}
+
+// FileActionText, set by the ui root, is what a press on a file's card does, *…* bold
+// (popups.FileActionText).
+var FileActionText func(*richtext.File) string
+
+// fileActionLine has r read what a press on the card, tg, does, over the file's type, while
+// the pointer is on it.
+func (l *lay) fileActionLine(f *richtext.File, r image.Rectangle, fs *flowStyle, tg int16) {
+	if FileActionText == nil || tg < 0 || f.Pending || l.opts.HoverCard || l.opts.NoLinking {
+		return
+	}
+	text := FileActionText(f)
+	if text == "" {
+		return
+	}
+	k := l.newHover()
+	nb, ni, nf := l.hoverFrom()
+	l.d.boxes = append(l.d.boxes, box{kind: bFill, r: r, fill: l.st.Palette.Panel, target: -1})
+	x := r.Min.X
+	for i, part := range strings.Split(text, "*") {
+		if part == "" || x >= r.Max.X {
+			continue
+		}
+		if part[0] == ' ' { // a line doesn't begin with one
+			x += int(l.st.spaceOf(faceKey{f: fs.face, size: fixedPx(fs.size)}).adv + .5)
+			part = part[1:]
+		}
+		ps := *fs
+		if i%2 == 1 {
+			ps.face.Weight = font.Bold
+		}
+		_, w := l.plainFlow(part, x, r.Min.Y, r.Max.X-x, &ps, -1)
+		x += w
+	}
+	l.hoverEnd(k, nb, ni, nf)
+	l.d.hovers[k-1].card, l.d.hovers[k-1].cardTo = tg, tg
 }
 
 func (l *lay) genericFile(f *richtext.File, x, y, w int) int {
@@ -1373,7 +1413,16 @@ func (l *lay) genericFile(f *richtext.File, x, y, w int) int {
 	meta := pillowMeta(f)
 	ms.maxLines, ms.ellipsis, ms.noSelect = 1, true, true
 	l.plainFlow(meta, tx, y+pad+l.dp(20), x+cw-tx-pad, &ms, -1)
-	l.pillowBar(f, image.Rect(x, y, x+cw, y+h))            // FileActions (file_actions.go)
+	l.pillowBar(f, image.Rect(x, y, x+cw, y+h)) // FileActions (file_actions.go)
+	end := x + cw - pad
+	if n := len(l.d.bars); n > 0 && l.d.bars[n-1].f == f { // it is over the line's end
+		b := &l.d.bars[n-1]
+		end -= 2*l.dp(4) + l.dp(4)
+		for _, bt := range b.btns {
+			end -= l.dp(float32(bt.w)) + l.dp(float32(bt.mr))
+		}
+	}
+	l.fileActionLine(f, image.Rect(tx, y+pad+l.dp(20), end, y+h-pad), &ms, tg)
 	l.fileRemoveButton(f, tg, image.Rect(x, y, x+cw, y+h)) // FileRemoveButton (unfurl.go)
 	return h
 }

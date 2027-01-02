@@ -169,7 +169,7 @@ func (it driveItem) file() (slack.File, bool) {
 		return slack.File{}, false
 	}
 	kind := strings.ToLower(strings.TrimPrefix(path.Ext(it.Name), "."))
-	pretty := strings.ToUpper(kind)
+	pretty := docType(kind)
 	if it.Folder != nil {
 		kind, pretty = "folder", say("Folder", "Pasta")
 	}

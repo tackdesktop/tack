@@ -789,7 +789,7 @@ func filesOf(m rawMessage) []slack.File {
 			continue
 		}
 		kind := strings.ToLower(orDefault(f.Type, strings.TrimPrefix(path.Ext(f.FileName), ".")))
-		file := slack.File{ID: slackID("F", m.ID+strconv.Itoa(i)+f.ID), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: strings.ToUpper(kind),
+		file := slack.File{ID: slackID("F", m.ID+strconv.Itoa(i)+f.ID), Name: f.FileName, Title: f.FileName, Filetype: kind, PrettyType: docType(kind),
 			Mode: "external", IsExternal: true, ExternalType: "onedrive", URLPrivate: link, Permalink: link}
 		playable(&file)
 		if at := f.Look.URL; allowedMedia(at) || strings.HasPrefix(at, "data:image/") && len(at) < 1<<20 { // Teams' copy, for inline
