@@ -591,6 +591,28 @@ func fileCardRect(v *View) image.Rectangle {
 // text in foreground_max .7 and a caret in the text color, then 4px, then
 // the image. The caret hides the image (caret-right-filled) and shows it
 // again; several files read "N files", one PDF its pretty_type.
+// A title the line has no room for is whole in its tooltip, and one it has room for needs none.
+func TestFileMetaCutTitle(t *testing.T) {
+	st := newTestStyle()
+	name := "a planilha com todos os números do trimestre passado.png"
+	d := doc(fileBlock(&rt.File{ID: "F1", Name: name, IsImage: true, Thumb: &rt.Image{URL: "https://files.test/i.png", W: 800, H: 400}}))
+	for _, c := range []struct {
+		w   int
+		cut bool
+	}{{220, true}, {700, false}} {
+		v := layoutAt(st, d, Options{Channel: "C1", TS: "4.0"}, c.w)
+		said := ""
+		for _, f := range textFrags(&v.d) {
+			if f.tip > 0 {
+				said = v.d.tips[f.tip-1]
+			}
+		}
+		if c.cut != (said == name) || !c.cut && said != "" {
+			t.Errorf("%d px: the tooltip says %q", c.w, said)
+		}
+	}
+}
+
 func TestFileMetaLine(t *testing.T) {
 	st := newTestStyle()
 	img := func() *rt.File {

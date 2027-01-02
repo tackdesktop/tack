@@ -186,19 +186,28 @@ func (l *lay) fileMetaWith(files []*richtext.File, wos, x, y, w int) (int, bool)
 	if l.curPart != 0 {
 		k = l.partFace(k, l.curPart)
 	}
+	before := float32(0) // what is drawn ahead of the label
 	if f := files[0]; len(files) == 1 && wos == 0 && f.Uploader != "" {
 		// renderUploader: the owner (a member link in the text's color)
 		// and the separator (sk_primary_foreground .33)
 		ut := l.d.addTarget(target{kind: tUser, id: f.UploaderID, underline: true})
 		l.addText(f.Uploader, &fs, k, fs.col, 0, -1, ut)
 		l.addText(" | ", &fs, k, rgba(p.Text.R, p.Text.G, p.Text.B, 0.33), 0, -1, -1)
+		before = l.measure(f.Uploader+" | ", k)
 	}
 	if f := files[0]; len(files) == 1 && wos == 0 && isEmailFile(f) && f.Email.Title != nil && !expanded {
 		l.addSpans(f.Email.Title, &fs) // a collapsed email's title, its emoji as images
 	} else {
 		l.addText(label, &fs, k, fs.col, 0, -1, -1)
 	}
-	_, tw := l.flow(x, y, max(w-l.dp(24), l.dp(40)), &fs)
+	n0, most := len(l.d.frags), max(w-l.dp(24), l.dp(40))
+	_, tw := l.flow(x, y, most, &fs)
+	if before+l.measure(label, k) > float32(most) { // cut: the whole of it in its tooltip
+		l.d.tips = append(l.d.tips, label)
+		for i := n0; i < len(l.d.frags); i++ {
+			l.d.frags[i].tip = int16(len(l.d.tips))
+		}
+	}
 	endX := x + tw
 	if n := len(l.d.lines); n > 0 {
 		if ln := l.d.lines[n-1]; ln.f1 > ln.f0 {

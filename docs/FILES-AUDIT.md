@@ -53,7 +53,7 @@ Every upload step goes to clack.log with the file id, sizes, timings and the err
 
 **2027-01-02:** the line says "N attachments" (`{fileCount, plural, =1 {attachment} other {# attachments}}`), not "N files", and `maybeRenderDownloadAllButton` is drawn after the collapse button where two of the files or more can be downloaded (`richview/filemeta.go` downloadAll).
 
-Not done: the meta line's remove × (`renderRemove`), the title's truncation tooltip, and the pending tile's "Uploading… N%" tooltip. FileTitle's own hover is in a chunk I didn't fetch, so the title is drawn as plain text.
+A title the line cuts is whole in its tooltip, and the pending tile's spinner says "Uploading… N%" (`pendSpinTip`). Not done: the meta line's remove × (`renderRemove`). FileTitle's own hover is in a chunk I didn't fetch, so the title is drawn as plain text.
 
 ## Unprocessed uploads (image-click, 2026-11-09)
 
