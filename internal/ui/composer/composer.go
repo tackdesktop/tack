@@ -331,7 +331,7 @@ func NewEdit(h Host, m core.Message, onDone func()) *Composer {
 	mm := m
 	c.edit = &mm
 	c.init()
-	Unkept(c, func(c *Composer) bool { return !c.Done() })
+	Unkept(c, func(c *Composer) bool { return !c.done && !c.closed })
 	var r AtomResolver
 	if c.api.a != nil {
 		r = c.api.resolver()
@@ -1341,13 +1341,14 @@ func (c *Composer) openLinkForm(f linkForm) {
 	}
 	openLinkDialog(c.h, f, func(res linkResult) {
 		lo, hi, ok := c.ed.resolve(r) // the range as it is now
-		k := c.keeper()               // another field has the draft if its workspace went behind meanwhile
+		had := c.ed.Doc().Clone()
+		k := c.keeper() // another field has the draft if its workspace went behind meanwhile, or Slack
 		if !ok {
 			k.Focus()
 			return
 		}
-		if k != c && docKey(k.ed.Doc()) != docKey(c.ed.Doc()) { // written on since, elsewhere
-			lo, hi = k.ed.Doc().find(c.ed.Doc().Slice(lo, hi), lo)
+		if docKey(k.ed.Doc()) != docKey(had) { // written on since, elsewhere
+			lo, hi = k.ed.Doc().find(had.Slice(lo, hi), lo)
 		}
 		switch res.kind {
 		case linkSaved:
@@ -1357,6 +1358,7 @@ func (c *Composer) openLinkForm(f linkForm) {
 		case linkRemoved:
 			k.ed.removeFormLink(lo, hi, f.editingSlug)
 		}
+		k.kept()
 		k.Focus()
 	}, func() { c.keeper().Focus() })
 }

@@ -46,6 +46,8 @@ func TestUpdateWhileIdle(t *testing.T) {
 			e.settle(20 * time.Millisecond)
 		}
 	}
+	// what the tests before this one left written goes with their windows
+	e.until("their fields to go", 10*time.Second, func() bool { runtime.GC(); return !composer.HalfDone() })
 	idle.Store(3600)
 	ready("v9.0.0")
 	if try(); len(did) != 0 {

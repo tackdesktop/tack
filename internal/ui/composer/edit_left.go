@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"slices"
 	"sync"
 	"sync/atomic"
 	"weak"
@@ -22,9 +23,9 @@ type leftEdit struct {
 
 var edits struct {
 	sync.Mutex
-	open []weak.Pointer[Composer] // in the order they were opened
-	left map[weak.Pointer[core.App]]*leftEdit
-	any  atomic.Bool // whether left has one, for what asks at each frame
+	open []weak.Pointer[Composer]               // in the order they were opened
+	left map[weak.Pointer[core.App]][]*leftEdit // the conversation's, and its thread's
+	any  atomic.Bool                            // whether left has one, for what asks at each frame
 }
 
 // goesOn is NewEdit's: c has what was left of changing its message, if it was.
@@ -38,13 +39,10 @@ func (c *Composer) goesOn() {
 	}
 	edits.open = append(open, weak.Make(c))
 	a := weak.Make(c.api.a)
-	l := edits.left[a]
-	if l != nil && (l.ch != c.edit.Channel || l.ts != c.edit.TS) {
-		l = nil
-	}
-	if l != nil {
-		delete(edits.left, a)
-		edits.any.Store(len(edits.left) > 0)
+	var l *leftEdit
+	if i := slices.IndexFunc(edits.left[a], func(l *leftEdit) bool { return l.ch == c.edit.Channel && l.ts == c.edit.TS }); i >= 0 {
+		l = edits.left[a][i]
+		dropEdit(a, i)
 	}
 	edits.Unlock()
 	if l == nil {
@@ -56,13 +54,12 @@ func (c *Composer) goesOn() {
 	c.att, c.wAtt = l.files, l.files.Layout
 }
 
-// leaveEdit keeps what a has of a message being changed, as it goes behind. It is the one
-// opened last: a window has one.
-func leaveEdit(a *core.App) {
+// leaveEdits keeps what a has of the messages being changed, as it goes behind.
+func leaveEdits(a *core.App) {
 	edits.Lock()
 	defer edits.Unlock()
-	for i := len(edits.open) - 1; i >= 0; i-- {
-		c := edits.open[i].Value()
+	for _, p := range edits.open {
+		c := p.Value()
 		if c == nil || c.done || c.closed || c.api.a != a {
 			continue
 		}
@@ -74,25 +71,59 @@ func leaveEdit(a *core.App) {
 			}
 		}
 		if edits.left == nil {
-			edits.left = map[weak.Pointer[core.App]]*leftEdit{}
+			edits.left = map[weak.Pointer[core.App]][]*leftEdit{}
 		}
-		edits.left[weak.Make(a)] = l
+		edits.left[weak.Make(a)] = append(edits.left[weak.Make(a)], l)
 		edits.any.Store(true)
 		c.closed = true // the list that has it is gone
-		return
 	}
 }
 
+// editsLeft is whether a workspace that is behind has a message being changed.
+func editsLeft() bool {
+	if !edits.any.Load() {
+		return false
+	}
+	edits.Lock()
+	defer edits.Unlock()
+	for p := range edits.left {
+		if a := p.Value(); a != nil && !a.Released() {
+			return true
+		}
+	}
+	return false
+}
+
+// dropEdit takes one of a's out (edits is locked).
+func dropEdit(a weak.Pointer[core.App], i int) {
+	if edits.left[a] = slices.Delete(edits.left[a], i, i+1); len(edits.left[a]) == 0 {
+		delete(edits.left, a)
+	}
+	edits.any.Store(len(edits.left) > 0)
+}
+
+// AnyEditLeft is whether EditLeft may have one: a list asks at each frame.
+func AnyEditLeft() bool { return edits.any.Load() }
+
 // EditLeft is the message of conversation ch, or of its thread, that was being changed when
-// a's workspace went behind and isn't again yet, "" for none.
-func EditLeft(a *core.App, ch, thread string) string {
+// a's workspace went behind and isn't again yet, "" for none. One that was deleted meanwhile
+// is let go of.
+func EditLeft(a *core.App, ch, thread string, deleted func(ts string) bool) string {
 	if a == nil || !edits.any.Load() {
 		return ""
 	}
 	edits.Lock()
 	defer edits.Unlock()
-	if l := edits.left[weak.Make(a)]; l != nil && l.ch == ch && l.thread == thread {
-		return l.ts
+	w := weak.Make(a)
+	for i := 0; i < len(edits.left[w]); {
+		switch l := edits.left[w][i]; {
+		case l.ch != ch || l.thread != thread:
+			i++
+		case deleted(l.ts):
+			dropEdit(w, i)
+		default:
+			return l.ts
+		}
 	}
 	return ""
 }

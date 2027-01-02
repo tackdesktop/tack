@@ -786,7 +786,7 @@ func (a *App) Run() error {
 			// ui.json before the stop's wait: Windows ending the session
 			// gives the quit 3 s (cmd/clack's OnSessionEnd)
 			a.flushPrefs()
-			composer.Quit(1500 * time.Millisecond) // the last words, before the session ends
+			composer.Quit(nil, 1500*time.Millisecond) // the last words, before the session ends
 			if a.data != nil {
 				select { // plugins' stop hooks, the metadata cache
 				case <-a.data.stop():

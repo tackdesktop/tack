@@ -32,7 +32,7 @@ func HalfDone() bool {
 	livePops.Lock()
 	recording := len(livePops.m) > 0
 	livePops.Unlock()
-	if recording {
+	if recording || editsLeft() {
 		return true
 	}
 	unkept.Lock()

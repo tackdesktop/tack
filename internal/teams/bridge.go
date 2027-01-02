@@ -421,9 +421,12 @@ func (b *Bridge) conversation(c Chat) slack.Conversation {
 		conv.User = b.userID(c.other(b.tenant.Self))
 	} else {
 		conv.ID, conv.IsMPIM, conv.IsGroup, conv.IsPrivate, conv.IsMember = slackID("G", c.ID), true, true, true, true
-		b.birth.RLock() // Teams tells of a new one before it has answered who made it
 		id, ok := b.idOf(c.ID)
-		b.birth.RUnlock()
+		if !ok { // Teams tells of a new one before it has answered who made it
+			b.birth.RLock()
+			id, ok = b.idOf(c.ID)
+			b.birth.RUnlock()
+		}
 		if ok { // made here, before Teams had given it one (born)
 			conv.ID = id
 		}

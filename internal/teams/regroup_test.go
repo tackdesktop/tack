@@ -14,6 +14,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/demo"
+	"github.com/some-du6e/clack/internal/slack"
 	"github.com/some-du6e/clack/internal/store"
 )
 
@@ -363,5 +364,60 @@ func TestChatBegunHereIsOne(t *testing.T) {
 	c := b.tenant.Chats[slices.IndexFunc(b.tenant.Chats, func(c Chat) bool { return c.ID == conv })]
 	if c.Open || !c.Left || slices.Contains(c.Members, b.tenant.Self) {
 		t.Errorf("left: %+v", c)
+	}
+}
+
+// Somebody new is written to before Teams has confirmed the sign-in: the list
+// that comes first doesn't wait for the chat that is made after it.
+func TestNewChatAsTheAppOpens(t *testing.T) {
+	for _, one := range []bool{true, false} {
+		b, p, _ := serveRemoteAs(t, true)
+		const conv = "19:feito@thread.v2"
+		p.set("POST "+conv+"/messages", `{"OriginalArrivalTime":1700000100000}`)
+		p.set("/v1/threads", `{"id":"`+conv+`"}`)
+		path := filepath.Join(t.TempDir(), "list.json")
+		b.SnapshotTo(path)
+		b.snap()
+		again := Resume(path, &Browser{}, true)
+		if again == nil {
+			t.Fatal("not resumed")
+		}
+		again.remote.page, again.WithAgent = p, true
+		ln, err := Listen()
+		if err == nil {
+			err = again.Serve(ln)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(again.Close)
+		bootOn(t, again)
+		again.meet("8:orgid:zoe", "Zoe Rascunho")
+		who := []string{again.userID("8:orgid:zoe")}
+		if !one {
+			who = append(who, again.userID("8:orgid:ana"))
+		}
+		ch, ok := again.Start(who)
+		if !ok || again.unborn[ch] == nil {
+			t.Fatalf("%v isn't a chat of its own", who)
+		}
+		sent := make(chan error, 1)
+		go func() { _, err := again.Send(ch, slack.Message{Text: "oi"}); sent <- err }()
+		time.Sleep(200 * time.Millisecond)
+		now := b.tenant // with a group begun somewhere else meanwhile
+		now.Chats = append(slices.Clone(now.Chats), Chat{ID: "19:outro@thread.v2", Members: []string{now.Self, "8:orgid:ana", "8:orgid:zoe"}, Open: true})
+		opened := make(chan struct{})
+		go func() { again.catchUp(now); close(again.remote.gate); close(opened) }()
+		select {
+		case <-opened:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the list waits for the message")
+		}
+		if err := <-sent; err != nil {
+			t.Errorf("the message: %v", err)
+		}
+		if _, ok := again.idOf("19:outro@thread.v2"); !ok {
+			t.Error("the list didn't come")
+		}
 	}
 }

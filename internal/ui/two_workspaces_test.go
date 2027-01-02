@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -709,6 +710,12 @@ func TestEditGoesOnAfterASwitch(t *testing.T) {
 		was := editor()
 		w.swap()
 		w.settle(300 * time.Millisecond)
+		for range 3 {
+			runtime.GC()
+		}
+		if why := a.halfDone(); why == "" {
+			t.Errorf("side %d: an update could restart the app with it behind", i)
+		}
 		w.swap()
 		w.openChannel(ch)
 		w.until("the editor again", 20*time.Second, func() bool { return editor() != nil })
@@ -724,6 +731,114 @@ func TestEditGoesOnAfterASwitch(t *testing.T) {
 		w.settle(500 * time.Millisecond)
 		if editor() != nil {
 			t.Errorf("side %d: it was let go of, and it is open", i)
+		}
+		// left for another conversation, it is gone with its words
+		other := ""
+		for _, id := range s.chans() {
+			if id != ch {
+				other = id
+				break
+			}
+		}
+		gc := debug.SetGCPercent(-1)
+		a.convos[ch+"/"].list.(interface{ Edit(string) }).Edit(ts)
+		w.until("its editor once more", 5*time.Second, func() bool { return editor() != nil && editor().Focused() })
+		w.typeText(" ou nunca")
+		w.openChannel(other)
+		w.settle(300 * time.Millisecond)
+		w.swap()
+		w.swap()
+		w.openChannel(ch)
+		w.settle(500 * time.Millisecond)
+		debug.SetGCPercent(gc)
+		if e := editor(); e != nil {
+			t.Errorf("side %d: what was left in the same workspace is open again: %q", i, e.DocText())
+		}
+		// and one whose message is deleted meanwhile has nothing to go on with
+		a.convos[ch+"/"].list.(interface{ Edit(string) }).Edit(ts)
+		w.until("its editor, for the last time", 5*time.Second, func() bool { return editor() != nil && editor().Focused() })
+		w.swap()
+		if i == 0 {
+			if err := s.core.Delete(t.Context(), ch, ts); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.swap()
+		w.openChannel(ch)
+		w.until("it to be let go of, or back", 10*time.Second, func() bool { return !composer.AnyEditLeft() })
+		if e := editor(); (e != nil) != (i == 1) {
+			t.Errorf("side %d: open %t", i, e != nil)
+		} else if e != nil {
+			e.Close()
+		}
+	}
+}
+
+// A message of the conversation and one of a thread can be changed at once: both go on.
+func TestTwoEditsGoOnAfterASwitch(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1400, 900))
+	a, s, ch := w.a, w.sides[0], ""
+	w.bring(0)
+	for _, id := range s.chans() {
+		if c, _ := s.core.Conv(id); c.Kind == "channel" {
+			ch = id
+			break
+		}
+	}
+	w.openChannel(ch)
+	root, err := s.core.Send(t.Context(), core.SendOpts{Channel: ch, Text: "a raiz"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := s.core.Send(t.Context(), core.SendOpts{Channel: ch, ThreadTS: root.TS, Text: "a resposta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := func(key string) *composer.Composer {
+		if cv := a.convos[key]; cv != nil {
+			if e, ok := cv.list.(interface{ EditComposer() *composer.Composer }); ok {
+				return e.EditComposer()
+			}
+		}
+		return nil
+	}
+	conv, thread := ch+"/", ch+"/"+root.TS
+	edit := func(key, ts, more string) {
+		w.until("the message", 20*time.Second, func() bool {
+			cv := a.convos[key]
+			return cv != nil && cv.list != nil && s.core.S.Holds(ch, ts, strings.TrimPrefix(key, ch+"/"))
+		})
+		w.settle(500 * time.Millisecond)
+		a.convos[key].list.(interface{ Edit(string) }).Edit(ts)
+		w.until("its editor", 5*time.Second, func() bool { return editor(key) != nil && editor(key).Focused() })
+		w.typeText(more)
+		w.settle(200 * time.Millisecond)
+	}
+	edit(conv, root.TS, " da conversa")
+	a.OpenThread(ch, root.TS)
+	edit(thread, reply.TS, " da thread")
+	w.swap()
+	w.settle(300 * time.Millisecond)
+	w.swap()
+	w.openChannel(ch)
+	w.until("the conversation's", 10*time.Second, func() bool { e := editor(conv); return e != nil && e.DocText() == "a raiz da conversa" })
+	a.OpenThread(ch, root.TS)
+	w.until("the thread's", 10*time.Second, func() bool { e := editor(thread); return e != nil && e.DocText() == "a resposta da thread" })
+	editor(conv).Close() // nothing is being written for the tests after this one
+	editor(thread).Close()
+}
+
+// What was asked of a session that connects again is answered to the dialog that waits for
+// it; of one that ended, to nobody.
+func TestAnsweredAfterConnectingAgain(t *testing.T) {
+	w := newTradingPlaces(t, image.Pt(1200, 800))
+	w.bring(0)
+	for i, want := range []bool{true, false} {
+		old, did := core.New(w.sides[i].core.C, store.New(t.TempDir())), false
+		old.Release()
+		w.a.WhenInFront(old, func() { did = true })
+		if did != want {
+			t.Errorf("session of side %d, with 0 in front: answered %t", i, did)
 		}
 	}
 }

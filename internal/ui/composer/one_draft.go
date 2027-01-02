@@ -159,10 +159,30 @@ func (c *Composer) keeper() *Composer {
 	if o := liveComposer(c.key()); o != nil && o.api.a == c.api.a {
 		return o
 	}
-	if d := loadDraft(c.ch, c.ts); d == nil {
-		c.ed.SetDoc(NewDoc())
-	} else if docKey(d) != c.holds() {
-		c.ed.SetDoc(d)
+	if d := loadDraft(c.ch, c.ts); d != nil {
+		if docKey(d) != c.holds() {
+			c.ed.SetDoc(d)
+		}
+		return c
+	}
+	c.ed.SetDoc(NewDoc())
+	if gone(c.key(), c.api.a) {
+		take(c.key(), c.api.a)
+		if d, ok := c.api.a.DraftFor(c.ch, c.ts); ok {
+			c.att = attachmentsFor(c.key(), c.h)
+			c.applyServerDraft(d)
+		}
 	}
 	return c
+}
+
+// kept saves what was changed in the field that keeper gave, if it isn't on screen to do it.
+func (c *Composer) kept() {
+	if !c.closed || c.noDraft() {
+		return
+	}
+	c.lastVer = c.ed.Version()
+	c.saveDraft()
+	c.touched = true
+	c.syncDraftSoon()
 }

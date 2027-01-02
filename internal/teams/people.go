@@ -260,6 +260,10 @@ func (b *Bridge) leftChat(conv string) {
 	}
 }
 
+// creating is how long Teams has to make a chat: the lists with new ones wait
+// for it.
+const creating = 30 * time.Second
+
 // born creates in Teams a chat that Start only opened here.
 func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	b.mu.Lock()
@@ -268,8 +272,13 @@ func (b *Bridge) born(ctx context.Context, ch, conv string) (string, error) {
 	if members == nil {
 		return conv, nil
 	}
+	if err := b.remote.wait(ctx); err != nil { // as the app opens, the list comes first, and would wait for this
+		return "", err
+	}
 	b.birth.Lock()
-	id, err := b.remote.create(ctx, members, strings.HasPrefix(ch, "D"))
+	soon, cancel := context.WithTimeout(ctx, creating)
+	id, err := b.remote.create(soon, members, strings.HasPrefix(ch, "D"))
+	cancel()
 	if err != nil {
 		b.birth.Unlock()
 		return "", err

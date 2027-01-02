@@ -3524,23 +3524,31 @@ func (s *listState) placeSendJump(gtx layout.Context, now time.Time) {
 // editAgain goes on with the message that was being changed here when the workspace went
 // behind another, once the list has it.
 func (s *listState) editAgain(h Host) {
+	if !composer.AnyEditLeft() || s.edit != nil || s.win != nil {
+		return
+	}
 	thread := ""
 	if s.thread {
 		thread = s.ts
 	}
-	ts := composer.EditLeft(h.Core(), s.ch, thread)
-	if ts == "" || ts == s.editBack || s.edit != nil || s.win != nil {
-		return
+	n := &s.snap
+	has := func(ts string) bool {
+		return slices.ContainsFunc(n.msgs, func(e entry) bool { return e.m.TS == ts })
 	}
-	if slices.ContainsFunc(s.snap.msgs, func(e entry) bool { return e.m.TS == ts }) {
+	whole := n.loaded && !n.loading && !n.refresh && !n.older && !n.newestMissing && n.err == nil && len(n.msgs) > 0
+	ts := composer.EditLeft(h.Core(), s.ch, thread, func(ts string) bool {
+		return whole && !has(ts) && (!n.hasMore || !s.thread && ts > n.msgs[0].m.TS)
+	})
+	if ts != "" && ts != s.editBack && has(ts) {
 		s.editBack = ts // asked once: a plugin may take a while to say what it edits
 		s.startEdit(h, ts)
 	}
 }
 
 func (s *listState) closeEdits() {
-	if s.edit != nil {
-		s.endEdit(s.edit)
+	if ed := s.edit; ed != nil {
+		ed.Close() // let go of: it isn't there again when the workspace is
+		s.endEdit(ed)
 	}
 	for _, r := range s.rows {
 		r.edit = nil

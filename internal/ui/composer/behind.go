@@ -20,6 +20,13 @@ var draftsOf struct {
 	sync.Mutex
 	app   map[string]weak.Pointer[core.App]
 	leave map[string]bool // its session went behind: goes once it is saved
+	// left are the ones that went, and aren't back: Slack has them
+	left map[leftDraft]bool
+}
+
+type leftDraft struct {
+	key string
+	of  weak.Pointer[core.App]
 }
 
 // take has key be a draft of a's, in front.
@@ -27,6 +34,7 @@ func take(key string, a *core.App) {
 	draftsOf.Lock()
 	defer draftsOf.Unlock()
 	delete(draftsOf.leave, key)
+	delete(draftsOf.left, leftDraft{key, weak.Make(a)})
 	if was, ok := draftsOf.app[key]; ok && was != weak.Make(a) {
 		dropDraft(key)
 	}
@@ -49,6 +57,14 @@ func dropDraft(key string) {
 	delete(draftsOf.leave, key)
 }
 
+// gone reports whether key is a draft of a's that went with its session, which is in front
+// again, and no field has asked Slack for it since.
+func gone(key string, a *core.App) bool {
+	draftsOf.Lock()
+	defer draftsOf.Unlock()
+	return draftsOf.left[leftDraft{key, weak.Make(a)}]
+}
+
 // isOf reports whether key is a's draft still.
 func isOf(key string, a *core.App) bool {
 	draftsOf.Lock()
@@ -59,18 +75,8 @@ func isOf(key string, a *core.App) bool {
 
 // Behind closes the fields of a session that goes behind another, its drafts saved.
 func Behind(a *core.App) {
-	leaveEdit(a)
-	openFields.Lock()
-	var all []*Composer
-	for _, o := range openFields.m {
-		if o.app == weak.Make(a) {
-			all = append(all, o.open()...)
-		}
-	}
-	openFields.Unlock()
-	for _, c := range all {
-		c.Close()
-	}
+	leaveEdits(a)
+	closeFields(a)
 	forgetLater(a)
 	draftsOf.Lock()
 	var keys []string
@@ -86,21 +92,31 @@ func Behind(a *core.App) {
 	}
 }
 
-// Quit closes every field and waits, for so long at most, for what they had to be saved: the
-// app is closing.
-func Quit(most time.Duration) {
+// closeFields closes the fields of a's drafts, everybody's for nil.
+func closeFields(a *core.App) {
 	openFields.Lock()
 	var all []*Composer
 	for _, o := range openFields.m {
-		all = append(all, o.open()...)
+		if a == nil || o.app == weak.Make(a) {
+			all = append(all, o.open()...)
+		}
 	}
 	openFields.Unlock()
 	for _, c := range all {
 		c.Close()
 	}
+}
+
+// Quit closes the fields of a session that ends, or of every one (nil) as the app closes, and
+// waits, for so long at most, for what they had to be saved.
+func Quit(a *core.App, most time.Duration) {
+	closeFields(a)
 	for end := time.Now().Add(most); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
 		out := false
-		draftOps.Range(func(_, v any) bool {
+		draftOps.Range(func(k, v any) bool {
+			if a != nil && !isOf(k.(string), a) {
+				return true
+			}
 			q := v.(*draftQueue)
 			q.mu.Lock()
 			out = q.running
@@ -128,6 +144,10 @@ func leaves(key string) {
 	att := attStore.m[key]
 	attStore.Unlock()
 	if att == nil || att.Len() == len(att.draftFileIDs()) && !att.picking.Load() && att.dialogs.Load() == 0 { // nothing is to come to it still
+		if draftsOf.left == nil {
+			draftsOf.left = map[leftDraft]bool{}
+		}
+		draftsOf.left[leftDraft{key, draftsOf.app[key]}] = true
 		dropDraft(key)
 	}
 }

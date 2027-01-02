@@ -176,7 +176,7 @@ func TestQuitSavesTheLastWords(t *testing.T) {
 	e := newBehindEnv(t)
 	e.open()
 	e.write("até segunda")
-	Quit(10 * time.Second)
+	Quit(nil, 10*time.Second)
 	if e.saved() != "até segunda" {
 		t.Errorf("saved %q", e.saved())
 	}
@@ -191,9 +191,26 @@ func TestQuitSavesTheLastWords(t *testing.T) {
 	e.open()
 	e.write("!")
 	began := time.Now()
-	Quit(100 * time.Millisecond)
+	Quit(nil, 100*time.Millisecond)
 	if d := time.Since(began); d > 3*time.Second {
 		t.Errorf("it took %v to close", d)
+	}
+}
+
+// A session that ends closes its fields, not the one of another's huddle.
+func TestQuitOfOneSession(t *testing.T) {
+	syncsAfter(t, time.Hour)
+	a, b := newBehindEnv(t), newBehindEnv(t)
+	a.open()
+	a.write("na chamada")
+	b.c = New(&slickHost{app: b.app, th: theme.New(false)}, "C0FAKE00002", "")
+	b.write("até segunda")
+	Quit(b.app, 10*time.Second)
+	if b.saved() != "até segunda" || !b.c.closed {
+		t.Errorf("its own: saved %q, closed %t", b.saved(), b.c.closed)
+	}
+	if a.c.closed || liveComposer(a.c.key()) != a.c {
+		t.Error("the other's field was closed")
 	}
 }
 
@@ -216,6 +233,48 @@ func TestDialogOfAClosedField(t *testing.T) {
 		away(e).schedule(time.Now().Add(time.Hour))
 		if e.has() != "" {
 			t.Errorf("scheduled, and it is in the field still: %q", e.has())
+		}
+	})
+	// the workspace is back at another conversation
+	nowhere := func(e *behindEnv) *Composer {
+		was := e.c
+		Behind(e.app)
+		e.until("it to go from here", func() bool { return loadDraft(tChGen, "") == nil })
+		return was
+	}
+	t.Run("custom time, with no field", func(t *testing.T) {
+		e := newBehindEnv(t)
+		e.open()
+		e.write("reunião às dez")
+		e.until("it", func() bool { return e.saved() == "reunião às dez" })
+		nowhere(e).schedule(time.Now().Add(time.Hour))
+		e.until("it to be scheduled", func() bool {
+			ds := e.fs.LiveDrafts()
+			return len(ds) == 1 && ds[0].DateScheduled > 0
+		})
+		if e.open(); e.has() != "" {
+			t.Errorf("scheduled, and it is in the field still: %q", e.has())
+		}
+	})
+	t.Run("a link, with no field", func(t *testing.T) {
+		e := newBehindEnv(t)
+		e.open()
+		e.write("veja isto hoje")
+		e.until("it", func() bool { return e.saved() != "" })
+		var d *crLinkDlg
+		linkDialogTap = func(x *crLinkDlg) { d = x }
+		defer func() { linkDialogTap = nil }()
+		e.c.openLinkForm(linkForm{lo: 5, hi: 9, text: "isto", editable: true})
+		nowhere(e)
+		d.text.SetText("a pauta")
+		d.link.SetText("https://example.com/pauta")
+		d.save()
+		e.until("it to be saved", func() bool {
+			ds := e.fs.LiveDrafts()
+			return len(ds) == 1 && strings.Contains(string(ds[0].Blocks), "example.com/pauta")
+		})
+		if e.open(); e.has() != "veja a pauta hoje" || e.c.ed.Doc().rangeLink(5, 12) != "https://example.com/pauta" {
+			t.Errorf("the field has %q", e.has())
 		}
 	})
 	for _, c := range []struct{ name, since, want string }{

@@ -76,6 +76,11 @@ func ForgetCore(c *core.App) {
 			dropDraft(k)
 		}
 	}
+	for l := range draftsOf.left {
+		if a := l.of.Value(); a == nil || a == c {
+			delete(draftsOf.left, l)
+		}
+	}
 	draftsOf.Unlock()
 }
 

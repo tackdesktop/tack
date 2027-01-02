@@ -99,13 +99,17 @@ func (a *App) takeBack(c *core.App) {
 
 // WhenInFront runs f, which is what came of something asked of c, with c's workspace in the
 // window: at once when it is, else when it is back. Where another is in front it would open a
-// conversation of c's there, or ask the other for it. Nothing comes of a session that ended.
-// UI goroutine.
+// conversation of c's there, or ask the other for it. Nothing comes of a session that ended,
+// but where its workspace connects again, with the same dialogs open. UI goroutine.
 func (a *App) WhenInFront(c *core.App, f func()) {
 	switch {
 	case c == nil || c == a.Core():
 		f()
-	case !c.Released():
+	case c.Released():
+		if a.data == nil && a.login == nil || a.openWorkspaceIs(c.C.Creds) {
+			f()
+		}
+	default:
 		if a.bgs.later == nil {
 			a.bgs.later = map[*core.App][]func(){}
 		}
