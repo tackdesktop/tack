@@ -12,7 +12,7 @@ The goal: do the day's work without opening Teams, in an app as quick and famili
 ## Next
 
 - **Huddles:** camera and screen in groups, and meetings inside the app (off until turned on), are written and need trying between people. Then: meetings of people outside your conversations.
-- **Screen readers.** VoiceOver reads the window on the Mac from 0.9.31 on. It needs trying by people who use it, and then: saying what arrives, scrolling a list, and Linux.
+- **Screen readers.** VoiceOver reads the window on the Mac from 0.9.31 on. It needs trying by people who use it, and then: scrolling a list from the reader, choosing which parts of a message it says, and Linux.
 
 ## Later
 
