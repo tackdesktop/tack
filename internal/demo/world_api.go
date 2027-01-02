@@ -520,17 +520,15 @@ func (w *World) tzCountLocked(c *slack.Conversation) int {
 // latest (exclusive unless inclusive), limit at a time, with a cursor.
 func (w *World) history(f url.Values) any {
 	ch := f.Get("channel")
-	w.mu.Lock()
-	all := w.hist[ch]
-	w.mu.Unlock()
-	out := pageMsgs(all, f, true, len(w.pinsOf(ch)))
-	if o, ok := out.(map[string]any); ok && w.custom != nil {
-		page, _ := o["messages"].([]slack.Message)
-		w.mu.Lock()
+	pins := len(w.pinsOf(ch))
+	w.mu.Lock() // Place changes a message where it is
+	defer w.mu.Unlock()
+	out := pageMsgs(w.hist[ch], f, true, pins)
+	if w.custom != nil {
+		page, _ := out["messages"].([]slack.Message)
 		for i := range page { // copies
 			w.followedLocked(ch, &page[i])
 		}
-		w.mu.Unlock()
 	}
 	return out
 }
@@ -543,18 +541,19 @@ func (w *World) pinsOf(ch string) []livePin {
 
 // pageMsgs pages msgs (newest first when newestFirst, else oldest first)
 // as conversations.history / replies do.
-func pageMsgs(msgs []slack.Message, f url.Values, newestFirst bool, pinCount int) any {
+func pageMsgs(msgs []slack.Message, f url.Values, newestFirst bool, pinCount int) map[string]any {
 	latest, oldest := f.Get("latest"), f.Get("oldest")
 	incl := f.Get("inclusive") == "true" || f.Get("inclusive") == "1"
-	var in []slack.Message
-	for _, m := range msgs {
+	var in []*slack.Message
+	for i := range msgs {
+		m := &msgs[i]
 		if latest != "" && (tsBefore(latest, m.TS) || (!incl && m.TS == latest)) {
 			continue
 		}
 		if oldest != "" && (tsBefore(m.TS, oldest) || (!incl && m.TS == oldest)) {
 			continue
 		}
-		in = append(in, copyMsg(m))
+		in = append(in, m)
 	}
 	limit, _ := strconv.Atoi(f.Get("limit"))
 	if limit <= 0 {
@@ -569,9 +568,9 @@ func pageMsgs(msgs []slack.Message, f url.Values, newestFirst bool, pinCount int
 	}
 	off = min(off, len(in))
 	end := min(len(in), off+limit)
-	page := in[off:end]
-	if page == nil {
-		page = []slack.Message{}
+	page := make([]slack.Message, 0, end-off)
+	for _, m := range in[off:end] {
+		page = append(page, copyMsg(*m))
 	}
 	next := ""
 	if end < len(in) {
@@ -601,7 +600,7 @@ func (w *World) repliesPage(f url.Values) any {
 	w.followedLocked(ch, &parent)
 	rs := append([]slack.Message(nil), w.replies[ch][parent.TS]...)
 	w.mu.Unlock()
-	out := pageMsgs(rs, f, false, 0).(map[string]any)
+	out := pageMsgs(rs, f, false, 0)
 	page := out["messages"].([]slack.Message)
 	out["messages"] = append([]slack.Message{parent}, page...)
 	return out

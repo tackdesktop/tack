@@ -97,6 +97,27 @@ func TestVideoSpeed(t *testing.T) {
 	if r := state(t, c, g.r, g.f).Rate; r != 0.25 {
 		t.Errorf("refused, it plays at %v", r)
 	}
+
+	// up and down again before the server has said that it took the first: it doesn't go up
+	// once more as that is said
+	var due []any
+	c.env.SetPref = func(_ string, v any) { due = append(due, v) }
+	c.StepSpeed(true)
+	g.frame()
+	c.StepSpeed(false)
+	for i := 0; ; i++ {
+		g.frame()
+		if r := state(t, c, g.r, g.f).Rate; r != 0.25 {
+			t.Errorf("up and down, with %d of them taken, play at %v", i, r)
+		}
+		if i == len(due) {
+			break
+		}
+		keep("media_playback_speed", due[i])
+	}
+	if len(due) != 2 || len(c.picks) != 0 {
+		t.Errorf("%d picks written, %v waited for", len(due), c.picks)
+	}
 	c.env.SetPref = keep
 
 	// with the keyboard

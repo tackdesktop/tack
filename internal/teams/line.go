@@ -441,7 +441,8 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	defer func() {
 		l.show("sh_room_leave", true)
 		if !strings.HasPrefix(l.ch, "D") {
-			defer b.left(l.ch, l.around())
+			there, been := l.around()
+			defer b.left(l.ch, there, been)
 		}
 		defer l.close()
 		if err != nil || cut || ctx.Err() != nil {
@@ -1565,15 +1566,16 @@ func (l *line) connected(leg *huddle.Leg, by string) {
 	go l.raiseWaiting(leg)
 }
 
-// around is who else is in the call.
-func (l *line) around() (who []string) {
+// around is who else is in the call, and whether the viewer got to know: one that others
+// are in may not have let them in.
+func (l *line) around() (who []string, been bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, p := range l.people {
 		who = append(who, p.User)
 	}
 	slices.Sort(who)
-	return who
+	return who, l.up || l.goes == ""
 }
 
 func (l *line) tell(leg *huddle.Leg) {

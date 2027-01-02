@@ -196,14 +196,13 @@ func (c *Controller) speedLocked(f *richtext.File) float64 {
 // prefSpeedLocked is media_playback_speed when it's one of Cv, else 1.
 func (c *Controller) prefSpeedLocked() float64 {
 	v := c.keptSpeed()
-	if c.speed == 0 {
-		return v
+	for len(c.picks) > 0 && (v == c.picks[0] || time.Since(c.speedAt) > speedWait) {
+		c.picks = c.picks[1:]
 	}
-	if v == c.speed || time.Since(c.speedAt) > speedWait {
-		c.speed = 0
-		return v
+	if n := len(c.picks); n > 0 {
+		return c.picks[n-1]
 	}
-	return c.speed
+	return v
 }
 
 // keptSpeed is the pref itself.

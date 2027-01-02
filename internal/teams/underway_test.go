@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -287,7 +288,7 @@ func TestHuddleOverAsTheViewerLeaves(t *testing.T) {
 	if ended() {
 		t.Fatal("its line says that it is over")
 	}
-	b.left(g, nil)
+	b.left(g, nil, true)
 	eventually(t, "its line goes on", ended)
 	if _, on := b.underway(g); on {
 		t.Error("it is still there")
@@ -437,8 +438,107 @@ func TestHuddleTheViewerBeganAndLeft(t *testing.T) {
 	if got := huddlesShown(t, b); len(got) != 1 || !slices.Equal(got[0].In, []string{demo.SelfID}) {
 		t.Errorf("on another device of theirs: %+v", got)
 	}
-	b.left(g, []string{ana})
+	b.left(g, []string{ana}, true)
 	eventually(t, "it isn't there any more", func() bool { got := huddlesShown(t, b); return len(got) == 1 && slices.Equal(got[0].In, []string{ana}) })
+}
+
+// The viewer left it with somebody there, and a second try of theirs comes to nothing.
+func TestHuddleSecondTryComesToNothing(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:m@thread.v2"
+	g, ana := b.byConv[conv], b.userID("8:orgid:ana")
+	raw, _ := json.Marshal(obj{"threadProperties": obj{liveState: stateOf("c1", b.tenant.Self, "groupCall", huddleAt, time.Now().Add(time.Hour))}})
+	p.set("conversations/"+conv+"?view=", string(raw))
+	b.readUnderway(conv, true)
+	b.left(g, []string{ana}, true)
+	there, been := (&line{b: b, ch: g, goes: "c1"}).around()
+	if b.left(g, there, been); been {
+		t.Error("they were in it")
+	}
+	eventually(t, "nobody is in it now", func() bool { got := huddlesShown(t, b); return len(got) == 1 && slices.Equal(got[0].In, []string{ana}) })
+}
+
+// Awake with no network for longer than the tries, a huddle that goes on all the while is
+// there again once there is one.
+func TestHuddleOnWithNoNetwork(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:m@thread.v2"
+	g := b.byConv[conv]
+	raw, _ := json.Marshal(obj{"threadProperties": obj{liveState: stateOf("c1", "8:orgid:ana", "groupCall", huddleAt, time.Now().Add(2*time.Hour))}})
+	p.set("conversations/"+conv+"?view=", string(raw))
+	b.huddleIs(g, &underway{at: huddleAt, call: "c1", by: "8:orgid:ana", kind: "groupCall", until: time.Now().Add(time.Hour)}, false)
+	var off atomic.Bool
+	off.Store(true)
+	p.mu.Lock()
+	p.hook = func(method, u, body string, x bool) (int, string) {
+		if off.Load() && strings.Contains(u, conv+"?view=") {
+			return 503, "{}"
+		}
+		return 0, ""
+	}
+	p.mu.Unlock()
+	if b.readUnderway(conv, false) {
+		t.Error("with no answer there is nothing more to ask, before its time is over")
+	}
+	b.underways.mu.Lock()
+	u := b.underways.of[g]
+	u.until = time.Now().Add(-time.Minute)
+	b.underways.of[g] = u
+	b.underways.mu.Unlock()
+	if b.readUnderway(conv, false) {
+		t.Error("nor after")
+	}
+	if b.readUnderway(conv, true); len(huddlesShown(t, b)) != 0 {
+		t.Error("its time is over, nobody says that it goes on, and it is there")
+	}
+	off.Store(false)
+	b.Reconnected()
+	eventually(t, "the network is back and it isn't", func() bool { return len(huddlesShown(t, b)) == 1 })
+	b.underways.mu.Lock()
+	defer b.underways.mu.Unlock()
+	if len(b.underways.lost) != 0 {
+		t.Errorf("still to be asked about: %v", b.underways.lost)
+	}
+}
+
+// What seemed its end wasn't, and it is renewed right after.
+func TestHuddleRenewedAfterItsEnd(t *testing.T) {
+	b, p, _ := serveRemoteAs(t, true)
+	const conv = "19:t@thread.tacv2"
+	ch, until := b.byConv[conv], time.Now().Add(time.Hour)
+	set := func(until time.Time) {
+		raw, _ := json.Marshal(obj{"threadProperties": obj{liveState + ":17": stateOf("c1", "8:orgid:ana", "adHocMeeting", huddleAt, until)}})
+		p.set("conversations/"+conv+"?view=", string(raw))
+	}
+	set(until)
+	b.readUnderway(conv, true)
+	b.huddleOver(ch, "c1")
+	set(until.Add(10 * time.Minute))
+	b.underways.about("c1", func(c *pastCall) { c.ended = time.Now().Add(2*time.Second - endedFor) })
+	if b.readUnderway(conv, true); len(huddlesShown(t, b)) != 0 {
+		t.Error("its end isn't believed")
+	}
+	eventually(t, "nobody looked again", func() bool { return len(huddlesShown(t, b)) == 1 })
+}
+
+// The app opens with it going on for a while, and its note is loaded after.
+func TestHuddleSince(t *testing.T) {
+	b, p, call := serveRemoteAs(t, true)
+	const conv = "19:m@thread.v2"
+	g, began := b.byConv[conv], time.Now().Add(-40*time.Minute)
+	raw, _ := json.Marshal(obj{"threadProperties": obj{liveState: stateOf("c1", "8:orgid:ana", "groupCall", huddleAt, time.Now().Add(time.Hour))}})
+	p.set("conversations/"+conv+"?view=", string(raw))
+	p.set("conversations/"+conv+"/messages?", fmt.Sprintf(`{"messages":[{"id":"%d","from":"https://x/contacts/8:orgid:ana","messagetype":"Event/Call","content":"<partlist alt=\"\"></partlist>","conversationLink":"https://x/conversations/%s"}]}`, began.UnixMilli(), conv))
+	b.huddleIs(g, &underway{at: huddleAt, call: "c1", by: "8:orgid:ana", kind: "groupCall", until: time.Now().Add(time.Hour)}, false)
+	said := func() (at []int64) {
+		for _, x := range call("conversations.history", "channel", g)["messages"].([]any) {
+			if room, _ := x.(map[string]any)["room"].(map[string]any); room != nil {
+				at = append(at, int64(room["date_start"].(float64)))
+			}
+		}
+		return at
+	}
+	eventually(t, "it began as the app opened", func() bool { return slices.Equal(said(), []int64{began.Unix()}) })
 }
 
 // It ends between the viewer's asking to go in and the line that takes them there.

@@ -48,13 +48,13 @@ func (c *Controller) Speeds() SpeedMenu {
 }
 
 // speedWait is how long a speed just picked holds while the pref, which changes once the
-// server has it, is another.
+// server has it, is another. With a few picked in a row it goes through each of them.
 const speedWait = 10 * time.Second
 
 // setSpeed writes the pref, which every player's rate follows as it is laid out.
 func (c *Controller) setSpeed(v float64) {
 	c.mu.Lock()
-	c.speed, c.speedAt = v, time.Now()
+	c.picks, c.speedAt = append(c.picks, v), time.Now()
 	c.mu.Unlock()
 	c.setPref("media_playback_speed", v)
 	if c.env.Repaint != nil {

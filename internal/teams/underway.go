@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -107,7 +109,8 @@ type underways struct {
 	calls   map[string]pastCall
 	joining map[string]doorway
 	ends    map[string]*time.Timer
-	showing sync.Mutex // before mu: one thing is shown at a time
+	lost    map[string]bool // where Teams couldn't be asked: it is, once it can be
+	showing sync.Mutex      // before mu: one thing is shown at a time
 }
 
 // huddleNote is what Teams wrote as a huddle began.
@@ -135,8 +138,11 @@ type pastCall struct {
 // overBy is whether a conversation that has the call until then only hasn't taken it away
 // yet. One that is renewed after its end goes on.
 func (c pastCall) overBy(until, now time.Time) bool {
-	return !c.ended.IsZero() && (now.Sub(c.ended) < time.Minute || !until.After(c.until))
+	return !c.ended.IsZero() && (now.Sub(c.ended) < endedFor || !until.After(c.until))
 }
+
+// endedFor is how long the end of a huddle is believed before what its conversation says.
+const endedFor = time.Minute
 
 // doorway is the huddle that the viewer has asked to go into.
 type doorway struct {
@@ -227,6 +233,33 @@ func (b *Bridge) lookForHuddle(conv string) {
 	}()
 }
 
+// again is when to look once more though none of all shows: one that was said to be over
+// and is renewed goes on, which isn't believed at once. It is 0 for never.
+func (s *underways) again(all []underway) (in time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, u := range all {
+		if c := s.calls[u.call]; !c.ended.IsZero() && u.until.After(c.until) {
+			in = max(in, time.Until(c.ended.Add(endedFor))+time.Second)
+		}
+	}
+	return in
+}
+
+// lose keeps that Teams couldn't be asked about ch, or that it was.
+func (s *underways) lose(ch string, lost bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !lost {
+		delete(s.lost, ch)
+		return
+	}
+	if s.lost == nil {
+		s.lost = map[string]bool{}
+	}
+	s.lost[ch] = true
+}
+
 // readUnderway reports whether there is nothing more to ask. last is for the last try:
 // with no answer, one that was there is so for as long as it was said to be.
 func (b *Bridge) readUnderway(conv string, last bool) bool {
@@ -241,15 +274,30 @@ func (b *Bridge) readUnderway(conv string, last bool) bool {
 	}
 	if err := b.remote.do(ctx, "huddle em andamento", "GET", audIC3, b.remote.conversation(conv, "")+"?view=msnp24Equivalent", nil, &c); err != nil {
 		log.Printf("teams: %v", err)
-		u, on := b.underway(ch)
-		if !on || u.until.After(time.Now()) {
-			return true // the timer asks again
-		}
-		if !last {
+		var st statusError
+		said := errors.As(err, &st) && slices.Contains([]int{http.StatusForbidden, http.StatusNotFound, http.StatusGone}, st.status)
+		if !said && !last {
 			return false
 		}
+		b.underways.lose(ch, !said)
+		if u, on := b.underway(ch); !on || u.until.After(time.Now()) {
+			return true // the timer asks again
+		}
+	} else {
+		b.underways.lose(ch, false)
 	}
-	b.huddleIs(ch, b.underways.pick(ch, underwayIn(c.Properties, time.Now())), true)
+	all := underwayIn(c.Properties, time.Now())
+	u := b.underways.pick(ch, all)
+	b.huddleIs(ch, u, true)
+	if in := b.underways.again(all); u == nil && in > 0 {
+		s := &b.underways
+		s.mu.Lock()
+		if t := s.ends[ch]; t != nil {
+			t.Stop()
+		}
+		s.ends[ch] = time.AfterFunc(in, func() { b.lookForHuddle(conv) })
+		s.mu.Unlock()
+	}
 	return true
 }
 
@@ -263,11 +311,16 @@ func (b *Bridge) huddlesAre(all map[string]underway) {
 }
 
 // huddlesAgain looks at those going on once more: with the computer asleep their timers
-// stop too, and nothing says that one is over.
+// stop too, and nothing says that one is over. So it does where there was no network to.
 func (b *Bridge) huddlesAgain() {
 	s := &b.underways
 	s.mu.Lock()
 	all := slices.Collect(maps.Keys(s.of))
+	for ch := range s.lost {
+		if _, on := s.of[ch]; !on {
+			all = append(all, ch)
+		}
+	}
 	s.mu.Unlock()
 	for _, ch := range all {
 		b.lookForHuddle(b.teamsConv(ch))
@@ -448,13 +501,18 @@ func (b *Bridge) noteBegan(out *slack.Message, m Message) bool {
 	s.mu.Lock()
 	u, on := s.of[ch]
 	on = on && newest && note.isOf(u)
+	earlier := false
 	if on && !note.at.Before(u.note.at) {
-		u.note = note
+		earlier = u.since.Sub(note.at) > time.Minute // the app opened with it going on
+		u.note, u.since = note, note.at
 		s.of[ch] = u
 	}
 	s.mu.Unlock()
 	if !on {
 		return false
+	}
+	if earlier {
+		go b.showUnderway(ch, u)
 	}
 	*out = huddleMessage(out.TS, b.roomIn(ch, u))
 	return true
@@ -474,11 +532,14 @@ func (b *Bridge) noteEnded(m Message) {
 	}
 }
 
-// left is after the viewer's own line in ch, with who was there: they may have stayed.
-func (b *Bridge) left(ch string, there []string) {
+// left is after the viewer's own line in ch, with who was there: they may have stayed. One
+// that never got there (been) doesn't know.
+func (b *Bridge) left(ch string, there []string, been bool) {
 	s := &b.underways
 	if u, on := b.underway(ch); on {
-		s.about(u.call, func(c *pastCall) { c.been, c.there = true, there })
+		if been {
+			s.about(u.call, func(c *pastCall) { c.been, c.there = true, there })
+		}
 		s.mu.Lock()
 		if now := s.of[ch]; now.call == u.call {
 			now.unseen = true

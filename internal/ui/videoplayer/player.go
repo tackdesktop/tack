@@ -156,8 +156,8 @@ type Controller struct {
 	prefVol     float64
 	prefRaw     [2]string
 	prefsLoaded bool
-	speed       float64   // the speed just picked, until the pref has it
-	speedAt     time.Time // and when that was
+	picks       []float64 // the speeds just picked, until the pref has had each
+	speedAt     time.Time // and when the last was
 	viewers     uint64    // the media viewer's players so far (viewer.go)
 	spinOn      bool      // the spinner's quiet frames are coming (spinner.go)
 	// the mini player (pip.go): what it shows, a closed one's time for an
