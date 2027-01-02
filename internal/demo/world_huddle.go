@@ -2,6 +2,8 @@ package demo
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/some-du6e/clack/internal/fakeslack"
@@ -74,6 +76,13 @@ func (w *World) roomJSONLocked(h *liveHuddle) json.RawMessage {
 func (w *World) activeHuddles() any {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.custom != nil {
+		all := make([]any, 0, len(w.under))
+		for _, ch := range slices.Sorted(maps.Keys(w.under)) {
+			all = append(all, w.under[ch])
+		}
+		return okMap("huddles", all)
+	}
 	if w.live == nil {
 		return okMap("huddles", []any{})
 	}

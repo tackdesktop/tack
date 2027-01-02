@@ -162,6 +162,7 @@ type Tenant struct {
 	Messages     map[string][]Message // conversation id -> oldest first, replies included
 	Unread       map[string]int       // newest messages not read yet
 	LastRead     map[string]int64     // or: when the viewer last read an unread conversation (ms)
+	Huddles      map[string]underway  `json:"-"` // those going on
 }
 
 // mriOf is the MRI at the end of a contact URL, or raw itself.

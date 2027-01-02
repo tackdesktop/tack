@@ -58,6 +58,7 @@ var english = map[string]string{
 	"O Tack perdeu o contato com o Teams bem na hora. Ele já está reconectando: tente de novo em alguns segundos.": "Tack lost touch with Teams at that very moment. It is reconnecting: try again in a few seconds.",
 	"Tack: pode deixar minimizada": "Tack: leave this minimized",
 	"O Tack usa esta janela para falar com o Teams: é por ela que chegam as mensagens e os huddles. Pode deixar minimizada. Se ela for fechada, o Tack abre outra.": "Tack talks to Teams through this window: messages and huddles arrive by it. You can leave it minimized. If it is closed, Tack opens another.",
+	"Este huddle já terminou.":                                   "This huddle is over.",
 	"o Teams não aceitou o vídeo neste huddle":                   "Teams didn’t accept video in this huddle",
 	"a outra pessoa mudou o vídeo ao mesmo tempo: tente de novo": "the other person changed their video at the same time: try again",
 	"Nova reunião":                      "New meeting",

@@ -96,7 +96,11 @@ func (c *Controller) recommendNotification(ev recommendEvent) Notification {
 		}
 	}
 	place := c.inviteSubtitle(ev.Channel) // getDisplayNameForChannel, for a conversation that exists
-	body := nsGrowl.T("{talkingUsersFormatted} are talking in {channelDisplayName}.", "talkingUsersFormatted", talking, "channelDisplayName", place)
+	is := "{talkingUsersFormatted} are talking in {channelDisplayName}."
+	if len(ev.Talking) == 1 { // Teams tells who began it
+		is = "{talkingUsersFormatted} is talking in {channelDisplayName}."
+	}
+	body := nsGrowl.T(is, "talkingUsersFormatted", talking, "channelDisplayName", place)
 	sound := ""
 	if app := c.h.Core(); app != nil && runtime.GOOS == "darwin" {
 		if s := app.PrefString("desktop_sound"); s != "" && s != "none" {

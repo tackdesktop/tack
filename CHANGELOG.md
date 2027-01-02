@@ -2,10 +2,22 @@
 
 ## 0.9.32
 
+**Huddles**
+
+- A huddle that other people are in, in a group or a channel, shows as in Slack: its line in the conversation has **Join huddle**, the sidebar has the headphones, and the button at the top is green. Joining takes you to where they are and calls nobody again; before, Tack only said that one had begun, and your button called the whole group. Leave, and it stays there for as long as the others do.
+- You are told when a huddle begins in a channel, which rings nobody. Preferences > Notifications > **New huddles** turns that off. A group still rings, and a planned meeting has its reminder.
+- One that Teams has as a meeting, as those in channels are, opens in Teams in the browser, or in Tack with **Join meetings in Tack** on.
+- Teams says who began a huddle and not who is in it, so that is who you see until you join.
+
 **Notifications**
 
 - Your channel keywords (Preferences > Notifications) work with Teams as in Slack: a message with one of them counts in the channel's number and is in Activity, also one that came while Tack was closed. The number used to go away by itself after a while, and Activity never had it.
 - A message to a group of yours, as `@finance-team`, goes on counting in the channel until you read it. Its number went away the same way.
+
+**Preferences**
+
+- "Show previews when hovering over tabs" (Accessibility) does what it says: off, resting on a tab of the sidebar shows nothing. It is kept on this computer, as in Slack.
+- "Allow for reactions & effects" is gone outside Slack: Tack draws no effects in a huddle.
 
 ## 0.9.31
 

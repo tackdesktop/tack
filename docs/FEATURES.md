@@ -142,6 +142,7 @@
 | See who waits in a meeting's lobby, and let them in or turn them away | 🧪 tried against a made-up call, not with Teams' own app |
 | Mute somebody else, or remove them from a huddle | 🧪 tried against a made-up call, not with Teams' own app |
 | Pin people on the stage | ✅ |
+| Join a huddle that is going on in a group or a channel; a notice when one begins in a channel | 🧪 tried against a made-up Teams, not with a huddle of other people |
 | A large window for the huddle: everybody in a grid by pages, or a shared screen with the people beside it | 🧪 drawn and measured in a test huddle, not between people |
 | Zoom into a shared screen, and see it alone or over the whole display | 🧪 tried with a made-up pointer and keys |
 | Raised hand and reactions, both ways | 🧪 tried against a made-up call, not with Teams' own app |

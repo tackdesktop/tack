@@ -208,6 +208,7 @@ func (b *Bridge) catchUp(t Tenant) {
 		}
 	}
 	w.SetSections(b.sections())
+	b.huddlesAre(t.Huddles)
 }
 
 // attach is New for a signed-in tenant.

@@ -5519,6 +5519,7 @@
  "{statusText} until {returningDate}": "{statusText} até {returningDate}",
  "{stepNumber}/{totalSteps}": "{stepNumber}/{totalSteps}",
  "{talkingUsersFormatted} are talking in {channelDisplayName}.": "{talkingUsersFormatted} estão falando em {channelDisplayName}.",
+ "{talkingUsersFormatted} is talking in {channelDisplayName}.": "{talkingUsersFormatted} está falando em {channelDisplayName}.",
  "{teamName1} and {teamName2} are in this channel": "{teamName1} e {teamName2} estão neste canal",
  "{teamName} Org Admins and Owners, plus specific people": "Administradores e proprietários da organização {teamName}, além de pessoas específicas",
  "{teamName} Org Admins, plus specific people": "Administradores da organização {teamName}, além de pessoas específicas",

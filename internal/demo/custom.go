@@ -741,6 +741,21 @@ func (w *World) SetHuddles(rooms []map[string]any) {
 	w.fs.SetHuddleHistory(hs)
 }
 
+// Underway keeps the huddle going on in ch, as Slack has its room, for who asks which
+// there are; nil is none. The caller pushes what changed.
+func (w *World) Underway(ch string, room map[string]any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if room == nil {
+		delete(w.under, ch)
+		return
+	}
+	if w.under == nil {
+		w.under = map[string]map[string]any{}
+	}
+	w.under[ch] = room
+}
+
 // Sync brings ch up to date with m as the server has it now and pushes
 // what changed: a new message, an edit, reactions.
 func (w *World) Sync(ch string, m slack.Message) {

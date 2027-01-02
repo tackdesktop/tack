@@ -61,8 +61,9 @@ type World struct {
 	opts Options
 	t0   time.Time // wall clock at newWorld (now() runs opts.Now forward from it)
 
-	custom   *Custom  // nil: Quillfeather (custom.go)
-	keywords []string // the viewer's, in a custom workspace (custom_keywords.go)
+	custom   *Custom                   // nil: Quillfeather (custom.go)
+	under    map[string]map[string]any // the huddle going on in a conversation, in a custom workspace
+	keywords []string                  // the viewer's, in a custom workspace (custom_keywords.go)
 	found    *foundCache
 	scripts  *Scripts
 	bots     *engine

@@ -290,10 +290,14 @@ func (b *Bridge) openCall(u string) {
 
 // callURL is a meeting's own link, or a call to a conversation's people.
 func (b *Bridge) callURL(ch string) string {
+	u, on := b.underway(ch)
 	b.umu.RLock()
 	defer b.umu.RUnlock()
 	if j := b.joins[ch]; j != "" {
 		return j
+	}
+	if at := u.link(b.convs[ch]); on && at != "" {
+		return at
 	}
 	var mails []string
 	for _, id := range b.members[ch] {

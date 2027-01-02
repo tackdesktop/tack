@@ -59,6 +59,7 @@ type Bridge struct {
 	ringing   ringing
 	lines     lines
 	huddles   huddleRows
+	underways underways
 	// Outgoing gets every request the bridge would send to Teams.
 	outgoing func(method, path string, body any)
 	// reply lets the made-up tenant answer the viewer.
@@ -208,6 +209,7 @@ func (b *Bridge) Serve(ln net.Listener) error {
 	b.said = portuguese()
 	b.unhook = i18n.OnChange(func() { go b.relabel() })
 	b.levels()
+	b.huddlesAre(b.tenant.Huddles)
 	return nil
 }
 
@@ -603,6 +605,10 @@ func (b *Bridge) message(m Message) (out slack.Message, ok bool, err error) {
 	case "ThreadActivity/CallStarted":
 		if m.call != nil {
 			b.noted(&out, m)
+			b.noteEnded(m)
+			break
+		}
+		if b.noteBegan(&out, m) {
 			break
 		}
 		out.User = appID

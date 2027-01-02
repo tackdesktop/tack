@@ -367,6 +367,9 @@ func (b *Bridge) pushed(payload string) {
 			}
 			l.mu.Unlock()
 			l.poke()
+			if e.EventKind == "thread_update" {
+				b.lookForHuddle(e.Conversation)
+			}
 		case "drafts_changed":
 			b.plansChanged()
 		case "other":

@@ -183,6 +183,7 @@ type line struct {
 	echoed bool // whose other side came (mu)
 	video  bool // a test call with video lines too
 	meet   *meetingAt
+	into   string // where the huddle others are in already is (underway.go)
 
 	from    obj
 	leg     string // the media leg
@@ -260,6 +261,9 @@ func (b *Bridge) Line(ch string) huddle.Line {
 	l := b.newLine(ch)
 	if m, ok := b.meeting(ch); ok {
 		l.meet = &m
+	}
+	if u, on := b.underway(ch); on && u.at != "" {
+		l.enter(u)
 	}
 	if b.yours(ch) {
 		l.echo, l.video = true, true
@@ -340,7 +344,7 @@ func (l *line) content(sdp string) obj {
 
 func (l *line) conversationRequest() obj {
 	return obj{
-		"conversationType": nil, "subject": nil, "suppressDialout": l.echo || l.meet != nil,
+		"conversationType": nil, "subject": nil, "suppressDialout": l.echo || l.meet != nil || l.into != "",
 		"roster":     obj{"type": "Delta", "rosterUpdate": l.callback("conversation", "rosterUpdate")},
 		"properties": obj{"allowConversationWithoutHost": true, "enableGroupCallEventMessages": true, "enableGroupCallUpgradeMessage": false, "enableGroupCallMeetupGeneration": false},
 		"links": l.callbacks("conversation", "conversationEnd", "conversationUpdate", "localParticipantUpdate", "addParticipantSuccess", "addParticipantFailure",
@@ -435,6 +439,9 @@ func (l *line) Run(ctx context.Context, leg *huddle.Leg) (err error) {
 	accepted, cut := false, false // cut: we end it, and Teams may think it goes on
 	defer func() {
 		l.show("sh_room_leave", true)
+		if !strings.HasPrefix(l.ch, "D") {
+			defer b.left(l.ch)
+		}
 		defer l.close()
 		if err != nil || cut || ctx.Err() != nil {
 			bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -1020,7 +1027,7 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 		}
 		l.meet = &at
 	}
-	if l.echo || l.meet != nil { // nobody is rung
+	if l.echo || l.meet != nil || l.into != "" { // nobody is rung
 		to = []obj{}
 	} else if len(to) == 0 {
 		return errors.New("teams: ninguém para chamar aqui")
@@ -1058,9 +1065,13 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 	if l.echo {
 		req["scenario"] = "UserInitiatedTestCall"
 	}
+	what, at, people := "ligar", callService, obj{"from": l.from, "to": to}
+	if l.into != "" {
+		what, at, people = "entrar", l.into, obj{"from": l.from}
+	}
 	var a conversationAnswer
-	err = l.post(ctx, "ligar", "POST", callService, obj{
-		"conversationRequest": req, "contentSharing": nil, "participants": obj{"from": l.from, "to": to},
+	err = l.post(ctx, what, "POST", at, obj{
+		"conversationRequest": req, "contentSharing": nil, "participants": people,
 		"capabilities": nil, "endpointCapabilities": 73463, "clientEndpointCapabilities": 47150826, "endpointMetadata": obj{"holographicCapabilities": 3},
 		"groupContext": nil, "groupChat": group, "meetingInfo": info, "meetingData": data, "endpointState": endpointState(2, leg.Muted()),
 		"callInvitation": obj{"callModalities": []string{"Audio"}, "replaces": nil, "transferor": nil, "clientTransferContext": nil, "customContext": nil,
@@ -1068,6 +1079,10 @@ func (l *line) dial(ctx context.Context, leg *huddle.Leg, servers []huddle.ICESe
 			"clientContentForMediaController": l.mediaControl(), "pstnContent": obj{"emergencyCallCountry": "", "platformName": callPlatform, "publicApiCall": false},
 			"emergencyContent": nil, "mediaContent": media},
 	}, &a)
+	if l.into != "" && (isStatus(err, 404) || isStatus(err, 410)) {
+		l.b.huddleIs(l.ch, nil, true)
+		return errHuddleOver()
+	}
 	if err != nil {
 		return err
 	}
@@ -1729,7 +1744,7 @@ func (l *line) show(event string, ended bool) {
 	up := l.up
 	l.over = l.over || ended
 	l.mu.Unlock()
-	if !up && l.meet == nil {
+	if !up && l.meet == nil && l.into == "" {
 		to, _ := l.others()
 		for _, p := range to {
 			invites[l.b.userID(p["id"].(string))] = "pending"
@@ -1774,6 +1789,9 @@ func (b *Bridge) callable(ch string) bool {
 	if _, ok := b.meeting(ch); ok {
 		return up && b.remote.write
 	}
+	if u, on := b.underway(ch); on {
+		return up && b.remote.write && u.at != "" && (!u.meets() || b.MeetingsHere())
+	}
 	b.umu.RLock()
 	defer b.umu.RUnlock()
 	n := len(b.members[ch])
@@ -1792,7 +1810,8 @@ func (b *Bridge) join(ch string) map[string]any {
 	b.ringing.mu.Lock()
 	answering := b.ringing.ch == ch
 	b.ringing.mu.Unlock()
-	if _, meets := b.meeting(ch); !answering && !meets {
+	_, on := b.underway(ch)
+	if _, meets := b.meeting(ch); !answering && !meets && !on {
 		to, _ := (&line{b: b, ch: ch}).others()
 		invites := map[string]string{}
 		for _, p := range to {

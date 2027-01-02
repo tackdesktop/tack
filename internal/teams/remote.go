@@ -492,6 +492,7 @@ type rawChat struct {
 	Created   rawTime                                   `json:"createdAt"`
 	Joined    rawTime                                   `json:"lastJoinAt"`
 	Gone      rawTime                                   `json:"lastLeaveAt"`
+	Huddle    *rawUnderway                              `json:"activeMeetup"`
 }
 
 // chat is c as the bridge keeps it; ok is false for one that can't be shown.
@@ -558,6 +559,7 @@ type rawTeam struct {
 		Last        rawMessage                            `json:"lastMessage"`
 		Horizon     struct{ OriginalArrivalTime flexInt } `json:"consumptionHorizon"`
 		Tabs        []rawTab                              `json:"tabs"`
+		Huddles     []rawUnderway                         `json:"activeMeetups"`
 	} `json:"channels"`
 }
 
@@ -891,7 +893,7 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		}
 	}
 	self := "8:orgid:" + me.OID
-	t := Tenant{Name: "Teams", Domain: "teams", Self: self, Messages: map[string][]Message{}, Unread: map[string]int{}, LastRead: map[string]int64{}}
+	t := Tenant{Name: "Teams", Domain: "teams", Self: self, Messages: map[string][]Message{}, Unread: map[string]int{}, LastRead: map[string]int64{}, Huddles: map[string]underway{}}
 	if _, d, ok := strings.Cut(me.Email, "@"); ok {
 		name, _, _ := strings.Cut(d, ".")
 		t.Domain = slug(name)
@@ -909,6 +911,14 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 		}
 		if names[mri] == "" {
 			names[mri] = name
+		}
+	}
+	huddle := func(conv string, rs ...rawUnderway) {
+		for _, r := range rs {
+			if u, on := r.read(time.Now()); on && isGroup(conv) && u.until.After(t.Huddles[conv].until) {
+				t.Huddles[conv] = u
+				see(u.by, "")
+			}
 		}
 	}
 	last := func(conv string, m rawMessage, horizon flexInt, unread bool) {
@@ -936,6 +946,7 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 	for _, tm := range all.Teams {
 		for _, c := range tm.Channels {
 			if h, ok := hidden[c.ID]; ok && !h {
+				huddle(c.ID, c.Huddles...)
 				id, _ := strconv.ParseInt(c.Last.ID, 10, 64)
 				last(c.ID, c.Last, c.Horizon.OriginalArrivalTime, id > int64(c.Horizon.OriginalArrivalTime) && mriOf(c.Last.From) != self)
 			}
@@ -972,6 +983,9 @@ func (r *Remote) tenant(ctx context.Context) (Tenant, error) {
 			see(m, "")
 		}
 		t.Chats = append(t.Chats, chat)
+		if c.Huddle != nil {
+			huddle(c.ID, *c.Huddle)
+		}
 		last(c.ID, c.Last, c.Horizon.OriginalArrivalTime, unread)
 	}
 	log.Printf("teams: %d chats, %d reuniões, %d seções", len(t.Chats)-min(meetings, maxMeetings), min(meetings, maxMeetings), len(t.Folders))
