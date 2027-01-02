@@ -14,7 +14,7 @@
 @interface GioAccessItem : NSAccessibilityElement
 @property int number;
 @property (weak) NSView *view;
-@property NSRect inView;
+@property NSRect inView; // from its top left
 @property BOOL focused;
 @end
 
@@ -32,7 +32,11 @@ static int pressAccess(GioAccessItem *it, int second) {
 	if (view.window == nil) {
 		return NSZeroRect;
 	}
-	return [view.window convertRectToScreen:[view convertRect:self.inView toView:nil]];
+	NSRect r = self.inView;
+	if (!view.isFlipped) { // AppKit counts from the bottom
+		r.origin.y = NSHeight(view.bounds) - NSMaxY(r);
+	}
+	return [view.window convertRectToScreen:[view convertRect:r toView:nil]];
 }
 - (BOOL)accessibilityPerformPress {
 	return pressAccess(self, 0) != 0;
