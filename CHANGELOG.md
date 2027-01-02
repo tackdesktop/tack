@@ -13,6 +13,7 @@
 - The buttons over a message (react, reply, forward and so on) are within Tab's reach, and a menu opened from one gives the focus back to it.
 - In a menu, a row is read by its name and then its shortcut.
 - On every page of Preferences the focus is around the box of an option, and not around its whole line.
+- The text of an email is read, a line at a time, and so are the names of the screens the clip recorder offers.
 
 **Files**
 

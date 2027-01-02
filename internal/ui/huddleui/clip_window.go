@@ -25,6 +25,7 @@ import (
 	"github.com/some-du6e/clack/internal/huddle/avperm"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/openurl"
 	"github.com/some-du6e/clack/internal/ui/popups"
@@ -1018,6 +1019,8 @@ func (w *clipWindow) tile(gtx C, th *theme.Theme, cl *popups.Colors, t *pickTile
 			name := ellipsize(gtx, th, 13, wt, sourceName(t.src), thumb.X)
 			ls := labelSize(gtx, th, 13, wt, name)
 			at(gtx, image.Pt((sz.X-ls.X)/2, pad+thumb.Y+pad), ls, func(gtx C) D { return th.Label(gtx, 13, wt, ink, name) })
+			aloud.Hint(gtx.Ops, sz, sourceName(t.src)) // also with only its picture in view, or the name cut
+			aloud.Current(gtx.Ops, sz, on)
 			return D{Size: sz}
 		})
 	})

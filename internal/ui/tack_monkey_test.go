@@ -40,7 +40,8 @@ import (
 //	TACK_MONKEY=20m TACK_MONKEY_SEED=7 TACK_MONKEY_DIR=/tmp/monkey go test ./internal/ui -run '^TestTackMonkey$' -timeout 0
 //
 // With TACK_MONKEY_ALOUD=1 a screen reader is at work: what it is told is looked at too.
-// With TACK_MONKEY_TWO=1 a Slack workspace is beside Teams, and they trade places at any moment.
+// With TACK_MONKEY_WINDOWS=1 conversations open in windows of their own, and it goes from one
+// to another. With TACK_MONKEY_TWO=1 a Slack workspace is beside Teams, and they trade places at any moment.
 //
 // A round has its own window and seed: TACK_MONKEY_SEED=<the round's> TACK_MONKEY=1s does it
 // again. What was found is in found.json, with pictures, and what was done in steps.txt.
@@ -124,6 +125,7 @@ type monkey struct {
 	was    *side // in front as the last step was taken
 	since  int   // steps with it in front
 	listed bool  // the list of the workspaces may have been open at the last look
+	wins   *monkeyWindows
 }
 
 func (m *monkey) round() {
@@ -161,6 +163,10 @@ func (m *monkey) round() {
 		aloud.Set(true)
 		aloud.Nameless = true
 		defer func() { aloud.Set(false); aloud.Nameless = false }()
+	}
+	if os.Getenv("TACK_MONKEY_WINDOWS") != "" {
+		m.wins = takeMonkeyWindows(m)
+		defer m.wins.end()
 	}
 	e.openChannel(m.chans[m.rnd.IntN(len(m.chans))])
 	e.settle(time.Second)
@@ -224,7 +230,9 @@ type target struct {
 }
 
 // places are where the window says something can be clicked.
-func (m *monkey) places() (out []target) {
+func (m *monkey) places() []target { return placesIn(&m.e.r, m.e.size) }
+
+func placesIn(r *input.Router, size image.Point) (out []target) {
 	var says func(n input.SemanticNode) string
 	says = func(n input.SemanticNode) string {
 		if s := strings.TrimSpace(n.Desc.Label + " " + n.Desc.Description); s != "" {
@@ -237,11 +245,11 @@ func (m *monkey) places() (out []target) {
 		}
 		return ""
 	}
-	window := image.Rectangle{Max: m.e.size}
-	for _, n := range m.e.r.AppendSemantics(nil) {
-		r := n.Desc.Bounds.Intersect(window)
-		if n.Desc.Gestures&input.ClickGesture != 0 && !n.Desc.Disabled && !r.Empty() && r.Dx()*r.Dy() < m.e.size.X*m.e.size.Y/3 {
-			out = append(out, target{r, says(n)})
+	window := image.Rectangle{Max: size}
+	for _, n := range r.AppendSemantics(nil) {
+		at := n.Desc.Bounds.Intersect(window)
+		if n.Desc.Gestures&input.ClickGesture != 0 && !n.Desc.Disabled && !at.Empty() && at.Dx()*at.Dy() < size.X*size.Y/3 {
+			out = append(out, target{at, says(n)})
 		}
 	}
 	return out
@@ -249,12 +257,14 @@ func (m *monkey) places() (out []target) {
 
 // point is somewhere to click: three times in four on something, each kind of thing as
 // often as another, whatever room it takes.
-func (m *monkey) point() (image.Point, string) {
-	if ps := m.places(); len(ps) > 0 && m.rnd.IntN(4) > 0 {
+func (m *monkey) point() (image.Point, string) { return m.pointAmong(m.places(), m.e.size) }
+
+func (m *monkey) pointAmong(ps []target, size image.Point) (image.Point, string) {
+	if len(ps) > 0 && m.rnd.IntN(4) > 0 {
 		p := ps[m.rnd.IntN(len(ps))]
 		return p.at.Min.Add(image.Pt(m.rnd.IntN(p.at.Dx()), m.rnd.IntN(p.at.Dy()))), p.says
 	}
-	return image.Pt(m.rnd.IntN(m.e.size.X), m.rnd.IntN(m.e.size.Y)), ""
+	return image.Pt(m.rnd.IntN(size.X), m.rnd.IntN(size.Y)), ""
 }
 
 var (
@@ -267,6 +277,9 @@ var (
 
 func (m *monkey) does() {
 	e := m.e
+	if m.wins != nil && m.wins.does() {
+		return
+	}
 	if m.two != nil {
 		switch m.rnd.IntN(40) {
 		case 0, 1:
@@ -461,6 +474,9 @@ func (m *monkey) frame() {
 	if took := time.Since(began) - m.e.raster; took > monkeySlow {
 		m.find("slow frame on "+string(m.e.a.router.Current().Page()), "", took.Milliseconds())
 	}
+	if m.wins != nil {
+		m.wins.frame()
+	}
 }
 
 func (m *monkey) frames(d time.Duration) {
@@ -481,6 +497,9 @@ func (m *monkey) switching() bool {
 
 // hearing looks at what a screen reader is told of the window.
 func (m *monkey) hearing() {
+	if m.wins != nil {
+		m.wins.hearing()
+	}
 	since := time.Now()
 	all := aloud.Read(&m.e.r, m.e.size)
 	took := time.Since(since)

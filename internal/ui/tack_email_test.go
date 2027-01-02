@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 // An email sent to a channel of Teams opens as Slack's do: in the message, and
@@ -54,5 +55,18 @@ func TestTackEmail(t *testing.T) {
 		if strings.Contains(" "+words+" ", " "+w+" ") {
 			t.Errorf("%q is drawn in English", w)
 		}
+	}
+
+	aloud.Set(true)
+	t.Cleanup(func() { aloud.Set(false) })
+	e.settle(300 * time.Millisecond)
+	said := ""
+	for _, it := range aloud.Read(&e.r, e.size) {
+		if strings.HasPrefix(it.Name, "Olá, time!") {
+			said = it.Name
+		}
+	}
+	if lines := strings.Split(said, "\n"); len(lines) < 4 || !strings.Contains(lines[1], "segundo semestre") {
+		t.Errorf("the email is read as %q", said)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/messages"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/richview"
@@ -245,7 +246,13 @@ func (p *emailPane) layoutBody(gtx layout.Context) {
 	if p.page != nil {
 		// the canvas colour is known once the page is styled, and goes under it
 		m := op.Record(gtx.Ops)
-		p.scrollBody(gtx, r, p.page.Layout)
+		p.scrollBody(gtx, r, func(gtx layout.Context) layout.Dimensions {
+			d := p.page.Layout(gtx)
+			if aloud.On() {
+				aloud.Prose(gtx.Ops, d.Size, p.page.Text())
+			}
+			return d
+		})
 		call := m.Stop()
 		theme.Fill(gtx, r, p.page.Background())
 		call.Add(gtx.Ops)

@@ -111,6 +111,37 @@ func (p *Page) PlainLen() int {
 	return n
 }
 
+// Text is what the page says, a line for each block of it.
+func (p *Page) Text() string {
+	var lines []string
+	var line strings.Builder
+	end := func() {
+		if s := strings.Join(strings.Fields(line.String()), " "); s != "" {
+			lines = append(lines, s)
+		}
+		line.Reset()
+	}
+	var walk func(bs []*box)
+	walk = func(bs []*box) {
+		for _, b := range bs {
+			switch {
+			case b.kind == kText:
+				line.WriteString(b.text)
+			case b.st.Display == css.DisplayNone:
+			case b.st.Display == css.DisplayInline && !(b.n != nil && b.n.T == "br"):
+				walk(b.kids)
+			default:
+				end()
+				walk(b.kids)
+				end()
+			}
+		}
+	}
+	walk(p.v.top)
+	end()
+	return strings.Join(lines, "\n")
+}
+
 // walk visits the boxes that aren't display:none.
 func (p *Page) walk(f func(*box)) {
 	var walk func(bs []*box)

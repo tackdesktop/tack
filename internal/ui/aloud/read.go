@@ -169,7 +169,7 @@ func Read(w Window, size image.Point) []Item {
 		}
 	}
 	for _, a := range areas { // a person of a list, with what can be done with them at its end
-		if !a.holds || !a.clicks || a.scrolls || a.row || a.Kind == Field || said[a.At] {
+		if !a.holds || !a.clicks || a.scrolls || a.row || a.Kind == Field || said[a.At] || 2*much(a.At) > much(window) { // what is behind a dialog is as large as the window
 			continue
 		}
 		tallest, widest := 0, 0

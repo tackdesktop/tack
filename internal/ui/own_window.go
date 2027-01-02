@@ -248,8 +248,14 @@ func (a *App) InOwnWindow() bool { return a.own != nil }
 
 // OpenInMain is popups.Windower: route in the main window, which comes forward.
 func (a *App) OpenInMain(route string) {
-	a.inWindow(nil, func() { a.Navigate(route) })
+	a.goIn(nil, route)
 	a.Raise()
+}
+
+// goIn has w (nil: the main window) go to route. The click that asked for it is done with:
+// its ⌘ would ask for a window again.
+func (a *App) goIn(w *ownWindow, route string) {
+	a.WithClickMods(0, func() { a.inWindow(w, func() { a.Navigate(route) }) })
 }
 
 var _ popups.Windower = (*App)(nil)
@@ -264,7 +270,7 @@ func (a *App) OpenInWindow(route string) {
 	for _, w := range a.owns {
 		if w.data == a.data && w.shows(r) {
 			if r.Message() != "" {
-				a.inWindow(w, func() { a.Navigate(route) })
+				a.goIn(w, route)
 			}
 			w.raise()
 			w.invalidate()
@@ -275,7 +281,7 @@ func (a *App) OpenInWindow(route string) {
 		w := a.owns[0]
 		w.thread = r.Thread() != ""
 		a.setOwns(append(slices.Clone(a.owns[1:]), w))
-		a.inWindow(w, func() { a.Navigate(route) })
+		a.goIn(w, route)
 		w.raise()
 		w.invalidate()
 		return

@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/png"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -376,7 +377,40 @@ func TestTackOwnWindowFrom(t *testing.T) {
 	e.shotTo(t, os.Getenv("TACK_SHOTS"), "own-7-sidebar-menu")
 	with(at("Abrir em nova janela"), pointer.ButtonPrimary, 0)
 	if len(a.owns) != 1 || a.owns[0].place().Route != "c/"+deploys {
-		t.Errorf("the menu opened %d windows", len(a.owns))
+		t.Fatalf("the menu opened %d windows", len(a.owns))
+	}
+
+	// ⌘-click, in it, on a link to a message of its own: each asked the other for it, and the
+	// app was gone
+	o.both("", 200*time.Millisecond, nil)
+	w, msgs := a.owns[0], a.data.core.S.Timeline(eng).Msgs
+	a.inWindow(w, func() {
+		a.WithClickMods(shortcut.Mod(), func() { a.Navigate("c/" + deploys + "/m/" + msgs[0].TS) })
+	})
+	if len(a.owns) != 1 || a.owns[0] != w || a.own != nil {
+		t.Errorf("a link to itself: %d windows", len(a.owns))
+	}
+	// and in the one that gives its place, with as many as there can be
+	for _, name := range []string{"engenharia-geral", "alertas", "incidentes", "vendas-geral"} {
+		a.OpenInWindow("c/" + ids[name])
+	}
+	for id := range maps.Values(ids) {
+		if len(a.owns) < ownMost {
+			a.OpenInWindow("c/" + id)
+		}
+	}
+	w = a.owns[0]
+	var to string
+	for id := range maps.Values(ids) {
+		if !slices.ContainsFunc(a.owns, func(w *ownWindow) bool { return w.shows(Route("c/" + id)) }) {
+			to = id
+		}
+	}
+	a.inWindow(w, func() {
+		a.WithClickMods(shortcut.Mod(), func() { a.Navigate("c/" + to) })
+	})
+	if n := len(a.owns); n != ownMost || to == "" || !w.shows(Route("c/"+to)) || a.owns[n-1] != w {
+		t.Errorf("with %d windows, %q isn't in the one open for the longest", n, to)
 	}
 }
 

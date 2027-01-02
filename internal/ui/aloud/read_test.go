@@ -125,6 +125,25 @@ func TestReadFieldRenamed(t *testing.T) {
 	}
 }
 
+// What is in a dialog is there piece by piece, and not as one line of a list: what is
+// behind it, which takes the clicks outside, is as large as the window.
+func TestReadDialog(t *testing.T) {
+	got := named(window(t, func(ops *op.Ops) {
+		button(ops, size.X, size.Y, func() {
+			at(ops, size.X/2-90, 20, func() {
+				button(ops, 180, size.Y-40, func() {
+					at(ops, 10, 4, func() { Say(ops, image.Pt(40, 18), "Texto") })
+					at(ops, 10, 26, func() { editor(ops, 120, 18) })
+					at(ops, 10, size.Y-70, func() { button(ops, 60, 20, func() { Say(ops, image.Pt(50, 18), "Salvar") }) })
+				})
+			})
+		})
+	}))
+	if want := []string{"Texto", "Texto", "Salvar"}; !slices.Equal(got, want) {
+		t.Errorf("it reads %q, want %q", got, want)
+	}
+}
+
 func TestRead(t *testing.T) {
 	word := func(ops *op.Ops, x, y, w int, s string) {
 		at(ops, x, y, func() { Say(ops, image.Pt(w, 18), s) })
