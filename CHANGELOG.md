@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.36
+
+**The files of a message being written**
+
+- Drag a file to the place of another to change the order they go in, as in Slack. The line shows where it will be.
+- Videos come before the other files, with a line between them.
+- Tab goes to each file and to the x over it: Enter opens a picture, and Delete takes the file out. So it is with GIFs and tables.
+
 ## 0.9.35
 
 **Tables**

@@ -453,6 +453,7 @@ func (c *Composer) init() {
 	} else {
 		c.att = newAttachments(c.h)
 	}
+	c.att.toField = c.Focus
 	typingHub(c.h.Core()).addHost(c.h) // listen for typing events
 	c.initIDs()
 	c.one = &oneDraft{}

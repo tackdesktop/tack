@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,7 @@ import (
 	"github.com/some-du6e/clack/internal/imgcache" // registers WebP for image.DecodeConfig
 	"github.com/some-du6e/clack/internal/localimg"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
@@ -170,8 +172,13 @@ type attChip struct {
 	// UI goroutine only.
 	hover  gesture.Hover
 	remove widget.Clickable
-	open   gesture.Click // the image tile (PendingImageFile's onClick)
+	open   tileButton // the image tile (PendingImageFile's onClick)
 	tip    popups.TipState
+	// held takes the pointer of a drag to another place; shift is how far the tile is from
+	// its own (from -1 to 1), since shifted (attach_order.go)
+	held    bool
+	shift   float32
+	shifted time.Time
 }
 
 // openPreview is PendingImageFile's onClick (boot-shared SYnk:
@@ -252,6 +259,9 @@ type attachments struct {
 	// insertLink puts text linked to url at the owning composer's caret
 	// (the + menu's Workflow row, WorkflowItem)
 	insertLink func(text, url string)
+	// toField gives the field the focus (focusAfter), and drag is the file that is dragged
+	toField func()
+	drag    attDrag
 }
 
 func newAttachments(h Host) *attachments {
@@ -1405,19 +1415,35 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 	a.mu.Unlock()
 
 	for _, v := range views {
-		if v.c.remove.Clicked(gtx) {
+		open := &v.c.open
+		if !v.asImage {
+			open = nil
+		}
+		if yes, byKey := removed(gtx, open, &v.c.remove); yes {
 			a.remove(v.c)
+			if byKey {
+				a.focusAfter(gtx, v.c)
+			}
 		}
 	}
 
-	if table != nil && table.remove.Clicked(gtx) {
-		a.setTable(nil)
-		table = nil
+	if table != nil {
+		if yes, byKey := removed(gtx, &table.open, &table.remove); yes {
+			a.setTable(nil)
+			table = nil
+			if byKey {
+				a.focusAfter(gtx, nil)
+			}
+		}
 	}
 	pad, gap := gtx.Dp(12), gtx.Dp(12)
 	avail := max(gtx.Constraints.Max.X-2*pad, px)
 	x, y := 0, 0
-	for _, v := range views {
+	videos, tiles := videosFirst(views), make([]attTile, 0, len(views))
+	for i, v := range views {
+		if i == videos && i > 0 {
+			x, y = a.separator(gtx, x+gap, y, px, gap, pad, avail)
+		}
 		w := px // an image, PendingVideoFile and DraftVideoFile: 62px
 		switch {
 		case v.pendingVideo:
@@ -1429,12 +1455,25 @@ func (a *attachments) Layout(gtx layout.Context) layout.Dimensions {
 		if x > 0 && x+w > avail {
 			x, y = 0, y+px+gap
 		}
-		sz := image.Pt(w, px)
-		offset(gtx, pad+x, pad+y, func(gtx layout.Context) layout.Dimensions {
-			// MultiFileUploadItem (attach_slack.go): the chip.
-			return slackc.Component(gtx, "MultiFileUploadItem", attItem{a: a, v: v, sz: sz}, attItem.props, attItem.layout)
-		})
+		at := image.Pt(pad+x, pad+y)
+		tiles = append(tiles, attTile{v, image.Rectangle{Min: at, Max: at.Add(image.Pt(w, px))}})
 		x += w + gap
+	}
+	a.updateDrag(gtx, tiles)
+	for i, t := range tiles {
+		r := t.r.Add(image.Pt(a.shift(gtx, tiles, i), 0))
+		offset(gtx, r.Min.X, r.Min.Y, func(gtx layout.Context) layout.Dimensions {
+			// MultiFileUploadItem (attach_slack.go): the chip.
+			return slackc.Component(gtx, "MultiFileUploadItem", attItem{a: a, v: t.v, sz: t.r.Size()}, attItem.props, attItem.layout)
+		})
+		if t.v.c == a.drag.over {
+			a.dropLine(gtx, t.r, i == 0 || i == videos)
+		}
+	}
+	if d := &a.drag; d.on {
+		if i := slices.IndexFunc(tiles, func(t attTile) bool { return t.v.c == d.c }); i >= 0 {
+			a.ghost(gtx, tiles[i])
+		}
 	}
 	if len(gifs) > 0 {
 		// ComposerAttachments: the draft's GIFs after the files (gifs.go)
@@ -1472,25 +1511,17 @@ func (a *attachments) layoutChip(gtx layout.Context, v attView, sz image.Point) 
 	// onto the button keeps the tile hovered.
 	area := clip.Rect(image.Rect(0, -over, sz.X+over, sz.Y)).Push(gtx.Ops)
 	c.hover.Add(gtx.Ops)
+	held := clip.Rect(r).Push(gtx.Ops) // what is in the tile takes its clicks over it
+	event.Op(gtx.Ops, &c.held)
 
 	if v.asImage {
 		a.drawThumb(gtx, th, v, r, rad)
 		// PendingImageFile is a button: a click opens the image viewer
 		// (the remove button, drawn after, takes its own clicks)
-		for {
-			e, ok := c.open.Update(gtx.Source)
-			if !ok {
-				break
-			}
-			if e.Kind == gesture.KindClick {
-				a.openPreview(c)
-			}
+		if c.open.clicked(gtx) {
+			a.openPreview(c)
 		}
-		func() {
-			defer clip.Rect(r).Push(gtx.Ops).Pop()
-			c.open.Add(gtx.Ops)
-			pointer.CursorPointer.Add(gtx.Ops)
-		}()
+		c.open.add(gtx, r, attRadius, i18n.L("Preview image")+", "+v.title)
 	} else if v.pendingVideo {
 		a.drawPendingVideo(gtx, th, v, r, rad) // attach_media.go
 	} else if v.draftVideo {
@@ -1502,10 +1533,11 @@ func (a *attachments) layoutChip(gtx layout.Context, v attView, sz image.Point) 
 	} else {
 		a.drawCard(gtx, th, v, r, rad)
 	}
+	held.Pop()
 	onBtn := c.remove.Hovered()
 	var mode int // 0 hidden, 1 spinner, 2 warning, 3 remove
 	switch {
-	case onBtn:
+	case onBtn, gtx.Focused(&c.remove), c.open.focused(gtx): // __file_container--focused
 		mode = 3
 	case v.preparing:
 		mode = 1
@@ -1514,37 +1546,37 @@ func (a *attachments) layoutChip(gtx layout.Context, v attView, sz image.Point) 
 	case hovered:
 		mode = 3
 	}
-	if mode != 0 {
-		offset(gtx, sz.X-d+over, -over, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints = layout.Exact(image.Pt(d, d))
-			return c.remove.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				ctr := image.Pt(d/2, d/2)
-				switch mode {
-				case 1:
-					fillCircle(gtx, ctr, d/2, th.C.Bg)
-					s := gtx.Dp(16)
-					offset(gtx, (d-s)/2, (d-s)/2, func(gtx layout.Context) layout.Dimensions {
-						attSpinner(gtx, s, th.C.Link, th.C.FgMuted)
-						return layout.Dimensions{Size: image.Pt(s, s)}
-					})
-				case 2:
-					fillCircle(gtx, ctr, d/2, th.C.Bg)
-					ic := gtx.Dp(20)
-					offset(gtx, (d-ic)/2, (d-ic)/2, func(gtx layout.Context) layout.Dimensions {
-						return icons.Get("warning-filled")(gtx, unit.Dp(20), th.C.Danger)
-					})
-				default:
-					fillCircle(gtx, ctr, gtx.Dp(10), th.C.Tooltip)
-					ic := gtx.Dp(14)
-					offset(gtx, (d-ic)/2, (d-ic)/2, func(gtx layout.Context) layout.Dimensions {
-						return icons.Get("close")(gtx, unit.Dp(14), th.C.TooltipText)
-					})
-				}
-				pointer.CursorPointer.Add(gtx.Ops)
-				return layout.Dimensions{Size: image.Pt(d, d)}
-			})
+	offset(gtx, sz.X-d+over, -over, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints = layout.Exact(image.Pt(d, d))
+		return c.remove.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			ctr := image.Pt(d/2, d/2)
+			switch mode {
+			case 0: // there for Tab
+			case 1:
+				fillCircle(gtx, ctr, d/2, th.C.Bg)
+				s := gtx.Dp(16)
+				offset(gtx, (d-s)/2, (d-s)/2, func(gtx layout.Context) layout.Dimensions {
+					attSpinner(gtx, s, th.C.Link, th.C.FgMuted)
+					return layout.Dimensions{Size: image.Pt(s, s)}
+				})
+			case 2:
+				fillCircle(gtx, ctr, d/2, th.C.Bg)
+				ic := gtx.Dp(20)
+				offset(gtx, (d-ic)/2, (d-ic)/2, func(gtx layout.Context) layout.Dimensions {
+					return icons.Get("warning-filled")(gtx, unit.Dp(20), th.C.Danger)
+				})
+			default:
+				fillCircle(gtx, ctr, gtx.Dp(10), th.C.Tooltip)
+				ic := gtx.Dp(14)
+				offset(gtx, (d-ic)/2, (d-ic)/2, func(gtx layout.Context) layout.Dimensions {
+					return icons.Get("close")(gtx, unit.Dp(14), th.C.TooltipText)
+				})
+			}
+			pointer.CursorPointer.Add(gtx.Ops)
+			aloud.Hint(gtx.Ops, image.Pt(d, d), i18n.L(attRemoveTip(c.subtype()))+", "+v.title)
+			return layout.Dimensions{Size: image.Pt(d, d)}
 		})
-	}
+	})
 	area.Pop()
 	if hovered {
 		// FileFieldset > EditFileDialogTitle: Slack's rename dialog, at

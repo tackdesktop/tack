@@ -14,6 +14,7 @@
 | Formatting, code, lists, mentions, emoji | ✅ |
 | Paste a picture | ✅ |
 | Attach a document | ✅ |
+| Change the order of the files of a message before it goes, by dragging them | 🧪 |
 | Quick Look (macOS) and download of a document | 🧪 |
 | Files and text from other apps (macOS): the Dock's icon and the Services menu | 🧪 |
 | Accents typed before their letter (`'` then `e`), on keyboards that have them | ✅ |

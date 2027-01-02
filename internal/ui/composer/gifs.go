@@ -10,18 +10,15 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/gesture"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
-	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -57,7 +54,7 @@ type draftGif struct {
 
 	// UI goroutine only.
 	hover  gesture.Hover
-	open   gesture.Click
+	open   tileButton
 	remove widget.Clickable
 	tip    popups.TipState
 }
@@ -276,24 +273,15 @@ func (a *attachments) openGif(g *draftGif) {
 func (a *attachments) layoutGifTiles(gtx layout.Context, gs []*draftGif, x, y, px, gap, pad, avail int, afterFiles bool) (int, int) {
 	th := a.h.Theme()
 	if afterFiles {
-		// .p-composer_attachments__separator (border-left 1px
-		// foreground-low-solid, 62px tall, margin-left 12px) after the
-		// gallery's own 12px padding; then .p-draft_unfurls' 12px padding
-		sep := x + gap
-		if sep+1 > avail {
-			x, y = 0, y+px+gap
-		} else {
-			offset(gtx, pad+sep, pad+y, func(gtx layout.Context) layout.Dimensions {
-				r := image.Rect(0, 0, max(1, gtx.Dp(1)), px)
-				paint.FillShape(gtx.Ops, th.C.Border, clip.Rect(r).Op())
-				return layout.Dimensions{Size: r.Size()}
-			})
-			x = sep + max(1, gtx.Dp(1)) + gap
-		}
+		// after the gallery's own 12px padding, and before .p-draft_unfurls'
+		x, y = a.separator(gtx, x+gap, y, px, gap, pad, avail)
 	}
 	for _, g := range gs {
-		if g.remove.Clicked(gtx) {
+		if yes, byKey := removed(gtx, &g.open, &g.remove); yes {
 			a.removeGif(g)
+			if byKey {
+				a.focusAfter(gtx, nil)
+			}
 			continue
 		}
 		if x > 0 && x+px > avail {
@@ -317,7 +305,6 @@ func (a *attachments) layoutGif(gtx layout.Context, th *theme.Theme, g *draftGif
 	rad := gtx.Dp(4)
 	r := image.Rect(0, 0, px, px)
 	over := gtx.Dp(10)
-	d := gtx.Dp(20)
 	area := clip.Rect(image.Rect(0, -over, px+over, px)).Push(gtx.Ops)
 	g.hover.Add(gtx.Ops)
 
@@ -343,37 +330,12 @@ func (a *attachments) layoutGif(gtx layout.Context, th *theme.Theme, g *draftGif
 	}
 	// :after, box-shadow inset 0 0 0 1px foreground-low .13
 	strokeRRect(gtx, r, rad, max(1, gtx.Dp(1)), withAlpha(th.C.Fg, 0x21))
-	for {
-		e, ok := g.open.Update(gtx.Source)
-		if !ok {
-			break
-		}
-		if e.Kind == gesture.KindClick {
-			a.openGif(g)
-		}
+	if g.open.clicked(gtx) {
+		a.openGif(g)
 	}
-	func() {
-		defer clip.Rect(r).Push(gtx.Ops).Pop()
-		g.open.Add(gtx.Ops)
-		pointer.CursorPointer.Add(gtx.Ops)
-	}()
+	g.open.add(gtx, r, 4, i18n.L("Preview image"))
 	onBtn := g.remove.Hovered()
-	if hovered || onBtn {
-		// RemoveUnfurlButton: base-inv-pry circle, close-filled in
-		// content-inv-pry (12px font: the icon's em)
-		offset(gtx, px-d+over, -over, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints = layout.Exact(image.Pt(d, d))
-			return g.remove.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				fillCircle(gtx, image.Pt(d/2, d/2), d/2, th.C.Tooltip)
-				ic := gtx.Dp(12)
-				offset(gtx, (d-ic)/2, (d-ic)/2, func(gtx layout.Context) layout.Dimensions {
-					return icons.Get("close-filled")(gtx, unit.Dp(12), th.C.TooltipText)
-				})
-				pointer.CursorPointer.Add(gtx.Ops)
-				return layout.Dimensions{Size: image.Pt(d, d)}
-			})
-		})
-	}
+	a.removeTile(gtx, &g.remove, px, hovered || onBtn || gtx.Focused(&g.remove) || g.open.focused(gtx), i18n.T("live_unfurling", "Remove GIF"))
 	area.Pop()
 	// called every frame the chip draws: a tooltip told false starts over
 	// (popups.HideTooltips holds one hidden until then)

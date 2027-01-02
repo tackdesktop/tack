@@ -8,6 +8,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/some-du6e/clack/internal/ui/composer"
@@ -115,9 +116,11 @@ func (a *App) ringFocus(gtx layout.Context, over bool) {
 		return
 	}
 	a.ringDone = false
-	c := gtx.Source.FocusTag()
-	switch c.(type) {
+	c, round := gtx.Source.FocusTag(), unit.Dp(8)
+	switch b := c.(type) {
 	case *widget.Clickable, *widget.Bool:
+	case interface{ RingRadius() unit.Dp }: // a button of its own making
+		round = b.RingRadius()
 	default:
 		c = nil
 	}
@@ -130,7 +133,7 @@ func (a *App) ringFocus(gtx layout.Context, over bool) {
 		return
 	}
 	full, at, ok := gtx.Source.AreaBounds(c) // the last frame's (ringKeepsUp)
-	rad := min(gtx.Dp(8), full.Dx()/2, full.Dy()/2)
+	rad := min(gtx.Dp(round), full.Dx()/2, full.Dy()/2)
 	if box, r, is := ringBox(gtx, c); is && !at.Empty() {
 		at, rad = box, r
 	}

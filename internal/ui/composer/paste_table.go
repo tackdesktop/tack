@@ -10,16 +10,13 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/gesture"
-	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"golang.org/x/net/html"
 
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/slack"
-	"github.com/some-du6e/clack/internal/ui/icons"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/theme"
 )
@@ -57,7 +54,7 @@ type draftTable struct {
 
 	// UI goroutine only.
 	hover  gesture.Hover
-	open   gesture.Click
+	open   tileButton
 	remove widget.Clickable
 	tip    popups.TipState
 }
@@ -361,7 +358,7 @@ func (a *attachments) layoutTable(gtx layout.Context, t *draftTable, w int) layo
 	pad, edge, lh := gtx.Dp(12), max(1, gtx.Dp(1)), gtx.Dp(16)
 	sz := image.Pt(w, 2*(pad+edge)+2*lh)
 	r := image.Rectangle{Max: sz}
-	over, d := gtx.Dp(10), gtx.Dp(20)
+	over := gtx.Dp(10)
 	hovered := t.hover.Update(gtx.Source)
 	area := clip.Rect(image.Rect(0, -over, w+over, sz.Y)).Push(gtx.Ops)
 	t.hover.Add(gtx.Ops)
@@ -385,35 +382,12 @@ func (a *attachments) layoutTable(gtx layout.Context, t *draftTable, w int) layo
 		fillRect(gtx, image.Rect(x+n+gap, y+lh, x+n+gap+edge, y+2*lh), th.C.Border)
 		line(x+n+2*gap+edge, y+lh, room-n-2*gap-edge, theme.Regular, th.C.FgMuted, t.next)
 	}
-	for {
-		e, ok := t.open.Update(gtx.Source)
-		if !ok {
-			break
-		}
-		if e.Kind == gesture.KindClick {
-			popups.ShowTable(a.h, i18n.L("Table preview"), t.raw)
-		}
+	if t.open.clicked(gtx) {
+		popups.ShowTable(a.h, i18n.L("Table preview"), t.raw)
 	}
-	func() {
-		defer clip.Rect(r).Push(gtx.Ops).Pop()
-		t.open.Add(gtx.Ops)
-		pointer.CursorPointer.Add(gtx.Ops)
-	}()
+	t.open.add(gtx, r, 4, i18n.L("Table preview"))
 	onBtn := t.remove.Hovered()
-	if hovered || onBtn {
-		offset(gtx, w-d+over, -over, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints = layout.Exact(image.Pt(d, d))
-			return t.remove.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				fillCircle(gtx, image.Pt(d/2, d/2), d/2, th.C.Tooltip)
-				ic := gtx.Dp(12)
-				offset(gtx, (d-ic)/2, (d-ic)/2, func(gtx layout.Context) layout.Dimensions {
-					return icons.Get("close-filled")(gtx, unit.Dp(12), th.C.TooltipText)
-				})
-				pointer.CursorPointer.Add(gtx.Ops)
-				return layout.Dimensions{Size: image.Pt(d, d)}
-			})
-		})
-	}
+	a.removeTile(gtx, &t.remove, w, hovered || onBtn || gtx.Focused(&t.remove) || t.open.focused(gtx), i18n.L("Remove table"))
 	area.Pop()
 	popups.Tooltip(gtx, th, &t.tip, onBtn, sz, popups.Above, "Remove table", "")
 	return layout.Dimensions{Size: sz}
