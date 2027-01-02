@@ -293,6 +293,9 @@ func (a *App) openOwn(r Route, p *ownPlace) {
 		return
 	}
 	var last image.Rectangle
+	if m := a.prefs.MainWindow; m != nil && m.Bounds != nil {
+		last = m.Bounds.rect()
+	}
 	for _, w := range a.owns {
 		if !w.bounds.Empty() {
 			last = w.bounds

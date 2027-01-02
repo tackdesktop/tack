@@ -112,6 +112,9 @@ func TestMacOwnWindow(t *testing.T) {
 	}
 	t.Logf("the main window: %+v", state(main))
 	t.Logf("its own: %+v", state(view))
+	if m, o := state(main).ScreenFrame, state(view).ScreenFrame; o.X != m.X+ownCascade || o.Y != m.Y+ownCascade || o.W != 960 || o.H != 720 {
+		t.Errorf("it is at %+v, and the main window at %+v", o, m)
+	}
 	if dir := os.Getenv("TACK_SHOTS"); dir != "" {
 		cmd := exec.Command("/usr/sbin/screencapture", "-x", filepath.Join(dir, "own-window.png"))
 		cmd.WaitDelay = time.Second
@@ -165,6 +168,9 @@ func TestMacOwnWindow(t *testing.T) {
 			_ = os.WriteFile(filepath.Join(dir, "goroutines.txt"), buf[:runtime.Stack(buf, true)], 0o644)
 		}
 		return
+	}
+	if n := len(views); n > 0 {
+		t.Errorf("%d more windows came up", n)
 	}
 	if got := a.prefs.OwnWindows[WorkspaceKey(a.Core())]; len(got) != 1 || got[0].Route != "c/"+ch || got[0].Bounds == nil {
 		t.Errorf("to open again with the app: %+v", got)

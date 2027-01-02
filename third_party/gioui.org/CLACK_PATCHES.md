@@ -3658,3 +3658,14 @@ whether something drawn after it, as a dialog, takes its presses.
 
 Tests: `app/clack_access_test.go`; `internal/ui` (`TestTackReadAloud`, and
 `TestMacReadAloud` with `CLACK_MACOS_WINDOW_TESTS=1`).
+
+## 76. app: a window that closes while the client is at an event
+
+`Window.Event` made a new window whenever there was no driver. On macOS the window goes
+on AppKit's thread: a client that asked for it while at an event (a wake-up that quits)
+came back to `Event` with the driver gone and its `DestroyEvent` still to be read. The
+new window waited for AppKit's thread, and that one waited to hand the event over: the
+app never quit. The driver of a window that is gone is kept (`Window.ending`) until the
+client has its `DestroyEvent`.
+
+Test: `app/clack_ending_test.go`.

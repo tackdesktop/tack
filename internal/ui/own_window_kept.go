@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"image"
 	"reflect"
 	"slices"
@@ -94,6 +95,9 @@ func (a *App) ownSize(thread bool) (sz, least image.Point) {
 			px = f
 		}
 	})
+	if main == (image.Point{}) { // not drawn yet
+		main, px = image.Pt(1200, 800), 1
+	}
 	zoom := a.zoomFactor()
 	least = image.Pt(int(ownMinW*zoom+.5), int(ownMinH*zoom+.5))
 	sz = image.Pt(a.prefs.OwnWindowW, a.prefs.OwnWindowH)
@@ -106,7 +110,8 @@ func (a *App) ownSize(thread bool) (sz, least image.Point) {
 	return image.Pt(max(sz.X, least.X), max(sz.Y, least.Y)), least
 }
 
-// options are w's as it opens: at p, where it was, or a little off the last one opened.
+// options are w's as it opens: at p, where it was, or a little off last, the last one
+// opened or the main one.
 // Not under the frame lock: the displays are asked for on AppKit's main thread.
 func (w *ownWindow) options(sz, least image.Point, p *ownPlace, last image.Rectangle) []app.Option {
 	if p != nil && p.W > 0 && p.H > 0 {
@@ -120,14 +125,20 @@ func (w *ownWindow) options(sz, least image.Point, p *ownPlace, last image.Recta
 	switch {
 	case p != nil && p.Bounds != nil:
 		at = p.Bounds.rect()
-	case !last.Empty():
-		at = last.Add(image.Pt(ownCascade, ownCascade))
-	}
-	if at.Empty() {
+	case last.Empty():
 		return opts
 	}
-	if ds := listDisplays(); len(ds) > 0 {
-		opts = append(opts, app.Bounds(validateWindowBounds(at, ds)))
+	ds := listDisplays()
+	if len(ds) == 0 {
+		return opts
 	}
-	return opts
+	if at.Empty() {
+		px := cmp.Or(displayMatching(last, ds).Scale, 1)
+		by := func(p image.Point) image.Point {
+			return image.Pt(int(float32(p.X)*px+.5), int(float32(p.Y)*px+.5))
+		}
+		at.Min = last.Min.Add(by(image.Pt(ownCascade, ownCascade)))
+		at.Max = at.Min.Add(by(sz))
+	}
+	return append(opts, app.Bounds(validateWindowBounds(at, ds)))
 }

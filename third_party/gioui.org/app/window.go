@@ -95,6 +95,9 @@ type Window struct {
 	}
 	imeState editorState
 	driver   driver
+	// ending is the driver of a window that is gone, until the client has its
+	// DestroyEvent (Clack patch, CLACK_PATCHES.md §76).
+	ending driver
 	// gpuErr tracks the GPU error that is to be reported when
 	// the window is closed.
 	gpuErr error
@@ -748,6 +751,7 @@ func (w *Window) processEvent(e event.Event) bool {
 		w.destroyGPU()
 		w.invMu.Lock()
 		w.mayInvalidate = false
+		w.ending = w.driver // Clack patch (CLACK_PATCHES.md §76)
 		w.driver = nil
 		w.invMu.Unlock()
 		if q := w.timer.quit; q != nil {
@@ -837,17 +841,41 @@ func (w *Window) processEvent(e event.Event) bool {
 // [FrameEvent], or until [Invalidate] is called. The window is created
 // and shown the first time Event is called.
 func (w *Window) Event() event.Event {
-	if w.driver == nil {
+	// Clack patch (CLACK_PATCHES.md §76): the window may have gone while the
+	// client was at its last event. The next one is its DestroyEvent, and not
+	// a window anew.
+	d := w.reader()
+	if d == nil {
 		w.init()
+		d = w.reader()
 	}
-	if w.driver == nil {
+	if d != nil {
+		e := d.Event()
+		if _, ok := e.(DestroyEvent); ok {
+			w.invMu.Lock()
+			w.ending = nil
+			w.invMu.Unlock()
+		}
+		return e
+	}
+	{
 		e, ok := w.nextEvent()
 		if !ok {
 			panic("window initialization failed without a DestroyEvent")
 		}
 		return e
 	}
-	return w.driver.Event()
+}
+
+// reader is the driver the client's next event comes from, nil before there is a
+// window (Clack patch, CLACK_PATCHES.md §76).
+func (w *Window) reader() driver {
+	w.invMu.Lock()
+	defer w.invMu.Unlock()
+	if w.driver == nil {
+		return w.ending
+	}
+	return w.driver
 }
 
 func (w *Window) init() {
