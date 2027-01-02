@@ -122,7 +122,7 @@ func ctlDisabled(p slackc.Props) bool {
 // ariaLabel attaches the accessible name.
 func ctlAriaLabel(gtx layout.Context, p slackc.Props) {
 	if s := p.StrOr("aria-label", ""); s != "" {
-		semantic.LabelOp(s).Add(gtx.Ops)
+		semantic.LabelOp(aloud.Plain(s)).Add(gtx.Ops)
 	}
 }
 
@@ -1237,7 +1237,7 @@ func composerButton(gtx layout.Context, h *slackc.Host) layout.Dimensions {
 		callAt(gtx, call, image.Pt((sz.X-cd.Size.X)/2, (sz.Y-cd.Size.Y)/2))
 		cursor(gtx, sz, pointer.CursorPointer)
 		if l := p.StrOr("aria-label", p.StrOr("label", "")); l != "" {
-			semantic.LabelOp(l).Add(gtx.Ops)
+			semantic.LabelOp(aloud.Plain(l)).Add(gtx.Ops)
 		}
 		return layout.Dimensions{Size: sz}
 	})

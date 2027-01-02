@@ -228,7 +228,7 @@ func (a *App) layoutSidebarFilter(gtx layout.Context, sz image.Point) layout.Dim
 		bs := gtx.Dp(16)
 		at(gtx, image.Pt(sz.X-pad-slot+(slot-bs)/2, (sz.Y-bs)/2), image.Pt(bs, bs), func(gtx layout.Context) layout.Dimensions {
 			return clickArea(gtx, &f.reset, nil, func(gtx layout.Context) layout.Dimensions {
-				aloud.Stands(gtx.Ops, gtx.Constraints.Min, i18n.L("Clear"))
+				aloud.Stands(gtx.Ops, image.Pt(bs, bs), i18n.L("Clear"))
 				return icons.Get("close-circle-filled")(gtx, 16, c.SidebarTextUnread)
 			})
 		})

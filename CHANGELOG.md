@@ -19,6 +19,10 @@
 - "Show previews when hovering over tabs" (Accessibility) does what it says: off, resting on a tab of the sidebar shows nothing. It is kept on this computer, as in Slack.
 - "Allow for reactions & effects" is gone outside Slack: Tack draws no effects in a huddle.
 
+**Screen readers**
+
+- Buttons that had no name have one: what empties the sidebar's filter, the boxes of Activity's rows when you pick several, and those that come up over a saved message or a conversation in DMs.
+
 ## 0.9.31
 
 **Screen readers**

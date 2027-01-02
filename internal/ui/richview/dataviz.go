@@ -50,6 +50,7 @@ import (
 	"github.com/some-du6e/clack/internal/chart"
 	"github.com/some-du6e/clack/internal/i18n"
 	"github.com/some-du6e/clack/internal/richtext"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 var nsBlockKit = i18n.NS("block_kit")
@@ -731,7 +732,7 @@ func (v *View) chartSemantics(gtx layout.Context) {
 			continue
 		}
 		s := clip.Rect(c.r).Push(gtx.Ops)
-		semantic.LabelOp(c.label).Add(gtx.Ops)
+		semantic.LabelOp(aloud.Plain(c.label)).Add(gtx.Ops)
 		s.Pop()
 	}
 }

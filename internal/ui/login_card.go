@@ -25,6 +25,7 @@ import (
 	"github.com/some-du6e/clack/internal/ui/theme"
 
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 )
 
 // The sign-in card (login.go has its state), drawn in the introduction's
@@ -307,7 +308,7 @@ func (a *App) loginLinkView(gtx layout.Context, f *introFrame, enter time.Time, 
 		// adding a workspace: back to the one the card came from, top left
 		bs := f.d(36)
 		br := image.Rect(x0-f.d(8), f.d(14), x0-f.d(8)+bs, f.d(14)+bs)
-		semantic.LabelOp(i18n.F("Back to {name}", "name", l.backName)).Add(gtx.Ops)
+		semantic.LabelOp(aloud.Plain(i18n.F("Back to {name}", "name", l.backName))).Add(gtx.Ops)
 		a.loginCircleButton(ctl, f, &l.back, br, "chevron-left")
 	}
 	// the badge

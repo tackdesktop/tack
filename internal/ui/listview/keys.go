@@ -34,6 +34,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/lists"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/shortcut"
 )
@@ -1408,7 +1409,7 @@ func (v *View) cellSemantics(gtx layout.Context, r image.Rectangle, c *lists.Col
 	if a != nil {
 		self = a.Self().ID
 	}
-	semantic.LabelOp(cellLabel(a, c, f)).Add(gtx.Ops)
+	semantic.LabelOp(aloud.Plain(cellLabel(a, c, f))).Add(gtx.Ops)
 	desc := cellDescription(self, c, f)
 	if active && v.grid.say != "" {
 		desc = strings.TrimPrefix(desc+", "+v.grid.say, ", ")

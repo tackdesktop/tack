@@ -43,6 +43,7 @@ import (
 
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
@@ -587,7 +588,10 @@ func (v *Activity) rowCheck(gtx C, r *actRow, h int) {
 	g.Constraints = layout.Exact(image.Pt(s, s))
 	r.check.Layout(g, func(gtx C) D {
 		pointerCursor(gtx)
-		return v.actCheck(gtx, 16, v.picked[r.key])
+		d := v.actCheck(gtx, 16, v.picked[r.key])
+		aloud.Checked(gtx.Ops, d.Size, v.picked[r.key])
+		aloud.Stands(gtx.Ops, d.Size, i18n.L("Select item for bulk updates"))
+		return d
 	})
 }
 

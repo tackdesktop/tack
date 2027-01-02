@@ -32,6 +32,7 @@ import (
 	"github.com/some-du6e/clack/internal/acrank"
 	"github.com/some-du6e/clack/internal/core"
 	"github.com/some-du6e/clack/internal/i18n"
+	"github.com/some-du6e/clack/internal/ui/aloud"
 	"github.com/some-du6e/clack/internal/ui/ctxclick"
 	"github.com/some-du6e/clack/internal/ui/popups"
 	"github.com/some-du6e/clack/internal/ui/slackc"
@@ -1232,8 +1233,21 @@ func (d *DMs) dmRow(gtx C, dm *core.DM) D {
 			if dmsUnread(dm) {
 				btns = append(btns, layout.Rigid(func(gtx C) D { return d.iconButton(gtx, &r.markRead, "mark-as-read", 32, 18, d.p.Sec) }))
 			}
-			if icon, _, ok := d.dmTodo(dm); ok {
-				btns = append(btns, layout.Rigid(func(gtx C) D { return d.iconButton(gtx, &r.todo, icon, 32, 18, d.p.Sec) }))
+			if icon, saved, ok := d.dmTodo(dm); ok {
+				does := "Save for later"
+				switch later := strings.HasPrefix(icon, "bookmark"); {
+				case !later && saved:
+					does = "Remove to-do"
+				case !later:
+					does = "Add to-do"
+				case saved:
+					does = "Remove from Later"
+				}
+				btns = append(btns, layout.Rigid(func(gtx C) D {
+					sz := d.iconButton(gtx, &r.todo, icon, 32, 18, d.p.Sec)
+					aloud.Stands(gtx.Ops, sz.Size, i18n.L(does))
+					return sz
+				}))
 			}
 			btns = append(btns, layout.Rigid(func(gtx C) D {
 				r.moreSz = gtx.Dp(32)

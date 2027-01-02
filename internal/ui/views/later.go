@@ -612,17 +612,21 @@ func (s *savedBase) drawItemRow(gtx C, it *core.SavedItem, todo bool, rs laterRo
 type laterRowSt struct{ focus, selected bool }
 
 func (s *savedBase) rowBar(gtx C, it *core.SavedItem, r *laterRow, todo bool) D {
-	ib := func(c *widget.Clickable, icon string) layout.FlexChild {
-		return layout.Rigid(func(gtx C) D { return s.iconButton(gtx, c, icon, 32, 18, s.p.Text) })
+	ib := func(c *widget.Clickable, icon, does string) layout.FlexChild {
+		return layout.Rigid(func(gtx C) D {
+			d := s.iconButton(gtx, c, icon, 32, 18, s.p.Text)
+			aloud.Stands(gtx.Ops, d.Size, does)
+			return d
+		})
 	}
 	var btns []layout.FlexChild
 	switch {
 	case !todo: // Saved: Add to To-dos, Set reminder, Remove from Saved
-		btns = append(btns, ib(&r.toTodos, "check-circle"), ib(&r.remind, "clock"), ib(&r.unsave, "bookmark-filled"))
+		btns = append(btns, ib(&r.toTodos, "check-circle", nsActivity.T("Add to-do")), ib(&r.remind, "clock", i18n.L("Set a reminder")), ib(&r.unsave, "bookmark-filled", nsFile.T("Remove from Saved")))
 	case laterCompleted(it): // completed to-do: Mark incomplete, Move to Saved
-		btns = append(btns, ib(&r.done, "history"), ib(&r.toSaved, "bookmark"))
+		btns = append(btns, ib(&r.done, "history", nsLater.T("Mark incomplete")), ib(&r.toSaved, "bookmark", i18n.L("Move to Saved")))
 	default: // to-do: Mark complete, Set reminder, Move to Saved
-		btns = append(btns, ib(&r.done, "check"), ib(&r.remind, "clock"), ib(&r.toSaved, "bookmark"))
+		btns = append(btns, ib(&r.done, "check", nsLater.T("Mark complete")), ib(&r.remind, "clock", i18n.L("Set a reminder")), ib(&r.toSaved, "bookmark", i18n.L("Move to Saved")))
 	}
 	// ActionsMenu: "More actions", ellipsis-vertical-filled
 	btns = append(btns, layout.Rigid(func(gtx C) D {

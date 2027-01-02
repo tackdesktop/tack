@@ -43,7 +43,7 @@ var Voice func(text string)
 // Announce has the screen reader at work say text by itself: what came, what was
 // done. Any goroutine.
 func Announce(text string) {
-	if text = strings.TrimSpace(text); text != "" && On() && Voice != nil {
+	if text = strings.TrimSpace(plain(text)); text != "" && On() && Voice != nil {
 		Voice(text)
 	}
 }
@@ -64,6 +64,10 @@ func mark(ops *op.Ops, sz image.Point, label string) {
 	defer clip.Rect{Max: sz}.Push(ops).Pop()
 	semantic.LabelOp(label).Add(ops)
 }
+
+// Plain is text as a label that isn't of this package can have it: one that began with
+// a control character would be taken for a mark.
+func Plain(text string) string { return plain(text) }
 
 // plain is text without control characters: somebody may have sent one in a message.
 func plain(text string) string {
