@@ -482,17 +482,18 @@ func (a *App) syncSplitWindow(gtx layout.Context) {
 	}
 	a.split.minW = want
 	if want == 0 {
-		a.win.Option(app.MinSize(mainMinW, mainMinH))
+		a.tellWindow(func(w *app.Window) { w.Option(app.MinSize(mainMinW, mainMinH)) })
 		return
 	}
-	a.win.Option(app.MinSize(unit.Dp(want), mainMinH))
+	a.tellWindow(func(w *app.Window) { w.Option(app.MinSize(unit.Dp(want), mainMinH)) })
 	// the window's own dp (Run's sizes are before View > Zoom)
 	base := gtx.Metric.PxPerDp / a.zoomFactor()
 	if base <= 0 {
 		return
 	}
 	if w := float32(a.winSize.X) / base; w < float32(want) {
-		a.win.Option(app.Size(unit.Dp(want), unit.Dp(float32(a.winSize.Y)/base)))
+		h := unit.Dp(float32(a.winSize.Y) / base)
+		a.tellWindow(func(w *app.Window) { w.Option(app.Size(unit.Dp(want), h)) })
 	}
 }
 

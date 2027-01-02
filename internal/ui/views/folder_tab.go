@@ -124,6 +124,7 @@ type ftRow struct {
 // FolderTab is a folder tab's view (or, with preview, its peek).
 type FolderTab struct {
 	base
+	here    func(f func()) // the window it is in (popups.Here)
 	fv      *Files
 	cf      *ChannelFiles
 	ch      string
@@ -160,7 +161,7 @@ type FolderTab struct {
 
 // NewFolderTab builds the folder tab's view.
 func NewFolderTab(h Host, ch string, t FolderTabInfo) *FolderTab {
-	v := &FolderTab{base: newBase(h), fv: NewFiles(h), cf: NewChannelFiles(h, ch), ch: ch, tab: t, rows: map[string]*ftRow{},
+	v := &FolderTab{base: newBase(h), here: popups.Here(h), fv: NewFiles(h), cf: NewChannelFiles(h, ch), ch: ch, tab: t, rows: map[string]*ftRow{},
 		files: map[string]core.File{}, asked: map[string]bool{}, dragTo: -1}
 	v.list.Axis = layout.Vertical
 	v.kb = newVKList(&v.list)

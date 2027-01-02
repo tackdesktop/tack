@@ -14,7 +14,9 @@ func (a *App) ShellFullScreen() bool { return a.winMode == app.Fullscreen }
 
 // ExitShellFullScreen leaves full screen.
 func (a *App) ExitShellFullScreen() {
-	if a.win != nil {
-		a.win.Option(app.Windowed.Option())
+	if a.own != nil {
+		a.own.tell(func(w *app.Window) { w.Option(app.Windowed.Option()) })
+		return
 	}
+	a.tellWindow(func(w *app.Window) { w.Option(app.Windowed.Option()) })
 }

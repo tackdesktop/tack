@@ -257,16 +257,19 @@ func (a *App) toggleSearch(query string) {
 // inviteOpener; core/invite_command.go): the channel's details with Add
 // people open and users picked.
 func (a *App) OpenInviteToChannel(ch string, users []string) {
+	here := a.here()
 	a.Post(func() {
-		if c := a.Core(); c != nil && c.NotSlack {
-			if cv, ok := c.Conv(ch); ok {
-				a.ShowOverlay(popups.NewInviteModal(a, cv, users))
+		here(func() {
+			if c := a.Core(); c != nil && c.NotSlack {
+				if cv, ok := c.Conv(ch); ok {
+					a.ShowOverlay(popups.NewInviteModal(a, cv, users))
+				}
+				return
 			}
-			return
-		}
-		d := views.NewChannelDetails(a, ch)
-		d.InviteOnOpen(users)
-		a.ShowOverlay(detailsOverlay{d: d, a: a})
+			d := views.NewChannelDetails(a, ch)
+			d.InviteOnOpen(users)
+			a.ShowOverlay(detailsOverlay{d: d, a: a})
+		})
 	})
 }
 

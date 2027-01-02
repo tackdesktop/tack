@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/some-du6e/clack/internal/core"
+	"github.com/some-du6e/clack/internal/ui/popups"
 )
 
 // Picking a draft from the sidebar's "Jump to draft…" menu, as Slack does
@@ -157,14 +158,17 @@ func saveSlotThenPick(h Host, ch, ts string, d core.Draft) {
 		laterFor(api.a, h, func() { h.Toast(draftsHangTight()) }) // only files still uploading
 		return
 	}
+	here := popups.Here(h)
 	queueDraftOp(key, draftOp{api: api, save: &args, done: func(err error) {
 		laterFor(api.a, h, func() {
-			if err != nil {
-				log.Printf("composer: save draft: %v", err)
-				h.Toast("Couldn’t save your draft") // the text stays: say so (karim-1118), not the error
-				return
-			}
-			SelectStashedDraft(h, nil, ch, ts, d)
+			here(func() {
+				if err != nil {
+					log.Printf("composer: save draft: %v", err)
+					h.Toast("Couldn’t save your draft") // the text stays: say so (karim-1118), not the error
+					return
+				}
+				SelectStashedDraft(h, nil, ch, ts, d)
+			})
 		})
 	}})
 }

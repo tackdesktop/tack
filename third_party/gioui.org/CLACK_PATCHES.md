@@ -3669,3 +3669,12 @@ app never quit. The driver of a window that is gone is kept (`Window.ending`) un
 client has its `DestroyEvent`.
 
 Test: `app/clack_ending_test.go`.
+
+## 77. app: what is asked of a window as it goes
+
+`Window.Run`, `Option` and `Perform` looked at the driver, went to the window's thread and
+used it there. Asked from another goroutine (the only way where there are several windows:
+one's frame may not wait for another), the window could be gone by then, and a title or a
+second close took the app down. They look again where they use it.
+
+Test: `app/clack_ending_test.go` (`TestAskedAsItCloses`).

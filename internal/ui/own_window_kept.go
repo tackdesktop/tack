@@ -29,8 +29,8 @@ const ownCascade = 28
 func (w *ownWindow) place() (p ownPlace) {
 	w.a.inWindow(w, func() {
 		r := w.a.router.Current()
-		if s := &w.a.secondary; w.thread && s.kind == secThread {
-			r = Route("c/" + s.channel + "/t/" + s.ts)
+		if ch, ts := w.a.threadShown(); w.thread && ts != "" {
+			r = Route("c/" + ch + "/t/" + ts)
 		} else if r.Channel() != "" {
 			r = Route("c/" + r.Channel()) // not at a message: that was for then
 		}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"gioui.org/app"
 	"gioui.org/io/system"
 	"gioui.org/widget"
 
@@ -180,13 +181,7 @@ func (a *App) ExitReason() string {
 }
 
 func (a *App) perform(act system.Action) {
-	if w := a.winLive.Load(); w != nil && a.winEvented.Load() {
-		w.Perform(act) // runs on the window's event loop
-		return
-	}
-	// before the window's first event (Window.init still running: a
-	// slack:// launch's Raise), on the UI goroutine at the next one
-	a.Post(func() { a.win.Perform(act) })
+	a.tellWindow(func(w *app.Window) { w.Perform(act) })
 }
 
 // ---- updates ----

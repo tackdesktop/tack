@@ -149,7 +149,7 @@ func (a *App) TabsChanged(ch string) {
 			return
 		}
 		delete(a.data.fetched, ch)
-		if a.router.Current().Channel() == ch {
+		if a.inSomeWindow(func() bool { return a.router.Current().Channel() == ch }) {
 			a.data.opened(ch)
 		}
 	})
@@ -159,11 +159,13 @@ func (a *App) TabsChanged(ch string) {
 // Messages and its tab bar is read again.
 func (a *App) TabRemoved(ch, tabID string) {
 	a.Post(func() {
-		if a.chTab != nil {
-			if t, ok := a.selectedTab(ch); ok && t.key == "tab:"+tabID {
-				a.chTab[ch] = 0
+		a.inEveryWindow(func() {
+			if a.chTab != nil {
+				if t, ok := a.selectedTab(ch); ok && t.key == "tab:"+tabID {
+					a.chTab[ch] = 0
+				}
 			}
-		}
+		})
 	})
 	a.TabsChanged(ch)
 }

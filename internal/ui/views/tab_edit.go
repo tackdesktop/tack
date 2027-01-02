@@ -116,9 +116,10 @@ func RemoveTab(h Host, ch string, t EditTab) {
 			}
 		}()
 	}
+	here := popups.Here(h)
 	post := func(f func()) {
 		if p, ok := h.(interface{ Post(func()) }); ok {
-			p.Post(f)
+			p.Post(func() { here(f) })
 			return
 		}
 		f()

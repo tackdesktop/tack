@@ -94,7 +94,7 @@ func Pump() { drain() }
 // run does work off the UI goroutine (timeout d) and then done on it, with the workspace it
 // was asked of in the window (a window of several holds it until then).
 func run[T any](h Host, d time.Duration, work func(ctx context.Context) (T, error), done func(T, error)) {
-	c := h.Core()
+	c, here := h.Core(), popups.Here(h)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), d)
 		v, err := work(ctx)
@@ -104,10 +104,10 @@ func run[T any](h Host, d time.Duration, work func(ctx context.Context) (T, erro
 				return
 			}
 			if w, ok := h.(interface{ WhenInFront(*core.App, func()) }); ok {
-				w.WhenInFront(c, func() { done(v, err) })
+				w.WhenInFront(c, func() { here(func() { done(v, err) }) })
 				return
 			}
-			done(v, err)
+			here(func() { done(v, err) })
 		})
 	}()
 }

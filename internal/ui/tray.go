@@ -466,5 +466,5 @@ func (a *App) resetWindow() {
 			log.Print("ui: reset-window: couldn't move the window to the cursor's display")
 		}
 	}
-	a.win.Option(app.Maximized.Option())
+	a.tellWindow(func(w *app.Window) { w.Option(app.Maximized.Option()) })
 }

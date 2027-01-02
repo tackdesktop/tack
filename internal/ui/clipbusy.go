@@ -12,6 +12,6 @@ func (a *App) watchClipBusy() {
 		if write {
 			msg = "Couldn't copy: the clipboard is busy. Try again."
 		}
-		a.Post(func() { a.Toast(msg) })
+		a.Post(func() { a.inFront(func() { a.Toast(msg) }) })
 	}
 }

@@ -421,20 +421,22 @@ func (a *App) openAppTab(uid, tab string) {
 	if a.data == nil || a.data.core == nil {
 		return
 	}
-	c := a.data.core
+	c, here := a.data.core, a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		cv, err := c.OpenDM(ctx, uid)
 		a.postTo(c, func() {
-			if err != nil || cv.ID == "" {
-				a.Toast("Couldn't open the app")
-				return
-			}
-			a.Navigate("c/" + cv.ID)
-			if dm := blockkit.AppDMFor(a, cv.ID); dm != nil {
-				dm.SetTab(tab)
-			}
+			here(func() {
+				if err != nil || cv.ID == "" {
+					a.Toast("Couldn't open the app")
+					return
+				}
+				a.Navigate("c/" + cv.ID)
+				if dm := blockkit.AppDMFor(a, cv.ID); dm != nil {
+					dm.SetTab(tab)
+				}
+			})
 		})
 	}()
 }

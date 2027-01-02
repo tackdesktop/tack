@@ -73,11 +73,7 @@ func (a *App) closeOverlays() {
 		if o.Dismissed() || invisible(o) {
 			continue
 		}
-		if c, ok := o.(interface{ Close() }); ok {
-			c.Close()
-		} else if d, ok := o.(dismisser); ok {
-			d.Dismiss()
-		}
+		shutOverlay(o)
 	}
 	n := 0
 	for i, o := range a.overlays {
@@ -273,4 +269,13 @@ func (m *shellMenu) Layout(gtx layout.Context) layout.Dimensions {
 		y += itemH
 	}
 	return layout.Dimensions{Size: sz}
+}
+
+// shutOverlay closes o, asked for by nobody in it.
+func shutOverlay(o Overlay) {
+	if c, ok := o.(interface{ Close() }); ok {
+		c.Close()
+	} else if d, ok := o.(dismisser); ok {
+		d.Dismiss()
+	}
 }

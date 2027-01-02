@@ -47,11 +47,12 @@ func ForgetHost(h Host) {
 func sectionHelper(h Host) *Files {
 	if f, ok := sectionHelpers.Load(h); ok {
 		f := f.(*Files)
+		f.here = popups.Here(h)
 		f.frame()
 		return f
 	}
 	f := NewFiles(h)
-	f.detached = true
+	f.detached, f.here = true, popups.Here(h)
 	f.frame()
 	sectionHelpers.Store(h, f)
 	return f

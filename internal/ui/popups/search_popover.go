@@ -1389,7 +1389,7 @@ func (p *SearchPopover) activate(i int) {
 			return
 		}
 		uid := r.id
-		h := p.h
+		h, mods := p.h, clickModsOf(p.h)
 		pickedConversation()
 		p.Dismiss()
 		run(h, func(ctx context.Context) (core.Conv, error) { return c.OpenDM(ctx, uid) }, func(cv core.Conv, err error) {
@@ -1404,7 +1404,7 @@ func (p *SearchPopover) activate(i int) {
 				return
 			}
 			RecordRecentConversation(cv.ID)
-			h.Navigate("c/" + cv.ID)
+			withClickMods(h, mods, func() { h.Navigate("c/" + cv.ID) })
 		})
 	case srRPlace:
 		p.Dismiss()

@@ -265,7 +265,7 @@ func (d *ChannelDetails) runAutomation(it cdAutomation) {
 		}
 		return
 	}
-	c, ch, a, h := d.h.Core(), d.id, *it.action, d.h
+	c, ch, a, h, here := d.h.Core(), d.id, *it.action, d.h, popups.Here(d.h)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -278,11 +278,13 @@ func (d *ChannelDetails) runAutomation(it cdAutomation) {
 			f()
 		}
 		post(func() {
-			if err != nil {
-				h.Toast("Sorry, that didn’t work. Try again?")
-				return
-			}
-			h.Toast("You used the workflow " + a.Name)
+			here(func() {
+				if err != nil {
+					h.Toast("Sorry, that didn’t work. Try again?")
+					return
+				}
+				h.Toast("You used the workflow " + a.Name)
+			})
 		})
 	}()
 }

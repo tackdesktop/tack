@@ -743,6 +743,7 @@ func OpenDownload(h Host, id string) {
 // dlOpenPath is shell.openPath, and the main process's answer when it
 // fails because the file is gone.
 func dlOpenPath(h Host, id, p string) {
+	here := Here(h)
 	go func() {
 		err := openurl.OpenPath(p)
 		if err == nil {
@@ -750,7 +751,7 @@ func dlOpenPath(h Host, id, p string) {
 		}
 		if _, serr := os.Stat(p); errors.Is(serr, os.ErrNotExist) {
 			post(h, func() {
-				dlMessageBox(h, nsMessagebox.T("That file no longer exists."))
+				here(func() { dlMessageBox(h, nsMessagebox.T("That file no longer exists.")) })
 				if c := h.Core(); c != nil {
 					go c.Downloads().Remove(id)
 				}

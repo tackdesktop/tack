@@ -263,6 +263,13 @@ func TestPictureIsNoChange(t *testing.T) {
 	if got := next(); got != "change" {
 		t.Error(got)
 	}
+	s.changed()
+	s.changeMu.Lock()
+	s.changeMore = false // the timer Close was too late to stop took it
+	s.changeMu.Unlock()
+	if got := next(); got != "change" {
+		t.Error(got)
+	}
 	if len(told) > 0 {
 		t.Error("told twice")
 	}

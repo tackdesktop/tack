@@ -444,7 +444,7 @@ func TestIntroPreviewQuit(t *testing.T) {
 		t.Fatal(err)
 	}
 	i := bytes.Index(src, []byte("case app.DestroyEvent:"))
-	if i < 0 || !bytes.Contains(src[i:min(len(src), i+400)], []byte("a.shutdownIntro()")) {
+	if i < 0 || !bytes.Contains(src[i:min(len(src), i+600)], []byte("a.shutdownIntro()")) {
 		t.Error("Run's DestroyEvent doesn't call a.shutdownIntro()")
 	}
 	usePreviewRenderer(t, false)

@@ -100,7 +100,7 @@ type LinkToaster interface {
 
 func (v *FolderTab) post(f func()) {
 	if p, ok := v.h.(interface{ Post(func()) }); ok {
-		p.Post(f)
+		p.Post(func() { v.here(f) })
 		return
 	}
 	f()

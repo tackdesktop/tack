@@ -34,6 +34,7 @@ import (
 // editor of an existing message (NewEdit).
 type Composer struct {
 	h      Host
+	in     func(f func()) // the window it is in (popups.Here)
 	api    coreAPI
 	gtip   groupTip // the @group slug tooltip (group_tip.go)
 	ttip   textyTip // an emoji's title tooltip (texty_tip.go)
@@ -296,7 +297,7 @@ func ShowFormatting() bool      { return showFormatting }
 
 // New returns the composer for a channel (threadTS "") or a thread.
 func New(h Host, channelID, threadTS string) *Composer {
-	c := &Composer{h: h, api: coreAPI{h.Core()}, ch: channelID, ts: threadTS}
+	c := &Composer{h: h, in: popups.Here(h), api: coreAPI{h.Core()}, ch: channelID, ts: threadTS}
 	take(draftKey(channelID, threadTS), c.api.a)
 	c.init()
 	if d := loadDraft(channelID, threadTS); d != nil {
@@ -327,7 +328,7 @@ func (c *Composer) stopTimers() {
 // NewEdit returns an inline editor for m (one of the viewer's messages).
 // onDone runs after Save or Cancel; the caller then drops the composer.
 func NewEdit(h Host, m core.Message, onDone func()) *Composer {
-	c := &Composer{h: h, api: coreAPI{h.Core()}, ch: m.Channel, ts: m.ThreadTS, onDone: onDone}
+	c := &Composer{h: h, in: popups.Here(h), api: coreAPI{h.Core()}, ch: m.Channel, ts: m.ThreadTS, onDone: onDone}
 	mm := m
 	c.edit = &mm
 	c.init()
@@ -385,7 +386,7 @@ func NewField(h Host, o FieldOpts) *Composer {
 	if o.MaxLines <= 0 {
 		o.MaxLines = 8
 	}
-	c := &Composer{h: h, api: coreAPI{h.Core()}, field: &o}
+	c := &Composer{h: h, in: popups.Here(h), api: coreAPI{h.Core()}, field: &o}
 	c.init()
 	if o.Initial != nil {
 		c.ed.SetDoc(o.Initial)
@@ -2325,8 +2326,9 @@ func (c *Composer) restoreWith(d *Doc, also func(c *Composer)) {
 	})
 }
 
-// later runs f on the UI goroutine at the next composer Layout.
-func (c *Composer) later(f func()) { laterFor(c.api.a, c.h, f) }
+// later runs f on the UI goroutine at the next composer Layout, whichever window that is
+// in, in c's window.
+func (c *Composer) later(f func()) { laterFor(c.api.a, c.h, func() { c.in(f) }) }
 
 // laterFor runs f on the UI goroutine at the next Layout of a composer or
 // a TextyInput (runRestores), for session a's UI (nil: whichever), waking
@@ -2357,7 +2359,7 @@ func (c *Composer) laterHere(f func()) {
 		return
 	}
 	restoreQ.Lock()
-	restoreQ.fns = append(restoreQ.fns, laterFn{a: c.api.a, f: f, here: c, at: time.Now()})
+	restoreQ.fns = append(restoreQ.fns, laterFn{a: c.api.a, f: func() { c.in(f) }, here: c, at: time.Now()})
 	restoreQ.Unlock()
 	c.h.Invalidate()
 	// a box no longer drawn: past hereMax any Layout runs it, so wake the

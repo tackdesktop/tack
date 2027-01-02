@@ -16,7 +16,7 @@ import (
 // drawn again with their words as one starts. Call it before the first opens.
 func (a *App) readAloud() {
 	app.Access, aloud.Voice = a.accessItems, app.Announce
-	app.AccessStep = func(it app.AccessItem, up bool) { a.Post(func() { a.stepResizer(it.Name, up) }) }
+	app.AccessStep = func(it app.AccessItem, up bool) { a.Post(func() { a.inFront(func() { a.stepResizer(it.Name, up) }) }) }
 	app.AccessChanged = func(on bool) {
 		aloud.Set(on)
 		a.Invalidate()

@@ -221,7 +221,8 @@ func (a *attachments) dropPreviews(chips ...*attChip) {
 // call from any goroutine except Layout, Menu and the picker modal, which
 // run on the UI goroutine.
 type attachments struct {
-	h Host
+	h  Host
+	in func(f func()) // the window it was begun in (popups.Here)
 	// the uploaded clips' player row (clips.go clipRow) and the window's
 	// players it's of; the UI goroutine's
 	clipPlayer *videoplayer.Row
@@ -253,7 +254,7 @@ type attachments struct {
 }
 
 func newAttachments(h Host) *attachments {
-	a := &attachments{h: h, core: h.Core()}
+	a := &attachments{h: h, in: popups.Here(h), core: h.Core()}
 	registerAttachments(a)
 	return a
 }
@@ -572,7 +573,7 @@ func (a *attachments) toast(s string) { a.later(func() { a.h.Toast(s) }) }
 
 // later runs f on the UI goroutine at the next composer Layout, while the
 // files' session lasts (laterFor).
-func (a *attachments) later(f func()) { laterFor(a.core, a.h, f) }
+func (a *attachments) later(f func()) { laterFor(a.core, a.h, func() { a.in(f) }) }
 
 // ---- file types ----
 

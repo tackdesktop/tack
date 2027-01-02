@@ -133,7 +133,10 @@ func (a *App) closeToTray() bool {
 		}
 		log.Print("ui: attempted to close the window, minimizing to preserve taskbar flash")
 	} else {
-		if a.winMode == app.Fullscreen && a.win != nil {
+		slackc.LockFrame() // another window's frame has its own in the App's fields
+		full := a.winMode == app.Fullscreen
+		slackc.UnlockFrame()
+		if full && a.win != nil {
 			log.Print("ui: attempted to close the window while fullscreen, exiting fullscreen")
 			if !hideLeavesFullscreen {
 				a.win.Option(app.Windowed.Option())
@@ -146,7 +149,9 @@ func (a *App) closeToTray() bool {
 		a.windowOut = true
 		log.Print("ui: attempted to close the window, hiding due to run from tray")
 	}
+	slackc.LockFrame()
 	a.loseFocus() // no ConfigEvent may come before the next notification
+	slackc.UnlockFrame()
 	// an inspect session (a frozen one holds the huddle window's animated
 	// images too) ends with the window: nothing it inspects is on screen
 	a.closeInspectSession()

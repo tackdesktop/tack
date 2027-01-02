@@ -172,6 +172,7 @@ type ownWindow struct {
 	bounds        image.Rectangle
 	opening       func() []app.Option
 	patch         slackc.SubWindow
+	calls         windowCalls
 
 	mu     sync.Mutex
 	w      *app.Window
@@ -214,6 +215,17 @@ func (a *App) here() func(f func()) {
 	}
 }
 
+// Here is here for what the feature packages begin (popups.Here).
+func (a *App) Here() func(f func()) { return a.here() }
+
+// inEveryWindow runs f in the main window and in each of the others.
+func (a *App) inEveryWindow(f func()) {
+	a.inWindow(nil, f)
+	for _, w := range a.owns {
+		a.inWindow(w, f)
+	}
+}
+
 // inSomeWindow reports whether f says so in the main window or in another.
 func (a *App) inSomeWindow(f func() bool) bool {
 	if f() {
@@ -232,12 +244,24 @@ func (w *ownWindow) shows(r Route) bool {
 	w.a.inWindow(w, func() {
 		at := w.a.router.Current()
 		if r.Thread() != "" || w.thread {
-			yes = w.thread && at.Channel() == r.Channel() && w.a.secondary.ts == r.Thread()
+			ch, ts := w.a.threadShown()
+			yes = w.thread && ch == r.Channel() && ts == r.Thread()
 			return
 		}
 		yes = at.Channel() == r.Channel()
 	})
 	return yes
+}
+
+// threadShown is the thread of a window opened for one: a profile may be over it.
+func (a *App) threadShown() (ch, ts string) {
+	for s := &a.secondary; s != nil; s = s.prev {
+		if s.kind == secThread {
+			return s.channel, s.ts
+		}
+	}
+	r := a.router.Current()
+	return r.Channel(), r.Thread()
 }
 
 // CanOpenWindow is popups.Windower: Slack's simplified layout has one window.
@@ -371,19 +395,17 @@ var (
 )
 
 func (w *ownWindow) raise() {
-	if ww := w.window(); ww != nil {
-		go ww.Perform(system.ActionRaise)
-	}
+	w.tell(func(ww *app.Window) { ww.Perform(system.ActionRaise) })
 }
 
 // shut closes the window, from any goroutine (its DestroyEvent does the rest).
 func (w *ownWindow) shut() {
 	w.mu.Lock()
+	again := w.closed
 	w.closed = true
-	ww := w.w
 	w.mu.Unlock()
-	if ww != nil {
-		go ww.Perform(system.ActionClose)
+	if !again {
+		w.tell(func(ww *app.Window) { ww.Perform(system.ActionClose) })
 	}
 }
 
@@ -396,8 +418,11 @@ func (w *ownWindow) run() {
 	w.w = ww
 	closed := w.closed
 	w.mu.Unlock()
-	if closed {
-		ww.Perform(system.ActionClose)
+	if closed { // before it was open
+		slackc.LockFrame()
+		a.ownGone(w)
+		slackc.UnlockFrame()
+		return
 	}
 	var ops op.Ops
 	for {
@@ -428,6 +453,7 @@ func (w *ownWindow) run() {
 			w.frame(e, &ops)
 			e.Frame(&ops)
 		}
+		w.calls.run(ww)
 	}
 }
 
@@ -457,6 +483,11 @@ func (a *App) ownGone(w *ownWindow) {
 		return
 	}
 	a.inWindow(w, func() {
+		for _, o := range slices.Backward(slices.Clone(a.overlays)) { // what they hold goes too: a microphone, a file going up
+			if !o.Dismissed() && !invisible(o) {
+				shutOverlay(o)
+			}
+		}
 		for _, c := range a.convos {
 			if c.comp != nil {
 				c.comp.Close()
@@ -508,10 +539,8 @@ func (w *ownWindow) frame(e app.FrameEvent, ops *op.Ops) {
 		w.size = image.Pt(int(float32(e.Size.X)/px+.5), int(float32(e.Size.Y)/px+.5))
 	}
 	if t := w.title; t != "" && t != w.titled {
-		if ww := w.window(); ww != nil {
-			w.titled = t
-			go ww.Option(app.Title(t))
-		}
+		w.titled = t
+		w.tell(func(ww *app.Window) { ww.Option(app.Title(t)) })
 	}
 }
 
@@ -648,6 +677,9 @@ func (h *ownHost) in(f func()) {
 	}
 	a.inWindow(w, f)
 }
+
+// Here is popups.Here's: w, whichever window asks.
+func (h *ownHost) Here() func(f func()) { return h.in }
 
 // WindowID is messages.BesideHost.
 func (h *ownHost) WindowID() int { return h.w.id }

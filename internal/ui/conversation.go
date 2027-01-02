@@ -612,7 +612,7 @@ func (a *App) editLast(c *convo) {
 		return
 	}
 	svc := a.data.core
-	self := a.model().SelfID
+	self, here := a.model().SelfID, a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -620,9 +620,9 @@ func (a *App) editLast(c *convo) {
 		switch {
 		case !ok:
 		case found:
-			a.postTo(svc, func() { a.startEdit(c, m) })
+			a.postTo(svc, func() { here(func() { a.startEdit(c, m) }) })
 		default:
-			a.postTo(svc, func() { a.Toast("You haven't sent anything here yet") })
+			a.postTo(svc, func() { here(func() { a.Toast("You haven't sent anything here yet") }) })
 		}
 	}()
 }

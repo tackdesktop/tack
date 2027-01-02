@@ -133,7 +133,27 @@ func TestMacOwnWindow(t *testing.T) {
 	}
 	until("the letter in its field", func() bool { return strings.EqualFold(field(), "a") })
 
+	// what it has the main window do, which comes forward: the main window's thread is
+	// waited for by nobody it waits for
+	front := func(what string, f func()) {
+		t.Helper()
+		onMain(func() { cocoatest.OrderFront(view) })
+		until("its focus, before "+what, func() bool { return a.owns[0].face.focused && !a.focused })
+		f()
+		until("the main window's focus, after "+what, func() bool { return a.focused && !a.owns[0].face.focused })
+		t.Logf("%s: done", what)
+	}
+	for range 3 {
+		front("⌘K", func() { onMain(func() { cocoatest.SendKey(view, 0x28, cocoatest.Cmd) }) })
+		front("the menu bar's Threads", func() { a.Post(func() { a.menuBarInMain(func() { a.Navigate("threads") }) }) })
+		front("Open in main view", func() {
+			a.Post(func() { a.inWindow(a.owns[0], func() { a.OpenInMain("c/" + ch) }) })
+		})
+	}
+
 	// ⌘W is its own
+	onMain(func() { cocoatest.OrderFront(view) })
+	until("its focus", func() bool { return a.owns[0].face.focused && !a.focused })
 	place := image.Rectangle{}
 	slackc.LockFrame()
 	place = a.owns[0].bounds
@@ -150,6 +170,7 @@ func TestMacOwnWindow(t *testing.T) {
 	if s := state(main); !s.Visible {
 		t.Errorf("⌘W took the main window along: %+v", s)
 	}
+	until("the main window's focus, after ⌘W", func() bool { return a.focused })
 
 	// again, with the letter, and then the app goes with it open
 	a.Post(func() { a.OpenInWindow("c/" + ch) })
@@ -158,6 +179,8 @@ func TestMacOwnWindow(t *testing.T) {
 		return len(a.owns) == 1 && a.owns[0].face.pane.convos[ch+"/"] != nil && a.owns[0].face.pane.convos[ch+"/"].comp != nil && strings.EqualFold(field(), "a")
 	})
 	until("its place", func() bool { return !a.owns[0].bounds.Empty() })
+	a.Raise() // the main window goes first, and the other is in front then
+	until("the main window's focus", func() bool { return a.focused })
 	a.Post(func() { a.Quit() })
 	select {
 	case <-done:

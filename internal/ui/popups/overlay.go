@@ -163,10 +163,12 @@ func pointRect(p image.Point) image.Rectangle { return image.Rectangle{Min: p, M
 // ---- async work ----
 //
 // Core calls run on goroutines. Their results are applied on the UI
-// goroutine: done callbacks are queued and drained by every popups Layout,
-// and while work is in flight a tiny invisible "pump" overlay is kept on the
-// host's stack so results still apply after the popup that started them
-// has closed (e.g. a menu action that toasts when it finishes).
+// goroutine, in the window they were asked in: the ui root posts them
+// (poster). For a host that can't, done callbacks are queued and drained by
+// every popups Layout, and while work is in flight a tiny invisible "pump"
+// overlay is kept on the host's stack so results still apply after the popup
+// that started them has closed (e.g. a menu action that toasts when it
+// finishes).
 
 var (
 	asyncMu    sync.Mutex
@@ -175,8 +177,25 @@ var (
 	pumpLive   = map[Host]*pump{}
 )
 
+// Here is what runs the answer to something asked now in the window it is asked in, which
+// needn't be the one that is drawn when the answer comes: a conversation has windows of its
+// own. UI goroutine.
+func Here(h any) func(f func()) {
+	if w, ok := h.(interface{ Here() func(f func()) }); ok {
+		return w.Here()
+	}
+	return func(f func()) { f() }
+}
+
+// poster is a Host that runs f on the UI goroutine itself, whether a popup is drawn or not.
+type poster interface{ Post(f func()) }
+
 // post queues f to run on the UI goroutine.
 func post(h Host, f func()) {
+	if p, ok := h.(poster); ok {
+		p.Post(f)
+		return
+	}
 	asyncMu.Lock()
 	asyncQueue = append(asyncQueue, f)
 	asyncMu.Unlock()
@@ -244,6 +263,21 @@ func runFor[T any](h Host, d time.Duration, work func(ctx context.Context) (T, e
 	if h != nil {
 		c = h.Core()
 	}
+	here := Here(h)
+	answer := func(v T, err error) {
+		if done != nil {
+			inFront(h, c, func() { here(func() { done(v, err) }) })
+		}
+	}
+	if p, ok := h.(poster); ok { // and needs no pump
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), d)
+			v, err := work(ctx)
+			cancel()
+			p.Post(func() { answer(v, err) })
+		}()
+		return
+	}
 	asyncMu.Lock()
 	inflight++
 	p := pumpLive[h]
@@ -264,9 +298,7 @@ func runFor[T any](h Host, d time.Duration, work func(ctx context.Context) (T, e
 			asyncMu.Lock()
 			inflight--
 			asyncMu.Unlock()
-			if done != nil {
-				inFront(h, c, func() { done(v, err) })
-			}
+			answer(v, err)
 		})
 	}()
 }

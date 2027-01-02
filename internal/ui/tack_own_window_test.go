@@ -567,6 +567,13 @@ func TestTackOwnWindowThread(t *testing.T) {
 	if o.w.face.secondary.kind != secProfile || a.secondary.kind != secNone {
 		t.Fatalf("the profile: in the window %v, in the main one %v", o.w.face.secondary.kind, a.secondary.kind)
 	}
+	thread := "c/" + eng + "/t/" + root
+	if got := o.w.place().Route; got != thread {
+		t.Errorf("with a profile over it, it opens again at %s", got)
+	}
+	if a.OpenInWindow(thread); len(a.owns) != 1 {
+		t.Errorf("asked for again, the thread has %d windows", len(a.owns))
+	}
 	tap("Fechar")
 	if len(a.owns) != 1 || o.w.face.secondary.kind != secThread {
 		t.Errorf("the profile closed: %d windows, showing %v", len(a.owns), o.w.face.secondary.kind)

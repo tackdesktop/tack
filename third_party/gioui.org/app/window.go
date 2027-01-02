@@ -347,6 +347,9 @@ func (w *Window) Option(opts ...Option) {
 		return
 	}
 	w.Run(func() {
+		if w.driver == nil { // Clack patch (CLACK_PATCHES.md §77)
+			return
+		}
 		cnf := Config{Decorated: w.decorations.enabled}
 		for _, opt := range opts {
 			opt(w.metric, &cnf)
@@ -370,12 +373,17 @@ func (w *Window) Option(opts ...Option) {
 // Note that most programs should not call Run; configuring a Window with
 // [CustomRenderer] is a notable exception.
 func (w *Window) Run(f func()) {
-	if w.driver == nil {
+	// Clack patch (CLACK_PATCHES.md §77): another goroutine may ask while the
+	// window goes, between the check and the use.
+	w.invMu.Lock()
+	d := w.driver
+	w.invMu.Unlock()
+	if d == nil {
 		f()
 		return
 	}
 	done := make(chan struct{})
-	w.driver.Run(func() {
+	d.Run(func() {
 		defer close(done)
 		f()
 	})
@@ -1021,7 +1029,9 @@ func (w *Window) Perform(actions system.Action) {
 		return
 	}
 	w.Run(func() {
-		w.driver.Perform(actions)
+		if w.driver != nil { // Clack patch (CLACK_PATCHES.md §77)
+			w.driver.Perform(actions)
+		}
 	})
 }
 

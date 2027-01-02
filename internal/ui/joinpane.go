@@ -571,12 +571,12 @@ func (a *App) joinPreview(c *convo, d core.TempJoin) {
 	}
 	c.jp.joining = true
 	a.Invalidate()
-	svc, ch := a.data.core, c.ch
+	svc, ch, here := a.data.core, c.ch, a.here()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		_, err := svc.JoinFor(ctx, ch, d)
-		a.postTo(svc, func() {
+		answer := func() {
 			c.jp.joining = false
 			if err != nil {
 				// ChannelPreviewJoinPane's joinAndFocusInput catches the join and
@@ -596,7 +596,8 @@ func (a *App) joinPreview(c *convo, d core.TempJoin) {
 				c.comp.Focus()
 			}
 			a.Invalidate()
-		})
+		}
+		a.postTo(svc, func() { here(answer) })
 	}()
 }
 

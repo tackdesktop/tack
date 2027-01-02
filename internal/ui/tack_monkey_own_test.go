@@ -43,8 +43,6 @@ var monkeyOwnSizes = []image.Point{{380, 400}, {700, 600}, {960, 720}, {1200, 80
 
 func takeMonkeyWindows(m *monkey) *monkeyWindows {
 	s := &monkeyWindows{m: m, was: openOwnWindow}
-	m.e.a.winLive.Store(new(app.Window)) // one that isn't on any screen can be asked to come forward
-	m.e.a.winEvented.Store(true)
 	openOwnWindow = func(w *ownWindow) {
 		s.n++
 		s.all = append(s.all, &monkeyWindow{w: w, n: s.n, size: monkeyOwnSizes[m.rnd.IntN(len(monkeyOwnSizes))]})

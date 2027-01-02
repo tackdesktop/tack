@@ -670,6 +670,7 @@ func clearTodoWithUndo(h Host, ch, ts string) {
 	}
 	var undone atomic.Bool
 	tu.ToastUndo(nsSaved.T("To-do cleared"), func() { undone.Store(true) })
+	here := Here(h)
 	// off the UI goroutine: core's write, and a failure's toast posted back
 	time.AfterFunc(clearTodoUndoFor, func() {
 		if undone.Load() {
@@ -680,7 +681,7 @@ func clearTodoWithUndo(h Host, ch, ts string) {
 		if err := app.Unsave(ctx, ch, ts); err != nil {
 			msg := i18n.F("Couldn’t do that: {error}", "error", errText(err))
 			if p, ok := h.(interface{ Post(func()) }); ok {
-				p.Post(func() { h.Toast(msg) })
+				p.Post(func() { here(func() { h.Toast(msg) }) })
 			}
 		}
 	})

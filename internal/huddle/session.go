@@ -600,7 +600,7 @@ func (s *Session) change(more bool) {
 		more := s.changeMore
 		s.changeT, s.changeMore, s.changeAt = nil, false, time.Now()
 		s.changeMu.Unlock()
-		if more {
+		if more || s.o.OnPicture == nil { // told nothing of itself: a timer Close was too late to stop ran first
 			s.o.OnChange()
 		} else {
 			s.o.OnPicture()

@@ -345,9 +345,6 @@ type App struct {
 	// client itself, not the boot placeholder (real-frame); firstFramed:
 	// the first frame of any kind went to the GPU (firstFrameDone)
 	frameEvented, realFramed, firstFramed bool
-	// winEvented: the window delivered its first event (its driver is
-	// up: perform may call Window.Perform from any goroutine)
-	winEvented atomic.Bool
 	// cacheRested: core heard the first real frame (FirstFrameDone)
 	cacheRested bool
 
@@ -401,6 +398,7 @@ type App struct {
 	switchAt         time.Time             // navigation time, for the channel-switch latency log
 	switchTo         Route
 	winLive          atomic.Pointer[app.Window] // a.win once Run made it, for other goroutines
+	winCalls         windowCalls                // what it is asked for (window_calls.go)
 	tray             atomic.Pointer[trayRef]    // the notification-area icon (SetTray, runfromtray.go)
 	trayLast         trayIconState              // the tray icon's state and tooltip as last set (tray.go)
 	trayMenuLast     trayMenuKey                // what the tray menu was last made from
@@ -652,6 +650,11 @@ func (a *App) Invalidate() {
 	if h := invalidateHook; h != nil {
 		h(a)
 	}
+	a.wake()
+}
+
+// wake has the window's loop go round, and the other windows' (invalidator).
+func (a *App) wake() {
 	select {
 	case a.inval <- struct{}{}:
 	default: // one is already queued; it covers this one
@@ -775,7 +778,6 @@ func (a *App) Run() error {
 	applog.Mark("event-loop", "")
 	for {
 		ev := a.win.Event()
-		a.winEvented.Store(true) // perform's Window.Perform (desktop.go)
 		// The OS waits while this goroutine handles ev (macOS: the AppKit
 		// main thread, every event and frame), so the watchdog times it.
 		wd.begin(&stageEvent)
@@ -832,23 +834,15 @@ func (a *App) Run() error {
 			a.layoutDue.Store(true) // UI work between frames: not a quiet frame next (quiet.go)
 			a.drainIdle()           // Gio counts every event as the wake-up (below)
 		case app.FileDropEvent: // files dragged from the OS (Gio patch 11, drop_overlay.go)
+			slackc.LockFrame() // another window's frame has its own in the App's fields
 			a.fileDrop(e)
+			slackc.UnlockFrame()
 			a.layoutDue.Store(true)
 			a.drainIdle()
 		case app.ConfigEvent:
 			applog.Mark("config", "")
 			a.layoutDue.Store(true)
-			a.winMode = e.Config.Mode
-			a.windowOut = a.windowOut || e.Config.Mode == app.Minimized
-			a.noteWindowPlace(e.Config) // mainWindowSettings (winbounds.go)
-			if e.Config.Focused && !a.focused {
-				a.nudgeUpdates()       // back from sleep, often: is a check due?
-				a.loginWindowFocused() // a sign-in link copied in the browser (login.go)
-			}
-			if e.Config.Focused != a.focused {
-				a.Invalidate() // the indicators an inactive window held still move on (indicatorFrame)
-			}
-			a.setFocused(e.Config.Focused) // host.go
+			a.configured(e.Config)
 			a.drainIdle()
 		default:
 			// Gio's wake-up after an Invalidate, which also comes while
@@ -952,7 +946,9 @@ func (a *App) Run() error {
 				e.Frame(cg.Ops)
 			} else {
 				e.Frame(gtx.Ops)
+				slackc.LockFrame()
 				a.ringKeepsUp(gtx.Source)
+				slackc.UnlockFrame()
 				a.inspectAfterFrame(gtx.Ops, e.Size) // a pick's screenshot (inspect_wire.go)
 				if !a.realFramed {
 					// the client itself, not the boot placeholder: what a
@@ -991,6 +987,7 @@ func (a *App) Run() error {
 			}
 		}
 		wd.end()
+		a.winCalls.run(a.win)
 	}
 }
 
@@ -1034,6 +1031,24 @@ func (a *App) timing(what string, since time.Time) {
 	if envFlag("TIMING") {
 		log.Printf("timing: %s: %v", what, time.Since(since).Round(100*time.Microsecond))
 	}
+}
+
+// configured takes the window's mode, focus and place as a ConfigEvent has them. Under the
+// lock: another window's frame has its own in the App's fields, and puts these back after.
+func (a *App) configured(c app.Config) {
+	slackc.LockFrame()
+	defer slackc.UnlockFrame()
+	a.winMode = c.Mode
+	a.windowOut = a.windowOut || c.Mode == app.Minimized
+	a.noteWindowPlace(c) // mainWindowSettings (winbounds.go)
+	if c.Focused && !a.focused {
+		a.nudgeUpdates()       // back from sleep, often: is a check due?
+		a.loginWindowFocused() // a sign-in link copied in the browser (login.go)
+	}
+	if c.Focused != a.focused {
+		a.Invalidate() // the indicators an inactive window held still move on (indicatorFrame)
+	}
+	a.setFocused(c.Focused) // host.go
 }
 
 func (a *App) drain() {
@@ -1514,7 +1529,7 @@ func (a *App) updateTitle() {
 	if t != a.title {
 		a.title = t
 		if a.win != nil { // nil in headless benchmarks
-			a.win.Option(app.Title(t))
+			a.tellWindow(func(w *app.Window) { w.Option(app.Title(t)) })
 		}
 	}
 }

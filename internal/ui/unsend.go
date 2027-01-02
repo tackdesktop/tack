@@ -19,7 +19,7 @@ func (a *App) UnsendLast(ch, threadTS string, put func(*composer.Doc)) {
 	if a.data == nil {
 		return
 	}
-	svc := a.data.core
+	svc, here := a.data.core, a.here()
 	go func() {
 		self := svc.S.SelfID()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -28,14 +28,15 @@ func (a *App) UnsendLast(ch, threadTS string, put func(*composer.Doc)) {
 		if !ok {
 			return
 		}
-		a.Post(func() {
+		post := func(f func()) { a.postTo(svc, func() { here(f) }) }
+		post(func() {
 			unsend := func() {
 				put(composer.DocForMessage(m, svc.S))
 				go func() {
 					ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 					defer cancel()
 					if err := svc.Delete(ctx, m.Channel, m.TS); err != nil {
-						a.Post(func() { popups.FailedToast(a, "ui: unsend (chat.delete)", err) })
+						post(func() { popups.FailedToast(a, "ui: unsend (chat.delete)", err) })
 					}
 				}()
 			}
